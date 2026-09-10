@@ -7,6 +7,8 @@
 #include "sonic_math.h"
 #include "terrain.h"
 #include "player.h"
+#include "enemies.h"
+#include "level.h"
 
 #define TEST_EPSILON 0.0001f
 
@@ -710,15 +712,121 @@ static bool test_scenario_14_spindash_launch_max_charge(void) {
 }
 
 // ============================================================================
+// Scenario 15: Sonic in salto distrugge un Motobug (+200 score, Vy = -4.0 px/fr)
+// ============================================================================
+static bool test_scenario_15_badnik_defeat_in_jump(void) {
+    printf("\n=== [SCENARIO 15] Jumping Sonic Destroys Motobug (Badnik Defeated, Score +200, Vy = -4.0 px/fr) ===\n");
+
+    Level level = { 0 };
+    level.score = 0;
+    level.rings = 10;
+
+    EnemyList enemies;
+    enemies_init(&enemies);
+
+    // Popola un Motobug alle coordinate (300.0f, 367.0f)
+    Enemy *motobug = &enemies.enemies[enemies.enemy_count++];
+    motobug->type = ENEMY_MOTOBUG;
+    motobug->x = 300.0f;
+    motobug->y = 367.0f;
+    motobug->base_y = 367.0f;
+    motobug->vx = 1.0f;
+    motobug->vy = 0.0f;
+    motobug->min_x = 200.0f;
+    motobug->max_x = 400.0f;
+    motobug->timer = 0.0f;
+    motobug->alive = true;
+    motobug->facing_right = true;
+
+    // Sonic in stato di salto attivo che impatta dall'alto
+    Player player;
+    player_init(&player, 300.0f, 360.0f);
+    player.jumping = true;
+    player.grounded = false;
+    player.vy = 2.5f;
+
+    // Update nemici e combattimento
+    enemies_update(&enemies, &player, &level, 1.0f / 60.0f);
+
+    ASSERT_TRUE(!motobug->alive, "Scenario 15: Motobug must be defeated (alive == false)");
+    ASSERT_DELTA(player.vy, -4.0f, TEST_EPSILON, "Scenario 15: Sonic bounces upward with Vy = -4.0 px/frame");
+    ASSERT_TRUE(!player.grounded, "Scenario 15: Sonic is airborne after bounce");
+    ASSERT_DELTA((float)level.score, 200.0f, TEST_EPSILON, "Scenario 15: Score incremented by exactly +200");
+
+    printf("--> SCENARIO 15 PASSED: Motobug defeated, Sonic bounced upward at Vy=-4.0 px/fr, score incremented to 200.\n");
+    return true;
+}
+
+// ============================================================================
+// Scenario 16: Sonic vulnerabile in corsa subisce danno (-3.0 Vx, 0 rings, invuln 2.0s)
+// ============================================================================
+static bool test_scenario_16_player_hurt_ring_scatter(void) {
+    printf("\n=== [SCENARIO 16] Vulnerable Sonic Hurt by Enemy (Recoil Vx = -3.0, Vy = -4.0, Rings = 0, Invuln = 2.0s) ===\n");
+
+    Level level = { 0 };
+    level.score = 500;
+    level.rings = 15;
+    level.rings_collected = 15;
+    level.start_x = 100.0f;
+    level.start_y = 362.0f;
+
+    EnemyList enemies;
+    enemies_init(&enemies);
+
+    Enemy *motobug = &enemies.enemies[enemies.enemy_count++];
+    motobug->type = ENEMY_MOTOBUG;
+    motobug->x = 300.0f;
+    motobug->y = 367.0f;
+    motobug->base_y = 367.0f;
+    motobug->vx = -1.0f;
+    motobug->vy = 0.0f;
+    motobug->min_x = 200.0f;
+    motobug->max_x = 400.0f;
+    motobug->timer = 0.0f;
+    motobug->alive = true;
+    motobug->facing_right = false;
+
+    // Sonic in corsa normale verso destra (vulnerabile: !jumping, !rolling, !spindash)
+    Player player;
+    player_init(&player, 300.0f, 367.0f);
+    player.ground_speed = 4.5f;
+    player.vx = 4.5f;
+    player.vy = 0.0f;
+    player.facing_right = true;
+    player.grounded = true;
+    player.jumping = false;
+    player.rolling = false;
+    player.spindash = false;
+    player.invuln_timer = 0.0f;
+
+    // Tick di combattimento
+    enemies_update(&enemies, &player, &level, 1.0f / 60.0f);
+
+    ASSERT_TRUE(motobug->alive, "Scenario 16: Badnik remains alive when hurting Sonic");
+    ASSERT_DELTA(player.vx, -3.0f, TEST_EPSILON, "Scenario 16: Sonic knocked back horizontally (Vx = -3.0 px/frame)");
+    ASSERT_DELTA(player.vy, -4.0f, TEST_EPSILON, "Scenario 16: Sonic knocked back upward (Vy = -4.0 px/frame)");
+    ASSERT_TRUE(!player.grounded, "Scenario 16: Sonic becomes airborne due to recoil");
+    ASSERT_TRUE(level.rings == 0, "Scenario 16: All rings scattered (rings == 0)");
+    ASSERT_DELTA(player.invuln_timer, 2.0f, TEST_EPSILON, "Scenario 16: Invulnerability timer set to exactly 2.0s");
+
+    // Verifica protezione del timer di invulnerabilità al frame successivo
+    enemies_update(&enemies, &player, &level, 1.0f / 60.0f);
+    ASSERT_DELTA(player.vx, -3.0f, TEST_EPSILON, "Scenario 16: Sonic invulnerable does not take additional knockback");
+
+    printf("--> SCENARIO 16 PASSED: Sonic took damage, recoiled with Vx=-3.0, Vy=-4.0, rings=0, invuln_timer=2.0s.\n");
+    return true;
+}
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 int main(void) {
     printf("====================================================================\n");
     printf("        SONIC 1 PHYSICS TEST RUNNER - C99 HEADLESS VALIDATION        \n");
-    printf("               (TASKS 1, 2, 3 & SPINDASH 14-SUITE)                  \n");
+    printf("           (TASKS 1, 2, 3, SPINDASH & COMBAT 16-SUITE)              \n");
     printf("====================================================================\n");
 
-    int total_tests = 14;
+    int total_tests = 16;
     int passed_tests = 0;
 
     if (test_scenario_1_acceleration()) passed_tests++;
@@ -735,13 +843,15 @@ int main(void) {
     if (test_scenario_12_trigger_layer_switching()) passed_tests++;
     if (test_scenario_13_spindash_charging()) passed_tests++;
     if (test_scenario_14_spindash_launch_max_charge()) passed_tests++;
+    if (test_scenario_15_badnik_defeat_in_jump()) passed_tests++;
+    if (test_scenario_16_player_hurt_ring_scatter()) passed_tests++;
 
     printf("\n====================================================================\n");
     printf("TEST RESULTS: %d / %d Scenarios Passed.\n", passed_tests, total_tests);
     printf("====================================================================\n");
 
     if (passed_tests == total_tests) {
-        printf("[SUCCESS] All 14 physics validation scenarios passed with numerical delta < %.6f!\n\n", (double)TEST_EPSILON);
+        printf("[SUCCESS] All 16 physics validation scenarios passed with numerical delta < %.6f!\n\n", (double)TEST_EPSILON);
         return 0;
     } else {
         printf("[FAILURE] One or more scenarios failed.\n\n");

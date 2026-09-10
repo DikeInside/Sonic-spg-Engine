@@ -215,6 +215,107 @@ def generate_spindash_release_sfx():
 
     save_wav("assets/sfx/spindash_release.wav", samples)
 
+def generate_explosion_sfx():
+    """Retro Badnik Explosion SFX: filtered white noise with rapid decay and low-end rumble."""
+    duration = 0.38
+    num_samples = int(SAMPLE_RATE * duration)
+    samples = [0.0] * num_samples
+    rng = random.Random(777)
+    lp_state = 0.0
+    phase_sub = 0.0
+
+    for i in range(num_samples):
+        t = i / SAMPLE_RATE
+        progress = t / duration
+
+        # White noise with progressive low-pass filter decay
+        raw_noise = (rng.random() * 2.0 - 1.0)
+        cutoff = max(0.02, 0.45 * (1.0 - progress * 0.8))
+        lp_state += cutoff * (raw_noise - lp_state)
+
+        noise_env = math.exp(-progress * 9.0)
+
+        # Low-frequency rumble sweep (130 Hz -> 35 Hz)
+        sub_freq = 130.0 * (0.27 ** progress)
+        phase_sub += 2.0 * math.pi * sub_freq / SAMPLE_RATE
+        sub_val = math.sin(phase_sub) + 0.3 * math.sin(phase_sub * 2.0)
+        sub_env = math.exp(-progress * 6.5)
+
+        # Crackle distortion
+        val = (lp_state * 0.75 * noise_env) + (sub_val * 0.60 * sub_env)
+        # Soft clipping
+        val = clamp(val * 1.3, -0.98, 0.98)
+        samples[i] = val
+
+    save_wav("assets/sfx/explosion.wav", samples)
+
+def generate_hurt_sfx():
+    """Hurt SFX: metallic descending hit and ring scatter crunch."""
+    duration = 0.35
+    num_samples = int(SAMPLE_RATE * duration)
+    samples = [0.0] * num_samples
+    rng = random.Random(999)
+    phase_c = 0.0
+    phase_m = 0.0
+
+    for i in range(num_samples):
+        t = i / SAMPLE_RATE
+        progress = t / duration
+
+        # Rapid descending carrier: 550 Hz down to 90 Hz
+        freq = 550.0 * (0.16 ** (progress ** 0.8))
+        phase_c += 2.0 * math.pi * freq / SAMPLE_RATE
+        phase_m += 2.0 * math.pi * (freq * 2.5) / SAMPLE_RATE
+
+        # FM dissonance
+        fm_mod = 3.0 * math.exp(-progress * 8.0) * math.sin(phase_m)
+        tone = math.sin(phase_c + fm_mod)
+
+        # Noise punch on impact
+        noise = (rng.random() * 2.0 - 1.0) * math.exp(-progress * 25.0)
+
+        env = math.exp(-progress * 7.0)
+        val = (tone * 0.70 + noise * 0.60) * env
+        samples[i] = clamp(val, -0.95, 0.95)
+
+    save_wav("assets/sfx/hurt.wav", samples)
+
+def generate_bumper_sfx():
+    """Bumper SFX: sharp bouncy spring sound with high harmonic boing."""
+    duration = 0.22
+    num_samples = int(SAMPLE_RATE * duration)
+    samples = [0.0] * num_samples
+    phase_c = 0.0
+    phase_m = 0.0
+
+    # Rapid pitch bend upward then slight downward settle (240 -> 980 -> 720)
+    for i in range(num_samples):
+        t = i / SAMPLE_RATE
+        progress = t / duration
+
+        if progress < 0.25:
+            # Ascending chirp
+            p = progress / 0.25
+            freq = 240.0 + (980.0 - 240.0) * (p ** 0.5)
+        else:
+            # Settle & wobble
+            p = (progress - 0.25) / 0.75
+            wobble = 1.0 + 0.06 * math.sin(2.0 * math.pi * 32.0 * t)
+            freq = (980.0 - 260.0 * p) * wobble
+
+        phase_c += 2.0 * math.pi * freq / SAMPLE_RATE
+        phase_m += 2.0 * math.pi * (freq * 3.0) / SAMPLE_RATE
+
+        # Bell-like FM bounce
+        fm_mod = 1.8 * math.exp(-progress * 9.0) * math.sin(phase_m)
+        tone = math.sin(phase_c + fm_mod) + 0.25 * math.sin(phase_c * 2.0)
+
+        env = (1.0 - (progress ** 1.3)) * math.exp(-progress * 3.0)
+        val = tone * env * 0.85
+        samples[i] = clamp(val, -0.95, 0.95)
+
+    save_wav("assets/sfx/bumper.wav", samples)
+
 # =============================================================================
 # CHIPTUNE BGM SYNTHESIS HELPERS
 # =============================================================================
@@ -610,22 +711,31 @@ def main():
     print("=== SYNTHESIZING RETRO YM2612 CHIPTUNE AUDIO ASSETS ===")
     ensure_dirs()
 
-    print("\n[1/6] Synthesizing Jump SFX...")
+    print("\n[1/9] Synthesizing Jump SFX...")
     generate_jump_sfx()
 
-    print("\n[2/6] Synthesizing Ring SFX...")
+    print("\n[2/9] Synthesizing Ring SFX...")
     generate_ring_sfx()
 
-    print("\n[3/6] Synthesizing Spin Dash Rev SFX...")
+    print("\n[3/9] Synthesizing Spin Dash Rev SFX...")
     generate_spindash_rev_sfx()
 
-    print("\n[4/6] Synthesizing Spin Dash Release SFX...")
+    print("\n[4/9] Synthesizing Spin Dash Release SFX...")
     generate_spindash_release_sfx()
 
-    print("\n[5/6] Synthesizing Title Theme BGM (Seamless OGG Loop)...")
+    print("\n[5/9] Synthesizing Explosion SFX...")
+    generate_explosion_sfx()
+
+    print("\n[6/9] Synthesizing Hurt SFX...")
+    generate_hurt_sfx()
+
+    print("\n[7/9] Synthesizing Bumper SFX...")
+    generate_bumper_sfx()
+
+    print("\n[8/9] Synthesizing Title Theme BGM (Seamless OGG Loop)...")
     generate_title_theme()
 
-    print("\n[6/6] Synthesizing Stage Theme BGM (Seamless OGG Loop)...")
+    print("\n[9/9] Synthesizing Stage Theme BGM (Seamless OGG Loop)...")
     generate_stage_theme()
 
     print("\n=== ALL RETRO AUDIO ASSETS GENERATED SUCCESSFULLY ===")

@@ -8,6 +8,9 @@ typedef enum {
     SFX_RING,
     SFX_SPINDASH_REV,
     SFX_SPINDASH_RELEASE,
+    SFX_EXPLOSION,
+    SFX_HURT,
+    SFX_BUMPER,
     SFX_COUNT
 } SfxType;
 

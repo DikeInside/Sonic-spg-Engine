@@ -35,6 +35,9 @@ void audio_manager_init(void) {
     s_sounds[SFX_RING]             = LoadSound("assets/sfx/ring.wav");
     s_sounds[SFX_SPINDASH_REV]     = LoadSound("assets/sfx/spindash_rev.wav");
     s_sounds[SFX_SPINDASH_RELEASE] = LoadSound("assets/sfx/spindash_release.wav");
+    s_sounds[SFX_EXPLOSION]        = LoadSound("assets/sfx/explosion.wav");
+    s_sounds[SFX_HURT]             = LoadSound("assets/sfx/hurt.wav");
+    s_sounds[SFX_BUMPER]           = LoadSound("assets/sfx/bumper.wav");
 
     // Load BGM Streams
     s_musics[BGM_TITLE] = LoadMusicStream("assets/music/title_theme.ogg");

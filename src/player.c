@@ -19,6 +19,7 @@ void player_init(Player *player, float x, float y) {
     player->collision_layer = 0;
     player->facing_right = true;
     player->on_loop = false;
+    player->invuln_timer = 0.0f;
 }
 
 float player_get_width(const Player *player) {
@@ -39,6 +40,10 @@ float player_get_half_height(const Player *player) {
 
 void player_update(Player *player, PlayerInput input, const Terrain *terrain) {
     if (!player) return;
+
+    // Decrement invulnerability timer
+    player->invuln_timer -= 1.0f / 60.0f;
+    if (player->invuln_timer < 0.0f) player->invuln_timer = 0.0f;
 
     if (player->grounded) {
         // --- GROUNDED STATE ---

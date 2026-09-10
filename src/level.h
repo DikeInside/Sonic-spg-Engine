@@ -4,14 +4,29 @@
 #include <stdbool.h>
 #include "terrain.h"
 #include "player.h"
+#include "enemies.h"
 
 #define MAX_LEVEL_RINGS 64
+#define MAX_BUMPERS 16
 
 typedef enum {
-    LEVEL_GREEN_COAST_ACT_1 = 0,
-    LEVEL_GAUNTLET_ARENA    = 1,
-    LEVEL_COUNT             = 2
-} LevelId;
+    ZONE_1_GREEN_COAST     = 0,
+    ZONE_2_NEON_METRO      = 1,
+    ZONE_3_MARBLE_RUINS    = 2,
+    ZONE_4_HYDRO_CAVERN    = 3,
+    ZONE_5_CASINO_CARNIVAL = 4,
+    ZONE_6_SKY_SANCTUARY   = 5,
+    ZONE_7_MAGMA_FOUNDRY   = 6,
+    ZONE_8_CYBER_FORTRESS  = 7,
+    ZONE_COUNT             = 8
+} ZoneId;
+
+// Backward-compatible alias for existing code
+typedef ZoneId LevelId;
+
+#define LEVEL_GREEN_COAST_ACT_1 ZONE_1_GREEN_COAST
+#define LEVEL_GAUNTLET_ARENA    ZONE_2_NEON_METRO
+#define LEVEL_COUNT             ZONE_COUNT
 
 typedef struct {
     float x;
@@ -24,35 +39,53 @@ typedef struct {
 typedef struct {
     float x;
     float y;
+    float radius;
+    float hit_timer;
+} Bumper;
+
+typedef struct {
+    float x;
+    float y;
     bool triggered;
     float spin_timer;
     float angle;
     bool show_sonic;
 } GoalPost;
 
-typedef struct {
-    LevelId id;
+typedef struct Level {
+    ZoneId id;
     const char *name;
     Terrain terrain;
-    Ring rings[MAX_LEVEL_RINGS];
+    Ring collectible_rings[MAX_LEVEL_RINGS];
     int ring_count;
+    int rings;             // Current rings held by player in run
+    int rings_collected;   // Total rings collected in level
+    EnemyList enemies;     // Badniks, explosions and scattered rings
+    Bumper bumpers[MAX_BUMPERS];
+    int bumper_count;
     GoalPost goal_post;
-    int rings_collected;
     int score;
     float level_time;
     bool completed;
     float finish_timer;
     float start_x;
     float start_y;
+    float length;
 } Level;
 
-// Inizializza il livello con geometria, tracciato, anelli e goal post
-void level_init(Level *lvl, LevelId id);
+// Inizializza il livello per la zona specificata (geometria, anelli, nemici, bumpers, goal post)
+void level_init(Level *lvl, int zone_id);
+
+// Restituisce il nome formale della zona selezionata
+const char* level_get_zone_name(int zone_id);
 
 // Aggiorna anelli (collisione con Sonic < 16 px, animazione rotante)
 void level_update_rings(Level *lvl, Player *player);
 
-// Aggiorna cartello del traguardo (attivazione a X=3600, rotazione frenetica)
+// Aggiorna bumpers per Casino Carnival (rimbalzo ad altissima velocita')
+void level_update_bumpers(Level *lvl, Player *player, float dt);
+
+// Aggiorna cartello del traguardo (attivazione e rotazione)
 void level_update_goal_post(Level *lvl, const Player *player, float dt);
 
 // Tick complessivo del livello
@@ -62,16 +95,19 @@ void level_update(Level *lvl, Player *player, float dt);
 #include "raylib.h"
 #include "biomes.h"
 
-// Disegna anelli dorati rotanti scintillanti (4 frame procedurali)
+// Disegna anelli dorati rotanti
 void level_draw_rings(const Level *lvl);
 
-// Disegna il Goal Post animato (Palo + Cartello rotante Sonic/Eggman)
+// Disegna bumper rotondi al neon per Casino Carnival
+void level_draw_bumpers(const Level *lvl);
+
+// Disegna il Goal Post animato
 void level_draw_goal_post(const Level *lvl);
 
-// Disegna l'HUD classico in alto a sinistra (SCORE, TIME, RINGS con lampeggio)
+// Disegna l'HUD classico
 void level_draw_hud(const Level *lvl, int fps, bool show_debug_panel, const Player *player, const BiomeData *biome);
 
-// Disegna il banner finale celebrativo quando il livello e' completato
+// Disegna il banner finale di vittoria con prompt NEXT ZONE / TITLE
 void level_draw_victory_banner(const Level *lvl);
 
 #endif // HEADLESS_TEST

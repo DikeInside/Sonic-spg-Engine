@@ -19,6 +19,7 @@ typedef struct {
     int collision_layer;    // 0 or 1
     bool facing_right;      // True if facing right, false if facing left
     bool on_loop;           // True if currently traversing circular loop
+    float invuln_timer;     // Invulnerability timer after damage (seconds)
 } Player;
 
 
