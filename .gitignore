@@ -1,0 +1,6 @@
+bin/
+*.o
+*.webm
+*.log
+__pycache__/
+*.pyc
