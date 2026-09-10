@@ -4,8 +4,8 @@
 #include <stdbool.h>
 
 #define DEFAULT_FLOOR_Y 400.0f
-#define MAX_TERRAIN_SEGMENTS 64
-#define MAX_TERRAIN_WALLS 32
+#define MAX_TERRAIN_SEGMENTS 256
+#define MAX_TERRAIN_WALLS 64
 
 typedef struct {
     float x1, y1;

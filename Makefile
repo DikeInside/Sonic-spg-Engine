@@ -4,7 +4,7 @@ RAYLIB_INC = -I./vendor/raylib/include
 RAYLIB_LIB = ./vendor/raylib/lib/libraylib.a -lm -lpthread -ldl -lrt -lX11
 
 BIN_DIR = bin
-SRC_COMMON = src/sonic_math.c src/player.c src/terrain.c src/audio_manager.c src/enemies.c
+SRC_COMMON = src/sonic_math.c src/player.c src/terrain.c src/audio_manager.c src/enemies.c src/objects.c src/score_system.c
 
 all: $(BIN_DIR)/sonic_game $(BIN_DIR)/test_physics
 

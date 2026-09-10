@@ -6,8 +6,10 @@
 #include "player.h"
 #include "enemies.h"
 
-#define MAX_LEVEL_RINGS 64
-#define MAX_BUMPERS 16
+#include "objects.h"
+
+#define MAX_LEVEL_RINGS 256
+#define MAX_BUMPERS 32
 
 typedef enum {
     ZONE_1_GREEN_COAST     = 0,
@@ -63,6 +65,10 @@ typedef struct Level {
     EnemyList enemies;     // Badniks, explosions and scattered rings
     Bumper bumpers[MAX_BUMPERS];
     int bumper_count;
+    SpringList springs;    // Yellow and Red bounce springs
+    SpikeList spikes;      // Hazard spike beds
+    StarpostList starposts;// Checkpoints with spinning lamp
+    ScorePopupList popups; // +100, +200, etc. floating popups
     GoalPost goal_post;
     int score;
     float level_time;
@@ -70,6 +76,8 @@ typedef struct Level {
     float finish_timer;
     float start_x;
     float start_y;
+    float spawn_x;         // Current respawn point (starpost or start)
+    float spawn_y;
     float length;
 } Level;
 
@@ -103,6 +111,9 @@ void level_draw_bumpers(const Level *lvl);
 
 // Disegna il Goal Post animato
 void level_draw_goal_post(const Level *lvl);
+
+// Disegna oggetti interattivi (molle, spine, starposts, popups)
+void level_draw_objects(const Level *lvl);
 
 // Disegna l'HUD classico
 void level_draw_hud(const Level *lvl, int fps, bool show_debug_panel, const Player *player, const BiomeData *biome);

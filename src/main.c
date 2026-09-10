@@ -13,6 +13,7 @@
 #include "audio_manager.h"
 #include "enemies.h"
 #include "level.h"
+#include "score_system.h"
 
 #define SCREEN_WIDTH  960
 #define SCREEN_HEIGHT 540
@@ -238,6 +239,7 @@ int main(void) {
     SetTargetFPS(60);
 
     audio_manager_init();
+    score_system_init();
     audio_manager_play_music(BGM_TITLE);
 
     Texture2D sonic_texture = LoadTexture("assets/sprites/sonic_sheet.png");
@@ -295,9 +297,11 @@ int main(void) {
             // Carousel 8 Zones with LEFT/RIGHT or A/D
             if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) {
                 selected_zone = (selected_zone + ZONE_COUNT - 1) % ZONE_COUNT;
+                biome_manager_set_zone(&biome_mgr, selected_zone);
             }
             if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) {
                 selected_zone = (selected_zone + 1) % ZONE_COUNT;
+                biome_manager_set_zone(&biome_mgr, selected_zone);
             }
 
             // Confirm
@@ -305,18 +309,10 @@ int main(void) {
                 if (menu_selection == 0 || menu_selection == 1) {
                     level_init(&current_level, selected_zone);
                     player_init(&player, current_level.start_x, current_level.start_y);
-
-                    // Auto-select appropriate biome theme
-                    if (selected_zone == ZONE_2_NEON_METRO || selected_zone == ZONE_5_CASINO_CARNIVAL ||
-                        selected_zone == ZONE_7_MAGMA_FOUNDRY || selected_zone == ZONE_8_CYBER_FORTRESS) {
-                        biome_mgr.current_biome = BIOME_NEON_METRO;
-                    } else {
-                        biome_mgr.current_biome = BIOME_GREEN_HILL;
-                    }
-
+                    biome_manager_set_zone(&biome_mgr, selected_zone);
                     game_state = STATE_GAMEPLAY;
                     is_paused = false;
-                    audio_manager_play_music(BGM_STAGE);
+                    audio_manager_play_zone_music(selected_zone);
                 } else if (menu_selection == 2) {
                     game_state = STATE_CREDITS;
                 }
@@ -381,6 +377,18 @@ int main(void) {
                 }
             }
 
+            // Display persistent high score record for selected zone
+            int hi_sc = 0;
+            float hi_t = 0.0f;
+            score_get_record(selected_zone, &hi_sc, &hi_t);
+            char rec_buf[128];
+            int b_sec = (int)hi_t;
+            snprintf(rec_buf, sizeof(rec_buf), "BEST RECORD: %d PTS  |  RECORD TIME: %d:%02d", hi_sc, b_sec / 60, b_sec % 60);
+            int rw = MeasureText(rec_buf, 13);
+            DrawRectangle((SCREEN_WIDTH - rw) / 2 - 10, menu_y + 3 * menu_spacing + 4, rw + 20, 22, Fade(BLACK, 0.65f));
+            DrawRectangleLines((SCREEN_WIDTH - rw) / 2 - 10, menu_y + 3 * menu_spacing + 4, rw + 20, 22, GOLD);
+            DrawText(rec_buf, (SCREEN_WIDTH - rw) / 2, menu_y + 3 * menu_spacing + 8, 13, GOLD);
+
             DrawRectangle(10, SCREEN_HEIGHT - 32, SCREEN_WIDTH - 20, 24, Fade(BLACK, 0.75f));
             DrawText("[UP/DOWN] Menu  [LEFT/RIGHT] Carousel 8 Zones  [ENTER/SPACE] Start  [F11] Fullscreen",
                      24, SCREEN_HEIGHT - 27, 13, LIGHTGRAY);
@@ -426,13 +434,8 @@ int main(void) {
                     selected_zone = (selected_zone + 1) % ZONE_COUNT;
                     level_init(&current_level, selected_zone);
                     player_init(&player, current_level.start_x, current_level.start_y);
-
-                    if (selected_zone == ZONE_2_NEON_METRO || selected_zone == ZONE_5_CASINO_CARNIVAL ||
-                        selected_zone == ZONE_7_MAGMA_FOUNDRY || selected_zone == ZONE_8_CYBER_FORTRESS) {
-                        biome_mgr.current_biome = BIOME_NEON_METRO;
-                    } else {
-                        biome_mgr.current_biome = BIOME_GREEN_HILL;
-                    }
+                    biome_manager_set_zone(&biome_mgr, selected_zone);
+                    audio_manager_play_zone_music(selected_zone);
                     continue;
                 }
                 if (IsKeyPressed(KEY_ESCAPE)) {
@@ -464,18 +467,15 @@ int main(void) {
                     // RESTART ZONE
                     level_init(&current_level, selected_zone);
                     player_init(&player, current_level.start_x, current_level.start_y);
+                    audio_manager_play_zone_music(selected_zone);
                     is_paused = false;
                 } else if (IsKeyPressed(KEY_TAB) || (confirm && pause_selection == 2)) {
                     // CHANGE ZONE
                     selected_zone = (selected_zone + 1) % ZONE_COUNT;
                     level_init(&current_level, selected_zone);
                     player_init(&player, current_level.start_x, current_level.start_y);
-                    if (selected_zone == ZONE_2_NEON_METRO || selected_zone == ZONE_5_CASINO_CARNIVAL ||
-                        selected_zone == ZONE_7_MAGMA_FOUNDRY || selected_zone == ZONE_8_CYBER_FORTRESS) {
-                        biome_mgr.current_biome = BIOME_NEON_METRO;
-                    } else {
-                        biome_mgr.current_biome = BIOME_GREEN_HILL;
-                    }
+                    biome_manager_set_zone(&biome_mgr, selected_zone);
+                    audio_manager_play_zone_music(selected_zone);
                     is_paused = false;
                 } else if (IsKeyPressed(KEY_Q) || IsKeyPressed(KEY_BACKSPACE) || (confirm && pause_selection == 3)) {
                     // EXIT TO TITLE
@@ -586,6 +586,7 @@ int main(void) {
             BeginMode2D(camera);
 
             terrain_draw(&current_level.terrain, cur_biome);
+            level_draw_objects(&current_level);
             level_draw_bumpers(&current_level);
             level_draw_rings(&current_level);
             enemies_draw(&current_level.enemies);

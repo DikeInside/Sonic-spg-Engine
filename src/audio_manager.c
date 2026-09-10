@@ -8,6 +8,7 @@ void audio_manager_close(void) {}
 void audio_manager_play_sfx(SfxType sfx) { (void)sfx; }
 void audio_manager_play_spindash_rev(float charge) { (void)charge; }
 void audio_manager_play_music(BgmType bgm) { (void)bgm; }
+void audio_manager_play_zone_music(int zone_id) { (void)zone_id; }
 void audio_manager_update(void) {}
 
 #else
@@ -38,37 +39,47 @@ void audio_manager_init(void) {
     s_sounds[SFX_EXPLOSION]        = LoadSound("assets/sfx/explosion.wav");
     s_sounds[SFX_HURT]             = LoadSound("assets/sfx/hurt.wav");
     s_sounds[SFX_BUMPER]           = LoadSound("assets/sfx/bumper.wav");
+    s_sounds[SFX_SPRING]           = LoadSound("assets/sfx/spring.wav");
+    s_sounds[SFX_CHECKPOINT]       = LoadSound("assets/sfx/checkpoint.wav");
+    s_sounds[SFX_SPIKE]            = LoadSound("assets/sfx/spike.wav");
 
     // Load BGM Streams
-    s_musics[BGM_TITLE] = LoadMusicStream("assets/music/title_theme.ogg");
-    s_musics[BGM_STAGE] = LoadMusicStream("assets/music/stage_theme.ogg");
+    s_musics[BGM_TITLE]           = LoadMusicStream("assets/music/title_theme.ogg");
+    s_musics[BGM_GREEN_COAST]     = LoadMusicStream("assets/music/green_coast.ogg");
+    s_musics[BGM_NEON_METRO]      = LoadMusicStream("assets/music/neon_metro.ogg");
+    s_musics[BGM_MARBLE_RUINS]    = LoadMusicStream("assets/music/marble_ruins.ogg");
+    s_musics[BGM_HYDRO_CAVERN]    = LoadMusicStream("assets/music/hydro_cavern.ogg");
+    s_musics[BGM_CASINO_CARNIVAL] = LoadMusicStream("assets/music/casino_carnival.ogg");
+    s_musics[BGM_SKY_SANCTUARY]   = LoadMusicStream("assets/music/sky_sanctuary.ogg");
+    s_musics[BGM_MAGMA_FOUNDRY]   = LoadMusicStream("assets/music/magma_foundry.ogg");
+    s_musics[BGM_CYBER_FORTRESS]  = LoadMusicStream("assets/music/cyber_fortress.ogg");
+    s_musics[BGM_ACT_CLEAR]       = LoadMusicStream("assets/music/act_clear.ogg");
 
-    s_musics[BGM_TITLE].looping = true;
-    s_musics[BGM_STAGE].looping = true;
+    for (int i = 1; i < BGM_COUNT; i++) {
+        if (IsMusicReady(s_musics[i])) {
+            s_musics[i].looping = (i != BGM_ACT_CLEAR);
+        }
+    }
 
     s_current_bgm = BGM_NONE;
-
-    printf("[AUDIO] Audio manager initialized successfully (raudio).\n");
+    printf("[AUDIO] Expanded 10-track audio manager initialized successfully (raudio).\n");
 }
 
 void audio_manager_close(void) {
     if (!s_audio_ready) return;
 
-    // Stop current music
     if (s_current_bgm > BGM_NONE && s_current_bgm < BGM_COUNT) {
         if (IsMusicReady(s_musics[s_current_bgm])) {
             StopMusicStream(s_musics[s_current_bgm]);
         }
     }
 
-    // Unload Music Streams
     for (int i = 1; i < BGM_COUNT; i++) {
         if (IsMusicReady(s_musics[i])) {
             UnloadMusicStream(s_musics[i]);
         }
     }
 
-    // Unload SFX
     for (int i = 0; i < SFX_COUNT; i++) {
         if (IsSoundReady(s_sounds[i])) {
             UnloadSound(s_sounds[i]);
@@ -103,7 +114,6 @@ void audio_manager_play_music(BgmType bgm) {
     if (!s_audio_ready) return;
     if (bgm == s_current_bgm) return;
 
-    // Stop existing track
     if (s_current_bgm > BGM_NONE && s_current_bgm < BGM_COUNT) {
         if (IsMusicReady(s_musics[s_current_bgm])) {
             StopMusicStream(s_musics[s_current_bgm]);
@@ -112,17 +122,24 @@ void audio_manager_play_music(BgmType bgm) {
 
     s_current_bgm = bgm;
 
-    // Start requested track
     if (s_current_bgm > BGM_NONE && s_current_bgm < BGM_COUNT) {
         if (IsMusicReady(s_musics[s_current_bgm])) {
-            s_musics[s_current_bgm].looping = true;
             PlayMusicStream(s_musics[s_current_bgm]);
         }
     }
 }
 
+void audio_manager_play_zone_music(int zone_id) {
+    if (zone_id >= 0 && zone_id < 8) {
+        audio_manager_play_music((BgmType)(BGM_GREEN_COAST + zone_id));
+    } else {
+        audio_manager_play_music(BGM_GREEN_COAST);
+    }
+}
+
 void audio_manager_update(void) {
     if (!s_audio_ready) return;
+
     if (s_current_bgm > BGM_NONE && s_current_bgm < BGM_COUNT) {
         if (IsMusicReady(s_musics[s_current_bgm])) {
             UpdateMusicStream(s_musics[s_current_bgm]);

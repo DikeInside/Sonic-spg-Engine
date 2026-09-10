@@ -5,10 +5,18 @@
 #include "raylib.h"
 
 typedef enum {
-    BIOME_GREEN_HILL = 0,
-    BIOME_NEON_METRO = 1,
-    BIOME_COUNT = 2
+    BIOME_GREEN_COAST     = 0,
+    BIOME_NEON_METRO      = 1,
+    BIOME_MARBLE_RUINS    = 2,
+    BIOME_HYDRO_CAVERN    = 3,
+    BIOME_CASINO_CARNIVAL = 4,
+    BIOME_SKY_SANCTUARY   = 5,
+    BIOME_MAGMA_FOUNDRY   = 6,
+    BIOME_CYBER_FORTRESS  = 7,
+    BIOME_COUNT           = 8
 } BiomeType;
+
+#define BIOME_GREEN_HILL BIOME_GREEN_COAST
 
 typedef struct {
     BiomeType type;
@@ -37,8 +45,11 @@ typedef struct {
 // Inizializza il BiomeManager e precarica in VRAM tutte le texture dei biomi all'avvio
 void biome_manager_init(BiomeManager *bm);
 
-// Commuta all'istante tra i due biomi in tempo O(1) senza allocazioni o I/O a runtime
+// Commuta all'istante tra i biomi in tempo O(1) senza allocazioni o I/O a runtime
 void biome_manager_toggle(BiomeManager *bm);
+
+// Imposta direttamente il bioma corrispondente alla zona specificata
+void biome_manager_set_zone(BiomeManager *bm, int zone_id);
 
 // Restituisce i dati del bioma correntemente attivo
 const BiomeData* biome_manager_get_current(const BiomeManager *bm);

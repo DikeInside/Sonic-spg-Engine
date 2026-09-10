@@ -3,8 +3,11 @@
 #include "audio_manager.h"
 #include "physics_constants.h"
 #include "sonic_math.h"
+#include "score_system.h"
+#include "objects.h"
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -12,9 +15,12 @@
 
 void enemies_init(EnemyList *list) {
     if (!list) return;
+    memset(list, 0, sizeof(EnemyList));
     list->enemy_count = 0;
     list->explosion_count = 0;
     list->ring_count = 0;
+    list->projectile_count = 0;
+    list->combo_count = 0;
     for (int i = 0; i < MAX_ENEMIES; i++) {
         list->enemies[i].alive = false;
     }
@@ -23,6 +29,24 @@ void enemies_init(EnemyList *list) {
     }
     for (int i = 0; i < MAX_SCATTERED_RINGS; i++) {
         list->rings[i].active = false;
+    }
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        list->projectiles[i].active = false;
+    }
+}
+
+void enemies_spawn_projectile(EnemyList *list, float x, float y, float vx, float vy) {
+    if (!list) return;
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        if (!list->projectiles[i].active) {
+            list->projectiles[i].x = x;
+            list->projectiles[i].y = y;
+            list->projectiles[i].vx = vx;
+            list->projectiles[i].vy = vy;
+            list->projectiles[i].timer = 0.0f;
+            list->projectiles[i].active = true;
+            return;
+        }
     }
 }
 
@@ -44,117 +68,120 @@ static void add_enemy(EnemyList *list, EnemyType type, float x, float y, float m
     e->anim_frame = 0;
 }
 
+void enemies_add(EnemyList *list, EnemyType type, float x, float y, float min_x, float max_x) {
+    float default_vx = 1.0f;
+    if (type == ENEMY_BUZZ_BOMBER) default_vx = 1.5f;
+    else if (type == ENEMY_CHOPPER) default_vx = 0.0f;
+    else if (type == ENEMY_CRABMEAT) default_vx = 0.7f;
+    add_enemy(list, type, x, y, min_x, max_x, default_vx);
+}
+
 void enemies_init_for_zone(EnemyList *list, int zone_id) {
     enemies_init(list);
 
-    switch (zone_id) {
-        case 0: // ZONE_1_GREEN_COAST (3600 px) - Motobug & Buzz Bomber
-            add_enemy(list, ENEMY_MOTOBUG, 380.0f, 381.0f - 14.0f, 260.0f, 520.0f, 1.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 600.0f, 300.0f, 500.0f, 750.0f, 1.4f);
-            add_enemy(list, ENEMY_MOTOBUG, 1050.0f, 550.0f - 14.0f, 1000.0f, 1140.0f, -0.9f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1450.0f, 350.0f, 1380.0f, 1600.0f, 1.5f);
-            add_enemy(list, ENEMY_MOTOBUG, 1720.0f, 428.0f - 14.0f, 1650.0f, 1800.0f, 1.1f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2350.0f, 340.0f, 2260.0f, 2480.0f, -1.3f);
-            add_enemy(list, ENEMY_MOTOBUG, 2700.0f, 428.0f - 14.0f, 2580.0f, 2850.0f, 1.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3150.0f, 330.0f, 3050.0f, 3300.0f, 1.6f);
-            add_enemy(list, ENEMY_MOTOBUG, 3400.0f, 428.0f - 14.0f, 3320.0f, 3520.0f, -1.0f);
-            break;
+    // Distribute 25-30 enemies across 3 expansive sections (0-4500, 4500-9000, 9000-13500 px)
+    for (int sec = 0; sec < 3; sec++) {
+        float bx = (float)sec * 4500.0f;
 
-        case 1: // ZONE_2_NEON_METRO (3800 px) - Buzz Bomber & Motobug
-            add_enemy(list, ENEMY_MOTOBUG, 350.0f, 420.0f - 14.0f, 200.0f, 500.0f, 1.2f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 550.0f, 320.0f, 450.0f, 700.0f, 1.6f);
-            add_enemy(list, ENEMY_MOTOBUG, 850.0f, 420.0f - 14.0f, 720.0f, 980.0f, -1.1f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1200.0f, 300.0f, 1050.0f, 1350.0f, 1.8f);
-            add_enemy(list, ENEMY_MOTOBUG, 1600.0f, 420.0f - 14.0f, 1480.0f, 1750.0f, 1.3f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2200.0f, 310.0f, 2050.0f, 2350.0f, -1.7f);
-            add_enemy(list, ENEMY_MOTOBUG, 2600.0f, 420.0f - 14.0f, 2450.0f, 2780.0f, 1.2f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2950.0f, 310.0f, 2820.0f, 3100.0f, 1.5f);
-            add_enemy(list, ENEMY_MOTOBUG, 3300.0f, 420.0f - 14.0f, 3180.0f, 3450.0f, -1.2f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3550.0f, 320.0f, 3420.0f, 3680.0f, 1.5f);
-            break;
+        switch (zone_id) {
+            case 0: // ZONE_1_GREEN_COAST: Motobugs, Buzz Bombers & Crabmeats
+                add_enemy(list, ENEMY_MOTOBUG, bx + 380.0f, 381.0f - 14.0f, bx + 260.0f, bx + 520.0f, 1.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 650.0f, 300.0f, bx + 500.0f, bx + 800.0f, 1.4f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1100.0f, 428.0f - 14.0f, bx + 950.0f, bx + 1250.0f, 0.7f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 1550.0f, 320.0f, bx + 1400.0f, bx + 1700.0f, 1.5f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 1850.0f, 428.0f - 14.0f, bx + 1700.0f, bx + 2000.0f, -1.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 2450.0f, 310.0f, bx + 2300.0f, bx + 2600.0f, -1.3f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 2900.0f, 428.0f - 14.0f, bx + 2750.0f, bx + 3050.0f, -0.7f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 3350.0f, 428.0f - 14.0f, bx + 3200.0f, bx + 3500.0f, 1.1f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 3800.0f, 330.0f, bx + 3650.0f, bx + 3950.0f, 1.6f);
+                break;
 
-        case 2: // ZONE_3_MARBLE_RUINS (3600 px) - Chopper & Motobug
-            add_enemy(list, ENEMY_MOTOBUG, 400.0f, 400.0f - 14.0f, 250.0f, 550.0f, 1.0f);
-            add_enemy(list, ENEMY_CHOPPER, 750.0f, 420.0f, 750.0f, 750.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 1050.0f, 400.0f - 14.0f, 920.0f, 1200.0f, -1.1f);
-            add_enemy(list, ENEMY_CHOPPER, 1380.0f, 430.0f, 1380.0f, 1380.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 1700.0f, 400.0f - 14.0f, 1580.0f, 1850.0f, 1.0f);
-            add_enemy(list, ENEMY_CHOPPER, 2100.0f, 420.0f, 2100.0f, 2100.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 2500.0f, 400.0f - 14.0f, 2380.0f, 2680.0f, -1.0f);
-            add_enemy(list, ENEMY_CHOPPER, 2850.0f, 430.0f, 2850.0f, 2850.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 3200.0f, 400.0f - 14.0f, 3080.0f, 3350.0f, 1.1f);
-            break;
+            case 1: // ZONE_2_NEON_METRO: High-speed Cyber Buzz Bombers & Motobugs
+                add_enemy(list, ENEMY_MOTOBUG, bx + 350.0f, 420.0f - 14.0f, bx + 200.0f, bx + 500.0f, 1.3f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 600.0f, 310.0f, bx + 450.0f, bx + 750.0f, 1.7f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1050.0f, 420.0f - 14.0f, bx + 900.0f, bx + 1200.0f, 0.8f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 1500.0f, 290.0f, bx + 1350.0f, bx + 1650.0f, -1.8f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 1900.0f, 420.0f - 14.0f, bx + 1750.0f, bx + 2050.0f, -1.2f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 2500.0f, 300.0f, bx + 2350.0f, bx + 2650.0f, 1.6f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 3000.0f, 420.0f - 14.0f, bx + 2850.0f, bx + 3150.0f, -0.8f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 3400.0f, 420.0f - 14.0f, bx + 3250.0f, bx + 3550.0f, 1.2f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 3850.0f, 290.0f, bx + 3700.0f, bx + 4000.0f, -1.7f);
+                break;
 
-        case 3: // ZONE_4_HYDRO_CAVERN (3800 px) - Chopper & Buzz Bomber
-            add_enemy(list, ENEMY_CHOPPER, 450.0f, 450.0f, 450.0f, 450.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 680.0f, 320.0f, 550.0f, 820.0f, 1.4f);
-            add_enemy(list, ENEMY_CHOPPER, 950.0f, 460.0f, 950.0f, 950.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1300.0f, 310.0f, 1150.0f, 1450.0f, -1.5f);
-            add_enemy(list, ENEMY_CHOPPER, 1650.0f, 450.0f, 1650.0f, 1650.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2050.0f, 300.0f, 1900.0f, 2220.0f, 1.6f);
-            add_enemy(list, ENEMY_CHOPPER, 2450.0f, 460.0f, 2450.0f, 2450.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2850.0f, 310.0f, 2700.0f, 3000.0f, -1.4f);
-            add_enemy(list, ENEMY_CHOPPER, 3250.0f, 450.0f, 3250.0f, 3250.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3500.0f, 320.0f, 3380.0f, 3650.0f, 1.5f);
-            break;
+            case 2: // ZONE_3_MARBLE_RUINS: Crypt Choppers & Ancient Guardians
+                add_enemy(list, ENEMY_MOTOBUG, bx + 400.0f, 400.0f - 14.0f, bx + 250.0f, bx + 550.0f, 1.0f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 780.0f, 430.0f, bx + 780.0f, bx + 780.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1150.0f, 400.0f - 14.0f, bx + 1000.0f, bx + 1300.0f, 0.7f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 1550.0f, 430.0f, bx + 1550.0f, bx + 1550.0f, 0.0f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 1950.0f, 400.0f - 14.0f, bx + 1800.0f, bx + 2100.0f, -1.0f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 2400.0f, 430.0f, bx + 2400.0f, bx + 2400.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 2850.0f, 400.0f - 14.0f, bx + 2700.0f, bx + 3000.0f, -0.7f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 3300.0f, 430.0f, bx + 3300.0f, bx + 3300.0f, 0.0f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 3700.0f, 400.0f - 14.0f, bx + 3550.0f, bx + 3850.0f, 1.1f);
+                break;
 
-        case 4: // ZONE_5_CASINO_CARNIVAL (4000 px) - Motobug & Buzz Bomber
-            add_enemy(list, ENEMY_MOTOBUG, 380.0f, 410.0f - 14.0f, 240.0f, 520.0f, 1.3f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 620.0f, 290.0f, 500.0f, 750.0f, 1.7f);
-            add_enemy(list, ENEMY_MOTOBUG, 950.0f, 410.0f - 14.0f, 800.0f, 1100.0f, -1.2f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1350.0f, 280.0f, 1200.0f, 1500.0f, 1.8f);
-            add_enemy(list, ENEMY_MOTOBUG, 1750.0f, 410.0f - 14.0f, 1600.0f, 1920.0f, 1.4f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2150.0f, 290.0f, 2000.0f, 2300.0f, -1.6f);
-            add_enemy(list, ENEMY_MOTOBUG, 2600.0f, 410.0f - 14.0f, 2450.0f, 2780.0f, 1.3f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3050.0f, 290.0f, 2900.0f, 3200.0f, 1.7f);
-            add_enemy(list, ENEMY_MOTOBUG, 3450.0f, 410.0f - 14.0f, 3300.0f, 3620.0f, -1.4f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3750.0f, 290.0f, 3600.0f, 3880.0f, 1.6f);
-            break;
+            case 3: // ZONE_4_HYDRO_CAVERN: Submerged Choppers & Grotto Buzzers
+                add_enemy(list, ENEMY_CHOPPER, bx + 450.0f, 450.0f, bx + 450.0f, bx + 450.0f, 0.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 750.0f, 310.0f, bx + 600.0f, bx + 900.0f, 1.5f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1200.0f, 420.0f - 14.0f, bx + 1050.0f, bx + 1350.0f, 0.7f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 1650.0f, 450.0f, bx + 1650.0f, bx + 1650.0f, 0.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 2100.0f, 300.0f, bx + 1950.0f, bx + 2250.0f, -1.6f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 2600.0f, 450.0f, bx + 2600.0f, bx + 2600.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 3050.0f, 420.0f - 14.0f, bx + 2900.0f, bx + 3200.0f, -0.7f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 3450.0f, 450.0f, bx + 3450.0f, bx + 3450.0f, 0.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 3850.0f, 310.0f, bx + 3700.0f, bx + 4000.0f, 1.5f);
+                break;
 
-        case 5: // ZONE_6_SKY_SANCTUARY (4000 px) - Buzz Bomber & Chopper
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 400.0f, 280.0f, 250.0f, 550.0f, 1.6f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 750.0f, 270.0f, 600.0f, 900.0f, -1.7f);
-            add_enemy(list, ENEMY_CHOPPER, 1100.0f, 430.0f, 1100.0f, 1100.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1450.0f, 260.0f, 1300.0f, 1620.0f, 1.8f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1850.0f, 280.0f, 1700.0f, 2000.0f, -1.6f);
-            add_enemy(list, ENEMY_CHOPPER, 2250.0f, 430.0f, 2250.0f, 2250.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2650.0f, 270.0f, 2500.0f, 2820.0f, 1.7f);
-            add_enemy(list, ENEMY_CHOPPER, 3050.0f, 430.0f, 3050.0f, 3050.0f, 0.0f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3450.0f, 260.0f, 3300.0f, 3620.0f, -1.8f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3750.0f, 280.0f, 3600.0f, 3900.0f, 1.6f);
-            break;
+            case 4: // ZONE_5_CASINO_CARNIVAL: Pinball Sentries & Speed Drones
+                add_enemy(list, ENEMY_MOTOBUG, bx + 400.0f, 410.0f - 14.0f, bx + 250.0f, bx + 550.0f, 1.2f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 700.0f, 280.0f, bx + 550.0f, bx + 850.0f, 1.8f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1150.0f, 410.0f - 14.0f, bx + 1000.0f, bx + 1300.0f, 0.8f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 1600.0f, 270.0f, bx + 1450.0f, bx + 1750.0f, -1.7f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 2050.0f, 410.0f - 14.0f, bx + 1900.0f, bx + 2200.0f, -1.3f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 2550.0f, 280.0f, bx + 2400.0f, bx + 2700.0f, 1.7f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 3000.0f, 410.0f - 14.0f, bx + 2850.0f, bx + 3150.0f, -0.8f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 3450.0f, 410.0f - 14.0f, bx + 3300.0f, bx + 3600.0f, 1.3f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 3900.0f, 280.0f, bx + 3750.0f, bx + 4050.0f, 1.6f);
+                break;
 
-        case 6: // ZONE_7_MAGMA_FOUNDRY (3800 px) - Motobug & Chopper (Lava Jumper)
-            add_enemy(list, ENEMY_MOTOBUG, 380.0f, 410.0f - 14.0f, 240.0f, 520.0f, 1.2f);
-            add_enemy(list, ENEMY_CHOPPER, 700.0f, 440.0f, 700.0f, 700.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 1050.0f, 410.0f - 14.0f, 900.0f, 1200.0f, -1.3f);
-            add_enemy(list, ENEMY_CHOPPER, 1400.0f, 440.0f, 1400.0f, 1400.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 1750.0f, 410.0f - 14.0f, 1600.0f, 1920.0f, 1.2f);
-            add_enemy(list, ENEMY_CHOPPER, 2150.0f, 440.0f, 2150.0f, 2150.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 2550.0f, 410.0f - 14.0f, 2400.0f, 2720.0f, -1.4f);
-            add_enemy(list, ENEMY_CHOPPER, 2950.0f, 440.0f, 2950.0f, 2950.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 3350.0f, 410.0f - 14.0f, 3200.0f, 3500.0f, 1.3f);
-            add_enemy(list, ENEMY_CHOPPER, 3600.0f, 440.0f, 3600.0f, 3600.0f, 0.0f);
-            break;
+            case 5: // ZONE_6_SKY_SANCTUARY: Cloud patrols & Aerial Choppers
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 450.0f, 260.0f, bx + 300.0f, bx + 600.0f, 1.6f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 850.0f, 410.0f, bx + 850.0f, bx + 850.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1250.0f, 360.0f - 14.0f, bx + 1100.0f, bx + 1400.0f, 0.7f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 1700.0f, 250.0f, bx + 1550.0f, bx + 1850.0f, -1.8f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 2150.0f, 410.0f, bx + 2150.0f, bx + 2150.0f, 0.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 2600.0f, 260.0f, bx + 2450.0f, bx + 2750.0f, 1.7f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 3050.0f, 360.0f - 14.0f, bx + 2900.0f, bx + 3200.0f, -0.7f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 3500.0f, 410.0f, bx + 3500.0f, bx + 3500.0f, 0.0f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 3900.0f, 250.0f, bx + 3750.0f, bx + 4050.0f, -1.7f);
+                break;
 
-        case 7: // ZONE_8_CYBER_FORTRESS (4200 px) - Massima densita' nemici (15 nemici)
-        default:
-            add_enemy(list, ENEMY_MOTOBUG, 300.0f, 410.0f - 14.0f, 180.0f, 450.0f, 1.4f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 550.0f, 280.0f, 420.0f, 680.0f, 1.8f);
-            add_enemy(list, ENEMY_CHOPPER, 800.0f, 430.0f, 800.0f, 800.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 1050.0f, 410.0f - 14.0f, 920.0f, 1200.0f, -1.5f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 1350.0f, 270.0f, 1200.0f, 1500.0f, 1.9f);
-            add_enemy(list, ENEMY_CHOPPER, 1600.0f, 430.0f, 1600.0f, 1600.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 1900.0f, 410.0f - 14.0f, 1750.0f, 2050.0f, 1.5f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 2200.0f, 280.0f, 2050.0f, 2350.0f, -1.8f);
-            add_enemy(list, ENEMY_CHOPPER, 2500.0f, 430.0f, 2500.0f, 2500.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 2800.0f, 410.0f - 14.0f, 2650.0f, 2980.0f, 1.6f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3100.0f, 270.0f, 2950.0f, 3280.0f, 1.9f);
-            add_enemy(list, ENEMY_CHOPPER, 3350.0f, 430.0f, 3350.0f, 3350.0f, 0.0f);
-            add_enemy(list, ENEMY_MOTOBUG, 3600.0f, 410.0f - 14.0f, 3450.0f, 3750.0f, -1.5f);
-            add_enemy(list, ENEMY_BUZZ_BOMBER, 3850.0f, 280.0f, 3700.0f, 4000.0f, 2.0f);
-            add_enemy(list, ENEMY_CHOPPER, 4050.0f, 430.0f, 4050.0f, 4050.0f, 0.0f);
-            break;
+            case 6: // ZONE_7_MAGMA_FOUNDRY: Lava Jumpers & Industrial Crabmeats
+                add_enemy(list, ENEMY_MOTOBUG, bx + 400.0f, 410.0f - 14.0f, bx + 250.0f, bx + 550.0f, 1.2f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 800.0f, 440.0f, bx + 800.0f, bx + 800.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1200.0f, 410.0f - 14.0f, bx + 1050.0f, bx + 1350.0f, 0.8f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 1600.0f, 440.0f, bx + 1600.0f, bx + 1600.0f, 0.0f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 2000.0f, 410.0f - 14.0f, bx + 1850.0f, bx + 2150.0f, -1.3f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 2500.0f, 440.0f, bx + 2500.0f, bx + 2500.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 2950.0f, 410.0f - 14.0f, bx + 2800.0f, bx + 3100.0f, -0.8f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 3400.0f, 440.0f, bx + 3400.0f, bx + 3400.0f, 0.0f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 3800.0f, 410.0f - 14.0f, bx + 3650.0f, bx + 3950.0f, 1.4f);
+                break;
+
+            case 7: // ZONE_8_CYBER_FORTRESS: Full Defense Array (All 4 Archetypes)
+            default:
+                add_enemy(list, ENEMY_MOTOBUG, bx + 350.0f, 410.0f - 14.0f, bx + 200.0f, bx + 500.0f, 1.5f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 650.0f, 270.0f, bx + 500.0f, bx + 800.0f, 1.9f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 1050.0f, 430.0f, bx + 1050.0f, bx + 1050.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 1450.0f, 410.0f - 14.0f, bx + 1300.0f, bx + 1600.0f, 0.9f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 1900.0f, 260.0f, bx + 1750.0f, bx + 2050.0f, -1.9f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 2350.0f, 410.0f - 14.0f, bx + 2200.0f, bx + 2500.0f, -1.5f);
+                add_enemy(list, ENEMY_CHOPPER, bx + 2750.0f, 430.0f, bx + 2750.0f, bx + 2750.0f, 0.0f);
+                add_enemy(list, ENEMY_CRABMEAT, bx + 3150.0f, 410.0f - 14.0f, bx + 3000.0f, bx + 3300.0f, -0.9f);
+                add_enemy(list, ENEMY_BUZZ_BOMBER, bx + 3600.0f, 270.0f, bx + 3450.0f, bx + 3750.0f, 2.0f);
+                add_enemy(list, ENEMY_MOTOBUG, bx + 3950.0f, 410.0f - 14.0f, bx + 3800.0f, bx + 4100.0f, 1.6f);
+                break;
+        }
     }
 }
 
@@ -216,6 +243,11 @@ void enemies_update(EnemyList *list, Player *player, Level *level, float dt) {
     float py2 = player->y + ph * 0.5f;
 
     bool attacking = player->jumping || player->rolling || player->spindash;
+
+    // Reset combo counter when Sonic is on the ground
+    if (player->grounded) {
+        list->combo_count = 0;
+    }
 
     // 1. Update enemies & collision
     for (int i = 0; i < list->enemy_count; i++) {
@@ -280,10 +312,39 @@ void enemies_update(EnemyList *list, Player *player, Level *level, float dt) {
                 e->anim_frame = (e->anim_frame + 1) % 2;
             }
         }
+        else if (e->type == ENEMY_CRABMEAT) {
+            e->timer += dt;
+            if (e->timer < 2.0f) {
+                // Patrol walking
+                e->x += e->vx;
+                if (e->vx > 0.0f && e->x >= e->max_x) {
+                    e->x = e->max_x;
+                    e->vx = -e->vx;
+                    e->facing_right = false;
+                } else if (e->vx < 0.0f && e->x <= e->min_x) {
+                    e->x = e->min_x;
+                    e->vx = -e->vx;
+                    e->facing_right = true;
+                }
+                e->anim_timer += dt;
+                if (e->anim_timer >= 0.14f) {
+                    e->anim_timer = 0.0f;
+                    e->anim_frame = (e->anim_frame + 1) % 4;
+                }
+            } else if (e->timer >= 2.0f && e->timer < 2.8f) {
+                // Stop and fire dual angled projectiles
+                if (e->timer - dt < 2.2f && e->timer >= 2.2f) {
+                    enemies_spawn_projectile(list, e->x - 12.0f, e->y - 8.0f, -1.8f, -4.2f);
+                    enemies_spawn_projectile(list, e->x + 12.0f, e->y - 8.0f, 1.8f, -4.2f);
+                }
+            } else {
+                e->timer = 0.0f;
+            }
+        }
 
         // Enemy Hitbox
-        float ew = (e->type == ENEMY_BUZZ_BOMBER) ? 32.0f : (e->type == ENEMY_CHOPPER ? 26.0f : 34.0f);
-        float eh = (e->type == ENEMY_BUZZ_BOMBER) ? 22.0f : (e->type == ENEMY_CHOPPER ? 30.0f : 26.0f);
+        float ew = (e->type == ENEMY_BUZZ_BOMBER) ? 32.0f : (e->type == ENEMY_CHOPPER ? 26.0f : (e->type == ENEMY_CRABMEAT ? 36.0f : 34.0f));
+        float eh = (e->type == ENEMY_BUZZ_BOMBER) ? 22.0f : (e->type == ENEMY_CHOPPER ? 30.0f : (e->type == ENEMY_CRABMEAT ? 28.0f : 26.0f));
         float ex1 = e->x - ew * 0.5f;
         float ex2 = e->x + ew * 0.5f;
         float ey1 = e->y - eh * 0.5f;
@@ -296,8 +357,11 @@ void enemies_update(EnemyList *list, Player *player, Level *level, float dt) {
                 e->alive = false;
                 enemies_spawn_explosion(list, e->x, e->y);
                 audio_manager_play_sfx(SFX_EXPLOSION);
+                list->combo_count++;
+                int pts = score_get_combo_points(list->combo_count);
                 if (level) {
-                    level->score += 200;
+                    level->score += pts;
+                    popup_add(&level->popups, e->x, e->y - 12.0f, pts);
                 }
                 player->vy = -4.0f;
                 player->grounded = false;
@@ -321,12 +385,19 @@ void enemies_update(EnemyList *list, Player *player, Level *level, float dt) {
                         audio_manager_play_sfx(SFX_HURT);
                         player->invuln_timer = 2.0f;
                     } else {
-                        // rings == 0: Player death & respawn at starting position
+                        // rings == 0: Player death & respawn at checkpoint or starting position
+                        float rx = 100.0f;
+                        float ry = DEFAULT_FLOOR_Y - PLAYER_HALF_HEIGHT;
                         if (level) {
-                            player_init(player, level->start_x, level->start_y);
-                        } else {
-                            player_init(player, 100.0f, DEFAULT_FLOOR_Y - PLAYER_HALF_HEIGHT);
+                            if (level->spawn_x > 0.0f) {
+                                rx = level->spawn_x;
+                                ry = level->spawn_y;
+                            } else {
+                                rx = level->start_x;
+                                ry = level->start_y;
+                            }
                         }
+                        player_init(player, rx, ry);
                         audio_manager_play_sfx(SFX_HURT);
                     }
                 }
@@ -344,7 +415,58 @@ void enemies_update(EnemyList *list, Player *player, Level *level, float dt) {
         }
     }
 
-    // 3. Update scattered rings
+    // 3. Update projectiles & collision
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        EnemyProjectile *p = &list->projectiles[i];
+        if (!p->active) continue;
+
+        p->x += p->vx;
+        p->y += p->vy;
+        p->vy += 0.20f; // Gravity
+        p->timer += dt;
+
+        if (p->timer >= 3.5f || p->y > 1000.0f) {
+            p->active = false;
+            continue;
+        }
+
+        // Check collision with Sonic
+        if (px1 < p->x + 6.0f && px2 > p->x - 6.0f && py1 < p->y + 6.0f && py2 > p->y - 6.0f) {
+            if (player->invuln_timer <= 0.0f) {
+                int rings = level ? level->rings : 0;
+                if (rings > 0) {
+                    player->vx = player->facing_right ? -3.0f : 3.0f;
+                    player->vy = -4.0f;
+                    player->ground_speed = player->vx;
+                    player->grounded = false;
+                    enemies_scatter_rings(list, player->x, player->y, rings);
+                    if (level) {
+                        level->rings = 0;
+                        level->rings_collected = 0;
+                    }
+                    audio_manager_play_sfx(SFX_HURT);
+                    player->invuln_timer = 2.0f;
+                } else {
+                    float rx = 100.0f;
+                    float ry = DEFAULT_FLOOR_Y - PLAYER_HALF_HEIGHT;
+                    if (level) {
+                        if (level->spawn_x > 0.0f) {
+                            rx = level->spawn_x;
+                            ry = level->spawn_y;
+                        } else {
+                            rx = level->start_x;
+                            ry = level->start_y;
+                        }
+                    }
+                    player_init(player, rx, ry);
+                    audio_manager_play_sfx(SFX_HURT);
+                }
+                p->active = false;
+            }
+        }
+    }
+
+    // 4. Update scattered rings
     for (int i = 0; i < MAX_SCATTERED_RINGS; i++) {
         ScatteredRing *sr = &list->rings[i];
         if (!sr->active) continue;
@@ -474,6 +596,53 @@ void enemies_draw(const EnemyList *list) {
                          (Vector2){ x - 1.0f, y - 19.0f },
                          CLITERAL(Color){ 245, 235, 205, 255 });
         }
+        else if (e->type == ENEMY_CRABMEAT) {
+            // Crabmeat pixel art rendering
+            // Main carapace (crimson red)
+            DrawEllipse((int)x, (int)(y - 2.0f), 16.0f, 10.0f, CLITERAL(Color){ 220, 35, 35, 255 });
+            DrawEllipseLines((int)x, (int)(y - 2.0f), 16.0f, 10.0f, CLITERAL(Color){ 120, 15, 15, 255 });
+
+            // Grey mechanical underbelly
+            DrawEllipse((int)x, (int)(y + 2.0f), 10.0f, 5.0f, CLITERAL(Color){ 190, 195, 205, 255 });
+            DrawEllipseLines((int)x, (int)(y + 2.0f), 10.0f, 5.0f, DARKGRAY);
+
+            // Stalk eyes
+            DrawLine((int)(x - 6.0f), (int)(y - 6.0f), (int)(x - 8.0f), (int)(y - 12.0f), DARKGRAY);
+            DrawLine((int)(x + 6.0f), (int)(y - 6.0f), (int)(x + 8.0f), (int)(y - 12.0f), DARKGRAY);
+            DrawCircle((int)(x - 8.0f), (int)(y - 12.0f), 3.5f, WHITE);
+            DrawCircle((int)(x + 8.0f), (int)(y - 12.0f), 3.5f, WHITE);
+            DrawCircle((int)(x - 8.0f), (int)(y - 12.0f), 1.8f, BLACK);
+            DrawCircle((int)(x + 8.0f), (int)(y - 12.0f), 1.8f, BLACK);
+
+            // Pincers / Claws
+            float claw_off_y = (e->timer >= 2.0f && e->timer < 2.8f) ? -4.0f : 0.0f;
+            // Left claw
+            DrawCircle((int)(x - 14.0f), (int)(y - 2.0f + claw_off_y), 5.5f, RED);
+            DrawCircleLines((int)(x - 14.0f), (int)(y - 2.0f + claw_off_y), 5.5f, MAROON);
+            DrawLine((int)(x - 17.0f), (int)(y - 5.0f + claw_off_y), (int)(x - 12.0f), (int)(y - 2.0f + claw_off_y), BLACK);
+            // Right claw
+            DrawCircle((int)(x + 14.0f), (int)(y - 2.0f + claw_off_y), 5.5f, RED);
+            DrawCircleLines((int)(x + 14.0f), (int)(y - 2.0f + claw_off_y), 5.5f, MAROON);
+            DrawLine((int)(x + 17.0f), (int)(y - 5.0f + claw_off_y), (int)(x + 12.0f), (int)(y - 2.0f + claw_off_y), BLACK);
+
+            // Walking legs (3 per side)
+            for (int leg = -1; leg <= 1; leg++) {
+                float leg_x_left = x - 10.0f + (float)leg * 4.0f;
+                float leg_x_right = x + 10.0f + (float)leg * 4.0f;
+                float leg_tip_y = y + 9.0f + ((e->anim_frame + leg) % 2 == 0 ? 2.0f : 0.0f);
+                DrawLine((int)leg_x_left, (int)(y + 4.0f), (int)(leg_x_left - 4.0f), (int)leg_tip_y, DARKGRAY);
+                DrawLine((int)leg_x_right, (int)(y + 4.0f), (int)(leg_x_right + 4.0f), (int)leg_tip_y, DARKGRAY);
+            }
+        }
+    }
+
+    // Draw projectiles
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        const EnemyProjectile *p = &list->projectiles[i];
+        if (!p->active) continue;
+        DrawCircle((int)p->x, (int)p->y, 5.0f, ORANGE);
+        DrawCircle((int)p->x, (int)p->y, 3.0f, YELLOW);
+        DrawCircle((int)p->x, (int)p->y, 1.5f, WHITE);
     }
 
     // Draw explosion effects

@@ -2,6 +2,8 @@
 #include "audio_manager.h"
 #include "sonic_math.h"
 #include "physics_constants.h"
+#include "score_system.h"
+#include "objects.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -38,6 +40,18 @@ static void add_bumper(Level *lvl, float x, float y, float radius) {
     b->hit_timer = 0.0f;
 }
 
+static void add_spring(Level *lvl, float x, float y, SpringType type) {
+    spring_add(&lvl->springs, x, y, type);
+}
+
+static void add_spike(Level *lvl, float x, float y, float w, float h, SpikeType type) {
+    spike_add(&lvl->spikes, x, y, w, h, type);
+}
+
+static void add_starpost(Level *lvl, float x, float y) {
+    starpost_add(&lvl->starposts, x, y);
+}
+
 void level_init(Level *lvl, int zone_id) {
     if (!lvl) return;
     if (zone_id < 0 || zone_id >= ZONE_COUNT) zone_id = 0;
@@ -54,383 +68,154 @@ void level_init(Level *lvl, int zone_id) {
     lvl->finish_timer = 0.0f;
 
     terrain_clear(&lvl->terrain);
-
-    // ========================================================================
-    // ZONE 1: GREEN COAST ZONE (3600 px)
-    // ========================================================================
-    if (zone_id == ZONE_1_GREEN_COAST) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 381.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 3600.0f;
-        lvl->terrain.default_floor_y = 428.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 381.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 381.0f, 700.0f, 381.0f, 0);
-
-        float slope_down_end_x = 700.0f + (169.0f / 0.577350269f); // ~992.72f
-        terrain_add_segment(&lvl->terrain, 700.0f, 381.0f, slope_down_end_x, 550.0f, 0);
-        terrain_add_segment(&lvl->terrain, slope_down_end_x, 550.0f, 1150.0f, 550.0f, 0);
-
-        float slope_up_end_x = 1150.0f + (122.0f / 0.577350269f); // ~1361.31f
-        terrain_add_segment(&lvl->terrain, 1150.0f, 550.0f, slope_up_end_x, 428.0f, 0);
-
-        float loop_cx = 2000.0f;
-        float loop_cy = 300.0f;
-        float loop_r  = 128.0f;
-        float underpass_start = loop_cx - loop_r - 50.0f;
-        float underpass_end   = loop_cx + loop_r + 50.0f;
-
-        terrain_add_segment(&lvl->terrain, slope_up_end_x, 428.0f, underpass_start, 428.0f, 0);
-        terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
-        terrain_add_segment(&lvl->terrain, underpass_start, 428.0f, underpass_end, 428.0f, 0);
-        terrain_add_segment(&lvl->terrain, underpass_end, 428.0f, 2500.0f, 428.0f, 0);
-
-        terrain_add_segment(&lvl->terrain, 2500.0f, 428.0f, 3200.0f, 428.0f, 0);
-        terrain_add_wall(&lvl->terrain, 3000.0f, 340.0f, 428.0f, 0, 0);
-
-        terrain_add_segment(&lvl->terrain, 3200.0f, 428.0f, 3800.0f, 428.0f, 0);
-        terrain_add_wall(&lvl->terrain, 3750.0f, 100.0f, 428.0f, 1, 0);
-
-        lvl->goal_post.x = 3450.0f;
-        lvl->goal_post.y = 428.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 180.0f + (float)i * 50.0f, 356.0f);
-        for (int i = 1; i <= 5; i++) {
-            float t = (float)i / 6.0f;
-            add_ring(lvl, 700.0f + (slope_down_end_x - 700.0f) * t, 381.0f + (550.0f - 381.0f) * t - 25.0f);
-        }
-        for (int i = 0; i < 4; i++) add_ring(lvl, 1020.0f + (float)i * 40.0f, 525.0f);
-        float r_ring = loop_r - 24.0f;
-        float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
-        for (int i = 0; i < 6; i++) {
-            add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
-        }
-        for (int i = 0; i < 6; i++) add_ring(lvl, 2600.0f + (float)i * 60.0f, 403.0f);
-        for (int i = 0; i < 5; i++) add_ring(lvl, 3200.0f + (float)i * 45.0f, 403.0f);
-    }
-
-    // ========================================================================
-    // ZONE 2: NEON METRO ZONE (3800 px)
-    // ========================================================================
-    else if (zone_id == ZONE_2_NEON_METRO) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 420.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 3800.0f;
-        lvl->terrain.default_floor_y = 420.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 420.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 420.0f, 800.0f, 420.0f, 0);
-
-        // Highway overpass ramp up
-        terrain_add_segment(&lvl->terrain, 800.0f, 420.0f, 1200.0f, 340.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1200.0f, 340.0f, 1500.0f, 340.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1500.0f, 340.0f, 1800.0f, 420.0f, 0);
-
-        float loop_cx = 2200.0f;
-        float loop_cy = 292.0f;
-        float loop_r  = 128.0f;
-        float underpass_start = loop_cx - loop_r - 40.0f;
-        float underpass_end   = loop_cx + loop_r + 40.0f;
-
-        terrain_add_segment(&lvl->terrain, 1800.0f, 420.0f, underpass_start, 420.0f, 0);
-        terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
-        terrain_add_segment(&lvl->terrain, underpass_start, 420.0f, underpass_end, 420.0f, 0);
-        terrain_add_segment(&lvl->terrain, underpass_end, 420.0f, 4000.0f, 420.0f, 0);
-        terrain_add_wall(&lvl->terrain, 3950.0f, 100.0f, 420.0f, 1, 0);
-
-        lvl->goal_post.x = 3650.0f;
-        lvl->goal_post.y = 420.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 200.0f + (float)i * 60.0f, 395.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 1220.0f + (float)i * 45.0f, 315.0f);
-        float r_ring = loop_r - 24.0f;
-        float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
-        for (int i = 0; i < 6; i++) {
-            add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
-        }
-        for (int i = 0; i < 8; i++) add_ring(lvl, 2600.0f + (float)i * 50.0f, 395.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 3300.0f + (float)i * 45.0f, 395.0f);
-    }
-
-    // ========================================================================
-    // ZONE 3: MARBLE RUINS ZONE (3600 px)
-    // ========================================================================
-    else if (zone_id == ZONE_3_MARBLE_RUINS) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 400.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 3600.0f;
-        lvl->terrain.default_floor_y = 400.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 400.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 400.0f, 650.0f, 400.0f, 0);
-
-        // Chasm with Chopper 1
-        terrain_add_segment(&lvl->terrain, 650.0f, 400.0f, 850.0f, 460.0f, 0);
-        terrain_add_segment(&lvl->terrain, 850.0f, 460.0f, 1200.0f, 460.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1200.0f, 460.0f, 1400.0f, 360.0f, 0);
-
-        // Temple upper colonnade
-        terrain_add_segment(&lvl->terrain, 1400.0f, 360.0f, 1900.0f, 360.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1900.0f, 360.0f, 2100.0f, 430.0f, 0);
-
-        // Crypt lower floor
-        terrain_add_segment(&lvl->terrain, 2100.0f, 430.0f, 2700.0f, 430.0f, 0);
-        terrain_add_segment(&lvl->terrain, 2700.0f, 430.0f, 2900.0f, 380.0f, 0);
-        terrain_add_segment(&lvl->terrain, 2900.0f, 380.0f, 3800.0f, 380.0f, 0);
-        terrain_add_wall(&lvl->terrain, 3750.0f, 100.0f, 380.0f, 1, 0);
-
-        lvl->goal_post.x = 3450.0f;
-        lvl->goal_post.y = 380.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 200.0f + (float)i * 50.0f, 375.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 900.0f + (float)i * 45.0f, 435.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 1450.0f + (float)i * 50.0f, 335.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 2200.0f + (float)i * 50.0f, 405.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 3100.0f + (float)i * 50.0f, 355.0f);
-    }
-
-    // ========================================================================
-    // ZONE 4: HYDRO CAVERN ZONE (3800 px)
-    // ========================================================================
-    else if (zone_id == ZONE_4_HYDRO_CAVERN) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 420.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 3800.0f;
-        lvl->terrain.default_floor_y = 420.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 420.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 420.0f, 600.0f, 420.0f, 0);
-
-        // Water basin slope
-        terrain_add_segment(&lvl->terrain, 600.0f, 420.0f, 900.0f, 490.0f, 0);
-        terrain_add_segment(&lvl->terrain, 900.0f, 490.0f, 1300.0f, 490.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1300.0f, 490.0f, 1600.0f, 420.0f, 0);
-
-        // Cavern Loop 360°
-        float loop_cx = 2200.0f;
-        float loop_cy = 300.0f;
-        float loop_r  = 128.0f;
-        float underpass_start = loop_cx - loop_r - 40.0f;
-        float underpass_end   = loop_cx + loop_r + 40.0f;
-
-        terrain_add_segment(&lvl->terrain, 1600.0f, 420.0f, underpass_start, 420.0f, 0);
-        terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
-        terrain_add_segment(&lvl->terrain, underpass_start, 420.0f, underpass_end, 420.0f, 0);
-        terrain_add_segment(&lvl->terrain, underpass_end, 420.0f, 2700.0f, 420.0f, 0);
-
-        // Subterranean reservoir
-        terrain_add_segment(&lvl->terrain, 2700.0f, 420.0f, 3000.0f, 470.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3000.0f, 470.0f, 3400.0f, 470.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3400.0f, 470.0f, 3600.0f, 410.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3600.0f, 410.0f, 4000.0f, 410.0f, 0);
-        terrain_add_wall(&lvl->terrain, 3950.0f, 100.0f, 410.0f, 1, 0);
-
-        lvl->goal_post.x = 3650.0f;
-        lvl->goal_post.y = 410.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 180.0f + (float)i * 45.0f, 395.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 950.0f + (float)i * 50.0f, 465.0f);
-        float r_ring = loop_r - 24.0f;
-        float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
-        for (int i = 0; i < 6; i++) {
-            add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
-        }
-        for (int i = 0; i < 8; i++) add_ring(lvl, 3050.0f + (float)i * 40.0f, 445.0f);
-    }
-
-    // ========================================================================
-    // ZONE 5: CASINO CARNIVAL ZONE (4000 px) - Bumpers & Springs
-    // ========================================================================
-    else if (zone_id == ZONE_5_CASINO_CARNIVAL) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 410.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 4000.0f;
-        lvl->terrain.default_floor_y = 410.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 410.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 410.0f, 750.0f, 410.0f, 0);
-
-        // Pinball slope up & table
-        terrain_add_segment(&lvl->terrain, 750.0f, 410.0f, 1100.0f, 330.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1100.0f, 330.0f, 1700.0f, 330.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1700.0f, 330.0f, 2000.0f, 410.0f, 0);
-
-        // Second pinball arena
-        terrain_add_segment(&lvl->terrain, 2000.0f, 410.0f, 2400.0f, 410.0f, 0);
-        terrain_add_segment(&lvl->terrain, 2400.0f, 410.0f, 2750.0f, 320.0f, 0);
-        terrain_add_segment(&lvl->terrain, 2750.0f, 320.0f, 3300.0f, 320.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3300.0f, 320.0f, 3550.0f, 410.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3550.0f, 410.0f, 4200.0f, 410.0f, 0);
-        terrain_add_wall(&lvl->terrain, 4150.0f, 100.0f, 410.0f, 1, 0);
-
-        lvl->goal_post.x = 3850.0f;
-        lvl->goal_post.y = 410.0f;
-
-        // BUMPERS in Pinball Arenas
-        add_bumper(lvl, 1300.0f, 280.0f, 18.0f);
-        add_bumper(lvl, 1420.0f, 240.0f, 18.0f);
-        add_bumper(lvl, 1540.0f, 280.0f, 18.0f);
-        add_bumper(lvl, 2200.0f, 360.0f, 18.0f);
-        add_bumper(lvl, 2900.0f, 260.0f, 20.0f);
-        add_bumper(lvl, 3050.0f, 230.0f, 20.0f);
-        add_bumper(lvl, 3200.0f, 260.0f, 20.0f);
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 200.0f + (float)i * 50.0f, 385.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 1250.0f + (float)i * 45.0f, 290.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 2850.0f + (float)i * 50.0f, 280.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 3600.0f + (float)i * 40.0f, 385.0f);
-    }
-
-    // ========================================================================
-    // ZONE 6: SKY SANCTUARY ZONE (4000 px) - Floating Cloud Platforms
-    // ========================================================================
-    else if (zone_id == ZONE_6_SKY_SANCTUARY) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 360.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 4000.0f;
-        lvl->terrain.default_floor_y = 360.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 360.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 360.0f, 650.0f, 360.0f, 0);
-
-        // Cloud staircase up
-        terrain_add_segment(&lvl->terrain, 650.0f, 360.0f, 1000.0f, 280.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1000.0f, 280.0f, 1400.0f, 280.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1400.0f, 280.0f, 1700.0f, 360.0f, 0);
-
-        // Sky loop in open air
-        float loop_cx = 2100.0f;
-        float loop_cy = 232.0f;
-        float loop_r  = 128.0f;
-        float underpass_start = loop_cx - loop_r - 40.0f;
-        float underpass_end   = loop_cx + loop_r + 40.0f;
-
-        terrain_add_segment(&lvl->terrain, 1700.0f, 360.0f, underpass_start, 360.0f, 0);
-        terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
-        terrain_add_segment(&lvl->terrain, underpass_start, 360.0f, underpass_end, 360.0f, 0);
-        terrain_add_segment(&lvl->terrain, underpass_end, 360.0f, 2700.0f, 360.0f, 0);
-
-        terrain_add_segment(&lvl->terrain, 2700.0f, 360.0f, 3100.0f, 300.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3100.0f, 300.0f, 3600.0f, 300.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3600.0f, 300.0f, 3800.0f, 360.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3800.0f, 360.0f, 4200.0f, 360.0f, 0);
-        terrain_add_wall(&lvl->terrain, 4150.0f, 100.0f, 360.0f, 1, 0);
-
-        lvl->goal_post.x = 3850.0f;
-        lvl->goal_post.y = 360.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 200.0f + (float)i * 50.0f, 335.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 1050.0f + (float)i * 45.0f, 255.0f);
-        float r_ring = loop_r - 24.0f;
-        float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
-        for (int i = 0; i < 6; i++) {
-            add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
-        }
-        for (int i = 0; i < 8; i++) add_ring(lvl, 3150.0f + (float)i * 50.0f, 275.0f);
-    }
-
-    // ========================================================================
-    // ZONE 7: MAGMA FOUNDRY ZONE (3800 px) - Lava Pits & Choppers
-    // ========================================================================
-    else if (zone_id == ZONE_7_MAGMA_FOUNDRY) {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 410.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 3800.0f;
-        lvl->terrain.default_floor_y = 410.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 410.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 410.0f, 650.0f, 410.0f, 0);
-
-        // Lava pit 1
-        terrain_add_segment(&lvl->terrain, 650.0f, 410.0f, 850.0f, 470.0f, 0);
-        terrain_add_segment(&lvl->terrain, 850.0f, 470.0f, 1250.0f, 470.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1250.0f, 470.0f, 1450.0f, 390.0f, 0);
-
-        // Upper catwalk
-        terrain_add_segment(&lvl->terrain, 1450.0f, 390.0f, 2000.0f, 390.0f, 0);
-
-        // Lava pit 2
-        terrain_add_segment(&lvl->terrain, 2000.0f, 390.0f, 2250.0f, 470.0f, 0);
-        terrain_add_segment(&lvl->terrain, 2250.0f, 470.0f, 2650.0f, 470.0f, 0);
-        terrain_add_segment(&lvl->terrain, 2650.0f, 470.0f, 2850.0f, 400.0f, 0);
-
-        terrain_add_segment(&lvl->terrain, 2850.0f, 400.0f, 4000.0f, 400.0f, 0);
-        terrain_add_wall(&lvl->terrain, 3950.0f, 100.0f, 400.0f, 1, 0);
-
-        lvl->goal_post.x = 3650.0f;
-        lvl->goal_post.y = 400.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 180.0f + (float)i * 50.0f, 385.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 900.0f + (float)i * 45.0f, 445.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 1500.0f + (float)i * 50.0f, 365.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 2300.0f + (float)i * 45.0f, 445.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 3000.0f + (float)i * 50.0f, 375.0f);
-    }
-
-    // ========================================================================
-    // ZONE 8: CYBER FORTRESS ZONE (4200 px) - Max Badnik Density
-    // ========================================================================
-    else {
-        lvl->start_x = 100.0f;
-        lvl->start_y = 410.0f - PLAYER_HALF_HEIGHT;
-        lvl->length = 4200.0f;
-        lvl->terrain.default_floor_y = 410.0f;
-
-        terrain_add_wall(&lvl->terrain, -500.0f, 100.0f, 410.0f, -1, 0);
-        terrain_add_segment(&lvl->terrain, -500.0f, 410.0f, 700.0f, 410.0f, 0);
-
-        // Cyber fortress ramps
-        terrain_add_segment(&lvl->terrain, 700.0f, 410.0f, 1050.0f, 320.0f, 0);
-        terrain_add_segment(&lvl->terrain, 1050.0f, 320.0f, 1500.0f, 320.0f, 0);
-        terrain_add_wall(&lvl->terrain, 1400.0f, 250.0f, 320.0f, 0, 0); // Barrier
-        terrain_add_segment(&lvl->terrain, 1500.0f, 320.0f, 1800.0f, 410.0f, 0);
-
-        // Anti-grav Cyber Loop 360°
-        float loop_cx = 2400.0f;
-        float loop_cy = 274.0f;
-        float loop_r  = 136.0f;
-        float underpass_start = loop_cx - loop_r - 40.0f;
-        float underpass_end   = loop_cx + loop_r + 40.0f;
-
-        terrain_add_segment(&lvl->terrain, 1800.0f, 410.0f, underpass_start, 410.0f, 0);
-        terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
-        terrain_add_segment(&lvl->terrain, underpass_start, 410.0f, underpass_end, 410.0f, 0);
-        terrain_add_segment(&lvl->terrain, underpass_end, 410.0f, 3200.0f, 410.0f, 0);
-
-        terrain_add_segment(&lvl->terrain, 3200.0f, 410.0f, 3500.0f, 330.0f, 0);
-        terrain_add_segment(&lvl->terrain, 3500.0f, 330.0f, 4400.0f, 330.0f, 0);
-        terrain_add_wall(&lvl->terrain, 4350.0f, 100.0f, 330.0f, 1, 0);
-
-        lvl->goal_post.x = 4050.0f;
-        lvl->goal_post.y = 330.0f;
-
-        // Rings
-        for (int i = 0; i < 8; i++) add_ring(lvl, 180.0f + (float)i * 50.0f, 385.0f);
-        for (int i = 0; i < 6; i++) add_ring(lvl, 1100.0f + (float)i * 45.0f, 295.0f);
-        float r_ring = loop_r - 24.0f;
-        float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
-        for (int i = 0; i < 6; i++) {
-            add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
-        }
-        for (int i = 0; i < 8; i++) add_ring(lvl, 2700.0f + (float)i * 50.0f, 385.0f);
-        for (int i = 0; i < 8; i++) add_ring(lvl, 3550.0f + (float)i * 45.0f, 305.0f);
-    }
-
-    // Inizializzazione Badniks ed effetti per la zona
-    enemies_init_for_zone(&lvl->enemies, zone_id);
-
-    // Goal Post comune
+    objects_init_lists(&lvl->springs, &lvl->spikes, &lvl->starposts, &lvl->popups);
+
+    float floor_y = 420.0f;
+    if (zone_id == ZONE_1_GREEN_COAST) floor_y = 428.0f;
+    else if (zone_id == ZONE_3_MARBLE_RUINS) floor_y = 400.0f;
+    else if (zone_id == ZONE_5_CASINO_CARNIVAL) floor_y = 410.0f;
+    else if (zone_id == ZONE_6_SKY_SANCTUARY) floor_y = 360.0f;
+    else if (zone_id == ZONE_7_MAGMA_FOUNDRY) floor_y = 410.0f;
+    else if (zone_id == ZONE_8_CYBER_FORTRESS) floor_y = 410.0f;
+
+    lvl->start_x = 100.0f;
+    lvl->start_y = floor_y - PLAYER_HALF_HEIGHT;
+    lvl->spawn_x = lvl->start_x;
+    lvl->spawn_y = lvl->start_y;
+    lvl->length = 14000.0f;
+    lvl->terrain.default_floor_y = floor_y;
+
+    // Boundaries
+    terrain_add_wall(&lvl->terrain, -500.0f, 50.0f, floor_y, -1, 0);
+    terrain_add_wall(&lvl->terrain, 14100.0f, 50.0f, floor_y, 1, 0);
+
+    // Goal Post at end of the 14,000 px level
+    lvl->goal_post.x = 13600.0f;
+    lvl->goal_post.y = floor_y;
     lvl->goal_post.triggered = false;
     lvl->goal_post.spin_timer = 0.0f;
     lvl->goal_post.angle = 0.0f;
     lvl->goal_post.show_sonic = false;
+
+    // Checkpoints: 2 Starposts per zone at ~33% and ~66% of the 14,000 px length
+    add_starpost(lvl, 4600.0f, floor_y);
+    add_starpost(lvl, 9500.0f, floor_y);
+
+    // SECTION 1: INTRO & FIRST 360° LOOP (0 - 4600 px)
+    terrain_add_segment(&lvl->terrain, -500.0f, floor_y, 700.0f, floor_y, 0);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 180.0f + (float)i * 55.0f, floor_y - 25.0f);
+
+    // Speed Valley Dip (700 - 1600 px)
+    float dip_y = floor_y + 110.0f;
+    terrain_add_segment(&lvl->terrain, 700.0f, floor_y, 1000.0f, dip_y, 0);
+    terrain_add_segment(&lvl->terrain, 1000.0f, dip_y, 1300.0f, dip_y, 0);
+    terrain_add_segment(&lvl->terrain, 1300.0f, dip_y, 1600.0f, floor_y, 0);
+    for (int i = 0; i < 6; i++) add_ring(lvl, 1020.0f + (float)i * 45.0f, dip_y - 25.0f);
+    add_spring(lvl, 1260.0f, dip_y, SPRING_YELLOW_RIGHT);
+
+    // 360° Loop at x = 2200
+    float loop_cx = 2200.0f;
+    float loop_cy = floor_y - 128.0f;
+    float loop_r  = 128.0f;
+    float up_start = loop_cx - loop_r - 40.0f;
+    float up_end   = loop_cx + loop_r + 40.0f;
+    terrain_add_segment(&lvl->terrain, 1600.0f, floor_y, up_start, floor_y, 0);
+    terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
+    terrain_add_segment(&lvl->terrain, up_start, floor_y, up_end, floor_y, 0);
+    terrain_add_segment(&lvl->terrain, up_end, floor_y, 2700.0f, floor_y, 0);
+
+    float r_ring = loop_r - 24.0f;
+    float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
+    for (int i = 0; i < 6; i++) {
+        add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
+    }
+
+    // Multi-tier split 1 (2700 - 4600 px)
+    // Low tier: main floor with spike hazard
+    terrain_add_segment(&lvl->terrain, 2700.0f, floor_y, 4600.0f, floor_y, 0);
+    add_spike(lvl, 3400.0f, floor_y - 16.0f, 64.0f, 16.0f, SPIKE_UP);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 2750.0f + (float)i * 50.0f, floor_y - 25.0f);
+
+    // High tier platform (y = floor_y - 130) reached by spring at 2850
+    add_spring(lvl, 2850.0f, floor_y, SPRING_YELLOW_UP);
+    terrain_add_segment(&lvl->terrain, 2920.0f, floor_y - 130.0f, 4300.0f, floor_y - 130.0f, 0);
+    for (int i = 0; i < 12; i++) add_ring(lvl, 3050.0f + (float)i * 80.0f, floor_y - 155.0f);
+    add_spring(lvl, 3800.0f, floor_y - 130.0f, SPRING_YELLOW_RIGHT);
+
+    // SECTION 2: MID-STAGE PLATFORMING & SECOND RAMP (4600 - 9500 px)
+    for (int i = 0; i < 8; i++) add_ring(lvl, 4680.0f + (float)i * 50.0f, floor_y - 25.0f);
+
+    // Rolling hill ramps (5200 - 6600 px)
+    terrain_add_segment(&lvl->terrain, 4600.0f, floor_y, 5200.0f, floor_y, 0);
+    terrain_add_segment(&lvl->terrain, 5200.0f, floor_y, 5600.0f, floor_y - 80.0f, 0);
+    terrain_add_segment(&lvl->terrain, 5600.0f, floor_y - 80.0f, 6200.0f, floor_y - 80.0f, 0);
+    terrain_add_segment(&lvl->terrain, 6200.0f, floor_y - 80.0f, 6600.0f, floor_y, 0);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 5650.0f + (float)i * 55.0f, floor_y - 105.0f);
+    add_spring(lvl, 5700.0f, floor_y - 80.0f, SPRING_RED_RIGHT);
+
+    // Multi-tier split 2 (6600 - 9500 px)
+    terrain_add_segment(&lvl->terrain, 6600.0f, floor_y, 9500.0f, floor_y, 0);
+    add_spike(lvl, 7600.0f, floor_y - 16.0f, 80.0f, 16.0f, SPIKE_UP);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 8200.0f + (float)i * 50.0f, floor_y - 25.0f);
+
+    // High tier suspension route (y = floor_y - 140)
+    add_spring(lvl, 6800.0f, floor_y, SPRING_RED_UP);
+    terrain_add_segment(&lvl->terrain, 6900.0f, floor_y - 140.0f, 9100.0f, floor_y - 140.0f, 0);
+    for (int i = 0; i < 14; i++) add_ring(lvl, 7050.0f + (float)i * 75.0f, floor_y - 165.0f);
+    add_spring(lvl, 8400.0f, floor_y - 140.0f, SPRING_YELLOW_RIGHT);
+
+    // SECTION 3: CLIMAX GAUNTLET & FINAL STRAIGHTAWAY (9500 - 14000 px)
+    for (int i = 0; i < 8; i++) add_ring(lvl, 9580.0f + (float)i * 50.0f, floor_y - 25.0f);
+
+    // Pre-climax speed chasm (10200 - 11400 px)
+    float chasm_y = floor_y + 100.0f;
+    terrain_add_segment(&lvl->terrain, 9500.0f, floor_y, 10200.0f, floor_y, 0);
+    terrain_add_segment(&lvl->terrain, 10200.0f, floor_y, 10500.0f, chasm_y, 0);
+    terrain_add_segment(&lvl->terrain, 10500.0f, chasm_y, 11000.0f, chasm_y, 0);
+    terrain_add_segment(&lvl->terrain, 11000.0f, chasm_y, 11300.0f, floor_y, 0);
+    for (int i = 0; i < 6; i++) add_ring(lvl, 10550.0f + (float)i * 60.0f, chasm_y - 25.0f);
+    add_spring(lvl, 10900.0f, chasm_y, SPRING_RED_RIGHT);
+
+    // Multi-tier split 3 (11300 - 13400 px)
+    terrain_add_segment(&lvl->terrain, 11300.0f, floor_y, 13400.0f, floor_y, 0);
+    add_spike(lvl, 12200.0f, floor_y - 16.0f, 80.0f, 16.0f, SPIKE_UP);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 12600.0f + (float)i * 50.0f, floor_y - 25.0f);
+
+    // High tier terrace (y = floor_y - 130)
+    add_spring(lvl, 11500.0f, floor_y, SPRING_RED_UP);
+    terrain_add_segment(&lvl->terrain, 11600.0f, floor_y - 130.0f, 13300.0f, floor_y - 130.0f, 0);
+    for (int i = 0; i < 12; i++) add_ring(lvl, 11750.0f + (float)i * 75.0f, floor_y - 155.0f);
+    add_spring(lvl, 12700.0f, floor_y - 130.0f, SPRING_RED_RIGHT);
+
+    // Final Victory Dash (13400 - 14200 px)
+    terrain_add_segment(&lvl->terrain, 13400.0f, floor_y, 14200.0f, floor_y, 0);
+    for (int i = 0; i < 10; i++) add_ring(lvl, 13450.0f + (float)i * 45.0f, floor_y - 25.0f);
+
+    // SPECIAL ZONE FEATURES:
+    if (zone_id == ZONE_5_CASINO_CARNIVAL) {
+        // Pinball Bumpers
+        add_bumper(lvl, 1150.0f, dip_y - 45.0f, 18.0f);
+        add_bumper(lvl, 3400.0f, floor_y - 70.0f, 20.0f);
+        add_bumper(lvl, 3600.0f, floor_y - 100.0f, 20.0f);
+        add_bumper(lvl, 3800.0f, floor_y - 70.0f, 20.0f);
+        add_bumper(lvl, 5800.0f, floor_y - 130.0f, 18.0f);
+        add_bumper(lvl, 6000.0f, floor_y - 130.0f, 18.0f);
+        add_bumper(lvl, 7400.0f, floor_y - 65.0f, 22.0f);
+        add_bumper(lvl, 7600.0f, floor_y - 105.0f, 22.0f);
+        add_bumper(lvl, 7800.0f, floor_y - 65.0f, 22.0f);
+        add_bumper(lvl, 10700.0f, chasm_y - 45.0f, 20.0f);
+        add_bumper(lvl, 12000.0f, floor_y - 65.0f, 22.0f);
+        add_bumper(lvl, 12200.0f, floor_y - 105.0f, 22.0f);
+    }
+    else if (zone_id == ZONE_2_NEON_METRO || zone_id == ZONE_8_CYBER_FORTRESS) {
+        // Additional high-speed boosters
+        add_spring(lvl, 2100.0f, floor_y, SPRING_RED_RIGHT);
+        add_spring(lvl, 7100.0f, floor_y, SPRING_RED_RIGHT);
+        add_spring(lvl, 11800.0f, floor_y, SPRING_RED_RIGHT);
+    }
+
+    // Inizializzazione Badniks ed effetti per la zona
+    enemies_init_for_zone(&lvl->enemies, zone_id);
 }
 
 void level_update_rings(Level *lvl, Player *player) {
@@ -510,6 +295,14 @@ void level_update_goal_post(Level *lvl, const Player *player, float dt) {
             gp->show_sonic = false;
             lvl->completed = true;
             lvl->finish_timer = 0.0f;
+
+            // Compute bonuses and save high score
+            int time_bonus = score_calc_time_bonus(lvl->level_time);
+            int ring_bonus = score_calc_ring_bonus(lvl->rings);
+            lvl->score += (time_bonus + ring_bonus);
+            score_save_record(lvl->id, lvl->score, lvl->level_time);
+
+            audio_manager_play_music(BGM_ACT_CLEAR);
         }
     } else {
         lvl->finish_timer += dt;
@@ -534,6 +327,7 @@ void level_update(Level *lvl, Player *player, float dt) {
     }
     level_update_rings(lvl, player);
     level_update_bumpers(lvl, player, dt);
+    objects_update(&lvl->springs, &lvl->spikes, &lvl->starposts, &lvl->popups, player, lvl, dt);
     enemies_update(&lvl->enemies, player, lvl, dt);
     level_update_goal_post(lvl, player, dt);
 }
@@ -725,35 +519,56 @@ void level_draw_hud(const Level *lvl, int fps, bool show_debug_panel, const Play
     }
 }
 
+void level_draw_objects(const Level *lvl) {
+    if (!lvl) return;
+    objects_draw(&lvl->springs, &lvl->spikes, &lvl->starposts, &lvl->popups);
+}
+
 void level_draw_victory_banner(const Level *lvl) {
     if (!lvl || !lvl->completed) return;
 
-    int bw = 540;
-    int bh = 175;
+    int bw = 560;
+    int bh = 210;
     int bx = (960 - bw) / 2;
-    int by = 130;
+    int by = 110;
 
-    DrawRectangle(bx, by, bw, bh, Fade(BLACK, 0.88f));
+    DrawRectangle(bx, by, bw, bh, Fade(BLACK, 0.90f));
     DrawRectangleLinesEx((Rectangle){ (float)bx, (float)by, (float)bw, (float)bh }, 3.0f, GOLD);
 
     const char *title_text = "ZONE CLEARED!";
     int tw = MeasureText(title_text, 28);
-    DrawText(title_text, bx + (bw - tw) / 2, by + 18, 28, YELLOW);
+    DrawText(title_text, bx + (bw - tw) / 2, by + 16, 28, YELLOW);
 
     char buf[128];
     snprintf(buf, sizeof(buf), "%s PASSED", lvl->name);
     int sub_w = MeasureText(buf, 18);
-    DrawText(buf, bx + (bw - sub_w) / 2, by + 56, 18, RAYWHITE);
+    DrawText(buf, bx + (bw - sub_w) / 2, by + 50, 18, RAYWHITE);
 
-    snprintf(buf, sizeof(buf), "TOTAL SCORE: %d  |  RINGS: %d", lvl->score, lvl->rings_collected);
-    int sc_w = MeasureText(buf, 16);
-    DrawText(buf, bx + (bw - sc_w) / 2, by + 86, 16, GOLD);
+    int time_bonus = score_calc_time_bonus(lvl->level_time);
+    int ring_bonus = score_calc_ring_bonus(lvl->rings);
+
+    snprintf(buf, sizeof(buf), "TIME BONUS: %5d     RING BONUS: %5d", time_bonus, ring_bonus);
+    int bon_w = MeasureText(buf, 15);
+    DrawText(buf, bx + (bw - bon_w) / 2, by + 80, 15, SKYBLUE);
+
+    snprintf(buf, sizeof(buf), "TOTAL SCORE: %d", lvl->score);
+    int sc_w = MeasureText(buf, 20);
+    DrawText(buf, bx + (bw - sc_w) / 2, by + 112, 20, GOLD);
+
+    int best_score = 0;
+    float best_time = 0.0f;
+    score_get_record(lvl->id, &best_score, &best_time);
+    if (lvl->score >= best_score && best_score > 0) {
+        const char *rec_str = "*** NEW RECORD! ***";
+        int rw = MeasureText(rec_str, 14);
+        DrawText(rec_str, bx + (bw - rw) / 2, by + 140, 14, GREEN);
+    }
 
     bool blink = (((int)(GetTime() * 3.0)) & 1) != 0;
     if (blink) {
         const char *prompt = "[ENTER / SPACE] NEXT ZONE  |  [ESC] TITLE SCREEN";
         int pw = MeasureText(prompt, 14);
-        DrawText(prompt, bx + (bw - pw) / 2, by + 130, 14, SKYBLUE);
+        DrawText(prompt, bx + (bw - pw) / 2, by + 172, 14, WHITE);
     }
 }
 

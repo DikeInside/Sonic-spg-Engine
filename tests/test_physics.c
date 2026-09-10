@@ -818,15 +818,125 @@ static bool test_scenario_16_player_hurt_ring_scatter(void) {
 }
 
 // ============================================================================
+// Scenario 17: Validazione fisica molle (Spring Yellow/Red, Up/Right)
+// ============================================================================
+static bool test_scenario_17_spring_physics(void) {
+    printf("\n=== [SCENARIO 17] Spring Bouncing (Vertical Vy = -16.0 px/fr, Horizontal Vx = 16.0 px/fr) ===\n");
+
+    SpringList springs;
+    SpikeList spikes;
+    StarpostList starposts;
+    ScorePopupList popups;
+    objects_init_lists(&springs, &spikes, &starposts, &popups);
+
+    // Add Red Up Spring at x=500, y=400
+    spring_add(&springs, 500.0f, 400.0f, SPRING_RED_UP);
+    // Add Red Right Spring at x=800, y=400
+    spring_add(&springs, 800.0f, 400.0f, SPRING_RED_RIGHT);
+
+    Level level = { 0 };
+
+    Player player;
+    player_init(&player, 500.0f, 400.0f - PLAYER_HALF_HEIGHT);
+    player.vy = 2.0f;
+    player.grounded = true;
+    player.jumping = true;
+
+    // Tick: Sonic overlaps with Red Up Spring
+    objects_update(&springs, &spikes, &starposts, &popups, &player, &level, 1.0f / 60.0f);
+
+    ASSERT_DELTA(player.vy, -16.0f, TEST_EPSILON, "Scenario 17: Red Up Spring launches player with Vy = -16.0 px/fr");
+    ASSERT_TRUE(!player.grounded, "Scenario 17: Player is airborne after spring bounce");
+    ASSERT_TRUE(!player.jumping, "Scenario 17: Player jumping flag cleared");
+
+    // Test Horizontal Launch on Red Right Spring
+    player_init(&player, 800.0f, 400.0f - PLAYER_HALF_HEIGHT);
+    player.facing_right = false;
+    player.ground_speed = 0.0f;
+    objects_update(&springs, &spikes, &starposts, &popups, &player, &level, 1.0f / 60.0f);
+
+    ASSERT_DELTA(player.ground_speed, 16.0f, TEST_EPSILON, "Scenario 17: Red Right Spring launches player with Gsp = 16.0 px/fr");
+    ASSERT_DELTA(player.vx, 16.0f, TEST_EPSILON, "Scenario 17: Red Right Spring sets Vx = 16.0 px/fr");
+    ASSERT_TRUE(player.facing_right, "Scenario 17: Player forced to face right on rightward spring launch");
+
+    printf("--> SCENARIO 17 PASSED: Springs provide accurate vertical (-16.0 px/fr) and horizontal (16.0 px/fr) impulses.\n");
+    return true;
+}
+
+// ============================================================================
+// Scenario 18: Starpost Checkpoint & Coordinate di Respawn
+// ============================================================================
+static bool test_scenario_18_starpost_checkpoint(void) {
+    printf("\n=== [SCENARIO 18] Starpost Checkpoint Activation & Respawn Coordinates ===\n");
+
+    SpringList springs;
+    SpikeList spikes;
+    StarpostList starposts;
+    ScorePopupList popups;
+    objects_init_lists(&springs, &spikes, &starposts, &popups);
+
+    starpost_add(&starposts, 4600.0f, 420.0f);
+
+    Level level = { 0 };
+    level.start_x = 100.0f;
+    level.start_y = 401.0f;
+    level.spawn_x = level.start_x;
+    level.spawn_y = level.start_y;
+    level.rings = 0;
+
+    Player player;
+    player_init(&player, 4600.0f, 420.0f - 24.0f);
+
+    ASSERT_TRUE(!starposts.items[0].activated, "Scenario 18: Starpost initial state inactive");
+
+    // Player crosses Starpost
+    objects_update(&springs, &spikes, &starposts, &popups, &player, &level, 1.0f / 60.0f);
+
+    ASSERT_TRUE(starposts.items[0].activated, "Scenario 18: Starpost activates on player contact");
+    ASSERT_TRUE(starposts.items[0].spin_timer > 0.0f, "Scenario 18: Starpost starts spinning animation");
+    ASSERT_DELTA(level.spawn_x, 4600.0f, TEST_EPSILON, "Scenario 18: Level spawn_x updated to Starpost X");
+    ASSERT_DELTA(level.spawn_y, 420.0f - 24.0f, TEST_EPSILON, "Scenario 18: Level spawn_y updated to Starpost Y");
+
+    // Now test respawn after defeat: player killed by enemy when rings == 0
+    EnemyList enemies;
+    enemies_init(&enemies);
+    Enemy *motobug = &enemies.enemies[enemies.enemy_count++];
+    motobug->type = ENEMY_MOTOBUG;
+    motobug->x = 5200.0f;
+    motobug->y = 420.0f - 14.0f;
+    motobug->vx = 0.0f;
+    motobug->vy = 0.0f;
+    motobug->min_x = 5000.0f;
+    motobug->max_x = 5400.0f;
+    motobug->alive = true;
+
+    player_init(&player, 5200.0f, 420.0f - 14.0f);
+    player.jumping = false;
+    player.rolling = false;
+    player.spindash = false;
+    player.invuln_timer = 0.0f;
+    level.rings = 0;
+
+    enemies_update(&enemies, &player, &level, 1.0f / 60.0f);
+
+    // Player should respawn at level.spawn_x (4600) rather than level.start_x (100)!
+    ASSERT_DELTA(player.x, 4600.0f, TEST_EPSILON, "Scenario 18: Player respawns at active checkpoint X (4600.0)");
+    ASSERT_DELTA(player.y, 420.0f - 24.0f, TEST_EPSILON, "Scenario 18: Player respawns at active checkpoint Y (396.0)");
+
+    printf("--> SCENARIO 18 PASSED: Starpost checkpoint activates correctly and restores player at checkpoint coords on death.\n");
+    return true;
+}
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 int main(void) {
     printf("====================================================================\n");
     printf("        SONIC 1 PHYSICS TEST RUNNER - C99 HEADLESS VALIDATION        \n");
-    printf("           (TASKS 1, 2, 3, SPINDASH & COMBAT 16-SUITE)              \n");
+    printf("       (TASKS 1, 2, 3, SPINDASH, COMBAT & EXPANSION 18-SUITE)        \n");
     printf("====================================================================\n");
 
-    int total_tests = 16;
+    int total_tests = 18;
     int passed_tests = 0;
 
     if (test_scenario_1_acceleration()) passed_tests++;
@@ -845,13 +955,15 @@ int main(void) {
     if (test_scenario_14_spindash_launch_max_charge()) passed_tests++;
     if (test_scenario_15_badnik_defeat_in_jump()) passed_tests++;
     if (test_scenario_16_player_hurt_ring_scatter()) passed_tests++;
+    if (test_scenario_17_spring_physics()) passed_tests++;
+    if (test_scenario_18_starpost_checkpoint()) passed_tests++;
 
     printf("\n====================================================================\n");
     printf("TEST RESULTS: %d / %d Scenarios Passed.\n", passed_tests, total_tests);
     printf("====================================================================\n");
 
     if (passed_tests == total_tests) {
-        printf("[SUCCESS] All 16 physics validation scenarios passed with numerical delta < %.6f!\n\n", (double)TEST_EPSILON);
+        printf("[SUCCESS] All 18 physics validation scenarios passed with numerical delta < %.6f!\n\n", (double)TEST_EPSILON);
         return 0;
     } else {
         printf("[FAILURE] One or more scenarios failed.\n\n");
