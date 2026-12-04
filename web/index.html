@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sonic 3 &amp; K Engine — 1:1 SPG + Level Editor</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -115,6 +115,8 @@
     }
 
     #stage-wrap {
+      position: relative;
+      container: stage / size;
       flex: 1 1 auto;
       min-block-size: 0;
       inline-size: 100%;
@@ -130,15 +132,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      inline-size: min(100cqi, calc(100cqb * 424 / 240));
       aspect-ratio: 424 / 240;
       max-inline-size: 100%;
       max-block-size: 100%;
-      block-size: 100%;
       box-shadow: 0 0 40px rgba(0, 120, 255, 0.25);
       isolation: isolate;
       overflow: clip;
     }
     #stage-frame.aspect-43 {
+      inline-size: min(100cqi, calc(100cqb * 4 / 3));
       aspect-ratio: 4 / 3;
       box-shadow: 0 0 40px rgba(80, 140, 255, 0.35), inset 0 0 0 2px #1e293b;
     }
@@ -150,7 +153,7 @@
       inline-size: 100%;
       block-size: 100%;
       background: #081848;
-      object-fit: cover;
+      object-fit: contain;
     }
 
     /* Authentic CRT Scanlines + subtle phosphor aperture vignette (pure CSS gradients) */
@@ -176,19 +179,19 @@
     }
 
     #controls-bar {
-      flex: 0 0 32px;
+      flex: 0 0 auto;
+      min-block-size: 32px;
       inline-size: 100%;
       background: #0d1224;
       border-block-start: 1px solid #1e293b;
       display: flex;
+      flex-wrap: wrap;
       align-items: safe center;
       justify-content: center;
-      gap: 14px;
+      gap: 6px 14px;
       font-size: 11px;
       color: #94a3b8;
-      padding-inline: 10px;
-      white-space: nowrap;
-      overflow: clip;
+      padding: 4px 10px;
     }
     #controls-bar b { color: #f8fafc; }
     #controls-bar .pill {
@@ -198,6 +201,95 @@
       border-radius: 4px;
       font-weight: bold;
     }
+
+    /* Discreet Mobile/Tablet Touch Controls: hidden on desktop, shown only on coarse touch devices! */
+    #touch-controls {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      touch-action: none;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      #touch-controls { display: block; }
+      #controls-bar { display: none; }
+    }
+    body.touch-active #touch-controls { display: block; }
+    @media (hover: hover) and (pointer: fine) {
+      body:not(.touch-active) #touch-controls { display: none; }
+    }
+
+    .touch-dpad {
+      position: absolute;
+      inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
+      inset-block-end: max(18px, env(safe-area-inset-bottom, 0px));
+      inline-size: 112px;
+      block-size: 112px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 36, 84, 0.52) 0%, rgba(8, 16, 40, 0.34) 70%);
+      border: 2px solid rgba(120, 200, 255, 0.42);
+      pointer-events: auto;
+      touch-action: none;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      place-items: center;
+      color: rgba(235, 245, 255, 0.78);
+      font-size: 14px;
+      font-weight: bold;
+    }
+    .touch-dpad.pressed {
+      border-color: #ffd820;
+      background: radial-gradient(circle, rgba(32, 72, 160, 0.65) 0%, rgba(12, 26, 68, 0.48) 70%);
+    }
+    .touch-jump {
+      position: absolute;
+      inset-inline-end: max(20px, env(safe-area-inset-right, 0px));
+      inset-block-end: max(24px, env(safe-area-inset-bottom, 0px));
+      inline-size: 74px;
+      block-size: 74px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.58), rgba(14, 52, 128, 0.55));
+      border: 2px solid rgba(255, 216, 32, 0.75);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 0.05em;
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-shadow: 0 1px 2px #000;
+    }
+    .touch-jump.pressed {
+      transform: scale(0.94);
+      background: rgba(255, 216, 32, 0.72);
+      color: #081228;
+    }
+    .touch-pause {
+      position: absolute;
+      inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
+      inset-block-start: max(12px, env(safe-area-inset-top, 0px));
+      min-block-size: 44px;
+      min-inline-size: 64px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 18, 44, 0.58);
+      border: 1px solid rgba(148, 197, 255, 0.45);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: bold;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .touch-pause.pressed {
+      background: rgba(255, 216, 32, 0.75);
+      color: #081228;
+    }
   </style>
 </head>
 <body>
@@ -206,6 +298,15 @@
     <div id="stage-frame">
       <canvas id="game" width="424" height="240"></canvas>
       <div id="crt-overlay" aria-hidden="true"></div>
+    </div>
+    <div id="touch-controls" aria-label="Touch Controls">
+      <div class="touch-dpad" data-touch="dpad" aria-label="D-Pad">
+        <span></span><span>▲</span><span></span>
+        <span>◄</span><span>●</span><span>►</span>
+        <span></span><span>▼</span><span></span>
+      </div>
+      <button type="button" class="touch-jump" data-touch="jump" aria-label="Jump">JUMP</button>
+      <button type="button" class="touch-pause" data-touch="pause" aria-label="Pause">PAUSE</button>
     </div>
   </div>
   <div id="controls-bar">

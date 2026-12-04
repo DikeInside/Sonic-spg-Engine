@@ -7,9 +7,12 @@ import { TailsSidekick } from '../src/engine/sidekick';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { validateEditorPlacement } from '../src/game/editor';
+import { BonusStage } from '../src/game/bonusStage';
 import { buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from '../src/game/levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from '../src/game/levelHydroRuins';
+import { buildHydroRuinsAct2 } from '../src/game/levelHydroRuinsAct2';
+import { LevelObjects } from '../src/game/objects';
 import { deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import {
   applyBoxFill,
@@ -695,7 +698,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(ruins.biome).toBe('ruins');
     expect(ruins.waterLevelY).toBeDefined();
     expect(ruins.objects.boss?.kind).toBe('eggmobile');
-    expect(ruins.objects.capsule).not.toBeNull();
+    expect(ruins.objects.signpost).not.toBeNull();
 
     // Verify 360° stone loop #1 traversal
     const loop1 = ruins.loops![0];
@@ -791,8 +794,8 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(sk.currentAnim.sprite).toBe('spr_tails_fly_carry');
     expect(sonicAnim.update(sonic, false).sprite).toBe('spr_sonic_grab');
 
-    // Verify all 3 Boss Arenas are locked to exact 1-screen SCREEN_WIDTH (424px)!
-    for (const lvl of [buildEmeraldCoastAct1(), buildEmeraldCoastAct2(), buildHydroRuinsAct1()]) {
+    // Verify all 4 Boss Arenas are locked to exact 1-screen SCREEN_WIDTH (424px)!
+    for (const lvl of [buildEmeraldCoastAct1(), buildEmeraldCoastAct2(), buildHydroRuinsAct1(), buildHydroRuinsAct2()]) {
       const b = lvl.objects.boss!;
       expect(b.arenaMaxX - b.arenaMinX).toBe(SCREEN_WIDTH);
 
@@ -810,5 +813,234 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
       expect(cam.x).toBe(b.arenaMinX);
       expect(cam.y).toBe(Math.max(0, b.homeY - 76));
     }
+  });
+
+  it('runs all 4 new Badniks (Coconuts, Newtron, Sol orbiting fireballs, Masher water leap)', () => {
+    const terrain = makeFlatTerrain(120, 32);
+    const objs = new LevelObjects();
+    const state = { score: 0, rings: 20, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 160, actClear: false };
+
+    objs.enemies.push(
+      { x: 200, y: 120, startX: 200, startY: 120, vx: 0, vy: 0.75, patrolRange: 24, kind: 'coconuts', alive: true, phase: 0 },
+      { x: 320, y: 170, startX: 320, startY: 170, vx: 0, patrolRange: 0, kind: 'newtron', alive: true, phase: 0, cloakAlpha: 0.25 },
+      { x: 480, y: 150, startX: 480, startY: 150, vx: -0.9, patrolRange: 40, kind: 'sol', alive: true, phase: 0 },
+      { x: 640, y: 200, startX: 640, startY: 200, vx: 0, vy: -6.8, patrolRange: 0, kind: 'masher', alive: true, phase: 0 }
+    );
+
+    // Near Coconuts -> throws arcing coconut (and Masher splashes water surface!)
+    const p1 = new Player(140, 140, 'sonic');
+    let sawCoconut = false;
+    let sawMasherSplash = false;
+    for (let i = 0; i < 30; i++) {
+      objs.update(p1, terrain, state, 175);
+      if (objs.projectiles.some((pr) => pr.coconut)) sawCoconut = true;
+      if (objs.particles.some((pt) => pt.sprite === 'spr_water_splash')) sawMasherSplash = true;
+    }
+    expect(sawCoconut).toBe(true);
+    expect(sawMasherSplash).toBe(true);
+
+    // Near Newtron -> decloaks & fires plasmaBolt
+    const p2 = new Player(260, 170, 'sonic');
+    let sawPlasma = false;
+    for (let i = 0; i < 45; i++) {
+      objs.update(p2, terrain, state, 175);
+      if (objs.projectiles.some((pr) => pr.plasmaBolt)) sawPlasma = true;
+    }
+    expect(sawPlasma).toBe(true);
+
+    // Sol orbits 4 fireballs around its body and hurts unprotected Sonic on contact
+    state.rings = 20;
+    const sol = objs.enemies[2];
+    const pSol = new Player(sol.x + 26, sol.y, 'sonic');
+    let hurtBySol = false;
+    for (let i = 0; i < 40; i++) {
+      const ang = (sol.phase + 0.08) * 1.15;
+      pSol.x = sol.x + Math.cos(ang) * 26;
+      pSol.y = sol.y + Math.sin(ang) * 26;
+      objs.update(pSol, terrain, state, 175);
+      if (pSol.hurt) {
+        hurtBySol = true;
+        break;
+      }
+    }
+    expect(hurtBySol).toBe(true);
+  });
+
+  it('bounces radially off Pinball Bumpers, pushes Pushable Blocks, and round-trips both in SonicLevelJSON', () => {
+    const terrain = makeFlatTerrain(80, 24);
+    const objs = new LevelObjects();
+    const state = { score: 0, rings: 10, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 160, actClear: false };
+
+    // 1. Pinball Bumper radial bounce
+    objs.addBumper(140, 120);
+    const pBump = new Player(125, 120, 'sonic');
+    objs.update(pBump, terrain, state);
+    expect(objs.events).toContain('bumper');
+    expect(state.score).toBe(10);
+    expect(pBump.xsp).toBeLessThan(-5.0);
+
+    // 2. Pushable Block slides right when pushing (pushInputDir = 1) and STOPS IMMEDIATELY on release (pushInputDir = 0)!
+    objs.addPushBlock(240, 12 * 16);
+    const pPush = new Player(208, 12 * 16 - 20, 'sonic');
+    for (let i = 0; i < 4; i++) pPush.step(NO_INPUT, terrain);
+    const startBlockX = objs.pushBlocks[0].x;
+    let sawPushEvent = false;
+    for (let i = 0; i < 36; i++) {
+      pPush.step({ ...NO_INPUT, right: true }, terrain);
+      objs.update(pPush, terrain, state, undefined, undefined, 1);
+      if (objs.events.includes('push')) sawPushEvent = true;
+    }
+    expect(objs.pushBlocks[0].x).toBeGreaterThan(startBlockX + 8);
+    expect(sawPushEvent).toBe(true);
+
+    // Release keys -> zero perpetual motion!
+    const xAfterRelease = objs.pushBlocks[0].x;
+    for (let i = 0; i < 20; i++) {
+      pPush.step(NO_INPUT, terrain);
+      objs.update(pPush, terrain, state, undefined, undefined, 0);
+    }
+    expect(objs.pushBlocks[0].x).toBe(xAfterRelease);
+
+    // 3. Round-trip persistence in SonicLevelJSON
+    const ruins2 = buildHydroRuinsAct2();
+    const rt = deserializeLevel(serializeLevel(ruins2));
+    expect(rt.objects.bumpers.length).toBe(ruins2.objects.bumpers.length);
+    expect(rt.objects.pushBlocks.length).toBe(ruins2.objects.pushBlocks.length);
+    expect(rt.objects.boss?.kind).toBe('eggmobile_laser');
+  });
+
+  it('opens Starpost Bonus Portal with 25+ rings and plays the Pinball Bonus Stage cleanly', () => {
+    const terrain = makeFlatTerrain(60, 24);
+    const objs = new LevelObjects();
+    objs.checkpoints.push({ x: 160, y: 12 * 16, activated: false });
+    const state = { score: 0, rings: 30, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 160, actClear: false };
+
+    const p = new Player(160, 12 * 16 - 20, 'sonic');
+    objs.update(p, terrain, state);
+    expect(objs.checkpoints[0].activated).toBe(true);
+    expect(objs.checkpoints[0].bonusPortalTimer).toBe(420);
+
+    // Leap into the spinning star portal above the Starpost -> emits bonus_warp!
+    p.grounded = false;
+    p.y = 12 * 16 - 68;
+    objs.update(p, terrain, state);
+    expect(objs.events).toContain('bonus_warp');
+    expect(objs.checkpoints[0].bonusUsed).toBe(true);
+
+    // Run Pinball BonusStage: collects rings, bounces bumpers, finishes cleanly on timer expiry
+    const bs = new BonusStage();
+    bs.start('sonic');
+    expect(bs.bumpers.length).toBe(8);
+    expect(bs.rings.length).toBe(24);
+    expect(bs.capsules.length).toBe(3);
+    bs.px = bs.rings[0].x;
+    bs.py = bs.rings[0].y;
+    bs.step(NO_INPUT);
+    expect(bs.ringsEarned).toBeGreaterThanOrEqual(1);
+    bs.timerFrames = 0;
+    for (let i = 0; i < 70; i++) bs.step(NO_INPUT);
+    expect(bs.done).toBe(true);
+    expect(bs.result?.ringsEarned).toBeGreaterThanOrEqual(1);
+  });
+
+  it('supports Hydrocity Water Skimming over open water (not dry stone) and builds Hydro Ruins Act 2 + Eggmobile Poseidon', () => {
+    const ruins2 = buildHydroRuinsAct2();
+    expect(ruins2.biome).toBe('ruins');
+    expect(ruins2.actNumber).toBe(2);
+    expect(ruins2.waterLevelY).toBe(30 * 16);
+    expect(ruins2.objects.giantRings.length).toBe(1);
+    expect(ruins2.objects.capsule).not.toBeNull();
+
+    // 1. Water Skimming: high-speed run over open water basin (tx 34, floor is submerged at ty=37) skims on surface!
+    const pSkim = new Player(34 * 16, 30 * 16 - 19, 'sonic');
+    pSkim.grounded = false;
+    pSkim.xsp = 10.5;
+    pSkim.gsp = 10.5;
+    pSkim.ysp = 0.2;
+    pSkim.updateWater(ruins2.waterLevelY, ruins2.terrain);
+    expect(pSkim.skimmingWater).toBe(true);
+    expect(pSkim.underwater).toBe(false);
+    expect(pSkim.events).toContain('water_trail');
+
+    // Dry stone pier at tx 55 AND elevated dry stone ramps (tx 24, tx 230) must NEVER trigger water skimming!
+    for (const dryTx of [24, 55, 230]) {
+      pSkim.x = dryTx * 16 + 8;
+      pSkim.y = 30 * 16 - 26;
+      pSkim.grounded = true;
+      pSkim.gsp = 13.0;
+      pSkim.updateWater(ruins2.waterLevelY, ruins2.terrain);
+      expect(pSkim.skimmingWater).toBe(false);
+    }
+
+    // Hydro Ruins Act 1 uphill ramp (tx 237..245) has continuous slope with zero 16px wall!
+    const ruins1 = buildHydroRuinsAct1();
+    const pRamp = new Player(234 * 16, 27 * 16 - 20, 'sonic');
+    pRamp.grounded = true;
+    pRamp.gsp = 7.0;
+    let minRampY = pRamp.y;
+    for (let i = 0; i < 60; i++) {
+      pRamp.step({ ...NO_INPUT, right: true }, ruins1.terrain);
+      if (pRamp.y < minRampY) minRampY = pRamp.y;
+    }
+    expect(pRamp.x).toBeGreaterThan(246 * 16);
+    expect(minRampY).toBeLessThan(23 * 16);
+
+    // 2. Verify 360° Stone Loop #1 traversal in Hydro Ruins Act 2
+    const loop1 = ruins2.loops![0];
+    const pLoop = new Player((loop1.centerTx - 12) * 16, loop1.bottomFloorTy * 16 - 20, 'sonic');
+    pLoop.grounded = true;
+    pLoop.gsp = 11.5;
+    let reachedCeiling = false;
+    for (let i = 0; i < 120; i++) {
+      pLoop.step({ ...NO_INPUT, right: true }, ruins2.terrain);
+      if (pLoop.mode === CollisionMode.CEILING) reachedCeiling = true;
+    }
+    expect(reachedCeiling).toBe(true);
+
+    // 3. Eggmobile Poseidon Laser Boss: reachable by Knuckles (JMP=6.0) during aim/beam + floor-bouncing shockwaves!
+    const boss = ruins2.objects.boss!;
+    expect(boss.kind).toBe('eggmobile_laser');
+    const pBoss = new Player(boss.triggerX + 12, 27 * 16 - 20, 'knuckles');
+    const state = { score: 0, rings: 20, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
+    let sawAim = false;
+    let sawBeam = false;
+    let sawLaserEvent = false;
+    for (let i = 0; i < 260; i++) {
+      ruins2.objects.update(pBoss, ruins2.terrain, state, ruins2.waterLevelY);
+      if (boss.laserState === 'aim') sawAim = true;
+      if (boss.laserState === 'beam') sawBeam = true;
+      if (ruins2.objects.events.includes('laser_beam')) sawLaserEvent = true;
+    }
+    expect(sawAim).toBe(true);
+    expect(sawBeam).toBe(true);
+    expect(sawLaserEvent).toBe(true);
+    const shockwaves = ruins2.objects.projectiles.filter((pr) => pr.fireball && pr.bounceFloor);
+    expect(shockwaves.length).toBeGreaterThan(0);
+    // Advance shockwaves 40 frames and confirm they bounce along the arena floor (never sink underground below y=434!)
+    for (let i = 0; i < 40; i++) {
+      ruins2.objects.update(pBoss, ruins2.terrain, state, ruins2.waterLevelY);
+      for (const sw of ruins2.objects.projectiles.filter((pr) => pr.bounceFloor)) {
+        expect(sw.y).toBeLessThanOrEqual(27 * 16 + 2);
+      }
+    }
+
+    // Verify Knuckles normal single jump (JMP=6.0) hits Poseidon during aim/beam cleanly!
+    boss.state = 'active';
+    boss.laserState = 'aim';
+    boss.laserTimer = 24;
+    boss.hurtTimer = 0;
+    boss.x = boss.homeX;
+    boss.laserX = boss.homeX;
+    boss.y = boss.homeY - 4;
+    const hpBefore = boss.hp;
+    const knux = new Player(boss.x, 27 * 16 - 20, 'knuckles');
+    for (let i = 0; i < 4; i++) knux.step(NO_INPUT, ruins2.terrain);
+    knux.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, ruins2.terrain);
+    for (let i = 0; i < 36; i++) {
+      knux.step({ ...NO_INPUT, jumpHeld: true }, ruins2.terrain);
+      ruins2.objects.update(knux, ruins2.terrain, state, ruins2.waterLevelY);
+      if (boss.hp < hpBefore) break;
+    }
+    expect(boss.hp).toBe(hpBefore - 1);
   });
 });

@@ -4,6 +4,7 @@ import { SpriteAtlas } from '../gfx/pixelAtlas';
 import { LevelData, buildEmeraldCoastAct1 } from './levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from './levelHydroRuins';
+import { buildHydroRuinsAct2 } from './levelHydroRuinsAct2';
 import {
   SonicLevelJSON,
   cloneLevelData,
@@ -34,11 +35,17 @@ export type EditorToolId =
   | 'spring_up'
   | 'spring_diag'
   | 'dash_pad'
+  | 'bumper'
+  | 'push_block'
   | 'air_bubbler'
   | 'motobug'
   | 'crabmeat'
   | 'buzzbomber'
   | 'chopper'
+  | 'coconuts'
+  | 'newtron'
+  | 'sol'
+  | 'masher'
   | 'ring'
   | 'ring_row'
   | 'giant_ring'
@@ -98,6 +105,8 @@ const TABS: Array<{
       { id: 'collapsing', label: 'Crollo', title: 'Piattaforma crollante' },
       { id: 'swing', label: 'Pendolo', title: 'Piattaforma a pendolo con catena' },
       { id: 'speed_tube', label: 'Tunnel-S', title: 'Zona S-Tube ad alta velocità' },
+      { id: 'bumper', label: 'Bumper', title: 'Bumper Pinball radiale (rimbalza in ogni direzione)' },
+      { id: 'push_block', label: 'Blocco', title: 'Blocco spingibile (puzzle & piattaforme)' },
       { id: 'air_bubbler', label: 'Bolle', title: 'Soffiatore bolle d\'aria subacquee' },
     ],
   },
@@ -109,6 +118,10 @@ const TABS: Array<{
       { id: 'crabmeat', label: 'Crabmeat', title: 'Granchio Crabmeat spara-sfere' },
       { id: 'buzzbomber', label: 'Buzz', title: 'Vespa volante Buzz Bomber' },
       { id: 'chopper', label: 'Chopper', title: 'Pesce Chopper saltante' },
+      { id: 'coconuts', label: 'Coconuts', title: 'Scimmia Coconuts arrampicatrice lancia-noci' },
+      { id: 'newtron', label: 'Newtron', title: 'Camaleonte Newtron mimetico spara-laser' },
+      { id: 'sol', label: 'Sol', title: 'Badnik Sol con 4 sfere di fuoco orbitanti' },
+      { id: 'masher', label: 'Masher', title: 'Piranha Masher saltante dall\'acqua' },
     ],
   },
   {
@@ -137,6 +150,7 @@ const GROUND_ANCHORED_TOOLS = new Set<EditorToolId>([
   'spring_up',
   'spring_diag',
   'dash_pad',
+  'push_block',
   'rock',
   'spikes',
   'breakable_wall',
@@ -144,6 +158,7 @@ const GROUND_ANCHORED_TOOLS = new Set<EditorToolId>([
   'signpost',
   'motobug',
   'crabmeat',
+  'newtron',
   'palm',
   'ruins_pillar',
   'air_bubbler',
@@ -154,8 +169,12 @@ const AIR_ONLY_TOOLS = new Set<EditorToolId>([
   'ring',
   'ring_row',
   'giant_ring',
+  'bumper',
   'buzzbomber',
   'chopper',
+  'coconuts',
+  'sol',
+  'masher',
   'collapsing',
   'swing',
   'bridge',
@@ -214,6 +233,7 @@ export function validateEditorPlacement(
     // Tall items also need headroom above
     const needsTwoTilesHigh =
       tool === 'monitor' ||
+      tool === 'push_block' ||
       tool === 'spikes' ||
       tool === 'breakable_wall' ||
       tool === 'checkpoint' ||
@@ -532,13 +552,23 @@ export class LevelEditor {
       })
     );
     rowTop.appendChild(
-      makeBtn('RUINS', 'ed-tpl', () => {
+      makeBtn('RUINS 1', 'ed-tpl', () => {
         this.pushUndo();
         this.level = buildHydroRuinsAct1();
         this.camX = 0;
         this.clampCamera();
         this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE ZONE 2: HYDRO RUINS!');
+        this.showToast('CARICATO TEMPLATE HYDRO RUINS ACT 1!');
+      })
+    );
+    rowTop.appendChild(
+      makeBtn('RUINS 2', 'ed-tpl', () => {
+        this.pushUndo();
+        this.level = buildHydroRuinsAct2();
+        this.camX = 0;
+        this.clampCamera();
+        this.syncToolbarUI();
+        this.showToast('CARICATO TEMPLATE HYDRO RUINS ACT 2 (WATER SKIM + POSEIDON)!');
       })
     );
     rowTop.appendChild(
@@ -1027,6 +1057,12 @@ export class LevelEditor {
       case 'dash_pad':
         objs.dashPads.push({ x: cx, y: floorY, dir: 1, cooldown: 0 });
         break;
+      case 'bumper':
+        objs.addBumper(cx, cy);
+        break;
+      case 'push_block':
+        objs.addPushBlock(cx, floorY);
+        break;
       case 'monitor':
         objs.monitors.push({ x: cx, y: floorY, kind: this.monitorKind, broken: false });
         break;
@@ -1111,6 +1147,61 @@ export class LevelEditor {
           phase: 0,
         });
         break;
+      case 'coconuts':
+        objs.enemies.push({
+          x: cx,
+          y: cy,
+          startX: cx,
+          startY: cy,
+          vx: 0,
+          vy: 0.75,
+          patrolRange: 34,
+          kind: 'coconuts',
+          alive: true,
+          phase: 0,
+        });
+        break;
+      case 'newtron':
+        objs.enemies.push({
+          x: cx,
+          y: floorY - 19,
+          startX: cx,
+          startY: floorY - 19,
+          vx: 0,
+          patrolRange: 0,
+          kind: 'newtron',
+          alive: true,
+          phase: 0,
+          cloakAlpha: 0.25,
+        });
+        break;
+      case 'sol':
+        objs.enemies.push({
+          x: cx,
+          y: cy,
+          startX: cx,
+          startY: cy,
+          vx: -0.9,
+          patrolRange: 52,
+          kind: 'sol',
+          alive: true,
+          phase: 0,
+        });
+        break;
+      case 'masher':
+        objs.enemies.push({
+          x: cx,
+          y: floorY,
+          startX: cx,
+          startY: floorY,
+          vx: 0,
+          vy: -6.8,
+          patrolRange: 0,
+          kind: 'masher',
+          alive: true,
+          phase: 0,
+        });
+        break;
       case 'checkpoint':
         objs.checkpoints.push({ x: cx, y: floorY, activated: false });
         break;
@@ -1149,6 +1240,8 @@ export class LevelEditor {
     objs.giantRings = objs.giantRings.filter((g) => Math.hypot(g.x - wx, g.y - wy) > 32);
     objs.springs = objs.springs.filter((s) => Math.hypot(s.x - wx, s.y - 12 - wy) > rad);
     objs.dashPads = objs.dashPads.filter((d) => Math.hypot(d.x - wx, d.y - 6 - wy) > rad + 4);
+    objs.bumpers = objs.bumpers.filter((b) => Math.hypot(b.x - wx, b.y - wy) > rad + 2);
+    objs.pushBlocks = objs.pushBlocks.filter((p) => Math.hypot(p.x - wx, p.y - 16 - wy) > rad + 4);
     objs.monitors = objs.monitors.filter((m) => Math.hypot(m.x - wx, m.y - 15 - wy) > rad);
     objs.rocks = objs.rocks.filter((r) => Math.hypot(r.x - wx, r.y - 14 - wy) > rad + 4);
     objs.breakableWalls = objs.breakableWalls.filter((w) => Math.hypot(w.x - wx, w.y - 32 - wy) > rad + 12);
@@ -1248,6 +1341,18 @@ export class LevelEditor {
       case 'dash_pad':
         atlas.draw(ctx, 'spr_dash_pad', Math.floor(tick / 4) % 4, cx, floorY);
         break;
+      case 'bumper':
+        atlas.draw(ctx, 'spr_bumper', 0, cx, cy);
+        break;
+      case 'push_block':
+        atlas.draw(
+          ctx,
+          this.level.biome === 'ruins' ? 'spr_pushable_block_tsz' : 'spr_pushable_block',
+          0,
+          cx,
+          floorY - 16
+        );
+        break;
       case 'spring_up':
         atlas.draw(ctx, 'spr_spring_v_red', 0, cx, floorY - 8);
         break;
@@ -1286,6 +1391,18 @@ export class LevelEditor {
         break;
       case 'chopper':
         atlas.draw(ctx, 'spr_chopper', 0, cx, floorY);
+        break;
+      case 'coconuts':
+        atlas.draw(ctx, 'spr_coconuts', 0, cx, cy);
+        break;
+      case 'newtron':
+        atlas.draw(ctx, 'spr_newtron_fire_green', 0, cx, floorY - 19);
+        break;
+      case 'sol':
+        atlas.draw(ctx, 'spr_sol', 0, cx, cy);
+        break;
+      case 'masher':
+        atlas.draw(ctx, 'spr_masher', 0, cx, floorY);
         break;
       case 'palm':
         atlas.draw(ctx, 'spr_palm_ehz', 0, cx, floorY);

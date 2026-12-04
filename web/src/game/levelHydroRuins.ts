@@ -12,7 +12,7 @@ import { LevelObjects } from './objects';
  *     HIGH: Temple Aqueduct Skyway (Tails Carry / Knuckles Climb shortcut + Hidden Giant Ring #1!)
  *     MID : Grand 360° Stone Loops, S-Tube Aqueduct, Dash Pads & Breakable Temple Vaults
  *     LOW : Flooded Temple Cistern (waterLevelY = 31*16) with Air Bubblers, Bubble Shield & Giant Ring #2!
- * - Climax: Multi-Phase "EGGMOBILE HYDRO-MK.II" Wrecking-Ball Boss (8 HP, 5-link chain) -> Animal Capsule!
+ * - Climax: Multi-Phase "EGGMOBILE HYDRO-MK.II" Wrecking-Ball Boss (8 HP, 5-link chain) -> Falling Signpost -> Seamless Act 2!
  */
 export function buildHydroRuinsAct1(): LevelData {
   const W = 340; // 5440 px wide
@@ -108,6 +108,18 @@ export function buildHydroRuinsAct1(): LevelData {
   for (let tx = 164; tx <= 176; tx++) terrain.setTile(tx, 12, TILE.PLATFORM_GRASS, 'solid');
   objects.giantRings.push({ x: 170 * 16, y: 12 * 16 - 34, collected: false, flashTimer: 0 });
   objects.addRingLine(165 * 16, 12 * 16 - 24, 3, 20, 0);
+  // Hovering Sol badnik guarding the upper aqueduct approach
+  objects.enemies.push({
+    x: 147 * 16,
+    y: 9 * 16,
+    startX: 147 * 16,
+    startY: 9 * 16,
+    vx: -0.85,
+    patrolRange: 40,
+    kind: 'sol',
+    alive: true,
+    phase: 0,
+  });
 
   // --- MID TEMPLE BRIDGES & BREAKABLE VAULT (ty 27, tx 79..176) ---
   // Stone-spout waterfall pouring directly out beneath the ty=18 aqueduct ledge!
@@ -115,13 +127,13 @@ export function buildHydroRuinsAct1(): LevelData {
   objects.addBridge(79 * 16, 27 * 16, 14);
   objects.enemies.push({
     x: 86 * 16,
-    y: 34 * 16,
+    y: 35 * 16,
     startX: 86 * 16,
-    startY: 34 * 16,
+    startY: 35 * 16,
     vx: 0,
-    vy: -7.0,
+    vy: -6.8,
     patrolRange: 0,
-    kind: 'chopper',
+    kind: 'masher',
     alive: true,
     phase: 0,
   });
@@ -173,6 +185,9 @@ export function buildHydroRuinsAct1(): LevelData {
 
   for (let tx = 160; tx <= 176; tx++) terrain.setTile(tx, 27, TILE.PLATFORM_GRASS, 'solid');
   objects.addRingLine(162 * 16, 27 * 16 - 24, 5, 22, 0);
+  objects.addPushBlock(168 * 16, 27 * 16);
+  objects.addBumper(174 * 16, 23 * 16);
+  objects.addBumper(178 * 16, 20 * 16);
 
   // --- LOW FLOODED CISTERN (ty = 37, submerged below waterLevelY = 31*16!) ---
   fillFlat(79, 178, 37);
@@ -231,11 +246,11 @@ export function buildHydroRuinsAct1(): LevelData {
   curTx = 237;
   curTy = 27;
   for (let i = 0; i < 4; i++) {
+    curTy--;
     fillColumn(curTx, curTy, TILE.SLOPE_26_UP_A);
     curTx++;
     fillColumn(curTx, curTy, TILE.SLOPE_26_UP_B);
     curTx++;
-    curTy--;
   }
   fillFlat(curTx, curTx + 4, curTy); // crest ty=23
   objects.addRingArc((curTx + 2) * 16, curTy * 16 - 26, 40, -Math.PI * 0.8, -Math.PI * 0.2, 5);
@@ -289,14 +304,18 @@ export function buildHydroRuinsAct1(): LevelData {
     attackTimer: 0,
     diveTimer: 0,
     defeatTimer: 0,
-    dropSignpostOnDefeat: false,
+    dropSignpostOnDefeat: true,
   };
 
-  objects.capsule = {
-    x: 332 * 16,
-    y: 27 * 16,
-    opened: false,
-    openTimer: 0,
+  objects.signpost = {
+    x: homeX + 40,
+    y: 27 * 16 - 200,
+    groundY: 27 * 16,
+    vy: 0,
+    falling: false,
+    hidden: true,
+    triggered: false,
+    spinTimer: 0,
   };
 
   return {

@@ -5,19 +5,27 @@
 
 export type MusicTrack =
   | 'title'
+  | 'select'
   | 'stage'
   | 'stage2'
   | 'ruins'
+  | 'ruins2'
   | 'boss'
+  | 'special'
+  | 'bonus'
+  | 'super'
   | 'invincibility'
   | 'drowning'
   | 'act_clear'
+  | 'game_over'
+  | 'emerald'
   | 'none';
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private bgmBuffers = new Map<string, AudioBuffer>();
+  private bgmLoading = new Set<string>();
   private bgmSource: AudioBufferSourceNode | null = null;
   private bgmGain: GainNode | null = null;
   private currentTrack: MusicTrack = 'none';
@@ -28,6 +36,7 @@ export class SoundManager {
   musicVolume = 0.42;
   sfxVolume = 0.55;
   private initialized = false;
+  private actClearTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly sfxFiles: Record<string, string> = {
     jump: '/orbinaut_audio/snd_jump.wav',
@@ -76,28 +85,39 @@ export class SoundManager {
     menu_confirm: '/orbinaut_audio/snd_star_post.wav',
     tally_tick: '/orbinaut_audio/snd_tally.wav',
     tally_done: '/orbinaut_audio/snd_points.wav',
+    bumper: '/orbinaut_audio/snd_bumper.wav',
+    push: '/orbinaut_audio/snd_push.wav',
+    water_trail: '/orbinaut_audio/snd_water_trail.wav',
     extra_life: '/music/extra_life_fm.wav',
   };
 
   private readonly musicFiles: Record<Exclude<MusicTrack, 'none'>, string> = {
     title: '/music/title_fm.wav',
-    stage: '/music/emerald_coast_fm.wav',
-    stage2: '/music/emerald_coast_act2_fm.wav',
-    ruins: '/music/marble_ruins_fm.wav',
-    boss: '/music/boss_fm.wav',
-    invincibility: '/music/invincibility_fm.wav',
-    drowning: '/music/drowning_fm.wav',
-    act_clear: '/music/act_clear_fm.wav',
+    select: '/orbinaut_audio/snd_bgm_level_select.ogg',
+    stage: '/orbinaut_audio/snd_bgm_ehz.ogg',
+    stage2: '/orbinaut_audio/snd_bgm_ghz.ogg',
+    ruins: '/orbinaut_audio/snd_bgm_tsz.ogg',
+    ruins2: '/music/marble_ruins_fm.wav',
+    boss: '/orbinaut_audio/snd_bgm_boss.ogg',
+    special: '/orbinaut_audio/snd_bgm_special_stage.ogg',
+    bonus: '/orbinaut_audio/snd_bgm_bonus_stage.ogg',
+    super: '/orbinaut_audio/snd_bgm_super_character.ogg',
+    invincibility: '/orbinaut_audio/snd_bgm_invincibility.ogg',
+    drowning: '/orbinaut_audio/snd_bgm_drowning.ogg',
+    act_clear: '/orbinaut_audio/snd_bgm_act_clear.ogg',
+    game_over: '/orbinaut_audio/snd_bgm_game_over.ogg',
+    emerald: '/orbinaut_audio/snd_bgm_emerald.ogg',
   };
 
   unlock(desiredTrack?: MusicTrack): void {
-    if (desiredTrack) this.pendingTrack = desiredTrack;
     if (this.initialized) {
-      if (this.ctx?.state === 'suspended') this.ctx.resume();
-      if (this.pendingTrack !== 'none' && this.currentTrack !== this.pendingTrack) {
-        this.playMusic(this.pendingTrack);
+      if (this.ctx?.state === 'suspended') {
+        void this.ctx.resume();
       }
       return;
+    }
+    if (desiredTrack && this.pendingTrack === 'none') {
+      this.pendingTrack = desiredTrack;
     }
     this.initialized = true;
     const AudioCtx =
@@ -107,7 +127,7 @@ export class SoundManager {
 
     this.ctx = new AudioCtx();
     this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.value = this.muted ? 0 : 0.42;
+    this.bgmGain.gain.value = this.muted ? 0 : this.musicVolume;
     this.bgmGain.connect(this.ctx.destination);
 
     for (const [key, url] of Object.entries(this.sfxFiles)) {
@@ -120,20 +140,32 @@ export class SoundManager {
         .catch(() => {});
     }
 
-    for (const [track, url] of Object.entries(this.musicFiles)) {
-      fetch(url)
-        .then((r) => (r.ok ? r.arrayBuffer() : null))
-        .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
-        .then((decoded) => {
-          if (decoded) {
-            this.bgmBuffers.set(track, decoded);
-            if (this.pendingTrack === track && this.currentTrack !== track) {
-              this.startBufferMusic(track as MusicTrack);
-            }
-          }
-        })
-        .catch(() => {});
+    // Lazy-load the pending BGM track immediately (and prefetch other tracks on demand to keep RAM lean!)
+    if (this.pendingTrack !== 'none') {
+      this.ensureTrackLoaded(this.pendingTrack);
     }
+  }
+
+  private ensureTrackLoaded(track: Exclude<MusicTrack, 'none'>): void {
+    if (!this.ctx || this.bgmBuffers.has(track) || this.bgmLoading.has(track)) return;
+    const url = this.musicFiles[track];
+    if (!url) return;
+    this.bgmLoading.add(track);
+    fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        this.bgmLoading.delete(track);
+        if (decoded) {
+          this.bgmBuffers.set(track, decoded);
+          if (this.pendingTrack === track && this.currentTrack !== track) {
+            this.startBufferMusic(track);
+          }
+        }
+      })
+      .catch(() => {
+        this.bgmLoading.delete(track);
+      });
   }
 
   getTrack(): MusicTrack {
@@ -144,21 +176,34 @@ export class SoundManager {
     const desired = fast ? 1.24 : 1.0;
     if (this.playbackRate === desired) return;
     this.playbackRate = desired;
-    if (this.bgmSource && this.ctx && (this.currentTrack === 'stage' || this.currentTrack === 'stage2' || this.currentTrack === 'ruins')) {
+    if (
+      this.bgmSource &&
+      this.ctx &&
+      (this.currentTrack === 'stage' ||
+        this.currentTrack === 'stage2' ||
+        this.currentTrack === 'ruins' ||
+        this.currentTrack === 'ruins2')
+    ) {
       this.bgmSource.playbackRate.setValueAtTime(desired, this.ctx.currentTime);
     }
   }
 
-  playMusic(track: MusicTrack): void {
+  playMusic(track: MusicTrack, restartIfSame = false): void {
+    if (this.actClearTimer !== null) {
+      clearTimeout(this.actClearTimer);
+      this.actClearTimer = null;
+    }
     this.pendingTrack = track;
     if (!this.ctx) return;
     if (track === 'none') {
-      this.stopMusic();
+      this.stopMusic(true);
       return;
     }
-    if (this.currentTrack === track && this.bgmSource) return;
+    if (!restartIfSame && this.currentTrack === track && this.bgmSource) return;
     if (this.bgmBuffers.has(track)) {
       this.startBufferMusic(track);
+    } else {
+      this.ensureTrackLoaded(track);
     }
   }
 
@@ -167,12 +212,27 @@ export class SoundManager {
     const buf = this.bgmBuffers.get(track);
     if (!buf) return;
 
-    this.stopMusic();
+    this.stopMusic(false);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.loop = track !== 'act_clear' && track !== 'drowning';
-    if (track === 'stage' || track === 'stage2' || track === 'ruins') {
+    src.loop =
+      track !== 'act_clear' &&
+      track !== 'drowning' &&
+      track !== 'game_over' &&
+      track !== 'emerald';
+    if (track === 'stage' || track === 'stage2' || track === 'ruins' || track === 'ruins2') {
       src.playbackRate.value = this.playbackRate;
+    }
+    if (!src.loop) {
+      src.onended = () => {
+        if (this.bgmSource === src) {
+          this.bgmSource = null;
+          this.currentTrack = 'none';
+          if (this.pendingTrack === track) {
+            this.pendingTrack = 'none';
+          }
+        }
+      };
     }
     src.connect(this.bgmGain);
     src.start(0);
@@ -180,9 +240,14 @@ export class SoundManager {
     this.currentTrack = track;
   }
 
-  stopMusic(): void {
+  stopMusic(clearPending = true): void {
+    if (this.actClearTimer !== null) {
+      clearTimeout(this.actClearTimer);
+      this.actClearTimer = null;
+    }
     if (this.bgmSource) {
       try {
+        this.bgmSource.onended = null;
         this.bgmSource.stop();
         this.bgmSource.disconnect();
       } catch {
@@ -191,6 +256,9 @@ export class SoundManager {
       this.bgmSource = null;
     }
     this.currentTrack = 'none';
+    if (clearPending) {
+      this.pendingTrack = 'none';
+    }
   }
 
   setMusicVolume(v: number): void {
@@ -213,11 +281,10 @@ export class SoundManager {
 
   playActClear(): void {
     this.play('signpost');
-    this.stopMusic();
-    setTimeout(() => {
-      if (!this.muted) {
-        this.playMusic('act_clear');
-      }
+    this.stopMusic(true);
+    this.actClearTimer = setTimeout(() => {
+      this.actClearTimer = null;
+      this.playMusic('act_clear', true);
     }, 550);
   }
 

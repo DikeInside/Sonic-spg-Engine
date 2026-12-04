@@ -30,6 +30,7 @@ export type SpecialStageEvent =
   | 'jump'
   | 'hurt_spikes'
   | 'spring'
+  | 'bumper'
   | 'dash_pad'
   | 'emerald_win'
   | 'fail';
@@ -316,7 +317,7 @@ export class SpecialStage {
           const pushDir = this.playerLane < ent.lane ? -1 : 1;
           this.playerLaneVel = pushDir * 0.095;
           this.addPopup('BOING!', '#ff88f8', ent.lane);
-          this.events.push('spring');
+          this.events.push('bumper');
         } else if (
           ent.kind === 'bomb' &&
           laneDist < 0.22 &&

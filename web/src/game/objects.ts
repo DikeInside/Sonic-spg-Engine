@@ -47,6 +47,23 @@ export interface CheckpointObj {
   y: number;
   activated: boolean;
   spinTimer?: number;
+  bonusPortalTimer?: number;
+  bonusUsed?: boolean;
+}
+
+export interface BumperObj {
+  x: number;
+  y: number;
+  hitTimer: number;
+  hitsLeft: number;
+}
+
+export interface PushBlockObj {
+  x: number;
+  y: number; // bottom-center floor Y
+  vx: number;
+  vy: number;
+  pushSfxTick?: number;
 }
 
 export interface RockObj {
@@ -138,9 +155,11 @@ export interface EnemyObj {
   vx: number;
   vy?: number;
   patrolRange: number;
-  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat';
+  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
   alive: boolean;
   phase: number;
+  facing?: 1 | -1;
+  cloakAlpha?: number;
   aiState?: 'roam' | 'hover' | 'fire';
   aiTimer?: number;
   fireCooldown?: number;
@@ -155,12 +174,15 @@ export interface ProjectileObj {
   gravity?: number;
   life: number;
   fireball?: boolean;
+  bounceFloor?: boolean;
   crabOrb?: boolean;
+  coconut?: boolean;
+  plasmaBolt?: boolean;
 }
 
 export interface BossObj {
   name: string;
-  kind?: 'giganorbi' | 'eggmobile';
+  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser';
   x: number;
   y: number;
   homeX: number;
@@ -176,6 +198,9 @@ export interface BossObj {
   ballAngle?: number;
   ballX?: number;
   ballY?: number;
+  laserState?: 'sweep' | 'aim' | 'beam';
+  laserTimer?: number;
+  laserX?: number;
   facing?: 1 | -1;
   enraged?: boolean;
   phase: number;
@@ -232,6 +257,7 @@ export interface Particle {
   size: number;
   kind?: 'dot' | 'score' | 'sprite' | 'card' | 'debris';
   sprite?: string;
+  startFrame?: number;
   fixedFrame?: number;
   frameDelay?: number;
   facing?: 1 | -1;
@@ -242,6 +268,10 @@ export type ObjectEvent =
   | 'ring'
   | 'spring'
   | 'dash_pad'
+  | 'bumper'
+  | 'push'
+  | 'bonus_warp'
+  | 'laser_beam'
   | 'explosion'
   | 'boss_start'
   | 'boss_hit'
@@ -270,6 +300,8 @@ export class LevelObjects {
   spikes: SpikeObj[] = [];
   monitors: MonitorObj[] = [];
   checkpoints: CheckpointObj[] = [];
+  bumpers: BumperObj[] = [];
+  pushBlocks: PushBlockObj[] = [];
   rocks: RockObj[] = [];
   breakableWalls: BreakableWallObj[] = [];
   bridges: BridgeObj[] = [];
@@ -290,6 +322,33 @@ export class LevelObjects {
   signpost: SignpostObj | null = null;
 
   events: ObjectEvent[] = [];
+  private skidDustTick = 0;
+
+  addBumper(x: number, y: number): void {
+    this.bumpers.push({ x, y, hitTimer: 0, hitsLeft: 10 });
+  }
+
+  addPushBlock(x: number, y: number): void {
+    this.pushBlocks.push({ x, y, vx: 0, vy: 0, pushSfxTick: 0 });
+  }
+
+  spawnLandDust(x: number, feetY: number): void {
+    // Frames 0..2 of spr_explosion_dust are an orange badnik blast flash; pure white dust dissipates across frames 3..18!
+    this.particles.push({
+      x,
+      y: feetY - 8,
+      vx: 0,
+      vy: -0.12,
+      life: 32,
+      maxLife: 32,
+      color: '#ffffff',
+      size: 32,
+      kind: 'sprite',
+      sprite: 'spr_explosion_dust',
+      startFrame: 3,
+      frameDelay: 2,
+    });
+  }
 
   addRing(x: number, y: number): void {
     this.rings.push({ x, y, vx: 0, vy: 0, collected: false, scattered: false, life: 999999, pickupDelay: 0 });
@@ -543,7 +602,8 @@ export class LevelObjects {
       actClear: boolean;
     },
     waterLevelY?: number,
-    sidekick?: Player
+    sidekick?: Player,
+    pushInputDir: -1 | 0 | 1 = 0
   ): void {
     this.events.length = 0;
 
@@ -866,6 +926,118 @@ export class LevelObjects {
       }
     }
 
+    // 2c. Pinball Bumpers (radial 7.0 px/f bounce, +10 score while hitsLeft > 0!)
+    for (const bp of this.bumpers) {
+      if (bp.hitTimer > 0) bp.hitTimer--;
+      if (player.dead || bp.hitTimer > 10) continue;
+      const dx = player.x - bp.x;
+      const dy = player.y - bp.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 16 + player.widthRadius) {
+        const ang = dist > 0.01 ? Math.atan2(dy, dx) : -Math.PI / 2;
+        player.xsp = Math.cos(ang) * 7.0;
+        player.ysp = Math.sin(ang) * 7.0;
+        player.gsp = player.xsp;
+        player.grounded = false;
+        player.gliding = false;
+        player.glideSliding = false;
+        player.flying = false;
+        player.x = bp.x + Math.cos(ang) * (17 + player.widthRadius);
+        player.y = bp.y + Math.sin(ang) * (17 + player.widthRadius);
+        bp.hitTimer = 16;
+        if (bp.hitsLeft > 0) {
+          bp.hitsLeft--;
+          state.score += 10;
+        }
+        this.spawnRingSparkle(bp.x + Math.cos(ang) * 14, bp.y + Math.sin(ang) * 14);
+        this.events.push('bumper');
+      }
+    }
+
+    // 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!)
+    for (let i = 0; i < this.pushBlocks.length; i++) {
+      const pb = this.pushBlocks[i];
+      // Gravity & floor snapping
+      const hL = terrain.castSensor(pb.x - 12, pb.y, SensorDir.DOWN, 0, false);
+      const hR = terrain.castSensor(pb.x + 12, pb.y, SensorDir.DOWN, 0, false);
+      let floorDist: number | null = null;
+      if (hL.found && hR.found) floorDist = Math.min(hL.distance, hR.distance);
+      else if (hL.found) floorDist = hL.distance;
+      else if (hR.found) floorDist = hR.distance;
+
+      if (floorDist !== null && floorDist <= 2 && floorDist >= -12) {
+        pb.y += floorDist;
+        pb.vy = 0;
+      } else {
+        pb.vy = Math.min(8, pb.vy + 0.21875);
+        pb.y += pb.vy;
+      }
+
+      if (player.dead) continue;
+      const halfW = 16;
+      const halfH = 16;
+      const topY = pb.y - 32;
+      const cy = pb.y - 16;
+      const dx = player.x - pb.x;
+      const dy = player.y - cy;
+
+      if (this.isStandingOnSolidTop(player, pb.x, topY, halfW, Math.max(0, pb.vy))) {
+        player.landOnSolidObject(topY);
+      } else {
+        const overlapX = player.widthRadius + halfW - Math.abs(dx);
+        const overlapY = player.heightRadius + halfH - Math.abs(dy);
+        if (overlapX >= -0.5 && overlapY > 0) {
+          if (overlapX > 0 && overlapY <= overlapX && dy > 0 && player.ysp < 0) {
+            player.y = cy + halfH + player.heightRadius;
+            player.ysp = 0;
+          } else if (player.y + player.heightRadius > topY + 6) {
+            const pushDir: 1 | -1 = dx < 0 ? 1 : -1;
+            const wallHit = terrain.castSensor(
+              pb.x + pushDir * 16,
+              cy,
+              pushDir === 1 ? SensorDir.RIGHT : SensorDir.LEFT,
+              0,
+              false
+            );
+            const blockedByWall = wallHit.found && wallHit.distance <= 1;
+            const blockedByOther = this.pushBlocks.some(
+              (other, oi) =>
+                oi !== i &&
+                Math.abs(other.y - pb.y) < 28 &&
+                (pushDir === 1
+                  ? other.x > pb.x && other.x - pb.x <= 33
+                  : other.x < pb.x && pb.x - other.x <= 33)
+            );
+            const tryingToPush = player.grounded && pushInputDir === pushDir;
+
+            if (tryingToPush && !blockedByWall && !blockedByOther) {
+              pb.x += pushDir * 0.9;
+              player.x = pb.x - pushDir * (halfW + player.widthRadius);
+              player.gsp = pushDir * 0.9;
+              player.xsp = player.gsp;
+              player.pushing = true;
+              pb.pushSfxTick = (pb.pushSfxTick ?? 0) + 1;
+              if (pb.pushSfxTick % 18 === 1) {
+                this.events.push('push');
+              }
+            } else {
+              player.x = pb.x - pushDir * (halfW + player.widthRadius);
+              if (pushDir === 1 ? player.gsp > 0 : player.gsp < 0) {
+                player.gsp = 0;
+              }
+              player.pushing = tryingToPush && (blockedByWall || blockedByOther);
+              if (pushDir === 1 ? player.xsp > 0 : player.xsp < 0) {
+                player.xsp = 0;
+              }
+            }
+          }
+        }
+      }
+      if (sidekick && this.isStandingOnSolidTop(sidekick, pb.x, topY, halfW, Math.max(0, pb.vy))) {
+        sidekick.landOnSolidObject(topY);
+      }
+    }
+
     // 3. Monitors (smooth solid-top standing without micro-bounce!)
     const cardFrames: Record<MonitorKind, number> = {
       ring: 2,
@@ -1092,15 +1264,30 @@ export class LevelObjects {
       }
     }
 
-    // 5. Checkpoints (Starpost)
+    // 5. Checkpoints (Starpost + S3&K 25-Ring Bonus Stage Portal!)
     for (const cp of this.checkpoints) {
       if (cp.spinTimer && cp.spinTimer > 0) cp.spinTimer--;
+      if (cp.bonusPortalTimer && cp.bonusPortalTimer > 0) {
+        cp.bonusPortalTimer--;
+        if (
+          !player.dead &&
+          !player.grounded &&
+          Math.hypot(player.x - cp.x, player.y - (cp.y - 68)) < 24
+        ) {
+          cp.bonusPortalTimer = 0;
+          cp.bonusUsed = true;
+          this.events.push('bonus_warp');
+        }
+      }
       if (cp.activated || player.dead) continue;
       if (Math.abs(player.x - cp.x) < 16 && Math.abs(player.y - (cp.y - 28)) < 36) {
         cp.activated = true;
         cp.spinTimer = 36;
         state.respawnX = cp.x;
         state.respawnY = cp.y - 24;
+        if (state.rings >= 25 && !cp.bonusUsed) {
+          cp.bonusPortalTimer = 420;
+        }
         this.events.push('checkpoint');
       }
     }
@@ -1238,6 +1425,134 @@ export class LevelObjects {
           e.y = e.startY;
           e.vy = -7.0;
         }
+      } else if (e.kind === 'coconuts') {
+        // Authentic Sonic 2 Emerald Hill palm-climbing monkey with overhead windup before throwing!
+        if (e.fireCooldown && e.fireCooldown > 0) e.fireCooldown--;
+        e.facing = player.x >= e.x ? 1 : -1;
+        const stateAI = e.aiState ?? 'roam';
+        if (stateAI === 'roam') {
+          const climbSpeed = e.vy ?? 0.75;
+          e.y += climbSpeed;
+          const range = Math.max(18, e.patrolRange || 34);
+          if (Math.abs(e.y - e.startY) > range) {
+            e.vy = -climbSpeed;
+          }
+          if (
+            !player.dead &&
+            (!e.fireCooldown || e.fireCooldown <= 0) &&
+            Math.abs(player.x - e.x) < 160 &&
+            Math.abs(player.y - e.y) < 140
+          ) {
+            // Brief 12-frame arm windup before releasing coconut
+            e.aiState = 'hover';
+            e.aiTimer = 12;
+          }
+        } else if (stateAI === 'hover') {
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'fire';
+            e.aiTimer = 16;
+            this.projectiles.push({
+              x: e.x + e.facing * 12,
+              y: e.y + 4,
+              vx: e.facing * 2.2,
+              vy: -3.2,
+              gravity: 0.13,
+              life: 130,
+              coconut: true,
+            });
+            e.fireCooldown = 110;
+            this.events.push('projectile');
+          }
+        } else {
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'roam';
+          }
+        }
+      } else if (e.kind === 'newtron') {
+        // Authentic Sonic 1 GHZ camouflaging chameleon!
+        if (e.fireCooldown && e.fireCooldown > 0) e.fireCooldown--;
+        const stateAI = e.aiState ?? 'roam';
+        if (stateAI === 'roam') {
+          e.cloakAlpha = Math.max(0.22, (e.cloakAlpha ?? 0.22) - 0.04);
+          if (
+            !player.dead &&
+            (!e.fireCooldown || e.fireCooldown <= 0) &&
+            Math.abs(player.x - e.x) < 175 &&
+            Math.abs(player.y - e.y) < 120
+          ) {
+            e.facing = player.x >= e.x ? 1 : -1;
+            e.aiState = 'hover';
+            e.aiTimer = 24;
+          }
+        } else if (stateAI === 'hover') {
+          e.cloakAlpha = Math.min(1, (e.cloakAlpha ?? 0.22) + 0.05);
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.cloakAlpha = 1;
+            e.aiState = 'fire';
+            e.aiTimer = 32;
+            const dir = e.facing ?? (player.x >= e.x ? 1 : -1);
+            this.projectiles.push({
+              x: e.x + dir * 16,
+              y: e.y - 4,
+              vx: dir * 3.0,
+              vy: 0,
+              life: 120,
+              plasmaBolt: true,
+            });
+            this.events.push('projectile');
+          }
+        } else if (stateAI === 'fire') {
+          e.cloakAlpha = 1;
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'roam';
+            e.fireCooldown = 120;
+          }
+        }
+      } else if (e.kind === 'sol') {
+        // Authentic Sonic 1 Star Light / Ruins fire-orbiting Sol badnik!
+        e.x += e.vx;
+        e.y = e.startY + Math.sin(e.phase * 0.7) * 8;
+        if (Math.abs(e.x - e.startX) > Math.max(16, e.patrolRange)) {
+          e.vx *= -1;
+        }
+        e.facing = e.vx >= 0 ? 1 : -1;
+        if (
+          !player.dead &&
+          player.shield !== 'flame' &&
+          player.instaShieldTimer === 0 &&
+          player.invulnTimer === 0 &&
+          player.invincibilityTimer === 0 &&
+          !player.isSuper
+        ) {
+          for (let fi = 0; fi < 4; fi++) {
+            const ang = e.phase * 1.15 + fi * (Math.PI / 2);
+            const fx = e.x + Math.cos(ang) * 26;
+            const fy = e.y + Math.sin(ang) * 26;
+            if (Math.hypot(player.x - fx, player.y - fy) < 8 + player.widthRadius) {
+              this.damagePlayer(player, fx, state, false);
+              break;
+            }
+          }
+        }
+      } else if (e.kind === 'masher') {
+        // Authentic Sonic 2 Emerald Hill / Hydro Ruins snapping piranha!
+        const prevY = e.y;
+        e.vy = (e.vy ?? -6.8) + 0.15;
+        e.y += e.vy;
+        if (
+          waterLevelY !== undefined &&
+          ((prevY >= waterLevelY && e.y < waterLevelY) || (prevY <= waterLevelY && e.y > waterLevelY))
+        ) {
+          this.spawnWaterSplash(e.x, waterLevelY);
+        }
+        if (e.y >= e.startY) {
+          e.y = e.startY;
+          e.vy = -6.8;
+        }
       }
 
       if (player.dead) continue;
@@ -1255,10 +1570,11 @@ export class LevelObjects {
       }
 
       const extra = player.instaShieldTimer > 0 ? 12 : 0;
+      const bodyCenterY = e.kind === 'coconuts' ? e.y + 8 : e.y;
       const dx = Math.abs(player.x - e.x);
-      const dy = Math.abs(player.y - e.y);
+      const dy = Math.abs(player.y - bodyCenterY);
       if (dx < player.widthRadius + 15 + extra && dy < player.heightRadius + 13 + extra) {
-        const tailsPropellerHit = player.character === 'tails' && player.flying && e.y < player.y + 4;
+        const tailsPropellerHit = player.character === 'tails' && player.flying && bodyCenterY < player.y + 4;
         if (player.isAttacking || tailsPropellerHit) {
           e.alive = false;
           const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
@@ -1282,6 +1598,13 @@ export class LevelObjects {
       pr.x += pr.vx;
       pr.y += pr.vy;
       if (pr.gravity) pr.vy += pr.gravity;
+      if (pr.bounceFloor && pr.vy > 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + 6, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 0 && hit.distance >= -14) {
+          pr.y += hit.distance;
+          pr.vy = -2.2;
+        }
+      }
       pr.life--;
       if (pr.life <= 0) {
         this.projectiles.splice(i, 1);
@@ -1326,11 +1649,12 @@ export class LevelObjects {
       }
     }
 
-    // 6d. Mini-Boss Arena & AI (Giganorbi / Multi-Phase Eggmobile Wrecking-Ball!)
+    // 6d. Mini-Boss Arena & AI (Giganorbi / Eggmobile Wrecking-Ball / Eggmobile Poseidon Laser!)
     if (this.boss && this.boss.state !== 'defeated') {
       const b = this.boss;
       if (b.hurtTimer > 0) b.hurtTimer--;
       const isEggmobile = b.kind === 'eggmobile';
+      const isPoseidon = b.kind === 'eggmobile_laser';
       const chainLen = (b.chainLinks ?? 4) * 16;
 
       if (b.state === 'sleeping') {
@@ -1344,6 +1668,10 @@ export class LevelObjects {
             b.ballAngle = 0;
             b.ballX = b.x;
             b.ballY = b.y + 20 + chainLen;
+          } else if (isPoseidon) {
+            b.laserState = 'sweep';
+            b.laserTimer = 96;
+            b.laserX = b.homeX;
           }
           this.events.push('boss_start');
         }
@@ -1364,6 +1692,10 @@ export class LevelObjects {
           b.ballAngle = 0;
           b.ballX = b.x;
           b.ballY = b.y + 20 + chainLen;
+        } else if (isPoseidon) {
+          b.laserState = 'sweep';
+          b.laserTimer = 96;
+          b.laserX = b.x;
         }
         if (Math.abs(b.y - b.homeY) < 3) {
           b.y = b.homeY;
@@ -1381,7 +1713,113 @@ export class LevelObjects {
           if (player.gsp > 0) player.gsp = 0;
         }
 
-        if (isEggmobile) {
+        if (isPoseidon) {
+          // EGGMOBILE POSEIDON: Hydro Ruins Act 2 Laser-Beam Final Boss!
+          const enraged = b.hp <= Math.ceil(b.maxHp / 2);
+          b.enraged = enraged;
+          const speedMult = enraged ? 1.45 : 1.0;
+          const lState = b.laserState ?? 'sweep';
+          b.laserTimer = (b.laserTimer ?? 96) - 1;
+          const prevBx = b.x;
+
+          if (lState === 'sweep') {
+            b.phase += 0.03 * speedMult;
+            const targetX = b.homeX + Math.sin(b.phase) * 110;
+            const targetY = b.homeY + Math.sin(b.phase * 2) * 12;
+            b.x += (targetX - b.x) * 0.09;
+            b.y += (targetY - b.y) * 0.09;
+            if (b.laserTimer <= 0) {
+              b.laserState = 'aim';
+              b.laserTimer = enraged ? 18 : 28;
+              b.laserX = Math.max(b.arenaMinX + 44, Math.min(b.arenaMaxX - 44, b.x));
+            }
+          } else if (lState === 'aim') {
+            const aimX = b.laserX ?? b.x;
+            b.x += (aimX - b.x) * 0.25;
+            b.y += (b.homeY - 4 - b.y) * 0.15;
+            if (b.laserTimer <= 0) {
+              b.laserState = 'beam';
+              b.laserTimer = 24;
+              b.laserX = b.x;
+              this.events.push('laser_beam');
+              // Twin floor-skimming shockwave fireballs left & right along the stone floor!
+              const floorImpactY = b.homeY + 104;
+              const waveSpd = enraged ? 3.2 : 2.3;
+              this.projectiles.push({
+                x: b.laserX - 10,
+                y: floorImpactY,
+                vx: -waveSpd,
+                vy: -2.2,
+                gravity: 0.14,
+                life: 110,
+                fireball: true,
+                bounceFloor: true,
+              });
+              this.projectiles.push({
+                x: b.laserX + 10,
+                y: floorImpactY,
+                vx: waveSpd,
+                vy: -2.2,
+                gravity: 0.14,
+                life: 110,
+                fireball: true,
+                bounceFloor: true,
+              });
+            }
+          } else if (lState === 'beam') {
+            b.laserX = b.x;
+            if (
+              !player.dead &&
+              Math.abs(player.x - b.laserX) < 12 + player.widthRadius &&
+              player.y >= b.y + 16 &&
+              player.y <= b.homeY + 124 &&
+              player.instaShieldTimer === 0 &&
+              player.invulnTimer === 0 &&
+              player.invincibilityTimer === 0 &&
+              !player.isSuper
+            ) {
+              this.damagePlayer(player, b.laserX, state, false);
+            }
+            if (b.laserTimer <= 0) {
+              b.laserState = 'sweep';
+              b.laserTimer = enraged ? 68 : 104;
+            }
+          }
+
+          if (Math.abs(b.x - prevBx) > 0.15) {
+            b.facing = b.x > prevBx ? 1 : -1;
+          }
+
+          if (!player.dead) {
+            const dx = player.x - b.x;
+            const dy = player.y - b.y;
+            const dist = Math.hypot(dx, dy);
+            const extra = player.instaShieldTimer > 0 ? 10 : 0;
+            if (dist < 32 + player.widthRadius + extra) {
+              if (player.isAttacking && b.hurtTimer === 0) {
+                b.hp--;
+                b.hurtTimer = 34;
+                player.gliding = false;
+                player.glideSliding = false;
+                player.xsp = (dx < 0 ? -1 : 1) * 3.8;
+                player.ysp = dy < 10 ? -5.8 : 4.2;
+                player.grounded = false;
+                this.events.push('boss_hit');
+
+                if (b.hp <= 0) {
+                  b.state = 'dying';
+                  b.laserState = 'sweep';
+                  b.defeatTimer = 96;
+                  state.score += 1000;
+                  this.spawnExplosion(b.x, b.y, '1000');
+                  this.events.push('boss_explode');
+                }
+              } else if (!player.isAttacking && b.hurtTimer === 0) {
+                this.damagePlayer(player, b.x, state, false);
+              }
+            }
+          }
+        } else if (isEggmobile) {
           const enraged = b.hp <= Math.ceil(b.maxHp / 2);
           b.enraged = enraged;
           const speedMult = enraged ? 1.42 : 1.0;
@@ -1672,21 +2110,26 @@ export class LevelObjects {
       }
     }
 
-    // 8. Skid dust
-    if (player.skidding && Math.random() < 0.3) {
-      this.particles.push({
-        x: player.x,
-        y: player.y + player.heightRadius - 4,
-        vx: -player.facing * 0.4,
-        vy: -0.3,
-        life: 16,
-        maxLife: 16,
-        color: '#e8f0ff',
-        size: 16,
-        kind: 'sprite',
-        sprite: 'spr_skid_dust',
-        frameDelay: 4,
-      });
+    // 8. Deterministic Skid Dust (every 5 frames instead of jittery Math.random!)
+    if (player.skidding) {
+      this.skidDustTick++;
+      if (this.skidDustTick % 5 === 1) {
+        this.particles.push({
+          x: player.x,
+          y: player.y + player.heightRadius - 4,
+          vx: -player.facing * 0.4,
+          vy: -0.3,
+          life: 16,
+          maxLife: 16,
+          color: '#e8f0ff',
+          size: 16,
+          kind: 'sprite',
+          sprite: 'spr_skid_dust',
+          frameDelay: 4,
+        });
+      }
+    } else {
+      this.skidDustTick = 0;
     }
 
     // 9. Update particles

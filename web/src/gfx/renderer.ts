@@ -60,6 +60,7 @@ export interface StageRecord {
 
 export interface SelectScreenState {
   selectedSlot: number; // 0 = Act 1, 1 = Act 2, 2 = Ruins (Zone 2), 3 = Editor/Custom, 4 = Options
+  ruinsAct: 1 | 2;
   heroChoice: HeroChoice;
   customSubMode: 'editor' | 'play';
   hasCustomLevel: boolean;
@@ -69,6 +70,7 @@ export interface SelectScreenState {
     act1?: StageRecord;
     act2?: StageRecord;
     ruins?: StageRecord;
+    ruins2?: StageRecord;
   };
 }
 
@@ -470,7 +472,13 @@ export class PixelRenderer {
     const slots = [
       { title: 'ACT 1', sub: 'EMERALD', accent: '#2088ff', record: state.records.act1, isStage: true },
       { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820', record: state.records.act2, isStage: true },
-      { title: 'RUINS', sub: 'ZONE 2 H2O', accent: '#8040e8', record: state.records.ruins, isStage: true },
+      {
+        title: `RUINS ${state.ruinsAct}`,
+        sub: state.ruinsAct === 2 ? 'SKIM+LASER' : 'ZONE 2 H2O',
+        accent: state.ruinsAct === 2 ? '#18a8b8' : '#8040e8',
+        record: state.ruinsAct === 2 ? state.records.ruins2 : state.records.ruins,
+        isStage: true,
+      },
       {
         title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
         sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
@@ -546,18 +554,32 @@ export class PixelRenderer {
         ctx.fillStyle = '#1878b8';
         ctx.fillRect(winX, winY + 38, winW, 16);
       } else if (i === 2) {
-        // Hydro Ruins Zone (Zone 2) jade-violet flooded temple preview!
-        ctx.fillStyle = '#180c42';
-        ctx.fillRect(winX, winY, winW, 24);
-        ctx.fillStyle = '#502890';
-        ctx.fillRect(winX + 6, winY + 6, 10, 18);
-        ctx.fillRect(winX + winW - 16, winY + 4, 10, 20);
-        ctx.fillStyle = '#e8b840';
-        ctx.fillRect(winX, winY + 24, winW, 5);
-        ctx.fillStyle = '#207880';
-        ctx.fillRect(winX, winY + 29, winW, 11);
-        ctx.fillStyle = '#1460a8';
-        ctx.fillRect(winX, winY + 40, winW, 14);
+        // Hydro Ruins Zone (Zone 2) Act 1 (Twilight) vs Act 2 (Sunlit Aqueduct) preview!
+        if (state.ruinsAct === 2) {
+          ctx.fillStyle = '#0e3268';
+          ctx.fillRect(winX, winY, winW, 24);
+          ctx.fillStyle = '#247898';
+          ctx.fillRect(winX + 6, winY + 6, 10, 18);
+          ctx.fillRect(winX + winW - 16, winY + 4, 10, 20);
+          ctx.fillStyle = '#ffd858';
+          ctx.fillRect(winX, winY + 24, winW, 5);
+          ctx.fillStyle = '#20989c';
+          ctx.fillRect(winX, winY + 29, winW, 11);
+          ctx.fillStyle = '#18a8d8';
+          ctx.fillRect(winX, winY + 40, winW, 14);
+        } else {
+          ctx.fillStyle = '#180c42';
+          ctx.fillRect(winX, winY, winW, 24);
+          ctx.fillStyle = '#502890';
+          ctx.fillRect(winX + 6, winY + 6, 10, 18);
+          ctx.fillRect(winX + winW - 16, winY + 4, 10, 20);
+          ctx.fillStyle = '#e8b840';
+          ctx.fillRect(winX, winY + 24, winW, 5);
+          ctx.fillStyle = '#207880';
+          ctx.fillRect(winX, winY + 29, winW, 11);
+          ctx.fillStyle = '#1460a8';
+          ctx.fillRect(winX, winY + 40, winW, 14);
+        }
       } else if (i === 3) {
         ctx.fillStyle = '#0c2838';
         ctx.fillRect(winX, winY, winW, winH);
@@ -638,7 +660,7 @@ export class PixelRenderer {
         if (active) {
           ctx.fillStyle = '#68e8ff';
           ctx.font = 'bold 7px "Courier New", monospace';
-          ctx.fillText('▲▼ EROE', cx, y + 116);
+          ctx.fillText(i === 2 ? 'TAB: ACT 1/2' : '▲▼ EROE', cx, y + 116);
         }
 
         ctx.font = 'bold 7px "Courier New", monospace';
@@ -693,7 +715,7 @@ export class PixelRenderer {
     ctx.fillStyle = '#ffd820';
     ctx.fillText(abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 17);
     ctx.fillStyle = '#a8c8f8';
-    ctx.fillText('◄ ► SLOT   ▲ ▼ EROE / MODALITA   ENTER CONFERMA   ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
+    ctx.fillText('◄ ► SLOT  ▲ ▼ EROE  TAB RUINS 1/2  ENTER START  ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
     ctx.textAlign = 'left';
   }
 
@@ -792,7 +814,7 @@ export class PixelRenderer {
     const biome = level.biome ?? 'emerald';
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     this.renderParallaxBackground(ctx, cx, cy, tick, theme, biome);
-    this.renderScenery(ctx, level.objects, cx, cy, tick, biome);
+    this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY);
     this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome);
     if (level.waterLevelY !== undefined) {
@@ -826,7 +848,8 @@ export class PixelRenderer {
     pauseState: PauseMenuState,
     muted: boolean,
     oneUpTimer: number,
-    debugMode: boolean
+    debugMode: boolean,
+    seamlessTitleCard = false
   ): void {
     ctx.imageSmoothingEnabled = false;
     const camX = Math.floor(camera.x + camera.shakeX);
@@ -836,7 +859,7 @@ export class PixelRenderer {
     this.renderParallaxBackground(ctx, camX, camY, tick, theme, biome);
 
     // 2. Palms, Temple Pillars, Waterfalls, Flowers & Scenery behind terrain edge
-    this.renderScenery(ctx, objects, camX, camY, tick, biome);
+    this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY);
 
     // 3. Terrain
     this.renderTerrain(ctx, terrain, camX, camY, player.layer, false, biome);
@@ -899,9 +922,9 @@ export class PixelRenderer {
     // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP)
     this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects);
 
-    // 9. Sonic 3 Zone Title Card
+    // 9. Sonic 3 Zone Title Card (seamless Act 1 -> Act 2 skips dark fade!)
     if (titleCardTimer > 0) {
-      this.renderTitleCard(ctx, titleCardTimer, actNumber, zoneName, player.character);
+      this.renderTitleCard(ctx, titleCardTimer, actNumber, zoneName, player.character, seamlessTitleCard);
     }
 
     // 10. Authentic Sonic 3 Act Clear Results Tally
@@ -952,6 +975,23 @@ export class PixelRenderer {
           : 'rgba(16, 136, 224, 0.34)';
     ctx.fillRect(0, topY, SCREEN_WIDTH, SCREEN_HEIGHT - topY);
 
+    // Animated diagonal underwater light caustics shafts (Hydrocity Zone 16-bit polish!)
+    if (SCREEN_HEIGHT - topY > 12) {
+      ctx.fillStyle = biome === 'ruins' ? 'rgba(130, 244, 255, 0.10)' : 'rgba(160, 240, 255, 0.08)';
+      const causticsShift = ((Math.floor(camX * 0.45) % 56) + 56) % 56;
+      for (let i = -1; i < 10; i++) {
+        const bx = i * 56 - causticsShift + Math.round(Math.sin(tick * 0.045 + i * 1.1) * 8);
+        const shaftW = 14 + (i & 1) * 8;
+        ctx.beginPath();
+        ctx.moveTo(bx, topY + 6);
+        ctx.lineTo(bx + shaftW, topY + 6);
+        ctx.lineTo(bx + shaftW - 26, SCREEN_HEIGHT);
+        ctx.lineTo(bx - 26, SCREEN_HEIGHT);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
     // Animated Mega Drive water surface crest!
     if (sy >= -16 && sy <= SCREEN_HEIGHT + 8) {
       const waveFrame = Math.floor(tick / 6) % 4;
@@ -973,35 +1013,103 @@ export class PixelRenderer {
   ): void {
     const startY = -Math.min(16, Math.max(0, Math.floor(camY * 0.04)));
 
-    // Zone 2: Authentic Hydro Ruins Zone (TSZ twilight starry skyline + neon temple towers + sparkling lake!)
+    // Zone 2: Authentic Hydro Ruins Zone (Act 1 Twilight Starry Temple vs Act 2 Sunlit Aqueduct Dawn!)
     if (biome === 'ruins') {
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
-      skyGrad.addColorStop(0, '#080624');
-      skyGrad.addColorStop(0.45, '#1e104c');
-      skyGrad.addColorStop(1, '#102854');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-
-      const drawBand = (spriteName: string, y: number, speed: number, srcY = 0, drawH?: number) => {
+      const drawBand = (
+        spriteName: string,
+        y: number,
+        speed: number,
+        srcY = 0,
+        drawH?: number,
+        alpha = 1,
+        filter?: string
+      ) => {
         const spr = this.atlas.get(spriteName);
         if (!spr) return;
-        const h = drawH ?? spr.height - srcY;
+        const h = Math.min(drawH ?? spr.height - srcY, spr.height - srcY);
         const scroll = Math.floor(camX * speed);
         const offset = ((scroll % spr.width) + spr.width) % spr.width;
+        ctx.save();
+        if (alpha < 1) ctx.globalAlpha = alpha;
+        if (filter) ctx.filter = filter;
         for (let x = -offset; x < SCREEN_WIDTH; x += spr.width) {
           ctx.drawImage(spr.img, 0, srcY, spr.width, h, x, y, spr.width, h);
         }
+        ctx.restore();
       };
 
-      // Layer 1: Starry dusk ruins skyline
-      drawBand('spr_bg_tsz_2', startY, 0.06, 0, 92);
-      // Layer 2: Glowing violet-magenta temple spires
-      drawBand('spr_bg_tsz_8', startY + 54, 0.16, 0, 96);
-      // Layer 3: Sparkling purple-aqua temple reservoir reflection!
-      drawBand('spr_bg_tsz_10', startY + 132, 0.28, 0, 128);
+      if (theme === 'morning') {
+        // ACT 2: Bright Sunlit Aquamarine Dawn (pure seamless 16-bit sky + dawn sun + pixel clouds, zero seams!)
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
+        skyGrad.addColorStop(0, '#0a3c80');
+        skyGrad.addColorStop(0.28, '#1676b8');
+        skyGrad.addColorStop(0.52, '#48ccd4');
+        skyGrad.addColorStop(0.62, '#96f2e8');
+        skyGrad.addColorStop(1, '#1a7c94');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+        // Warm sunlit dawn sun disc + concentric 16-bit atmospheric glow rings
+        const sunX = 320 - ((Math.floor(camX * 0.025) % 480) + 480) % 480 + 80;
+        ctx.fillStyle = 'rgba(255, 248, 200, 0.22)';
+        ctx.beginPath();
+        ctx.arc(sunX, startY + 52, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 250, 212, 0.45)';
+        ctx.beginPath();
+        ctx.arc(sunX, startY + 52, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fffce0';
+        ctx.beginPath();
+        ctx.arc(sunX, startY + 52, 13, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp layered 16-bit sunlit dawn cloud banks (pure transparent background, zero foreign EHZ hills!)
+        const drawCloudBank = (speed: number, baseY: number, spacing: number, scale: number) => {
+          const shift = ((Math.floor(camX * speed) % spacing) + spacing) % spacing;
+          for (let cx0 = -shift - spacing; cx0 < SCREEN_WIDTH + spacing; cx0 += spacing) {
+            const w = Math.round(52 * scale);
+            const h = Math.round(12 * scale);
+            // Soft cyan under-shadow
+            ctx.fillStyle = '#88e4f0';
+            ctx.fillRect(cx0 + 2, baseY + h - 4, w - 4, 5);
+            // Main warm sunlit cloud body
+            ctx.fillStyle = '#e8ffff';
+            ctx.fillRect(cx0, baseY + 3, w, h - 5);
+            ctx.fillRect(cx0 + Math.round(8 * scale), baseY - 2, Math.round(28 * scale), h - 2);
+            ctx.fillRect(cx0 + Math.round(16 * scale), baseY - 6, Math.round(16 * scale), 6);
+            // Bright white top highlight rim
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(cx0 + Math.round(10 * scale), baseY - 2, Math.round(24 * scale), 2);
+            ctx.fillRect(cx0 + Math.round(18 * scale), baseY - 6, Math.round(12 * scale), 2);
+          }
+        };
+        drawCloudBank(0.03, startY + 26, 156, 1.15);
+        drawCloudBank(0.055, startY + 54, 128, 0.85);
+
+        // Sunlit teal-marble temple spires (transparent sky!)
+        drawBand('spr_bg_tsz_8', startY + 54, 0.16, 0, 96, 1, 'hue-rotate(-72deg) saturate(0.85) brightness(1.22)');
+        // Sparkling sunlit turquoise temple reservoir (srcY=8 skips black top bar!)
+        drawBand('spr_bg_tsz_10', startY + 132, 0.28, 8, 120, 0.92, 'hue-rotate(-72deg) saturate(0.95) brightness(1.24)');
+      } else {
+        // ACT 1: Starlit Twilight Ruins (full seamless spr_bg_tsz_2 + no black bar at y=132!)
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
+        skyGrad.addColorStop(0, '#040414');
+        skyGrad.addColorStop(0.5, '#180c42');
+        skyGrad.addColorStop(1, '#102854');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+        // Full 120px height starry dusk skyline behind temple spires (zero horizontal cut!)
+        drawBand('spr_bg_tsz_2', startY, 0.06, 0, 120, 1);
+        // Glowing violet-magenta temple spires
+        drawBand('spr_bg_tsz_8', startY + 54, 0.16, 0, 96, 1);
+        // Sparkling purple-aqua temple reservoir (srcY=8 skips the black top border!)
+        drawBand('spr_bg_tsz_10', startY + 132, 0.28, 8, 120, 1);
+      }
 
       // Animated mystic cyan-gold lake shimmers!
-      ctx.fillStyle = '#88f0ff';
+      ctx.fillStyle = theme === 'morning' ? '#e0fffc' : '#88f0ff';
       for (let row = 0; row < 6; row++) {
         const ry = startY + 142 + row * 12;
         const spacing = 48 + row * 10;
@@ -1011,6 +1119,14 @@ export class PixelRenderer {
         for (let gx = -off; gx < SCREEN_WIDTH; gx += spacing) {
           ctx.fillRect(gx, ry, len, 1);
         }
+      }
+
+      // Subtle floating mystic temple fireflies / water motes
+      for (let i = 0; i < 8; i++) {
+        const fx = (((i * 67 - Math.floor(camX * 0.22) + Math.floor(Math.sin(tick * 0.03 + i) * 14)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;
+        const fy = (((i * 39 - Math.floor(tick * (0.25 + (i % 3) * 0.12))) % 190) + 190) % 190 + 18;
+        ctx.fillStyle = i % 2 === 0 ? (theme === 'morning' ? '#fff698' : '#80f8ff') : '#ffd860';
+        ctx.fillRect(fx, fy, 2, 2);
       }
       return;
     }
@@ -1092,12 +1208,15 @@ export class PixelRenderer {
     camX: number,
     camY: number,
     tick: number,
-    biome: 'emerald' | 'ruins' = 'emerald'
+    biome: 'emerald' | 'ruins' = 'emerald',
+    terrain?: TerrainMap,
+    waterLevelY?: number
   ): void {
     for (const prop of objects.scenery) {
       const sx = Math.floor(prop.x - camX);
       const sy = Math.floor(prop.y - camY);
-      if (sx < -80 || sx > SCREEN_WIDTH + 80 || sy < -180 || sy > SCREEN_HEIGHT + 180) continue;
+      if (sx < -80 || sx > SCREEN_WIDTH + 80) continue;
+      if (prop.kind !== 'waterfall' && (sy < -180 || sy > SCREEN_HEIGHT + 180)) continue;
       if (prop.kind === 'waterfall') {
         const wf = this.atlas.get('spr_waterfall');
         const dirt = this.atlas.get(biome === 'ruins' ? 'ruins_stone_128' : 'ehz_dirt_128');
@@ -1105,9 +1224,34 @@ export class PixelRenderer {
         if (wf) {
           const f = Math.floor(tick / 5) % wf.frameCount;
           const topY = sy;
-          const fallH = 176;
-          // Cascading water stream pouring DOWN from the cliff spout!
-          ctx.drawImage(wf.img, f * wf.width, 0, wf.width, fallH, sx - 32, topY + 6, wf.width, fallH);
+
+          // Dynamically extend waterfall all the way down to waterLevelY or the solid ravine floor (NEVER floating!)
+          let bottomWorldY = prop.y + 182;
+          if (waterLevelY !== undefined && waterLevelY > prop.y + 32) {
+            bottomWorldY = waterLevelY + 4;
+          } else if (terrain) {
+            const tx = Math.max(0, Math.min(terrain.width - 1, Math.floor(prop.x / TILE_SIZE)));
+            const startTy = Math.max(0, Math.floor((prop.y + 32) / TILE_SIZE));
+            bottomWorldY = terrain.pixelHeight;
+            for (let ty = startTy; ty < terrain.height; ty++) {
+              if (terrain.solid[ty * terrain.width + tx] !== TILE.EMPTY) {
+                bottomWorldY = ty * TILE_SIZE + 4;
+                break;
+              }
+            }
+          }
+          const fallH = Math.max(48, Math.round(bottomWorldY - (prop.y + 6)));
+          if (topY > SCREEN_HEIGHT + 40 || topY + 6 + fallH < -40) continue;
+
+          // Tile cascading water stream cleanly down to the pool/floor!
+          const chunkH = 176;
+          let drawn = 0;
+          while (drawn < fallH) {
+            const segH = Math.min(chunkH, fallH - drawn);
+            ctx.drawImage(wf.img, f * wf.width, 0, wf.width, segH, sx - 32, topY + 6 + drawn, wf.width, segH);
+            drawn += segH;
+          }
+
           // Stone cliff spout framing the waterfall outlet so it NEVER floats out of thin air!
           if (dirt) {
             ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - 42, topY - 4, 14, 20);
@@ -1131,7 +1275,7 @@ export class PixelRenderer {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(bx, topY + 2 + (b % 2), 6, 4);
           }
-          // Animated splashing mist foam at the bottom pool!
+          // Animated splashing mist foam resting right on the water/ground surface!
           const botY = topY + 6 + fallH;
           for (let b = 0; b < 6; b++) {
             const bx = sx - 32 + b * 11 + (crestPulse ? 3 : 0);
@@ -1392,6 +1536,24 @@ export class PixelRenderer {
       this.atlas.draw(ctx, 'spr_dash_pad', Math.floor(tick / 4) % 4, sx, sy, dp.dir);
     }
 
+    // 0g2. Pinball Bumpers (spr_bumper)
+    for (const bp of objects.bumpers) {
+      const sx = Math.floor(bp.x - camX);
+      const sy = Math.floor(bp.y - camY);
+      if (sx < -36 || sx > SCREEN_WIDTH + 36) continue;
+      const frame = bp.hitTimer > 0 ? Math.min(3, 1 + Math.floor((16 - bp.hitTimer) / 4)) : 0;
+      this.atlas.draw(ctx, 'spr_bumper', frame, sx, sy);
+    }
+
+    // 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz)
+    const pushBlockSpr = biome === 'ruins' ? 'spr_pushable_block_tsz' : 'spr_pushable_block';
+    for (const pb of objects.pushBlocks) {
+      const sx = Math.floor(pb.x - camX);
+      const sy = Math.floor(pb.y - camY);
+      if (sx < -36 || sx > SCREEN_WIDTH + 36) continue;
+      this.atlas.draw(ctx, pushBlockSpr, 0, sx, sy - 16);
+    }
+
     // 0h. Underwater Air Bubblers & Rising Breathable Bubbles
     for (const ab of objects.airBubblers) {
       const sx = Math.floor(ab.x - camX);
@@ -1490,15 +1652,28 @@ export class PixelRenderer {
         }
         const lampFrame = Math.floor(tick / 4) % 2;
         this.atlas.draw(ctx, 'spr_star_post_lamp', lampFrame, lx, ly);
+
+        // Spinning S3&K Star Ring Bonus Stage Portal (when activated with 25+ rings!)
+        if (cp.bonusPortalTimer && cp.bonusPortalTimer > 0) {
+          const portalY = sy - 68;
+          const starFrame = Math.floor(tick / 3) % 4;
+          const radius = 16 + Math.sin(tick * 0.14) * 2;
+          for (let si = 0; si < 6; si++) {
+            const ang = tick * 0.12 + (si * Math.PI * 2) / 6;
+            const px = Math.round(sx + Math.cos(ang) * radius);
+            const py = Math.round(portalY + Math.sin(ang) * radius * 0.65);
+            this.atlas.draw(ctx, 'spr_star_post_star', (starFrame + si) % 4, px, py);
+          }
+        }
       }
     }
 
-    // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper!)
+    // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
     for (const e of objects.enemies) {
       if (!e.alive) continue;
       const sx = Math.floor(e.x - camX);
       const sy = Math.floor(e.y - camY);
-      if (sx < -50 || sx > SCREEN_WIDTH + 50) continue;
+      if (sx < -60 || sx > SCREEN_WIDTH + 60) continue;
       const flip: 1 | -1 = e.vx > 0 ? -1 : 1;
       if (e.kind === 'motobug') {
         this.atlas.draw(ctx, 'spr_moto_bug', Math.floor(tick / 6), sx, sy, flip);
@@ -1512,6 +1687,45 @@ export class PixelRenderer {
         }
       } else if (e.kind === 'chopper') {
         this.atlas.draw(ctx, 'spr_chopper', Math.floor(tick / 6) % 2, sx, sy);
+      } else if (e.kind === 'coconuts') {
+        const cFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
+        this.atlas.draw(ctx, 'spr_coconuts', Math.floor(tick / 10) % 2, sx, sy, cFlip);
+        // Align arm cleanly to Coconuts' shoulder/chest (sy + 6..7) with windup (hover -> frame 2) then throw (fire -> 1..0)!
+        if (e.aiState === 'hover') {
+          this.atlas.draw(ctx, 'spr_coconuts_hand', 2, sx - cFlip * 2, sy + 6, cFlip);
+        } else if (e.aiState === 'fire') {
+          const hFrame = (e.aiTimer ?? 0) > 8 ? 1 : 0;
+          this.atlas.draw(ctx, 'spr_coconuts_hand', hFrame, sx - cFlip * 6, sy + 7, cFlip);
+        }
+      } else if (e.kind === 'newtron') {
+        const nFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
+        let nFrame = 0;
+        if (e.aiState === 'fire') {
+          const elapsed = 32 - (e.aiTimer ?? 0);
+          nFrame = elapsed < 12 ? 3 : elapsed < 20 ? 4 : elapsed < 26 ? 5 : 6;
+        } else if (e.aiState === 'hover') {
+          const elapsed = 24 - (e.aiTimer ?? 0);
+          nFrame = elapsed < 8 ? 0 : elapsed < 16 ? 1 : 2;
+        }
+        ctx.save();
+        if (e.aiState !== 'fire' && e.aiState !== 'hover') {
+          ctx.globalAlpha = 0.65;
+        }
+        this.atlas.draw(ctx, 'spr_newtron_fire_green', nFrame, sx, sy, nFlip);
+        ctx.restore();
+      } else if (e.kind === 'sol') {
+        const sFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
+        const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
+        this.atlas.draw(ctx, 'spr_sol', 0, sx, sy, sFlip);
+        for (let fi = 0; fi < 4; fi++) {
+          const ang = e.phase * 1.15 + fi * (Math.PI / 2);
+          const fx = Math.round(sx + Math.cos(ang) * 26);
+          const fy = Math.round(sy + Math.sin(ang) * 26);
+          this.atlas.draw(ctx, 'spr_sol_fireball', 0, fx, fy, fireFlip);
+        }
+      } else if (e.kind === 'masher') {
+        const mFrame = (e.vy ?? 0) < 0 ? Math.floor(tick / 4) % 2 : 0;
+        this.atlas.draw(ctx, 'spr_masher', mFrame, sx, sy);
       } else {
         const spr =
           e.aiState === 'fire'
@@ -1528,7 +1742,12 @@ export class PixelRenderer {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
       if (pr.fireball) {
-        this.atlas.draw(ctx, 'spr_sol_fireball', 0, sx, sy, 1, tick * 0.25);
+        const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
+        this.atlas.draw(ctx, 'spr_sol_fireball', 0, sx, sy, fireFlip);
+      } else if (pr.coconut) {
+        this.atlas.draw(ctx, 'spr_cocontus_projectile', 0, sx, sy, 1, tick * 0.25);
+      } else if (pr.plasmaBolt) {
+        this.atlas.draw(ctx, 'spr_badnik_projectile', Math.floor(tick / 3) % 2, sx, sy);
       } else if (pr.crabOrb) {
         this.atlas.draw(ctx, 'spr_crabmeat_projectile', Math.floor(tick / 4) % 2, sx, sy);
       } else {
@@ -1551,7 +1770,80 @@ export class PixelRenderer {
       const bx = Math.floor(b.x - camX);
       const by = Math.floor(b.y - camY);
 
-      if (b.kind === 'eggmobile') {
+      if (b.kind === 'eggmobile_laser') {
+        // EGGMOBILE POSEIDON: Hydro Ruins Act 2 Plasma-Laser Boss!
+        const floorSy = Math.floor(b.homeY + 112 - camY);
+        const lx = Math.floor((b.laserX ?? b.x) - camX);
+
+        if (b.state === 'active') {
+          if (b.laserState === 'aim') {
+            // Telegraph cyan vertical targeting sightline + charging energy orb!
+            ctx.save();
+            ctx.strokeStyle = tick % 4 < 2 ? '#40f8ff' : '#ffffff';
+            ctx.lineWidth = tick % 4 < 2 ? 2 : 1;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(lx, by + 28);
+            ctx.lineTo(lx, floorSy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            const chargeR = 5 + ((28 - (b.laserTimer ?? 0)) % 8) * 0.9;
+            ctx.fillStyle = '#40f8ff';
+            ctx.beginPath();
+            ctx.arc(lx, by + 28, chargeR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(lx, by + 28, chargeR * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (b.laserState === 'beam') {
+            // Blazing multi-layer 16-bit Plasma Laser Beam!
+            const beamH = Math.max(8, floorSy - (by + 24));
+            const pulseW = tick % 2 === 0 ? 20 : 16;
+            ctx.save();
+            ctx.fillStyle = 'rgba(0, 196, 255, 0.72)';
+            ctx.fillRect(lx - pulseW / 2, by + 24, pulseW, beamH);
+            ctx.fillStyle = '#88f8ff';
+            ctx.fillRect(lx - (pulseW - 6) / 2, by + 24, pulseW - 6, beamH);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(lx - 4, by + 24, 8, beamH);
+            // Floor impact flare!
+            ctx.fillStyle = tick % 2 === 0 ? '#ffffff' : '#60f0ff';
+            ctx.beginPath();
+            ctx.arc(lx, floorSy - 2, tick % 2 === 0 ? 15 : 11, Math.PI, 0);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Under-hull Poseidon Plasma Turret pod
+        ctx.fillStyle = '#183858';
+        ctx.fillRect(bx - 12, by + 18, 24, 10);
+        ctx.fillStyle = '#ffd838';
+        ctx.fillRect(bx - 12, by + 18, 24, 2);
+        ctx.fillStyle = b.laserState === 'beam' ? '#ffffff' : '#40f0ff';
+        ctx.fillRect(bx - 5, by + 24, 10, 4);
+
+        const flip: 1 | -1 = b.facing === 1 ? -1 : 1;
+        const flameLen = (Math.floor(tick / 3) % 2 === 0 ? 12 : 7) + (b.enraged ? 5 : 0);
+        const exhaustX = bx + flip * 38;
+        ctx.fillStyle = b.enraged ? '#ff3810' : '#30c8ff';
+        ctx.fillRect(flip > 0 ? exhaustX : exhaustX - flameLen, by + 6, flameLen, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
+
+        const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+        const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : b.laserState === 'beam' ? 1 : 0;
+        if (hitFlash) {
+          ctx.save();
+          ctx.filter = 'brightness(3.5) contrast(0.5)';
+          this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
+          ctx.restore();
+        } else {
+          this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
+        }
+      } else if (b.kind === 'eggmobile') {
         const links = b.chainLinks ?? 4;
         const ballSx = Math.floor((b.ballX ?? b.x) - camX);
         const ballSy = Math.floor((b.ballY ?? b.y + 20 + links * 16) - camY);
@@ -1717,6 +2009,17 @@ export class PixelRenderer {
       }
     }
 
+    if (!player.dead && player.skimmingWater) {
+      this.atlas.draw(
+        ctx,
+        'spr_water_trail',
+        Math.floor(tick / 3) % 5,
+        sx,
+        sy + player.heightRadius,
+        player.facing
+      );
+    }
+
     if (!player.dead && player.spindashing) {
       this.atlas.draw(
         ctx,
@@ -1826,7 +2129,7 @@ export class PixelRenderer {
         this.atlas.draw(ctx, p.sprite, p.fixedFrame ?? 0, sx, sy);
       } else if (p.kind === 'sprite' && p.sprite) {
         const elapsed = (p.maxLife ?? p.life) - p.life;
-        const frame = Math.floor(elapsed / (p.frameDelay ?? 4));
+        const frame = (p.startFrame ?? 0) + Math.floor(elapsed / (p.frameDelay ?? 4));
         this.atlas.draw(ctx, p.sprite, frame, sx, sy, p.facing ?? 1);
       } else if (p.kind === 'debris') {
         ctx.fillStyle = '#381404';
@@ -2067,7 +2370,8 @@ export class PixelRenderer {
     timer: number,
     actNumber: 1 | 2,
     zoneName: string,
-    character: CharacterId
+    character: CharacterId,
+    seamless = false
   ): void {
     let slide = 1;
     if (timer > 105) {
@@ -2076,7 +2380,7 @@ export class PixelRenderer {
       slide = timer / 30;
     }
 
-    if (timer > 95) {
+    if (!seamless && timer > 95) {
       this.renderFadeOverlay(ctx, ((timer - 95) / 35) * 0.9, 'black');
     }
 
@@ -2152,6 +2456,144 @@ export class PixelRenderer {
       ctx.fillText(prompt, cx, 188);
       ctx.textAlign = 'left';
     }
+  }
+
+  /**
+   * Campaign Victory & True Good Ending Screen (Normal Tornado Flight vs 7-Emerald Super Sonic Finale!)
+   */
+  renderEndingScreen(
+    ctx: CanvasRenderingContext2D,
+    tick: number,
+    character: CharacterId,
+    score: number,
+    emeralds: number
+  ): void {
+    ctx.imageSmoothingEnabled = false;
+    const cx = Math.floor(SCREEN_WIDTH / 2);
+    const isGoodEnding = emeralds >= 7;
+
+    // Scrolling sky vista
+    this.renderParallaxBackground(ctx, tick * 1.8, 12, tick, isGoodEnding ? 'sunset' : 'morning', 'emerald');
+
+    if (isGoodEnding) {
+      // Golden aurora shimmer across sky
+      ctx.fillStyle = 'rgba(255, 224, 96, 0.14)';
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+      // Orbiting 7 Chaos Emeralds halo!
+      const heroY = Math.round(112 + Math.sin(tick * 0.08) * 6);
+      for (let e = 0; e < 7; e++) {
+        const ang = tick * 0.045 + (e * Math.PI * 2) / 7;
+        const ex = Math.round(cx + Math.cos(ang) * 78);
+        const ey = Math.round(heroY + Math.sin(ang) * 28);
+        if (Math.sin(ang) <= 0) {
+          this.atlas.draw(ctx, 'spr_gui_emerald', e, ex, ey);
+        }
+      }
+
+      // Radiant Golden Super Hero soaring (uses official spr_sonic_dash_super & spr_tails_tail_fly!)
+      if (character === 'sonic') {
+        this.atlas.draw(ctx, 'spr_sonic_dash_super', Math.floor(tick / 3) % 2, cx, heroY, 1);
+      } else if (character === 'tails') {
+        ctx.save();
+        const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.4 : 1.2;
+        ctx.filter = `sepia(1) saturate(4.2) hue-rotate(12deg) brightness(${pulse})`;
+        this.atlas.draw(ctx, 'spr_tails_tail_fly', Math.floor(tick / 2) % 2, cx, heroY, 1);
+        this.atlas.draw(ctx, 'spr_tails_fly', Math.floor(tick / 3) % 2, cx, heroY, 1);
+        ctx.restore();
+      } else {
+        ctx.save();
+        const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.4 : 1.2;
+        ctx.filter = `sepia(1) saturate(4.2) hue-rotate(12deg) brightness(${pulse})`;
+        this.atlas.draw(ctx, 'spr_knuckles_glide', Math.floor(tick / 4) % 4, cx, heroY, 1);
+        ctx.restore();
+      }
+      this.atlas.draw(ctx, 'spr_super_star', Math.floor(tick / 3) % 6, cx, heroY);
+
+      for (let e = 0; e < 7; e++) {
+        const ang = tick * 0.045 + (e * Math.PI * 2) / 7;
+        const ex = Math.round(cx + Math.cos(ang) * 78);
+        const ey = Math.round(heroY + Math.sin(ang) * 28);
+        if (Math.sin(ang) > 0) {
+          this.atlas.draw(ctx, 'spr_gui_emerald', e, ex, ey);
+        }
+      }
+    } else {
+      // Classic Sonic 2 / Sonic 3 Shaded 16-bit Tornado Biplane Victory Flight!
+      const planeX = cx;
+      const planeY = Math.round(126 + Math.sin(tick * 0.07) * 5);
+
+      // Rescued Flicky flock escorting the Tornado!
+      for (let i = 0; i < 4; i++) {
+        const fx = planeX - 110 + i * 74 + Math.round(Math.sin(tick * 0.06 + i * 2) * 10);
+        const fy = planeY - 40 + (i % 2) * 14 + Math.round(Math.cos(tick * 0.09 + i) * 5);
+        this.atlas.draw(ctx, 'spr_animal_flicky', 1 + (Math.floor(tick / 5 + i) % 2), fx, fy, -1);
+      }
+
+      // Cockpit pilot rendered behind upper wing/struts; zero duplicate Tails!
+      if (character === 'tails') {
+        this.atlas.draw(ctx, 'spr_tails_act_clear', Math.floor(tick / 12) % 2, planeX - 5, planeY - 14, 1);
+      } else {
+        this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 8) % 8, planeX - 5, planeY - 11, 1);
+      }
+
+      // Authentic 16-bit pixel-art Tornado Biplane (108x48x2 with spinning propeller)
+      this.atlas.draw(ctx, 'spr_tornado_biplane', Math.floor(tick / 2) % 2, planeX, planeY);
+
+      // Wing rider (Sonic or Knuckles standing triumphantly on top wing; all 6 Knuckles act_clear frames!)
+      if (character === 'knuckles') {
+        this.atlas.draw(ctx, 'spr_knuckles_act_clear', Math.floor(tick / 8) % 6, planeX + 12, planeY - 37, 1);
+      } else if (character === 'sonic') {
+        this.atlas.draw(ctx, 'spr_sonic_act_clear', Math.floor(tick / 12) % 2, planeX + 12, planeY - 37, 1);
+      }
+    }
+
+    // Top Victory Banner
+    ctx.fillStyle = 'rgba(4, 12, 40, 0.84)';
+    ctx.fillRect(0, 10, SCREEN_WIDTH, 44);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(0, 10, SCREEN_WIDTH, 2);
+    ctx.fillRect(0, 52, SCREEN_WIDTH, 2);
+    this.drawGenesisLargeText(
+      ctx,
+      isGoodEnding ? 'GOOD ENDING' : 'CONGRATULATIONS',
+      cx,
+      27,
+      isGoodEnding ? 0.92 : 0.78
+    );
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.fillStyle = isGoodEnding ? '#ffe848' : '#88e8ff';
+    ctx.fillText(
+      isGoodEnding ? 'ALL 7 CHAOS EMERALDS MASTERED!' : 'HYDRO RUINS & EMERALD COAST SAVED!',
+      cx,
+      46
+    );
+
+    // Bottom Score & Emeralds Summary Card
+    ctx.fillStyle = 'rgba(4, 12, 40, 0.88)';
+    ctx.fillRect(62, 168, SCREEN_WIDTH - 124, 58);
+    ctx.strokeStyle = '#ffd820';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(62, 168, SCREEN_WIDTH - 124, 58);
+
+    ctx.font = 'bold 10px "Courier New", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`FINAL SCORE: ${score}`, cx, 185);
+    ctx.fillStyle = isGoodEnding ? '#ffe848' : '#90e0ff';
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.fillText(
+      isGoodEnding
+        ? 'THANK YOU FOR PLAYING SONIC SPG ENGINE!'
+        : `CHAOS EMERALDS: ${emeralds} / 7  —  COLLECT ALL 7 FOR TRUE ENDING!`,
+      cx,
+      200
+    );
+    if (Math.floor(tick / 20) % 2 === 0) {
+      ctx.fillStyle = '#ffd820';
+      ctx.fillText('PRESS ENTER FOR DATA SELECT', cx, 217);
+    }
+    ctx.textAlign = 'left';
   }
 
   private renderDebug(

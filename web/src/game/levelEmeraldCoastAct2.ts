@@ -61,6 +61,18 @@ export function buildEmeraldCoastAct2(): LevelData {
   // =========================================================================
   fillFlat(65, 76, 26);
   objects.scenery.push({ x: 68 * 16, y: 26 * 16, kind: 'palm' });
+  objects.enemies.push({
+    x: 68 * 16,
+    y: 26 * 16 - 72,
+    startX: 68 * 16,
+    startY: 26 * 16 - 72,
+    vx: 0,
+    vy: 0.75,
+    patrolRange: 26,
+    kind: 'coconuts',
+    alive: true,
+    phase: 0,
+  });
   objects.springs.push({ x: 72 * 16, y: 26 * 16, dir: 'up_right', color: 'red', animTimer: 0 });
 
   // --- HIGH SUNSET SKYWAY (ty 12..18, tx 79..174) ---
@@ -110,9 +122,21 @@ export function buildEmeraldCoastAct2(): LevelData {
     phase: 0,
   });
 
-  // Mid Island with Breakable Wall hiding Monitor #2 (Speed Shoes)
+  // Mid Island with Breakable Wall hiding Monitor #2 (Speed Shoes) + Newtron
   for (let tx = 91; tx <= 116; tx++) terrain.setTile(tx, 26, TILE.PLATFORM_GRASS, 'solid');
   objects.scenery.push({ x: 94 * 16, y: 26 * 16, kind: 'palm' });
+  objects.enemies.push({
+    x: 96 * 16,
+    y: 26 * 16 - 19,
+    startX: 96 * 16,
+    startY: 26 * 16 - 19,
+    vx: 0,
+    patrolRange: 0,
+    kind: 'newtron',
+    alive: true,
+    phase: 0,
+    cloakAlpha: 0.25,
+  });
   objects.breakableWalls.push({ x: 100 * 16, y: 26 * 16, broken: false });
   objects.monitors.push({ x: 105 * 16, y: 26 * 16, kind: 'shoes', broken: false });
   objects.enemies.push({
@@ -164,6 +188,18 @@ export function buildEmeraldCoastAct2(): LevelData {
   // Underwater Bubble Shield Monitor #3 -> infinite underwater breathing!
   objects.monitors.push({ x: 99 * 16, y: 39 * 16, kind: 'bubble', broken: false });
   objects.addRingLine(104 * 16, 39 * 16 - 24, 6, 22, 0);
+  objects.enemies.push({
+    x: 110 * 16,
+    y: 39 * 16,
+    startX: 110 * 16,
+    startY: 39 * 16,
+    vx: 0,
+    vy: -6.8,
+    patrolRange: 0,
+    kind: 'masher',
+    alive: true,
+    phase: 0.6,
+  });
   objects.spikes.push({ x: 118 * 16, y: 39 * 16 });
   objects.enemies.push({
     x: 136 * 16,
@@ -231,7 +267,9 @@ export function buildEmeraldCoastAct2(): LevelData {
   terrain.stampLoop(loop2Tx, 26, 8);
   objects.addRingArc(loop2Tx * 16, 26 * 16 - 112, 92, -Math.PI * 0.85, -Math.PI * 0.15, 9);
 
-  // High Swinging Platform past Loop #2 holding Monitor #4 (Invincibility)!
+  // High Swinging Platform past Loop #2 holding Monitor #4 (Invincibility) + Pinball Bumper Launch!
+  objects.addBumper(278 * 16, 22 * 16);
+  objects.addBumper(282 * 16, 19 * 16);
   objects.addSwingingPlatform(286 * 16, 10 * 16, 4, 0.9, 0.036, 0.4);
   for (let tx = 290; tx <= 298; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
   objects.monitors.push({ x: 294 * 16, y: 17 * 16, kind: 'invincibility', broken: false });

@@ -7,6 +7,7 @@ export interface FullInputState extends InputState {
   downPressed: boolean;
   startPressed: boolean;
   pausePressed: boolean;
+  tabPressed: boolean;
 }
 
 export class InputManager {
@@ -18,6 +19,15 @@ export class InputManager {
   private prevDown = false;
   private prevStart = false;
   private prevPause = false;
+  private prevTab = false;
+  private touchState = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    jump: false,
+    pause: false,
+  };
   gamepadConnected = false;
 
   onToggleDebug?: () => void;
@@ -28,7 +38,7 @@ export class InputManager {
 
   constructor() {
     window.addEventListener('keydown', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter'].includes(e.code)) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'Tab'].includes(e.code)) {
         e.preventDefault();
       }
       if (e.code === 'F1') {
@@ -59,22 +69,121 @@ export class InputManager {
 
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.clearTouchState();
     });
+
+    this.bindTouchControls();
+  }
+
+  private clearTouchState(): void {
+    this.touchState.left = false;
+    this.touchState.right = false;
+    this.touchState.up = false;
+    this.touchState.down = false;
+    this.touchState.jump = false;
+    this.touchState.pause = false;
+  }
+
+  private bindTouchControls(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    window.addEventListener(
+      'touchstart',
+      () => {
+        document.body.classList.add('touch-active');
+        this.onAnyKey?.();
+      },
+      { passive: true, once: true }
+    );
+
+    const root = document.getElementById('touch-controls');
+    if (!root) return;
+
+    const dpadEl = root.querySelector<HTMLElement>('[data-touch="dpad"]');
+    const jumpEl = root.querySelector<HTMLElement>('[data-touch="jump"]');
+    const pauseEl = root.querySelector<HTMLElement>('[data-touch="pause"]');
+
+    const updateDpadFromPoint = (clientX: number, clientY: number) => {
+      if (!dpadEl) return;
+      const r = dpadEl.getBoundingClientRect();
+      const nx = (clientX - (r.left + r.width / 2)) / (r.width / 2);
+      const ny = (clientY - (r.top + r.height / 2)) / (r.height / 2);
+      this.touchState.left = nx < -0.28;
+      this.touchState.right = nx > 0.28;
+      this.touchState.up = ny < -0.35;
+      this.touchState.down = ny > 0.35;
+    };
+
+    const syncTouches = (touches: TouchList) => {
+      this.clearTouchState();
+      for (let i = 0; i < touches.length; i++) {
+        const t = touches[i];
+        const target = document.elementFromPoint(t.clientX, t.clientY) as HTMLElement | null;
+        if (dpadEl && (dpadEl.contains(target) || target === dpadEl)) {
+          updateDpadFromPoint(t.clientX, t.clientY);
+        } else if (jumpEl && (jumpEl.contains(target) || target === jumpEl)) {
+          this.touchState.jump = true;
+        } else if (pauseEl && (pauseEl.contains(target) || target === pauseEl)) {
+          this.touchState.pause = true;
+        }
+      }
+      dpadEl?.classList.toggle(
+        'pressed',
+        this.touchState.left || this.touchState.right || this.touchState.up || this.touchState.down
+      );
+      jumpEl?.classList.toggle('pressed', this.touchState.jump);
+      pauseEl?.classList.toggle('pressed', this.touchState.pause);
+    };
+
+    root.addEventListener(
+      'touchstart',
+      (e) => {
+        e.preventDefault();
+        this.onAnyKey?.();
+        syncTouches(e.touches);
+      },
+      { passive: false }
+    );
+    root.addEventListener(
+      'touchmove',
+      (e) => {
+        e.preventDefault();
+        syncTouches(e.touches);
+      },
+      { passive: false }
+    );
+    root.addEventListener(
+      'touchend',
+      (e) => {
+        e.preventDefault();
+        syncTouches(e.touches);
+      },
+      { passive: false }
+    );
+    root.addEventListener(
+      'touchcancel',
+      (e) => {
+        e.preventDefault();
+        syncTouches(e.touches);
+      },
+      { passive: false }
+    );
   }
 
   poll(): FullInputState {
-    let left = this.keys.has('ArrowLeft') || this.keys.has('KeyA');
-    let right = this.keys.has('ArrowRight') || this.keys.has('KeyD');
-    let up = this.keys.has('ArrowUp') || this.keys.has('KeyW');
-    let down = this.keys.has('ArrowDown') || this.keys.has('KeyS');
+    let left = this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.touchState.left;
+    let right = this.keys.has('ArrowRight') || this.keys.has('KeyD') || this.touchState.right;
+    let up = this.keys.has('ArrowUp') || this.keys.has('KeyW') || this.touchState.up;
+    let down = this.keys.has('ArrowDown') || this.keys.has('KeyS') || this.touchState.down;
     let jumpHeld =
       this.keys.has('Space') ||
       this.keys.has('KeyZ') ||
       this.keys.has('KeyX') ||
       this.keys.has('KeyK') ||
-      this.keys.has('KeyJ');
+      this.keys.has('KeyJ') ||
+      this.touchState.jump;
     let startHeld = this.keys.has('Enter') || jumpHeld;
-    let pauseHeld = this.keys.has('Escape') || this.keys.has('KeyP');
+    let pauseHeld = this.keys.has('Escape') || this.keys.has('KeyP') || this.touchState.pause;
+    const tabHeld = this.keys.has('Tab') || this.keys.has('KeyT');
 
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let activePad = false;
@@ -112,6 +221,7 @@ export class InputManager {
     const downPressed = down && !this.prevDown;
     const startPressed = startHeld && !this.prevStart;
     const pausePressed = pauseHeld && !this.prevPause;
+    const tabPressed = tabHeld && !this.prevTab;
 
     this.prevJump = jumpHeld;
     this.prevLeft = left;
@@ -120,6 +230,7 @@ export class InputManager {
     this.prevDown = down;
     this.prevStart = startHeld;
     this.prevPause = pauseHeld;
+    this.prevTab = tabHeld;
 
     return {
       left,
@@ -134,6 +245,7 @@ export class InputManager {
       downPressed,
       startPressed,
       pausePressed,
+      tabPressed,
     };
   }
 }

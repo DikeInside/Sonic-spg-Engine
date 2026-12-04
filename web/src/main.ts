@@ -4,12 +4,14 @@ import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/
 import { Player } from './engine/player';
 import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
+import { BonusStage } from './game/bonusStage';
 import { LevelEditor } from './game/editor';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData, buildEmeraldCoastAct1 } from './game/levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from './game/levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from './game/levelHydroRuins';
+import { buildHydroRuinsAct2 } from './game/levelHydroRuinsAct2';
 import {
   cloneLevelData,
   deserializeLevel,
@@ -46,12 +48,13 @@ interface SavedSettings {
   emeralds: number;
 }
 
-type BuiltInStageId = 'act1' | 'act2' | 'ruins';
+type BuiltInStageId = 'act1' | 'act2' | 'ruins' | 'ruins2';
 
 interface SavedRecords {
   act1?: StageRecord;
   act2?: StageRecord;
   ruins?: StageRecord;
+  ruins2?: StageRecord;
 }
 
 function loadSettings(): SavedSettings {
@@ -145,6 +148,7 @@ const audio = new SoundManager();
 const input = new InputManager();
 const ghostRecorder = new GhostRecorder();
 const specialStage = new SpecialStage();
+const bonusStage = new BonusStage();
 
 const settings = loadSettings();
 const records = loadRecords();
@@ -159,14 +163,16 @@ function applyVisualSettings(): void {
 }
 applyVisualSettings();
 
-type GameScreen = 'title' | 'select' | 'options' | 'editor' | 'special' | 'playing';
+type GameScreen = 'title' | 'select' | 'options' | 'editor' | 'special' | 'bonus' | 'ending' | 'playing';
 let screen: GameScreen = 'title';
 let titleIntroTimer = 0;
+let endingTimer = 0;
 
 const HERO_ORDER: HeroChoice[] = ['sonic_tails', 'sonic', 'tails', 'knuckles'];
 
 const selectState: SelectScreenState = {
   selectedSlot: 0,
+  ruinsAct: 1,
   heroChoice: settings.heroChoice,
   customSubMode: 'editor',
   hasCustomLevel: hasCustomLevelInStorage(),
@@ -209,11 +215,12 @@ let returnToEditorAfterTest = false;
 function buildStage(stageId: BuiltInStageId): LevelData {
   if (stageId === 'act2') return buildEmeraldCoastAct2();
   if (stageId === 'ruins') return buildHydroRuinsAct1();
+  if (stageId === 'ruins2') return buildHydroRuinsAct2();
   return buildEmeraldCoastAct1();
 }
 
 function stageTrackFor(lvl: LevelData): MusicTrack {
-  if (lvl.biome === 'ruins') return 'ruins';
+  if (lvl.biome === 'ruins') return lvl.actNumber === 2 ? 'ruins2' : 'ruins';
   return lvl.theme === 'sunset' || lvl.actNumber === 2 ? 'stage2' : 'stage';
 }
 
@@ -237,6 +244,7 @@ const gameState = {
 };
 
 let titleCardTimer = 0;
+let seamlessTitleCard = false;
 let gameOverTimer = 0;
 let oneUpTimer = 0;
 let bossActive = false;
@@ -255,7 +263,7 @@ const editor = new LevelEditor(canvas, {
     editor.close();
     selectState.hasCustomLevel = hasCustomLevelInStorage();
     screen = 'select';
-    audio.playMusic('title');
+    audio.playMusic('select');
   },
   onPlaySfx: (name) => audio.play(name),
 });
@@ -295,6 +303,7 @@ function beginStageCommon(keepProgress: boolean): void {
   bossActive = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
+  seamlessTitleCard = false;
   titleCardTimer = 130;
 
   const charId = heroChoiceToChar(selectState.heroChoice);
@@ -320,6 +329,62 @@ function beginStageCommon(keepProgress: boolean): void {
   const track = stageTrackFor(level);
   audio.setSpeedShoesRate(false);
   audio.unlock(track);
+  audio.playMusic(track);
+}
+
+/**
+ * Authentic Sonic 3 & Knuckles / Sonic Mania Seamless Act 1 -> Act 2 Transition!
+ * No black fade cut: preserves score, lives, rings, and elemental shield, launches running with live Title Card!
+ */
+function startAct2Seamlessly(nextStageId: 'act2' | 'ruins2'): void {
+  const prevShield = player.shield;
+  const prevRings = gameState.rings;
+  const prevNextLife = gameState.nextLifeRings;
+  isCustomStage = false;
+  customSourceTemplate = null;
+  returnToEditorAfterTest = false;
+  currentStageId = nextStageId;
+  level = buildStage(nextStageId);
+
+  gameState.rings = prevRings;
+  gameState.nextLifeRings = prevNextLife;
+  gameState.timeFrames = 0;
+  gameState.respawnX = level.spawnX;
+  gameState.respawnY = level.spawnY;
+  gameState.actClear = false;
+  actClearTally = null;
+  pauseState.active = false;
+  pauseState.selectedIndex = 0;
+  bossActive = false;
+  gameOverTimer = 0;
+  oneUpTimer = 0;
+  seamlessTitleCard = true;
+  titleCardTimer = 130;
+
+  const charId = heroChoiceToChar(selectState.heroChoice);
+  player.character = charId;
+  player.dropDashEnabled = settings.dropDash;
+  player.peelOutEnabled = settings.peelOut;
+  player.reset(level.spawnX, level.spawnY, false);
+  player.shield = prevShield;
+  player.gsp = 6.0;
+  player.xsp = 6.0;
+  player.facing = 1;
+  animator.reset();
+
+  if (selectState.heroChoice === 'sonic_tails') {
+    sidekick = new TailsSidekick(level.spawnX - 24, level.spawnY);
+  } else {
+    sidekick = null;
+  }
+
+  ghostRecorder.startRun(currentStageId, charId);
+  camera.unlockArena();
+  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+  screen = 'playing';
+
+  const track = stageTrackFor(level);
+  audio.setSpeedShoesRate(false);
   audio.playMusic(track);
 }
 
@@ -364,7 +429,16 @@ function respawnPlayer(fullReset = false): void {
   audio.playMusic(stageTrackFor(level));
 }
 
-input.onAnyKey = () => audio.unlock(screen === 'playing' ? stageTrackFor(level) : 'title');
+function desiredInitialTrackForScreen(): MusicTrack {
+  if (screen === 'playing') return stageTrackFor(level);
+  if (screen === 'select' || screen === 'options' || screen === 'editor') return 'select';
+  if (screen === 'special') return 'special';
+  if (screen === 'bonus') return 'bonus';
+  if (screen === 'ending') return settings.emeralds >= 7 ? 'emerald' : 'act_clear';
+  return 'title';
+}
+
+input.onAnyKey = () => audio.unlock(desiredInitialTrackForScreen());
 
 input.onToggleDebug = () => {
   settings.debugMode = !settings.debugMode;
@@ -377,8 +451,8 @@ input.onToggleEditor = () => {
     editor.close();
     selectState.hasCustomLevel = hasCustomLevelInStorage();
     screen = 'select';
-    audio.playMusic('title');
-  } else if (screen !== 'special') {
+    audio.playMusic('select');
+  } else if (screen !== 'special' && screen !== 'bonus' && screen !== 'ending') {
     openEditorOn(screen === 'playing' ? level : undefined);
   }
 };
@@ -387,7 +461,7 @@ input.onRespawn = () => respawnPlayer(gameState.actClear);
 input.onToggleMute = () => audio.toggleMute();
 
 canvas.addEventListener('click', (e) => {
-  audio.unlock(screen === 'playing' ? stageTrackFor(level) : 'title');
+  audio.unlock(desiredInitialTrackForScreen());
   if (screen === 'title') {
     if (titleIntroTimer < 52) {
       titleIntroTimer = 54;
@@ -400,6 +474,7 @@ canvas.addEventListener('click', (e) => {
       selectState.records = loadRecords();
       selectState.emeralds = settings.emeralds;
       screen = 'select';
+      audio.playMusic('select');
     });
   } else if (screen === 'select') {
     const rect = canvas.getBoundingClientRect();
@@ -407,13 +482,25 @@ canvas.addEventListener('click', (e) => {
     const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
     if (cy >= 36 && cy <= 200) {
       const slotIdx = Math.max(0, Math.min(4, Math.floor(((cx - 10) / 404) * 5)));
-      if (slotIdx === selectState.selectedSlot) {
+      if (slotIdx === 2 && selectState.selectedSlot === 2 && cy <= 66) {
+        selectState.ruinsAct = selectState.ruinsAct === 1 ? 2 : 1;
+        audio.play('menu_move');
+      } else if (slotIdx === selectState.selectedSlot) {
         confirmSelectSlot();
       } else {
         selectState.selectedSlot = slotIdx;
         audio.play('menu_move');
       }
     }
+  } else if (screen === 'ending' && endingTimer > 45) {
+    audio.play('menu_confirm');
+    transitionTo(() => {
+      selectState.hasCustomLevel = hasCustomLevelInStorage();
+      selectState.records = loadRecords();
+      selectState.emeralds = settings.emeralds;
+      screen = 'select';
+      audio.playMusic('select');
+    });
   }
 });
 
@@ -432,7 +519,8 @@ function confirmSelectSlot(): void {
   } else if (selectState.selectedSlot === 1) {
     transitionTo(() => startStage('act2', false));
   } else if (selectState.selectedSlot === 2) {
-    transitionTo(() => startStage('ruins', false));
+    const target = selectState.ruinsAct === 2 ? 'ruins2' : 'ruins';
+    transitionTo(() => startStage(target, false));
   } else if (selectState.selectedSlot === 3) {
     if (selectState.customSubMode === 'play' && selectState.hasCustomLevel) {
       const saved = loadCustomLevelFromStorage();
@@ -465,13 +553,14 @@ function stepTitle(): void {
   if (inp.leftPressed) cycleHero(-1);
   if (inp.rightPressed) cycleHero(1);
   if (inp.startPressed && titleIntroTimer > 58) {
-    audio.unlock('title');
+    audio.unlock('select');
     audio.play('menu_confirm');
     transitionTo(() => {
       selectState.hasCustomLevel = hasCustomLevelInStorage();
       selectState.records = loadRecords();
       selectState.emeralds = settings.emeralds;
       screen = 'select';
+      audio.playMusic('select');
     });
   }
 }
@@ -499,11 +588,17 @@ function stepSelect(): void {
     }
   }
 
+  if (inp.tabPressed && selectState.selectedSlot === 2) {
+    selectState.ruinsAct = selectState.ruinsAct === 1 ? 2 : 1;
+    audio.play('menu_move');
+  }
+
   if (inp.pausePressed) {
     audio.play('menu_move');
     transitionTo(() => {
       titleIntroTimer = 78;
       screen = 'title';
+      audio.playMusic('title');
     });
     return;
   }
@@ -592,7 +687,7 @@ function stepSpecialStage(): void {
   const res = specialStage.step(inp);
   for (const ev of specialStage.events) {
     if (ev === 'emerald_win') {
-      audio.play('extra_life');
+      audio.playMusic('emerald', true);
     } else if (ev === 'fail') {
       audio.play('hurt');
     } else {
@@ -612,6 +707,56 @@ function stepSpecialStage(): void {
       screen = 'playing';
       audio.playMusic(stageTrackFor(level));
     }, 'white');
+  }
+}
+
+function stepBonusStage(): void {
+  const inp = input.poll();
+  if (inp.pausePressed && !bonusStage.clearing) {
+    bonusStage.timerFrames = 0;
+  }
+  bonusStage.step(inp);
+  for (const ev of bonusStage.events) {
+    if (ev === 'bonus_clear') {
+      audio.play('tally_done');
+    } else {
+      audio.play(ev);
+    }
+  }
+  if (bonusStage.done && bonusStage.result) {
+    const res = bonusStage.result;
+    audio.play('warp_exit');
+    transitionTo(() => {
+      gameState.rings += res.ringsEarned;
+      gameState.score += res.ringsEarned * 10;
+      if (res.shieldWon) {
+        player.shield = res.shieldWon;
+      }
+      player.x = gameState.respawnX;
+      player.y = gameState.respawnY;
+      player.xsp = 0;
+      player.ysp = 0;
+      player.gsp = 0;
+      player.grounded = true;
+      camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+      screen = 'playing';
+      audio.playMusic(stageTrackFor(level));
+    }, 'white');
+  }
+}
+
+function stepEnding(): void {
+  endingTimer++;
+  const inp = input.poll();
+  if (endingTimer > 45 && (inp.startPressed || inp.pausePressed)) {
+    audio.play('menu_confirm');
+    transitionTo(() => {
+      selectState.hasCustomLevel = hasCustomLevelInStorage();
+      selectState.records = loadRecords();
+      selectState.emeralds = settings.emeralds;
+      screen = 'select';
+      audio.playMusic('select');
+    });
   }
 }
 
@@ -660,7 +805,7 @@ function stepPlaying(): void {
           selectState.records = loadRecords();
           selectState.emeralds = settings.emeralds;
           screen = 'select';
-          audio.playMusic('title');
+          audio.playMusic('select');
         });
       }
     }
@@ -672,16 +817,19 @@ function stepPlaying(): void {
     if (gameOverTimer === 0 || inp.startPressed) {
       transitionTo(() => {
         screen = 'select';
-        audio.playMusic('title');
+        audio.playMusic('select');
       });
     }
     return;
   }
 
-  if (titleCardTimer > 0) titleCardTimer--;
+  if (titleCardTimer > 0) {
+    titleCardTimer--;
+    if (titleCardTimer === 0) seamlessTitleCard = false;
+  }
   if (oneUpTimer > 0) oneUpTimer--;
 
-  const controlsLocked = titleCardTimer > 95 || gameState.actClear || player.dead;
+  const controlsLocked = (!seamlessTitleCard && titleCardTimer > 95) || gameState.actClear || player.dead;
   const effectiveInput = controlsLocked
     ? { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false }
     : inp;
@@ -699,8 +847,13 @@ function stepPlaying(): void {
     player.tryTransformSuper(gameState.rings, settings.emeralds);
   }
 
+  const wasGrounded = player.grounded;
+  const preStepYsp = player.ysp;
   player.step(effectiveInput, level.terrain);
-  player.updateWater(level.waterLevelY);
+  player.updateWater(level.waterLevelY, level.terrain);
+  if (!wasGrounded && player.grounded && preStepYsp >= 4.2 && !player.underwater && !player.skimmingWater) {
+    level.objects.spawnLandDust(player.x, player.y + player.heightRadius);
+  }
 
   // Super Sonic 1-ring-per-second drain
   if (player.isSuper && !player.dead && !gameState.actClear) {
@@ -718,7 +871,7 @@ function stepPlaying(): void {
 
   if (sidekick && !player.dead) {
     sidekick.step(player, effectiveInput, level.terrain, gameState.actClear);
-    sidekick.player.updateWater(level.waterLevelY);
+    sidekick.player.updateWater(level.waterLevelY, level.terrain);
     sidekick.player.airTimer = 1080; // Tails AI never drowns!
     if (sidekick.carryingLeader) {
       for (const sev of sidekick.player.events) {
@@ -733,7 +886,13 @@ function stepPlaying(): void {
   }
 
   if (!player.dead) {
-    level.objects.update(player, level.terrain, gameState, level.waterLevelY, sidekick?.player);
+    const pushInputDir: -1 | 0 | 1 =
+      effectiveInput.right && !effectiveInput.left
+        ? 1
+        : effectiveInput.left && !effectiveInput.right
+          ? -1
+          : 0;
+    level.objects.update(player, level.terrain, gameState, level.waterLevelY, sidekick?.player, pushInputDir);
   }
 
   for (const ev of player.events) {
@@ -758,6 +917,8 @@ function stepPlaying(): void {
         audio.play('skid');
         lastSkidSfxTick = tick;
       }
+    } else if (ev === 'water_trail') {
+      audio.play('water_trail');
     } else {
       audio.play(ev);
     }
@@ -786,9 +947,24 @@ function stepPlaying(): void {
       transitionTo(() => {
         specialStage.start(player.character, settings.emeralds);
         screen = 'special';
-        audio.playMusic('invincibility');
+        audio.playMusic('special');
       }, 'white');
       return;
+    } else if (ev === 'bonus_warp') {
+      audio.play('warp_enter');
+      transitionTo(() => {
+        bonusStage.start(player.character);
+        screen = 'bonus';
+        audio.playMusic('bonus');
+      }, 'white');
+      return;
+    } else if (ev === 'laser_beam') {
+      camera.triggerShake(6);
+      audio.play('lightning_jump');
+    } else if (ev === 'bumper') {
+      audio.play('bumper');
+    } else if (ev === 'push') {
+      audio.play('push');
     } else if (ev === 'act_clear') {
       bossActive = false;
       audio.setSpeedShoesRate(false);
@@ -822,9 +998,15 @@ function stepPlaying(): void {
       player.underwater && !player.isSuper && player.shield !== 'bubble' && player.airTimer <= 600;
     if (drowningDanger) {
       if (audio.getTrack() !== 'drowning') audio.playMusic('drowning');
-    } else if (player.invincibilityTimer > 0 || player.isSuper) {
+    } else if (player.isSuper) {
+      if (audio.getTrack() !== 'super') audio.playMusic('super');
+    } else if (player.invincibilityTimer > 0) {
       if (audio.getTrack() !== 'invincibility') audio.playMusic('invincibility');
-    } else if (audio.getTrack() === 'invincibility' || audio.getTrack() === 'drowning') {
+    } else if (
+      audio.getTrack() === 'invincibility' ||
+      audio.getTrack() === 'super' ||
+      audio.getTrack() === 'drowning'
+    ) {
       audio.playMusic(stageTrackFor(level));
     }
   }
@@ -835,6 +1017,7 @@ function stepPlaying(): void {
       gameState.lives--;
       if (gameState.lives <= 0) {
         gameOverTimer = 180;
+        audio.playMusic('game_over');
       } else {
         respawnPlayer(false);
       }
@@ -875,16 +1058,24 @@ function stepPlaying(): void {
       if (returnToEditorAfterTest && customSourceTemplate) {
         transitionTo(() => openEditorOn(customSourceTemplate!));
       } else if (!isCustomStage && currentStageId === 'act1') {
-        transitionTo(() => startStage('act2', true));
+        startAct2Seamlessly('act2');
       } else if (!isCustomStage && currentStageId === 'act2') {
         transitionTo(() => startStage('ruins', true));
+      } else if (!isCustomStage && currentStageId === 'ruins') {
+        startAct2Seamlessly('ruins2');
+      } else if (!isCustomStage && currentStageId === 'ruins2') {
+        transitionTo(() => {
+          endingTimer = 0;
+          screen = 'ending';
+          audio.playMusic(settings.emeralds >= 7 ? 'emerald' : 'act_clear', true);
+        }, 'white');
       } else {
         transitionTo(() => {
           selectState.hasCustomLevel = hasCustomLevelInStorage();
           selectState.records = loadRecords();
           selectState.emeralds = settings.emeralds;
           screen = 'select';
-          audio.playMusic('title');
+          audio.playMusic('select');
         });
       }
       return;
@@ -953,6 +1144,10 @@ function stepFixed(): void {
     editor.step();
   } else if (screen === 'special') {
     stepSpecialStage();
+  } else if (screen === 'bonus') {
+    stepBonusStage();
+  } else if (screen === 'ending') {
+    stepEnding();
   } else {
     stepPlaying();
   }
@@ -989,6 +1184,16 @@ function frame(now: number): void {
     editor.renderOverlay(ctx, atlas, tick);
   } else if (screen === 'special') {
     specialStage.render(ctx, atlas, tick);
+  } else if (screen === 'bonus') {
+    bonusStage.render(ctx, atlas);
+  } else if (screen === 'ending') {
+    renderer.renderEndingScreen(
+      ctx,
+      tick,
+      heroChoiceToChar(selectState.heroChoice),
+      gameState.score,
+      settings.emeralds
+    );
   } else {
     const ghostSample = settings.timeAttackGhost
       ? ghostRecorder.getPlaybackSample(gameState.timeFrames)
@@ -1019,7 +1224,8 @@ function frame(now: number): void {
       pauseState,
       audio.muted,
       oneUpTimer,
-      settings.debugMode
+      settings.debugMode,
+      seamlessTitleCard
     );
   }
 

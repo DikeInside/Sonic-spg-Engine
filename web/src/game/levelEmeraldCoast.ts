@@ -77,6 +77,18 @@ export function buildEmeraldCoastAct1(): LevelData {
   fillFlat(curTx, curTx + 12, curTy); // tx 29..41 at ty=29
   objects.scenery.push({ x: 31 * 16, y: curTy * 16, kind: 'sunflower_ghz' });
   objects.scenery.push({ x: 39 * 16, y: curTy * 16, kind: 'palm' });
+  objects.enemies.push({
+    x: 39 * 16,
+    y: curTy * 16 - 70,
+    startX: 39 * 16,
+    startY: curTy * 16 - 70,
+    vx: 0,
+    vy: 0.75,
+    patrolRange: 26,
+    kind: 'coconuts',
+    alive: true,
+    phase: 0,
+  });
   objects.addRingLine(30 * 16, curTy * 16 - 24, 5, 22, 0);
   objects.enemies.push({
     x: 34 * 16,
@@ -200,9 +212,21 @@ export function buildEmeraldCoastAct1(): LevelData {
     phase: 1.5,
   });
 
-  // Mid Island (tx 111..140) with Breakable Wall guarding Monitor #2 (Flame Shield)!
+  // Mid Island (tx 111..140) with Breakable Wall guarding Monitor #2 (Flame Shield) + Camouflaging Newtron!
   for (let tx = 111; tx <= 140; tx++) terrain.setTile(tx, 26, TILE.PLATFORM_GRASS, 'solid');
   objects.scenery.push({ x: 115 * 16, y: 26 * 16, kind: 'palm' });
+  objects.enemies.push({
+    x: 118 * 16,
+    y: 26 * 16 - 19,
+    startX: 118 * 16,
+    startY: 26 * 16 - 19,
+    vx: 0,
+    patrolRange: 0,
+    kind: 'newtron',
+    alive: true,
+    phase: 0,
+    cloakAlpha: 0.25,
+  });
   objects.breakableWalls.push({ x: 122 * 16, y: 26 * 16, broken: false });
   objects.monitors.push({ x: 127 * 16, y: 26 * 16, kind: 'flame', broken: false });
   objects.enemies.push({
@@ -247,8 +271,11 @@ export function buildEmeraldCoastAct1(): LevelData {
   });
   objects.breakableWalls.push({ x: 138 * 16, y: 36 * 16, broken: false });
   objects.monitors.push({ x: 143 * 16, y: 36 * 16, kind: 'ring', broken: false });
+  objects.addPushBlock(149 * 16, 36 * 16);
   objects.spikes.push({ x: 154 * 16, y: 36 * 16 });
-  // Red Vertical Spring rockets players smoothly from the Low Route back up to the Starpost plateau!
+  // Pinball Bumper bounce pair + Red Vertical Spring rocketing from Low Route back up!
+  objects.addBumper(162 * 16, 33 * 16);
+  objects.addBumper(165 * 16, 30 * 16);
   objects.springs.push({ x: 168 * 16, y: 36 * 16, dir: 'up', color: 'red', animTimer: 0 });
   objects.addRingLine(168 * 16, 33 * 16, 4, 0, -24);
 
@@ -299,6 +326,18 @@ export function buildEmeraldCoastAct1(): LevelData {
   // =========================================================================
   fillFlat(curTx, W - 1, 26);
   objects.scenery.push({ x: 224 * 16, y: 26 * 16, kind: 'palm' });
+  objects.enemies.push({
+    x: 224 * 16,
+    y: 26 * 16 - 72,
+    startX: 224 * 16,
+    startY: 26 * 16 - 72,
+    vx: 0,
+    vy: 0.75,
+    patrolRange: 26,
+    kind: 'coconuts',
+    alive: true,
+    phase: 1,
+  });
   objects.dashPads.push({ x: 235 * 16, y: 26 * 16, dir: 1, cooldown: 0 });
 
   const loop2CenterTx = 252;

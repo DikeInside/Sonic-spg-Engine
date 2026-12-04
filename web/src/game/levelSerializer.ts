@@ -33,6 +33,8 @@ export interface SonicLevelJSON {
   spikes: Array<{ x: number; y: number }>;
   monitors: Array<{ x: number; y: number; kind: MonitorKind }>;
   checkpoints: Array<{ x: number; y: number }>;
+  bumpers?: Array<{ x: number; y: number }>;
+  pushBlocks?: Array<{ x: number; y: number }>;
   rocks: Array<{ x: number; y: number }>;
   breakableWalls: Array<{ x: number; y: number }>;
   bridges: Array<{ x: number; y: number; logCount: number }>;
@@ -62,12 +64,12 @@ export interface SonicLevelJSON {
     vx: number;
     vy?: number;
     patrolRange: number;
-    kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat';
+    kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
   }>;
   scenery: SceneryProp[];
   boss?: {
     name: string;
-    kind?: 'giganorbi' | 'eggmobile';
+    kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser';
     homeX: number;
     homeY: number;
     arenaMinX: number;
@@ -132,6 +134,8 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     spikes: objects.spikes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y) })),
     monitors: objects.monitors.map((m) => ({ x: Math.round(m.x), y: Math.round(m.y), kind: m.kind })),
     checkpoints: objects.checkpoints.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })),
+    bumpers: objects.bumpers.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y) })),
+    pushBlocks: objects.pushBlocks.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })),
     rocks: objects.rocks.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })),
     breakableWalls: objects.breakableWalls.map((w) => ({ x: Math.round(w.x), y: Math.round(w.y) })),
     bridges: objects.bridges.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), logCount: b.logCount })),
@@ -221,6 +225,8 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
   for (const sp of json.spikes ?? []) objects.spikes.push({ x: sp.x, y: sp.y });
   for (const m of json.monitors ?? []) objects.monitors.push({ x: m.x, y: m.y, kind: m.kind, broken: false });
   for (const cp of json.checkpoints ?? []) objects.checkpoints.push({ x: cp.x, y: cp.y, activated: false });
+  for (const bp of json.bumpers ?? []) objects.addBumper(bp.x, bp.y);
+  for (const pb of json.pushBlocks ?? []) objects.addPushBlock(pb.x, pb.y);
   for (const rk of json.rocks ?? []) objects.rocks.push({ x: rk.x, y: rk.y });
   for (const bw of json.breakableWalls ?? []) objects.breakableWalls.push({ x: bw.x, y: bw.y, broken: false });
   for (const br of json.bridges ?? []) objects.addBridge(br.x, br.y, br.logCount);
@@ -279,6 +285,9 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       ballAngle: 0,
       ballX: json.boss.homeX,
       ballY: json.boss.homeY + 20 + chainLinks * 16,
+      laserState: 'sweep',
+      laserTimer: 96,
+      laserX: json.boss.homeX,
       facing: -1,
       enraged: false,
       phase: 0,

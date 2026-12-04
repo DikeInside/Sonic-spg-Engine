@@ -1646,5 +1646,141 @@
     "xorigin": 16,
     "yorigin": 24,
     "frameCount": 2
+  },
+  "spr_coconuts": {
+    "file": "/orbinaut/spr_coconuts.png",
+    "width": 26,
+    "height": 45,
+    "xorigin": 8,
+    "yorigin": 14,
+    "frameCount": 2
+  },
+  "spr_coconuts_hand": {
+    "file": "/orbinaut/spr_coconuts_hand.png",
+    "width": 16,
+    "height": 18,
+    "xorigin": 1,
+    "yorigin": 8,
+    "frameCount": 3
+  },
+  "spr_cocontus_projectile": {
+    "file": "/orbinaut/spr_cocontus_projectile.png",
+    "width": 12,
+    "height": 13,
+    "xorigin": 6,
+    "yorigin": 6,
+    "frameCount": 1
+  },
+  "spr_newtron_fly_blue": {
+    "file": "/orbinaut/spr_newtron_fly_blue.png",
+    "width": 54,
+    "height": 16,
+    "xorigin": 20,
+    "yorigin": 9,
+    "frameCount": 2
+  },
+  "spr_newtron_fall_blue": {
+    "file": "/orbinaut/spr_newtron_fall_blue.png",
+    "width": 40,
+    "height": 39,
+    "xorigin": 20,
+    "yorigin": 20,
+    "frameCount": 5
+  },
+  "spr_newtron_fire_blue": {
+    "file": "/orbinaut/spr_newtron_fire_blue.png",
+    "width": 39,
+    "height": 39,
+    "xorigin": 19,
+    "yorigin": 20,
+    "frameCount": 7
+  },
+  "spr_newtron_fire_green": {
+    "file": "/orbinaut/spr_newtron_fire_green.png",
+    "width": 39,
+    "height": 39,
+    "xorigin": 19,
+    "yorigin": 20,
+    "frameCount": 7
+  },
+  "spr_badnik_projectile": {
+    "file": "/orbinaut/spr_badnik_projectile.png",
+    "width": 12,
+    "height": 12,
+    "xorigin": 6,
+    "yorigin": 6,
+    "frameCount": 2
+  },
+  "spr_sol": {
+    "file": "/orbinaut/spr_sol.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_masher": {
+    "file": "/orbinaut/spr_masher.png",
+    "width": 27,
+    "height": 32,
+    "xorigin": 13,
+    "yorigin": 16,
+    "frameCount": 2
+  },
+  "spr_pushable_block": {
+    "file": "/orbinaut/spr_pushable_block.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_pushable_block_tsz": {
+    "file": "/orbinaut/spr_pushable_block_tsz.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_star_post_star": {
+    "file": "/orbinaut/spr_star_post_star.png",
+    "width": 15,
+    "height": 15,
+    "xorigin": 7,
+    "yorigin": 7,
+    "frameCount": 4
+  },
+  "spr_water_trail": {
+    "file": "/orbinaut/spr_water_trail.png",
+    "width": 48,
+    "height": 16,
+    "xorigin": 56,
+    "yorigin": 16,
+    "frameCount": 5
+  },
+  "spr_explosion_dust": {
+    "file": "/orbinaut/spr_explosion_dust.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 19
+  },
+  "spr_bg_bonus_1": {
+    "file": "/orbinaut/spr_bg_bonus_1.png",
+    "width": 512,
+    "height": 512,
+    "xorigin": 256,
+    "yorigin": 256,
+    "frameCount": 1
+  },
+  "spr_tornado_biplane": {
+    "file": "/orbinaut/spr_tornado_biplane.png",
+    "width": 108,
+    "height": 48,
+    "xorigin": 54,
+    "yorigin": 26,
+    "frameCount": 2
   }
 }

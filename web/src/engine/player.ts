@@ -36,6 +36,7 @@ export type PlayerEventType =
   | 'land'
   | 'drop_dash'
   | 'splash'
+  | 'water_trail'
   | 'breathe'
   | 'drown'
   | 'drown_alert'
@@ -136,8 +137,10 @@ export class Player {
   superTransformTimer = 0;
   superRingTick = 0;
 
-  // Underwater state
+  // Underwater & Water Skimming state
   underwater = false;
+  skimmingWater = false;
+  private waterTrailSfxTick = 0;
   airTimer: number = PHYS.UNDERWATER_AIR_FRAMES;
   drownCountdown = 0;
   breatheTimer = 0;
@@ -218,6 +221,8 @@ export class Player {
     this.superTransformTimer = 0;
     this.superRingTick = 0;
     this.underwater = false;
+    this.skimmingWater = false;
+    this.waterTrailSfxTick = 0;
     this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
     this.drownCountdown = 0;
     this.breatheTimer = 0;
@@ -279,14 +284,60 @@ export class Player {
     return true;
   }
 
-  /** Authentic Mega Drive underwater transition, shield interactions, & oxygen timer */
-  updateWater(waterLevelY: number | undefined): void {
+  /** Authentic Mega Drive underwater transition, Hydrocity Water Skimming, shield interactions & oxygen timer */
+  updateWater(waterLevelY: number | undefined, terrain?: TerrainMap): void {
     if (waterLevelY === undefined || this.dead) {
       this.underwater = false;
+      this.skimmingWater = false;
       this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
       this.drownCountdown = 0;
       return;
     }
+
+    // Authentic Sonic 3 Hydrocity Zone Water Skimming!
+    // At high horizontal speed (>= 7.5 px/f) skimming over OPEN water (not solid dry stone or elevated dry ramps!)
+    // Any solid floor AT or ABOVE waterLevelY (hit.distance <= 6, including negative distance on dry ramps) is dry ground!
+    const overSolidFloor = terrain
+      ? (() => {
+          const hit = terrain.castSensor(this.x, waterLevelY, SensorDir.DOWN, 0, false);
+          return hit.found && hit.distance <= 6;
+        })()
+      : false;
+    const horizSpeed = this.grounded ? Math.abs(this.gsp) : Math.abs(this.xsp);
+    const feetY = this.y + this.heightRadius;
+    const minSkimSpeed = this.skimmingWater ? 7.0 : 7.5;
+    if (
+      !overSolidFloor &&
+      !this.underwater &&
+      !this.hurt &&
+      !this.carriedByTails &&
+      !this.flying &&
+      !this.climbing &&
+      horizSpeed >= minSkimSpeed &&
+      this.ysp >= -0.5 &&
+      Math.abs(feetY - waterLevelY) <= 10
+    ) {
+      this.skimmingWater = true;
+      this.y = waterLevelY - this.heightRadius;
+      this.ysp = 0;
+      this.grounded = true;
+      this.standingOnObject = true;
+      this.jumping = false;
+      this.springing = false;
+      this.mode = CollisionMode.FLOOR;
+      this.angle = 0;
+      if (Math.abs(this.gsp) < minSkimSpeed) {
+        this.gsp = this.xsp;
+      }
+      this.waterTrailSfxTick++;
+      if (this.waterTrailSfxTick % 18 === 1) {
+        this.events.push('water_trail');
+      }
+      this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+      this.drownCountdown = 0;
+      return;
+    }
+    this.skimmingWater = false;
 
     const nowUnder = this.y > waterLevelY;
     if (nowUnder !== this.underwater) {
