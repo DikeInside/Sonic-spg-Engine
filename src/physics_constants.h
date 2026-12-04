@@ -50,4 +50,10 @@
 #define SENSOR_DISTANCE          18.0f
 #define SENSOR_WALL_OFFSET_X     10.0f
 
+// Sonic Mania Drop Dash & Industrial Light Gimmick constants
+#define DROPDASH_CHARGE_FRAMES   20
+#define DROPDASH_SPEED           8.0f
+#define UV_BOOST_SPEED           13.5f
+#define LEDGE_DETACH_DROP        24.0f
+
 #endif // PHYSICS_CONSTANTS_H

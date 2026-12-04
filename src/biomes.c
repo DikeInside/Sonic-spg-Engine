@@ -2,9 +2,33 @@
 
 #include "biomes.h"
 #include <stdio.h>
+#include <string.h>
 
 void biome_manager_init(BiomeManager *bm) {
     if (!bm) return;
+    memset(bm, 0, sizeof(BiomeManager));
+
+    // 0. BIOME_INDUSTRIAL_LIGHT (Zone 1: Stark Lab UV & Holograms)
+    BiomeData *il = &bm->biomes[BIOME_INDUSTRIAL_LIGHT];
+    il->type = BIOME_INDUSTRIAL_LIGHT;
+    il->name = "Industrial Light Zone";
+    il->hud_tag = "INDUSTRIAL LIGHT";
+    il->tileset        = LoadTexture("assets/tiles/industrial_light_tiles.png");
+    il->background     = LoadTexture("assets/backgrounds/industrial_light_bg.png");
+    il->background_mid = LoadTexture("assets/backgrounds/industrial_light_bg_mid.png");
+    SetTextureFilter(il->tileset, TEXTURE_FILTER_POINT);
+    SetTextureFilter(il->background, TEXTURE_FILTER_BILINEAR);
+    SetTextureFilter(il->background_mid, TEXTURE_FILTER_POINT);
+    il->sky_clear_color     = CLITERAL(Color){  11,  16,  33, 255 };
+    il->loop_track_color1   = CLITERAL(Color){  24,  30,  46, 255 };
+    il->loop_track_color2   = CLITERAL(Color){  16,  20,  34, 255 };
+    il->loop_inner_edge     = CLITERAL(Color){   0, 232, 255, 255 };
+    il->loop_inner_glow     = CLITERAL(Color){ 195, 252, 255, 255 };
+    il->loop_outer_edge     = CLITERAL(Color){ 157,  78, 221, 255 };
+    il->loop_underpass_bg   = Fade(CLITERAL(Color){  11, 16, 33, 255 }, 0.85f);
+    il->loop_underpass_line = CLITERAL(Color){   0, 232, 255, 255 };
+    il->trigger_a_color     = CLITERAL(Color){   0, 232, 255, 255 };
+    il->trigger_b_color     = CLITERAL(Color){ 170,  85, 255, 255 };
 
     // 1. BIOME_GREEN_COAST
     BiomeData *gh = &bm->biomes[BIOME_GREEN_COAST];
@@ -158,7 +182,7 @@ void biome_manager_init(BiomeManager *bm) {
     cf->trigger_a_color     = RED;
     cf->trigger_b_color     = CLITERAL(Color){ 0, 240, 255, 255 };
 
-    bm->current_biome = BIOME_GREEN_COAST;
+    bm->current_biome = BIOME_INDUSTRIAL_LIGHT;
 }
 
 void biome_manager_toggle(BiomeManager *bm) {
@@ -181,8 +205,9 @@ const BiomeData* biome_manager_get_current(const BiomeManager *bm) {
 void biome_manager_unload(BiomeManager *bm) {
     if (!bm) return;
     for (int i = 0; i < BIOME_COUNT; i++) {
-        UnloadTexture(bm->biomes[i].tileset);
-        UnloadTexture(bm->biomes[i].background);
+        if (IsTextureReady(bm->biomes[i].tileset)) UnloadTexture(bm->biomes[i].tileset);
+        if (IsTextureReady(bm->biomes[i].background)) UnloadTexture(bm->biomes[i].background);
+        if (IsTextureReady(bm->biomes[i].background_mid)) UnloadTexture(bm->biomes[i].background_mid);
     }
 }
 

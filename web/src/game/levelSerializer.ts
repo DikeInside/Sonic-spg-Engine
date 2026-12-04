@@ -1,0 +1,403 @@
+import { TILE_SIZE } from '../engine/constants';
+import { TerrainMap } from '../engine/terrain';
+import { TILE } from '../engine/tiles';
+import { LevelData, LoopPlacement } from './levelEmeraldCoast';
+import {
+  BossObj,
+  CapsuleObj,
+  LevelObjects,
+  MonitorKind,
+  SceneryProp,
+  SignpostObj,
+} from './objects';
+
+export const CUSTOM_LEVEL_STORAGE_KEY = 'sonic3_custom_level_v1';
+
+export interface SonicLevelJSON {
+  version: 1;
+  name: string;
+  zoneName: string;
+  actNumber: 1 | 2;
+  biome?: 'emerald' | 'ruins';
+  theme: 'morning' | 'sunset';
+  waterLevelY?: number | null;
+  width: number;
+  height: number;
+  spawnX: number;
+  spawnY: number;
+  solidRuns: Array<[number, number]>;
+  loops: LoopPlacement[];
+  rings: Array<{ x: number; y: number }>;
+  springs: Array<{ x: number; y: number; dir: 'up' | 'right' | 'up_right'; color: 'red' | 'yellow' }>;
+  dashPads: Array<{ x: number; y: number; dir: 1 | -1 }>;
+  spikes: Array<{ x: number; y: number }>;
+  monitors: Array<{ x: number; y: number; kind: MonitorKind }>;
+  checkpoints: Array<{ x: number; y: number }>;
+  rocks: Array<{ x: number; y: number }>;
+  breakableWalls: Array<{ x: number; y: number }>;
+  bridges: Array<{ x: number; y: number; logCount: number }>;
+  movingPlatforms: Array<{
+    baseX: number;
+    baseY: number;
+    ampX: number;
+    ampY: number;
+    speed: number;
+    phase: number;
+  }>;
+  collapsingLedges?: Array<{ x: number; y: number; width: number }>;
+  swingingPlatforms?: Array<{
+    pivotX: number;
+    pivotY: number;
+    chainLinks: number;
+    maxAngle: number;
+    speed: number;
+    phase: number;
+  }>;
+  speedTubes?: Array<{ x: number; y: number; w: number; h: number; exitDir: 1 | -1; boostSpeed: number }>;
+  giantRings?: Array<{ x: number; y: number }>;
+  airBubblers?: Array<{ x: number; y: number }>;
+  enemies: Array<{
+    startX: number;
+    startY: number;
+    vx: number;
+    vy?: number;
+    patrolRange: number;
+    kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat';
+  }>;
+  scenery: SceneryProp[];
+  boss?: {
+    name: string;
+    kind?: 'giganorbi' | 'eggmobile';
+    homeX: number;
+    homeY: number;
+    arenaMinX: number;
+    arenaMaxX: number;
+    triggerX: number;
+    maxHp: number;
+    spikeCount: number;
+    chainLinks?: number;
+    dropSignpostOnDefeat: boolean;
+  } | null;
+  capsule?: { x: number; y: number } | null;
+  signpost?: { x: number; y: number; groundY?: number; hidden?: boolean } | null;
+}
+
+function encodeSolidRLE(solid: Uint16Array): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  if (solid.length === 0) return runs;
+  let cur = solid[0];
+  let count = 1;
+  for (let i = 1; i < solid.length; i++) {
+    if (solid[i] === cur) {
+      count++;
+    } else {
+      runs.push([cur, count]);
+      cur = solid[i];
+      count = 1;
+    }
+  }
+  runs.push([cur, count]);
+  return runs;
+}
+
+function decodeSolidRLE(runs: Array<[number, number]>, target: Uint16Array): void {
+  let idx = 0;
+  for (const [tileId, count] of runs) {
+    const end = Math.min(target.length, idx + count);
+    while (idx < end) {
+      target[idx++] = tileId;
+    }
+  }
+}
+
+export function serializeLevel(level: LevelData): SonicLevelJSON {
+  const { terrain, objects } = level;
+  return {
+    version: 1,
+    name: level.name,
+    zoneName: level.zoneName,
+    actNumber: level.actNumber,
+    biome: level.biome ?? 'emerald',
+    theme: level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning'),
+    waterLevelY: level.waterLevelY ?? null,
+    width: terrain.width,
+    height: terrain.height,
+    spawnX: level.spawnX,
+    spawnY: level.spawnY,
+    solidRuns: encodeSolidRLE(terrain.solid),
+    loops: (level.loops ?? []).map((l) => ({ ...l })),
+    rings: objects.rings.filter((r) => !r.scattered).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })),
+    springs: objects.springs.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), dir: s.dir, color: s.color })),
+    dashPads: objects.dashPads.map((d) => ({ x: Math.round(d.x), y: Math.round(d.y), dir: d.dir })),
+    spikes: objects.spikes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y) })),
+    monitors: objects.monitors.map((m) => ({ x: Math.round(m.x), y: Math.round(m.y), kind: m.kind })),
+    checkpoints: objects.checkpoints.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })),
+    rocks: objects.rocks.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })),
+    breakableWalls: objects.breakableWalls.map((w) => ({ x: Math.round(w.x), y: Math.round(w.y) })),
+    bridges: objects.bridges.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), logCount: b.logCount })),
+    movingPlatforms: objects.movingPlatforms.map((mp) => ({
+      baseX: Math.round(mp.baseX),
+      baseY: Math.round(mp.baseY),
+      ampX: mp.ampX,
+      ampY: mp.ampY,
+      speed: mp.speed,
+      phase: mp.phase,
+    })),
+    collapsingLedges: objects.collapsingLedges.map((cl) => ({
+      x: Math.round(cl.x),
+      y: Math.round(cl.y),
+      width: cl.width,
+    })),
+    swingingPlatforms: objects.swingingPlatforms.map((sw) => ({
+      pivotX: Math.round(sw.pivotX),
+      pivotY: Math.round(sw.pivotY),
+      chainLinks: sw.chainLinks,
+      maxAngle: sw.maxAngle,
+      speed: sw.speed,
+      phase: sw.phase,
+    })),
+    speedTubes: objects.speedTubes.map((tb) => ({ ...tb })),
+    giantRings: objects.giantRings.map((gr) => ({ x: Math.round(gr.x), y: Math.round(gr.y) })),
+    airBubblers: objects.airBubblers.map((ab) => ({ x: Math.round(ab.x), y: Math.round(ab.y) })),
+    enemies: objects.enemies.map((e) => ({
+      startX: Math.round(e.startX),
+      startY: Math.round(e.startY),
+      vx: e.vx,
+      vy: e.vy,
+      patrolRange: e.patrolRange,
+      kind: e.kind,
+    })),
+    scenery: objects.scenery.map((sc) => ({ ...sc })),
+    boss: objects.boss
+      ? {
+          name: objects.boss.name,
+          kind: objects.boss.kind ?? 'giganorbi',
+          homeX: objects.boss.homeX,
+          homeY: objects.boss.homeY,
+          arenaMinX: objects.boss.arenaMinX,
+          arenaMaxX: objects.boss.arenaMaxX,
+          triggerX: objects.boss.triggerX,
+          maxHp: objects.boss.maxHp,
+          spikeCount: objects.boss.spikeCount,
+          chainLinks: objects.boss.chainLinks,
+          dropSignpostOnDefeat: objects.boss.dropSignpostOnDefeat,
+        }
+      : null,
+    capsule: objects.capsule ? { x: objects.capsule.x, y: objects.capsule.y } : null,
+    signpost: objects.signpost
+      ? {
+          x: objects.signpost.x,
+          y: objects.signpost.y,
+          groundY: objects.signpost.groundY,
+          hidden: objects.signpost.hidden,
+        }
+      : null,
+  };
+}
+
+export function deserializeLevel(json: SonicLevelJSON): LevelData {
+  const width = Math.max(40, Math.min(512, Math.floor(json.width || 180)));
+  const height = Math.max(20, Math.min(80, Math.floor(json.height || 44)));
+  const terrain = new TerrainMap(width, height);
+  decodeSolidRLE(json.solidRuns ?? [], terrain.solid);
+
+  const loops: LoopPlacement[] = (json.loops ?? []).map((l) => ({
+    centerTx: l.centerTx,
+    bottomFloorTy: l.bottomFloorTy,
+    radiusTiles: l.radiusTiles || 8,
+  }));
+  for (const l of loops) {
+    terrain.stampLoop(l.centerTx, l.bottomFloorTy, l.radiusTiles);
+  }
+
+  const objects = new LevelObjects();
+  for (const r of json.rings ?? []) objects.addRing(r.x, r.y);
+  for (const s of json.springs ?? []) {
+    objects.springs.push({ x: s.x, y: s.y, dir: s.dir, color: s.color, animTimer: 0 });
+  }
+  for (const d of json.dashPads ?? []) {
+    objects.dashPads.push({ x: d.x, y: d.y, dir: d.dir, cooldown: 0 });
+  }
+  for (const sp of json.spikes ?? []) objects.spikes.push({ x: sp.x, y: sp.y });
+  for (const m of json.monitors ?? []) objects.monitors.push({ x: m.x, y: m.y, kind: m.kind, broken: false });
+  for (const cp of json.checkpoints ?? []) objects.checkpoints.push({ x: cp.x, y: cp.y, activated: false });
+  for (const rk of json.rocks ?? []) objects.rocks.push({ x: rk.x, y: rk.y });
+  for (const bw of json.breakableWalls ?? []) objects.breakableWalls.push({ x: bw.x, y: bw.y, broken: false });
+  for (const br of json.bridges ?? []) objects.addBridge(br.x, br.y, br.logCount);
+  for (const mp of json.movingPlatforms ?? []) {
+    objects.movingPlatforms.push({
+      x: mp.baseX,
+      y: mp.baseY,
+      baseX: mp.baseX,
+      baseY: mp.baseY,
+      ampX: mp.ampX,
+      ampY: mp.ampY,
+      speed: mp.speed,
+      phase: mp.phase,
+    });
+  }
+  for (const cl of json.collapsingLedges ?? []) objects.addCollapsingLedge(cl.x, cl.y, cl.width);
+  for (const sw of json.swingingPlatforms ?? []) {
+    objects.addSwingingPlatform(sw.pivotX, sw.pivotY, sw.chainLinks, sw.maxAngle, sw.speed, sw.phase);
+  }
+  for (const tb of json.speedTubes ?? []) objects.speedTubes.push({ ...tb });
+  for (const gr of json.giantRings ?? []) objects.giantRings.push({ x: gr.x, y: gr.y, collected: false, flashTimer: 0 });
+  for (const ab of json.airBubblers ?? []) objects.airBubblers.push({ x: ab.x, y: ab.y, timer: 0 });
+  for (const e of json.enemies ?? []) {
+    objects.enemies.push({
+      x: e.startX,
+      y: e.startY,
+      startX: e.startX,
+      startY: e.startY,
+      vx: e.vx,
+      vy: e.vy,
+      patrolRange: e.patrolRange,
+      kind: e.kind,
+      alive: true,
+      phase: 0,
+    });
+  }
+  for (const sc of json.scenery ?? []) objects.scenery.push({ ...sc });
+
+  if (json.boss) {
+    const chainLinks = json.boss.chainLinks ?? 4;
+    const b: BossObj = {
+      name: json.boss.name,
+      kind: json.boss.kind ?? 'giganorbi',
+      x: json.boss.homeX,
+      y: json.boss.homeY - 82,
+      homeX: json.boss.homeX,
+      homeY: json.boss.homeY,
+      arenaMinX: json.boss.arenaMinX,
+      arenaMaxX: json.boss.arenaMaxX,
+      triggerX: json.boss.triggerX,
+      hp: json.boss.maxHp,
+      maxHp: json.boss.maxHp,
+      spikeCount: json.boss.spikeCount,
+      spikeOrbitAngle: 0,
+      chainLinks,
+      ballAngle: 0,
+      ballX: json.boss.homeX,
+      ballY: json.boss.homeY + 20 + chainLinks * 16,
+      facing: -1,
+      enraged: false,
+      phase: 0,
+      state: 'sleeping',
+      hurtTimer: 0,
+      attackTimer: 0,
+      diveTimer: 0,
+      defeatTimer: 0,
+      dropSignpostOnDefeat: json.boss.dropSignpostOnDefeat,
+    };
+    objects.boss = b;
+  }
+
+  if (json.capsule) {
+    const cap: CapsuleObj = {
+      x: json.capsule.x,
+      y: json.capsule.y,
+      opened: false,
+      openTimer: 0,
+    };
+    objects.capsule = cap;
+  }
+
+  if (json.signpost) {
+    const sg: SignpostObj = {
+      x: json.signpost.x,
+      y: json.signpost.y,
+      groundY: json.signpost.groundY,
+      vy: 0,
+      falling: false,
+      hidden: Boolean(json.signpost.hidden),
+      triggered: false,
+      spinTimer: 0,
+    };
+    objects.signpost = sg;
+  }
+
+  return {
+    name: json.name || 'CUSTOM ZONE ACT 1',
+    zoneName: json.zoneName || 'CUSTOM ZONE',
+    actNumber: json.actNumber === 2 ? 2 : 1,
+    biome: json.biome === 'ruins' ? 'ruins' : 'emerald',
+    theme: json.theme === 'sunset' ? 'sunset' : 'morning',
+    waterLevelY: typeof json.waterLevelY === 'number' ? json.waterLevelY : undefined,
+    terrain,
+    objects,
+    loops,
+    spawnX: json.spawnX ?? 64,
+    spawnY: json.spawnY ?? 26 * TILE_SIZE - 22,
+  };
+}
+
+export function cloneLevelData(level: LevelData): LevelData {
+  return deserializeLevel(serializeLevel(level));
+}
+
+export function createBlankCustomLevel(): LevelData {
+  const W = 200;
+  const H = 44;
+  const terrain = new TerrainMap(W, H);
+  const objects = new LevelObjects();
+
+  for (let tx = 0; tx < W; tx++) {
+    terrain.setTile(tx, 26, TILE.GRASS_FLAT, 'solid');
+    for (let ty = 27; ty < H; ty++) {
+      terrain.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
+    }
+  }
+
+  objects.addRingLine(160, 26 * 16 - 24, 5, 22, 0);
+  objects.scenery.push({ x: 100, y: 26 * 16, kind: 'palm' });
+  objects.scenery.push({ x: 132, y: 26 * 16, kind: 'sunflower_ghz' });
+  objects.signpost = {
+    x: (W - 14) * 16,
+    y: 26 * 16,
+    groundY: 26 * 16,
+    triggered: false,
+    spinTimer: 0,
+  };
+
+  return {
+    name: 'CUSTOM COAST ACT 1',
+    zoneName: 'CUSTOM COAST',
+    actNumber: 1,
+    theme: 'morning',
+    terrain,
+    objects,
+    loops: [],
+    spawnX: 64,
+    spawnY: 26 * TILE_SIZE - 22,
+  };
+}
+
+export function saveCustomLevelToStorage(level: LevelData): boolean {
+  try {
+    const json = serializeLevel(level);
+    localStorage.setItem(CUSTOM_LEVEL_STORAGE_KEY, JSON.stringify(json));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadCustomLevelFromStorage(): LevelData | null {
+  try {
+    const raw = localStorage.getItem(CUSTOM_LEVEL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SonicLevelJSON;
+    if (!parsed || parsed.version !== 1) return null;
+    return deserializeLevel(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function hasCustomLevelInStorage(): boolean {
+  try {
+    return localStorage.getItem(CUSTOM_LEVEL_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}

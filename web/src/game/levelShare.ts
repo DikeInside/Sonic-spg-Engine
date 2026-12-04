@@ -1,0 +1,188 @@
+import { TILE_SIZE } from '../engine/constants';
+import { TerrainMap } from '../engine/terrain';
+import { TILE } from '../engine/tiles';
+import { LevelData } from './levelEmeraldCoast';
+import { SonicLevelJSON, deserializeLevel, serializeLevel } from './levelSerializer';
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(str: string): Uint8Array {
+  let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4 !== 0) b64 += '=';
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function streamTransform(
+  input: Uint8Array,
+  stream: TransformStream<Uint8Array, Uint8Array>
+): Promise<Uint8Array> {
+  const writer = stream.writable.getWriter();
+  writer.write(input);
+  writer.close();
+
+  const reader = stream.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      total += value.length;
+    }
+  }
+  const merged = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.length;
+  }
+  return merged;
+}
+
+/**
+ * Compresses a portable SonicLevelJSON into a compact URL-hash safe string!
+ * Uses native CompressionStream('deflate-raw') when available (`z:` prefix),
+ * falling back cleanly to UTF-8 base64url (`j:` prefix).
+ */
+export async function encodeLevelToShareCode(json: SonicLevelJSON): Promise<string> {
+  const raw = new TextEncoder().encode(JSON.stringify(json));
+  if (typeof CompressionStream !== 'undefined') {
+    try {
+      const compressed = await streamTransform(
+        raw,
+        new CompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>
+      );
+      return `z:${bytesToBase64Url(compressed)}`;
+    } catch {
+      // Fallback to uncompressed base64url
+    }
+  }
+  return `j:${bytesToBase64Url(raw)}`;
+}
+
+/** Decodes a share code (`z:...` or `j:...`) back into a validated SonicLevelJSON */
+export async function decodeLevelFromShareCode(code: string): Promise<SonicLevelJSON | null> {
+  try {
+    const trimmed = code.trim();
+    let rawBytes: Uint8Array;
+    if (trimmed.startsWith('z:')) {
+      if (typeof DecompressionStream === 'undefined') return null;
+      const comp = base64UrlToBytes(trimmed.slice(2));
+      rawBytes = await streamTransform(
+        comp,
+        new DecompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>
+      );
+    } else if (trimmed.startsWith('j:')) {
+      rawBytes = base64UrlToBytes(trimmed.slice(2));
+    } else {
+      rawBytes = base64UrlToBytes(trimmed);
+    }
+    const parsed = JSON.parse(new TextDecoder().decode(rawBytes)) as SonicLevelJSON;
+    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.solidRuns)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pure Box-Fill tool for the Level Editor!
+ * - `erase=false`: fills top row with GRASS_FLAT (or DIRT_FULL if directly under solid terrain)
+ *   and all lower rows with DIRT_FULL.
+ * - `erase=true`: clears all solid tiles in the rectangle to EMPTY.
+ * Returns count of modified tiles.
+ */
+export function applyBoxFill(
+  level: LevelData,
+  tx1: number,
+  ty1: number,
+  tx2: number,
+  ty2: number,
+  erase: boolean
+): number {
+  const t = level.terrain;
+  const minX = Math.max(0, Math.min(tx1, tx2));
+  const maxX = Math.min(t.width - 1, Math.max(tx1, tx2));
+  const minY = Math.max(0, Math.min(ty1, ty2));
+  const maxY = Math.min(t.height - 1, Math.max(ty1, ty2));
+
+  let changed = 0;
+  for (let ty = minY; ty <= maxY; ty++) {
+    for (let tx = minX; tx <= maxX; tx++) {
+      if (erase) {
+        if (t.solid[ty * t.width + tx] !== TILE.EMPTY) {
+          t.setTile(tx, ty, TILE.EMPTY, 'solid');
+          changed++;
+        }
+      } else {
+        const tileAboveSolid = ty > 0 && t.solid[(ty - 1) * t.width + tx] !== TILE.EMPTY;
+        const tileId = ty === minY && !tileAboveSolid ? TILE.GRASS_FLAT : TILE.DIRT_FULL;
+        t.setTile(tx, ty, tileId, 'solid');
+        changed++;
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * Non-destructively resizes a level's tile width (preserving all existing terrain, loops & objects!).
+ * When expanding, extends a flat ground floor along the new columns so Sonic can run right away.
+ */
+export function resizeLevelWidth(level: LevelData, newWidth: number): LevelData {
+  const clampedW = Math.max(120, Math.min(400, Math.floor(newWidth)));
+  const oldT = level.terrain;
+  const H = oldT.height;
+  const newTerrain = new TerrainMap(clampedW, H);
+
+  const copyW = Math.min(oldT.width, clampedW);
+  for (let ty = 0; ty < H; ty++) {
+    for (let tx = 0; tx < copyW; tx++) {
+      newTerrain.solid[ty * clampedW + tx] = oldT.solid[ty * oldT.width + tx];
+    }
+  }
+
+  // If expanding, extend flat ground at ty=26 so the new right wing is immediately playable
+  if (clampedW > oldT.width) {
+    const groundTy = Math.min(H - 6, 26);
+    for (let tx = oldT.width; tx < clampedW; tx++) {
+      newTerrain.setTile(tx, groundTy, TILE.GRASS_FLAT, 'solid');
+      for (let ty = groundTy + 1; ty < H; ty++) {
+        newTerrain.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
+      }
+    }
+  }
+
+  // Serialize & rebuild objects cleanly, clamping out-of-bounds loops/spawn/signpost
+  const snap = serializeLevel(level);
+  snap.width = clampedW;
+  snap.solidRuns = [];
+  // Re-encode newTerrain.solid RLE directly through deserializeLevel after swapping terrain
+  const maxPx = clampedW * TILE_SIZE - 32;
+  snap.spawnX = Math.min(snap.spawnX, maxPx);
+  snap.loops = snap.loops.filter((l) => l.centerTx + l.radiusTiles < clampedW);
+  if (snap.signpost) {
+    snap.signpost.x = Math.min(snap.signpost.x, maxPx - 32);
+  }
+
+  const rebuilt = deserializeLevel(snap);
+  rebuilt.terrain.solid.set(newTerrain.solid);
+  rebuilt.terrain.planeA.fill(TILE.EMPTY);
+  rebuilt.terrain.planeB.fill(TILE.EMPTY);
+  rebuilt.terrain.fgOverlay.fill(TILE.EMPTY);
+  rebuilt.terrain.switchers.length = 0;
+  for (const l of rebuilt.loops ?? []) {
+    rebuilt.terrain.stampLoop(l.centerTx, l.bottomFloorTy, l.radiusTiles);
+  }
+  return rebuilt;
+}

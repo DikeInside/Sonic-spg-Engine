@@ -1,0 +1,2204 @@
+import { SonicAnimName } from '../engine/animator';
+import {
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  TILE_SIZE,
+  byteAngleToRad,
+} from '../engine/constants';
+import { Camera } from '../engine/camera';
+import { CharacterId, Player } from '../engine/player';
+import { TerrainMap } from '../engine/terrain';
+import { TILE, TileDef } from '../engine/tiles';
+import { GhostSample } from '../game/ghost';
+import { LevelData } from '../game/levelEmeraldCoast';
+import { LevelObjects, MonitorKind, Particle } from '../game/objects';
+import { SpriteAtlas } from './pixelAtlas';
+
+export type HeroChoice = 'sonic_tails' | 'sonic' | 'tails' | 'knuckles';
+
+export function heroChoiceToChar(choice: HeroChoice): CharacterId {
+  return choice === 'sonic_tails' ? 'sonic' : choice;
+}
+
+const MONITOR_CARD_FRAME: Record<MonitorKind, number> = {
+  ring: 2,
+  shoes: 3,
+  bubble: 5,
+  flame: 6,
+  lightning: 7,
+  invincibility: 8,
+};
+
+const EHZ_BG_LAYERS: Array<{ sprite: string; height: number; speed: number; bgFill?: string }> = [
+  { sprite: 'spr_bg_ehz_1', height: 80, speed: 0.05, bgFill: '#0000a8' },
+  { sprite: 'spr_bg_ehz_2', height: 33, speed: 0.05, bgFill: '#0048e8' },
+  { sprite: 'spr_bg_ehz_3', height: 15, speed: 0.10, bgFill: '#0048e8' },
+  { sprite: 'spr_bg_ehz_4', height: 16, speed: 0.14 },
+  { sprite: 'spr_bg_ehz_5', height: 15, speed: 0.20 },
+  { sprite: 'spr_bg_ehz_6', height: 18, speed: 0.28 },
+  { sprite: 'spr_bg_ehz_7', height: 45, speed: 0.36 },
+  { sprite: 'spr_bg_ehz_8', height: 34, speed: 0.46 },
+];
+
+export interface ActClearTallyState {
+  timer: number;
+  timeBonus: number;
+  ringBonus: number;
+  totalAdded: number;
+  done: boolean;
+}
+
+export interface PauseMenuState {
+  active: boolean;
+  selectedIndex: number;
+}
+
+export interface StageRecord {
+  bestScore: number;
+  bestTimeFrames: number;
+}
+
+export interface SelectScreenState {
+  selectedSlot: number; // 0 = Act 1, 1 = Act 2, 2 = Ruins (Zone 2), 3 = Editor/Custom, 4 = Options
+  heroChoice: HeroChoice;
+  customSubMode: 'editor' | 'play';
+  hasCustomLevel: boolean;
+  emeralds: number; // 0..7
+  timeAttackGhost: boolean;
+  records: {
+    act1?: StageRecord;
+    act2?: StageRecord;
+    ruins?: StageRecord;
+  };
+}
+
+export interface OptionsScreenState {
+  selectedIndex: number;
+  musicVolume: number;
+  sfxVolume: number;
+  dropDash: boolean;
+  peelOut: boolean;
+  timeAttackGhost: boolean;
+  crtScanlines: boolean;
+  aspect43: boolean;
+  debugMode: boolean;
+}
+
+/**
+ * Native 424x240 16-bit Mega Drive Pixel Art Renderer
+ */
+export class PixelRenderer {
+  private tileCache = new Map<string, HTMLCanvasElement>();
+  private dirtPixels: Uint8ClampedArray | null = null;
+  private dirtLoaded = false;
+  private ruinsPixels: Uint8ClampedArray | null = null;
+  private ruinsLoaded = false;
+
+  constructor(private atlas: SpriteAtlas) {}
+
+  private ensureDirtPixels(): boolean {
+    if (this.dirtLoaded) return true;
+    const spr = this.atlas.get('ehz_dirt_128');
+    if (!spr) return false;
+    const tmp = document.createElement('canvas');
+    tmp.width = 128;
+    tmp.height = 128;
+    const tctx = tmp.getContext('2d')!;
+    tctx.drawImage(spr.img, 0, 0);
+    this.dirtPixels = tctx.getImageData(0, 0, 128, 128).data;
+    this.dirtLoaded = true;
+    this.tileCache.clear();
+    return true;
+  }
+
+  private ensureRuinsPixels(): boolean {
+    if (this.ruinsLoaded) return true;
+    const spr = this.atlas.get('ruins_stone_128');
+    if (!spr) return false;
+    const tmp = document.createElement('canvas');
+    tmp.width = 128;
+    tmp.height = 128;
+    const tctx = tmp.getContext('2d')!;
+    tctx.drawImage(spr.img, 0, 0);
+    this.ruinsPixels = tctx.getImageData(0, 0, 128, 128).data;
+    this.ruinsLoaded = true;
+    this.tileCache.clear();
+    return true;
+  }
+
+  private getTileCanvas(
+    def: TileDef,
+    tx: number,
+    ty: number,
+    dim = false,
+    biome: 'emerald' | 'ruins' = 'emerald'
+  ): HTMLCanvasElement {
+    const hasTex = biome === 'ruins' ? this.ensureRuinsPixels() : this.ensureDirtPixels();
+    const ox = tx & 7;
+    const oy = ty & 7;
+    const key = `${biome}_${def.id}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
+    const existing = this.tileCache.get(key);
+    if (existing) return existing;
+
+    const c = document.createElement('canvas');
+    c.width = TILE_SIZE;
+    c.height = TILE_SIZE;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    if (def.kind === 'empty') {
+      this.tileCache.set(key, c);
+      return c;
+    }
+
+    const imgData = ctx.createImageData(TILE_SIZE, TILE_SIZE);
+    const out = imgData.data;
+    const src = biome === 'ruins' ? this.ruinsPixels : this.dirtPixels;
+
+    for (let y = 0; y < TILE_SIZE; y++) {
+      const wy = (oy * TILE_SIZE + y) & 127;
+      for (let x = 0; x < TILE_SIZE; x++) {
+        if (!def.mask[y * TILE_SIZE + x]) continue;
+
+        const wx = (ox * TILE_SIZE + x) & 127;
+        const dstI = (y * TILE_SIZE + x) * 4;
+
+        let r: number;
+        let g: number;
+        let b: number;
+
+        if (src) {
+          const srcI = (wy * 128 + wx) * 4;
+          r = src[srcI];
+          g = src[srcI + 1];
+          b = src[srcI + 2];
+          if (dim) {
+            r = Math.floor(r * 0.52);
+            g = Math.floor(g * 0.5);
+            b = Math.floor(b * 0.54);
+          }
+        } else {
+          const isLight = (((x >> 3) + (y >> 3)) & 1) === 0;
+          if (biome === 'ruins') {
+            r = dim ? (isLight ? 24 : 16) : isLight ? 48 : 30;
+            g = dim ? (isLight ? 60 : 42) : isLight ? 118 : 82;
+            b = dim ? (isLight ? 72 : 52) : isLight ? 136 : 98;
+          } else {
+            r = dim ? (isLight ? 90 : 60) : isLight ? 180 : 120;
+            g = dim ? (isLight ? 45 : 28) : isLight ? 92 : 52;
+            b = dim ? 12 : 20;
+          }
+        }
+
+        if (def.visual === 'loop_curve' && !def.hasGrassTop) {
+          const isEdge =
+            y === 0 ||
+            y === 15 ||
+            x === 0 ||
+            x === 15 ||
+            !def.mask[Math.max(0, y - 1) * 16 + x] ||
+            !def.mask[Math.min(15, y + 1) * 16 + x] ||
+            !def.mask[y * 16 + Math.max(0, x - 1)] ||
+            !def.mask[y * 16 + Math.min(15, x + 1)];
+          if (isEdge) {
+            if (biome === 'ruins') {
+              r = dim ? 140 : 236;
+              g = dim ? 116 : 202;
+              b = dim ? 54 : 108;
+            } else {
+              r = dim ? 150 : 244;
+              g = dim ? 96 : 188;
+              b = dim ? 32 : 64;
+            }
+          }
+        }
+
+        out[dstI] = r;
+        out[dstI + 1] = g;
+        out[dstI + 2] = b;
+        out[dstI + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    this.tileCache.set(key, c);
+    return c;
+  }
+
+  /** Authentic Mega Drive 3-bit stepped black/white fade overlay */
+  renderFadeOverlay(ctx: CanvasRenderingContext2D, alpha: number, color: 'black' | 'white' = 'black'): void {
+    if (alpha <= 0.01) return;
+    const stepped = Math.min(1, Math.max(0, Math.round(alpha * 7) / 7));
+    ctx.fillStyle = color === 'white' ? `rgba(255, 255, 255, ${stepped})` : `rgba(0, 0, 0, ${stepped})`;
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+  }
+
+  /**
+   * Authentic 16-bit Pixel-Art Sonic 3 / Sonic Mania Cinematic Boot Intro + Title Screen!
+   * - Phase 1 (frames 0..52): Sleek Sega/Mania metallic-sheen "16-BIT SPG ENGINE" splash + white flash!
+   * - Phase 2 (frames 52+): Live scrolling Emerald Coast vista with swaying Palm Trees, winged golden emblem,
+   *   Sonic & Tails rhythm finger-wag & blinking PRESS START!
+   */
+  renderTitleScreen(
+    ctx: CanvasRenderingContext2D,
+    tick: number,
+    introTimer: number,
+    heroChoice: HeroChoice
+  ): void {
+    ctx.imageSmoothingEnabled = false;
+    const cx = Math.floor(SCREEN_WIDTH / 2);
+
+    // Phase 1: Authentic Genesis / Mania Cinematic Splash Intro (frames 0..52)
+    if (introTimer < 52) {
+      const grad = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
+      grad.addColorStop(0, '#04081c');
+      grad.addColorStop(0.5, '#0a1c52');
+      grad.addColorStop(1, '#04081c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+      // Subtle diagonal speed-lines
+      ctx.fillStyle = 'rgba(56, 168, 255, 0.14)';
+      const stripeShift = (introTimer * 8) % 48;
+      for (let sx = -48 + stripeShift; sx < SCREEN_WIDTH + 48; sx += 48) {
+        ctx.fillRect(sx, 0, 2, SCREEN_HEIGHT);
+      }
+
+      // Blue Genesis ribbon bar behind main title
+      const barW = Math.min(SCREEN_WIDTH, introTimer * 18);
+      ctx.fillStyle = '#0c2878';
+      ctx.fillRect(Math.floor(cx - barW / 2), 86, barW, 64);
+      ctx.fillStyle = '#ffd820';
+      ctx.fillRect(Math.floor(cx - barW / 2), 86, barW, 2);
+      ctx.fillRect(Math.floor(cx - barW / 2), 148, barW, 2);
+
+      // Main 16-bit Genesis text + animated metallic sheen sweep!
+      if (introTimer >= 6) {
+        this.drawGenesisLargeText(ctx, 'SPG ENGINE', cx, 108, 1.05);
+        ctx.font = 'bold 9px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#88dcff';
+        ctx.fillText('16-BIT SONIC 3 & MANIA EDITION', cx, 134);
+        ctx.textAlign = 'left';
+
+        // Metallic light glint sweeping left-to-right across the logo
+        const sheenX = Math.floor(-60 + ((introTimer - 6) / 34) * (SCREEN_WIDTH + 120));
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(sheenX, 88);
+        ctx.lineTo(sheenX + 22, 88);
+        ctx.lineTo(sheenX + 6, 148);
+        ctx.lineTo(sheenX - 16, 148);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Spinning golden ring orbiting the badge
+      const ringA = introTimer * 0.22;
+      this.atlas.draw(
+        ctx,
+        'spr_ring',
+        Math.floor(introTimer / 3) % 4,
+        Math.round(cx + Math.cos(ringA) * 124),
+        Math.round(118 + Math.sin(ringA) * 26)
+      );
+
+      // Fade in (frames 0..8) and dramatic white flash into Title Screen (frames 44..52)
+      if (introTimer < 8) {
+        this.renderFadeOverlay(ctx, 1 - introTimer / 8, 'black');
+      } else if (introTimer >= 44) {
+        this.renderFadeOverlay(ctx, (introTimer - 44) / 8, 'white');
+      }
+      return;
+    }
+
+    const postIntro = introTimer - 52;
+    this.renderParallaxBackground(ctx, tick * 1.4, 24, tick, 'morning', 'emerald');
+
+    // Live foreground coastal ridge + swaying 16-bit Palm Trees!
+    const palmScroll = Math.floor(tick * 0.9) % 212;
+    for (let x = -palmScroll; x < SCREEN_WIDTH + 96; x += 212) {
+      this.atlas.draw(ctx, 'spr_palm_ehz', 0, x + 36, 232);
+      this.atlas.draw(ctx, 'spr_palm_ehz', 0, x + 150, 238);
+      this.atlas.draw(ctx, 'spr_asset_ghz_1', Math.floor(tick / 12) % 2, x + 84, 214);
+      this.atlas.draw(ctx, 'spr_asset_ghz_2', Math.floor(tick / 4) % 18, x + 124, 220);
+    }
+
+    // Lush bottom coastal grass strip framing the bottom edge of the vista
+    const grassSpr = this.atlas.get('ehz_grass_128');
+    if (grassSpr) {
+      const gOff = Math.floor(tick * 1.4) & 127;
+      for (let x = -gOff; x < SCREEN_WIDTH + 128; x += 128) {
+        ctx.drawImage(grassSpr.img, 0, 0, 128, 22, x, SCREEN_HEIGHT - 22, 128, 22);
+      }
+    }
+
+    const introT = Math.min(1, postIntro / 26);
+    const bounce = introT < 1 ? Math.round((1 - introT) * (1 - introT) * -140) : 0;
+    const ey = 92 + bounce;
+
+    // 1. Authentic 16-bit Pixel-Art Winged Golden Emblem (spr_title_emblem)!
+    this.atlas.draw(ctx, 'spr_title_emblem', 0, cx, ey);
+
+    // 2. Hero(es) posed right inside the golden ring above the crimson banner!
+    const heroY = ey - 10;
+    if (heroChoice === 'sonic_tails') {
+      // Classic Sonic 2 / Sonic 3 Duo Pose!
+      this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx - 18, heroY + 6);
+      this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx - 18, heroY + 6);
+      const sSpr = tick % 200 > 95 ? 'spr_sonic_wait' : 'spr_sonic_idle';
+      this.atlas.draw(ctx, sSpr, sSpr === 'spr_sonic_wait' ? Math.floor(tick / 6) % 12 : 0, cx + 12, heroY + 2);
+    } else if (heroChoice === 'tails') {
+      this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx, heroY + 5);
+      this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx, heroY + 5);
+    } else if (heroChoice === 'knuckles') {
+      const kSpr = tick % 200 > 95 ? 'spr_knuckles_wait' : 'spr_knuckles_idle';
+      this.atlas.draw(ctx, kSpr, kSpr === 'spr_knuckles_wait' ? Math.floor(tick / 5) % 40 : 0, cx, heroY + 1);
+    } else {
+      const sSpr = tick % 200 > 95 ? 'spr_sonic_wait' : 'spr_sonic_idle';
+      this.atlas.draw(ctx, sSpr, sSpr === 'spr_sonic_wait' ? Math.floor(tick / 6) % 12 : 0, cx, heroY + 2);
+    }
+
+    // 3. Crisp Genesis Pixel-Art Lettering inside the crimson arched ribbon!
+    this.drawGenesisLargeText(ctx, 'EMERALD COAST', cx, ey + 38, 0.82);
+
+    // Animated golden sparkle glints orbiting the ring!
+    for (let i = 0; i < 4; i++) {
+      const a = tick * 0.032 + (i * Math.PI) / 2;
+      if (Math.floor(tick / 10 + i) % 3 === 0) {
+        this.atlas.draw(
+          ctx,
+          'spr_sparkle',
+          Math.floor(tick / 4 + i) % 4,
+          Math.round(cx + Math.cos(a) * 56),
+          Math.round(ey + Math.sin(a) * 48)
+        );
+      }
+    }
+
+    // Subtle dark pill behind subtitle so it pops sharply over the lush grass
+    ctx.fillStyle = 'rgba(6, 16, 48, 0.88)';
+    ctx.fillRect(cx - 114, ey + 64, 228, 14);
+    ctx.strokeStyle = '#ffd820';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 114, ey + 64, 228, 14);
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff068';
+    ctx.fillText('2 ZONE • EGGMOBILE BOSS • PEEL-OUT', cx, ey + 74);
+
+    // 4. High-contrast Blinking PRESS START Prompt with crisp arcade black outline!
+    if (postIntro > 14 && Math.floor(tick / 22) % 2 === 0) {
+      ctx.font = 'bold 13px "Courier New", monospace';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#061028';
+      ctx.strokeText('PRESS START', cx, 198);
+      ctx.fillStyle = '#ffe848';
+      ctx.fillText('PRESS START', cx, 198);
+    }
+
+    // Sleek Genesis dark ribbon behind bottom prompt
+    ctx.fillStyle = 'rgba(4, 12, 36, 0.84)';
+    ctx.fillRect(cx - 144, 207, 288, 14);
+    ctx.strokeStyle = '#3870d8';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - 144, 207, 288, 14);
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('◄ ► EROE   •   ENTER / CLICK   •   F2 LEVEL EDITOR', cx, 217);
+    ctx.textAlign = 'left';
+
+    if (postIntro < 16) {
+      this.renderFadeOverlay(ctx, 1 - postIntro / 16, 'white');
+    }
+  }
+
+  /**
+   * Authentic Sonic 3 & Knuckles Data / Character / Zone Select Screen
+   * Includes Sonic & Tails Duo, Chaos Emeralds shelf, Best Records & Time Attack indicator!
+   */
+  renderSelectScreen(ctx: CanvasRenderingContext2D, tick: number, state: SelectScreenState): void {
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#082068';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    const scroll = Math.floor(tick * 0.5) & 31;
+    ctx.fillStyle = '#0e3088';
+    for (let y = -32; y < SCREEN_HEIGHT + 32; y += 32) {
+      for (let x = -32; x < SCREEN_WIDTH + 32; x += 32) {
+        ctx.fillRect(x + scroll, y + scroll, 16, 16);
+        ctx.fillRect(x + 16 + scroll, y + 16 + scroll, 16, 16);
+      }
+    }
+    ctx.fillStyle = 'rgba(0, 12, 48, 0.45)';
+    ctx.fillRect(0, 36, SCREEN_WIDTH, 168);
+
+    // Top Header Bar + Shimmering Chaos Emeralds Shelf!
+    ctx.fillStyle = '#041038';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
+    this.drawGenesisLargeText(ctx, 'DATA SELECT', 120, 16, 0.78);
+
+    // Chaos Emeralds progress display (top-right!)
+    for (let e = 0; e < 7; e++) {
+      const ex = 276 + e * 20;
+      const ey = 15;
+      if (e < state.emeralds) {
+        this.atlas.draw(ctx, 'spr_gui_emerald', e, ex, ey);
+      } else {
+        ctx.fillStyle = '#182858';
+        ctx.fillRect(ex - 4, ey - 5, 8, 10);
+        ctx.strokeStyle = '#304888';
+        ctx.strokeRect(ex - 4, ey - 5, 8, 10);
+      }
+    }
+    if (state.emeralds >= 3 && Math.floor(tick / 16) % 2 === 0) {
+      ctx.font = 'bold 7px "Courier New", monospace';
+      ctx.fillStyle = '#ffe848';
+      ctx.fillText('SUPER READY!', 206, 18);
+    }
+
+    const cardW = 76;
+    const cardH = 152;
+    const gap = 6;
+    const startX = Math.floor((SCREEN_WIDTH - (cardW * 5 + gap * 4)) / 2);
+    const cardY = 42;
+
+    const slots = [
+      { title: 'ACT 1', sub: 'EMERALD', accent: '#2088ff', record: state.records.act1, isStage: true },
+      { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820', record: state.records.act2, isStage: true },
+      { title: 'RUINS', sub: 'ZONE 2 H2O', accent: '#8040e8', record: state.records.ruins, isStage: true },
+      {
+        title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
+        sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
+        accent: '#28c870',
+        record: undefined,
+        isStage: state.customSubMode === 'play' && state.hasCustomLevel,
+      },
+      { title: 'OPTIONS', sub: 'CRT/MANIA', accent: '#c048f0', record: undefined, isStage: false },
+    ];
+
+    const heroLabel =
+      state.heroChoice === 'sonic_tails'
+        ? 'S & T'
+        : state.heroChoice === 'tails'
+          ? 'TAILS'
+          : state.heroChoice === 'knuckles'
+            ? 'KNUX'
+            : 'SONIC';
+
+    for (let i = 0; i < slots.length; i++) {
+      const sl = slots[i];
+      const active = i === state.selectedSlot;
+      const x = startX + i * (cardW + gap);
+      const y = active ? cardY - 4 : cardY;
+      const cx = x + Math.floor(cardW / 2);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(x + 3, y + 3, cardW, cardH);
+
+      ctx.fillStyle = active ? '#102460' : '#0a1640';
+      ctx.fillRect(x, y, cardW, cardH);
+
+      ctx.fillStyle = active ? sl.accent : '#1e3068';
+      ctx.fillRect(x + 2, y + 2, cardW - 4, 24);
+
+      ctx.strokeStyle = active ? (Math.floor(tick / 10) % 2 === 0 ? '#ffd820' : '#fff8a0') : '#3858a8';
+      ctx.lineWidth = active ? 2 : 1;
+      ctx.strokeRect(x, y, cardW, cardH);
+
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 9px "Courier New", monospace';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(sl.title, cx + 1, y + 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(sl.title, cx, y + 13);
+
+      ctx.font = 'bold 7px "Courier New", monospace';
+      ctx.fillStyle = '#e8f4ff';
+      ctx.fillText(sl.sub, cx, y + 23);
+
+      const winX = x + 6;
+      const winY = y + 31;
+      const winW = cardW - 12;
+      const winH = 54;
+      if (i === 0) {
+        ctx.fillStyle = '#0048e8';
+        ctx.fillRect(winX, winY, winW, 30);
+        ctx.fillStyle = '#20a820';
+        ctx.fillRect(winX, winY + 30, winW, 8);
+        ctx.fillStyle = '#984810';
+        ctx.fillRect(winX, winY + 38, winW, 16);
+      } else if (i === 1) {
+        ctx.fillStyle = '#a02850';
+        ctx.fillRect(winX, winY, winW, 14);
+        ctx.fillStyle = '#f07828';
+        ctx.fillRect(winX, winY + 14, winW, 16);
+        ctx.fillStyle = '#ffe068';
+        ctx.beginPath();
+        ctx.arc(cx, winY + 26, 8, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#289020';
+        ctx.fillRect(winX, winY + 30, winW, 8);
+        ctx.fillStyle = '#1878b8';
+        ctx.fillRect(winX, winY + 38, winW, 16);
+      } else if (i === 2) {
+        // Hydro Ruins Zone (Zone 2) jade-violet flooded temple preview!
+        ctx.fillStyle = '#180c42';
+        ctx.fillRect(winX, winY, winW, 24);
+        ctx.fillStyle = '#502890';
+        ctx.fillRect(winX + 6, winY + 6, 10, 18);
+        ctx.fillRect(winX + winW - 16, winY + 4, 10, 20);
+        ctx.fillStyle = '#e8b840';
+        ctx.fillRect(winX, winY + 24, winW, 5);
+        ctx.fillStyle = '#207880';
+        ctx.fillRect(winX, winY + 29, winW, 11);
+        ctx.fillStyle = '#1460a8';
+        ctx.fillRect(winX, winY + 40, winW, 14);
+      } else if (i === 3) {
+        ctx.fillStyle = '#0c2838';
+        ctx.fillRect(winX, winY, winW, winH);
+        ctx.strokeStyle = 'rgba(56, 224, 160, 0.28)';
+        for (let gx = winX + 10; gx < winX + winW; gx += 10) {
+          ctx.beginPath();
+          ctx.moveTo(gx, winY);
+          ctx.lineTo(gx, winY + winH);
+          ctx.stroke();
+        }
+        for (let gy = winY + 10; gy < winY + winH; gy += 10) {
+          ctx.beginPath();
+          ctx.moveTo(winX, gy);
+          ctx.lineTo(winX + winW, gy);
+          ctx.stroke();
+        }
+        if (state.customSubMode === 'editor' || !state.hasCustomLevel) {
+          ctx.strokeStyle = '#ffd820';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, winY + 27, 13, 0, Math.PI * 2);
+          ctx.stroke();
+          this.atlas.draw(ctx, 'spr_ring', Math.floor(tick / 8) % 4, cx, winY + 27);
+        }
+      } else {
+        ctx.fillStyle = '#181030';
+        ctx.fillRect(winX, winY, winW, winH);
+        ctx.strokeStyle = '#d888ff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(winX + 11, winY + 10, winW - 22, 32);
+        ctx.fillStyle = '#48a8ff';
+        for (let sy = winY + 14; sy < winY + 38; sy += 4) {
+          ctx.fillRect(winX + 15, sy, winW - 30, 2);
+        }
+      }
+      ctx.strokeStyle = '#6898e8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(winX, winY, winW, winH);
+
+      if (sl.isStage) {
+        const py = winY + 34;
+        if (state.heroChoice === 'sonic_tails') {
+          this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx - 10, py + 3);
+          this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx - 10, py + 3);
+          this.atlas.draw(ctx, 'spr_sonic_idle', 0, cx + 8, py - 1);
+        } else if (state.heroChoice === 'tails') {
+          this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx, py + 3);
+          this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx, py + 3);
+        } else if (state.heroChoice === 'knuckles') {
+          this.atlas.draw(ctx, 'spr_knuckles_idle', 0, cx, py - 1);
+        } else {
+          this.atlas.draw(ctx, 'spr_sonic_idle', 0, cx, py - 1);
+        }
+      }
+
+      if (sl.isStage) {
+        const iconY = y + 100;
+        const spinF = active ? Math.floor(tick / 8) % 3 : 0;
+        if (state.heroChoice === 'sonic_tails') {
+          this.atlas.draw(ctx, 'spr_gui_save_sonic', spinF, x + 13, iconY);
+          this.atlas.draw(ctx, 'spr_gui_save_tails', spinF, x + 25, iconY);
+          ctx.font = 'bold 7px "Courier New", monospace';
+          ctx.fillStyle = active ? '#ffd820' : '#c0d8ff';
+          ctx.fillText(heroLabel, x + 53, iconY + 3);
+        } else {
+          const saveIconSpr =
+            state.heroChoice === 'tails'
+              ? 'spr_gui_save_tails'
+              : state.heroChoice === 'knuckles'
+                ? 'spr_gui_save_knuckles'
+                : 'spr_gui_save_sonic';
+          this.atlas.draw(ctx, saveIconSpr, spinF, x + 16, iconY);
+          ctx.font = 'bold 8px "Courier New", monospace';
+          ctx.fillStyle = active ? '#ffd820' : '#c0d8ff';
+          ctx.fillText(heroLabel, x + 48, iconY + 3);
+        }
+
+        if (active) {
+          ctx.fillStyle = '#68e8ff';
+          ctx.font = 'bold 7px "Courier New", monospace';
+          ctx.fillText('▲▼ EROE', cx, y + 116);
+        }
+
+        ctx.font = 'bold 7px "Courier New", monospace';
+        if (sl.record) {
+          const secs = Math.floor(sl.record.bestTimeFrames / 60);
+          const mm = Math.floor(secs / 60);
+          const ss = (secs % 60).toString().padStart(2, '0');
+          ctx.fillStyle = '#90f8a0';
+          ctx.fillText(`HI ${sl.record.bestScore}`, cx, y + 131);
+          ctx.fillStyle = '#c8e0ff';
+          ctx.fillText(`${mm}:${ss}`, cx, y + 142);
+        } else {
+          ctx.fillStyle = '#7090c8';
+          ctx.fillText('NEW RUN', cx, y + 135);
+        }
+      } else if (i === 3) {
+        ctx.font = 'bold 8px "Courier New", monospace';
+        ctx.fillStyle = '#78ffb8';
+        ctx.fillText('STUDIO', cx, y + 104);
+        ctx.font = 'bold 7px "Courier New", monospace';
+        ctx.fillStyle = '#c8e4ff';
+        ctx.fillText(state.hasCustomLevel ? '▲▼ GIOCA' : 'BOX • LINK', cx, y + 120);
+        ctx.fillStyle = '#ffd820';
+        ctx.fillText('F2 IN GIOCO', cx, y + 138);
+      } else {
+        ctx.font = 'bold 8px "Courier New", monospace';
+        ctx.fillStyle = '#e8b0ff';
+        ctx.fillText('OPZIONI', cx, y + 104);
+        ctx.font = 'bold 7px "Courier New", monospace';
+        ctx.fillStyle = '#c8e4ff';
+        ctx.fillText('PEEL-OUT', cx, y + 120);
+        ctx.fillText('CRT • AUDIO', cx, y + 134);
+      }
+    }
+
+    ctx.fillStyle = '#041038';
+    ctx.fillRect(0, SCREEN_HEIGHT - 30, SCREEN_WIDTH, 30);
+    ctx.fillStyle = '#3870d8';
+    ctx.fillRect(0, SCREEN_HEIGHT - 30, SCREEN_WIDTH, 2);
+
+    const abilityDesc =
+      state.heroChoice === 'sonic_tails'
+        ? 'SONIC & TAILS: DUO CO-OP CARRY (SU+SALTO IN ARIA) + PEEL-OUT + SUPER'
+        : state.heroChoice === 'tails'
+          ? 'TAILS: VOLO ELICOTTERO (8s) + ELICA ANTI-BADNIK'
+          : state.heroChoice === 'knuckles'
+            ? 'KNUCKLES: PLANATA + SCALA MURI + SPACCA MURI PASSIVO'
+            : 'SONIC SOLO: SUPER PEEL-OUT + DROP DASH + INSTA-SHIELD + SUPER';
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.fillStyle = '#ffd820';
+    ctx.fillText(abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 17);
+    ctx.fillStyle = '#a8c8f8';
+    ctx.fillText('◄ ► SLOT   ▲ ▼ EROE / MODALITA   ENTER CONFERMA   ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
+    ctx.textAlign = 'left';
+  }
+
+  /**
+   * Classic 16-bit Genesis Options Screen (Audio, Drop Dash, Time Attack Ghost, CRT, 4:3, Debug)
+   */
+  renderOptionsScreen(ctx: CanvasRenderingContext2D, tick: number, opts: OptionsScreenState): void {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#081848';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    const scroll = Math.floor(tick * 0.4) & 31;
+    ctx.fillStyle = '#102868';
+    for (let y = -32; y < SCREEN_HEIGHT + 32; y += 32) {
+      for (let x = -32; x < SCREEN_WIDTH + 32; x += 32) {
+        ctx.fillRect(x + scroll, y + scroll, 16, 16);
+        ctx.fillRect(x + 16 + scroll, y + 16 + scroll, 16, 16);
+      }
+    }
+
+    const cx = Math.floor(SCREEN_WIDTH / 2);
+    ctx.fillStyle = '#041038';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
+    this.drawGenesisLargeText(ctx, 'OPTIONS', cx, 16, 0.85);
+
+    ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
+    ctx.fillRect(46, 40, SCREEN_WIDTH - 92, 174);
+    ctx.strokeStyle = '#ffd820';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(46, 40, SCREEN_WIDTH - 92, 174);
+
+    const rows: Array<{ label: string; value: string; bar?: number }> = [
+      { label: 'MUSIC VOLUME', value: `${Math.round(opts.musicVolume * 100)}%`, bar: opts.musicVolume },
+      { label: 'SFX VOLUME', value: `${Math.round(opts.sfxVolume * 100)}%`, bar: opts.sfxVolume },
+      { label: 'MANIA DROP DASH', value: opts.dropDash ? '< ON >' : '< OFF >' },
+      { label: 'MANIA PEEL-OUT', value: opts.peelOut ? '< ON >' : '< OFF >' },
+      { label: 'TIME ATTACK GHOST', value: opts.timeAttackGhost ? '< ON >' : '< OFF >' },
+      { label: 'CRT SCANLINES', value: opts.crtScanlines ? '< ON >' : '< OFF >' },
+      { label: 'ASPECT RATIO', value: opts.aspect43 ? '< 4:3 GENESIS >' : '< 16:9 WIDE >' },
+      { label: 'DEBUG SPG HUD', value: opts.debugMode ? '< ON >' : '< OFF >' },
+      { label: 'BACK TO SELECT', value: '' },
+    ];
+
+    const ringFrame = Math.floor(tick / 6) % 4;
+    rows.forEach((row, i) => {
+      const y = 55 + i * 18;
+      const active = i === opts.selectedIndex;
+      if (active) {
+        ctx.fillStyle = 'rgba(40, 100, 230, 0.35)';
+        ctx.fillRect(52, y - 10, SCREEN_WIDTH - 104, 15);
+        this.atlas.draw(ctx, 'spr_ring', ringFrame, 64, y - 3);
+      }
+
+      ctx.font = 'bold 9px "Courier New", monospace';
+      ctx.fillStyle = active ? '#ffd820' : '#d0e2ff';
+      ctx.fillText(row.label, 80, y);
+
+      if (row.bar !== undefined) {
+        const barX = 220;
+        const blocks = 10;
+        const filled = Math.round(row.bar * blocks);
+        for (let b = 0; b < blocks; b++) {
+          ctx.fillStyle = b < filled ? (active ? '#ffd820' : '#40d0ff') : '#243458';
+          ctx.fillRect(barX + b * 9, y - 7, 7, 8);
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(row.value, barX + 98, y);
+      } else if (row.value) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = active ? '#80ff98' : '#a8c8f8';
+        ctx.fillText(row.value, SCREEN_WIDTH - 62, y);
+        ctx.textAlign = 'left';
+      }
+    });
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.fillStyle = '#a8c8f8';
+    ctx.fillText('▲ ▼ VOCE   ◄ ► REGOLA   ENTER / ESC INDIETRO', cx, 229);
+    ctx.textAlign = 'left';
+  }
+
+  /** Renders live 16-bit world inside the Visual Level Editor */
+  renderEditorWorld(
+    ctx: CanvasRenderingContext2D,
+    level: LevelData,
+    camX: number,
+    camY: number,
+    tick: number,
+    character: CharacterId
+  ): void {
+    ctx.imageSmoothingEnabled = false;
+    const cx = Math.floor(camX);
+    const cy = Math.floor(camY);
+    const biome = level.biome ?? 'emerald';
+    const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
+    this.renderParallaxBackground(ctx, cx, cy, tick, theme, biome);
+    this.renderScenery(ctx, level.objects, cx, cy, tick, biome);
+    this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
+    this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome);
+    if (level.waterLevelY !== undefined) {
+      this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, biome);
+    }
+  }
+
+  render(
+    ctx: CanvasRenderingContext2D,
+    terrain: TerrainMap,
+    player: Player,
+    anim: { sprite: SonicAnimName; frame: number },
+    objects: LevelObjects,
+    camera: Camera,
+    tick: number,
+    score: number,
+    rings: number,
+    lives: number,
+    timeFrames: number,
+    actNumber: 1 | 2,
+    zoneName: string,
+    theme: 'morning' | 'sunset',
+    biome: 'emerald' | 'ruins',
+    waterLevelY: number | undefined,
+    sidekick: { player: Player; anim: { sprite: string; frame: number } } | null,
+    ghostSample: GhostSample | null,
+    emeralds: number,
+    titleCardTimer: number,
+    actClearState: ActClearTallyState | null,
+    gameOverTimer: number,
+    pauseState: PauseMenuState,
+    muted: boolean,
+    oneUpTimer: number,
+    debugMode: boolean
+  ): void {
+    ctx.imageSmoothingEnabled = false;
+    const camX = Math.floor(camera.x + camera.shakeX);
+    const camY = Math.floor(camera.y + camera.shakeY);
+
+    // 1. Authentic seamless 16-bit Parallax Background (Emerald Coast or Hydro Ruins!)
+    this.renderParallaxBackground(ctx, camX, camY, tick, theme, biome);
+
+    // 2. Palms, Temple Pillars, Waterfalls, Flowers & Scenery behind terrain edge
+    this.renderScenery(ctx, objects, camX, camY, tick, biome);
+
+    // 3. Terrain
+    this.renderTerrain(ctx, terrain, camX, camY, player.layer, false, biome);
+
+    // 4. World Objects (Bridges, Collapsing Ledges, Swinging Platforms, Dash Pads, Boss, etc.)
+    this.renderObjects(ctx, objects, camX, camY, tick, player.character, biome);
+
+    // 4b. Translucent Cyan Time Attack Ghost Replay!
+    if (ghostSample) {
+      const gx = Math.floor(ghostSample.x - camX);
+      const gy = Math.floor(ghostSample.y - camY);
+      if (gx > -48 && gx < SCREEN_WIDTH + 48) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.filter = 'hue-rotate(150deg) saturate(1.8) brightness(1.4)';
+        this.atlas.draw(ctx, ghostSample.sprite, ghostSample.frame, gx, gy - 1, ghostSample.facing);
+        ctx.restore();
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.85)';
+        ctx.font = 'bold 7px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('GHOST', gx, gy - 23);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // 4c. Sonic & Tails AI Sidekick rendered right behind Sonic!
+    if (sidekick && !player.dead) {
+      this.renderPlayer(ctx, sidekick.player, sidekick.anim, camX, camY, tick);
+    }
+
+    // 5. Living Player
+    if (!player.dead) {
+      this.renderPlayer(ctx, player, anim, camX, camY, tick);
+    }
+
+    // 6. Foreground loop arch overlay
+    this.renderTerrain(ctx, terrain, camX, camY, player.layer, true, biome);
+
+    // 6a. Underwater Surface Wave & Translucent Water Volume!
+    if (waterLevelY !== undefined) {
+      this.renderWater(ctx, waterLevelY, camX, camY, tick, theme, biome);
+    }
+
+    // 6b. Dead Player always renders ON TOP of everything
+    if (player.dead) {
+      this.renderPlayer(ctx, player, anim, camX, camY, tick);
+    }
+
+    // 7. Particles & Sprite VFX
+    this.renderParticles(ctx, objects.particles, camX, camY);
+
+    // Subtle warm sunset atmosphere wash on Sunset Emerald stages (skip for cool twilight Ruins!)
+    if (theme === 'sunset' && biome !== 'ruins') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 110, 30, 0.08)';
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+      ctx.restore();
+    }
+
+    // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP)
+    this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects);
+
+    // 9. Sonic 3 Zone Title Card
+    if (titleCardTimer > 0) {
+      this.renderTitleCard(ctx, titleCardTimer, actNumber, zoneName, player.character);
+    }
+
+    // 10. Authentic Sonic 3 Act Clear Results Tally
+    if (actClearState && actClearState.timer > 0) {
+      this.renderActClear(ctx, actClearState, actNumber, player.character, tick);
+    }
+
+    // 11. Death fade-to-black & Game Over screen
+    if (player.dead && player.deathTimer > 85) {
+      this.renderFadeOverlay(ctx, Math.min(1, (player.deathTimer - 85) / 30), 'black');
+    }
+    if (gameOverTimer > 0) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+      this.drawGenesisLargeText(ctx, 'GAME  OVER', Math.floor(SCREEN_WIDTH / 2), 114, 1.0);
+    }
+
+    // 12. Genesis Pause Menu Overlay
+    if (pauseState.active) {
+      this.renderPauseMenu(ctx, pauseState.selectedIndex, muted, tick);
+    }
+
+    // 13. F1 SPG Debug overlay
+    if (debugMode) {
+      this.renderDebug(ctx, terrain, player, anim, camX, camY);
+    }
+  }
+
+  private renderWater(
+    ctx: CanvasRenderingContext2D,
+    waterLevelY: number,
+    camX: number,
+    camY: number,
+    tick: number,
+    theme: 'morning' | 'sunset',
+    biome: 'emerald' | 'ruins' = 'emerald'
+  ): void {
+    const sy = Math.floor(waterLevelY - camY);
+    if (sy >= SCREEN_HEIGHT + 16) return;
+
+    const topY = Math.max(0, sy);
+    ctx.save();
+    ctx.fillStyle =
+      biome === 'ruins'
+        ? 'rgba(22, 138, 176, 0.40)'
+        : theme === 'sunset'
+          ? 'rgba(20, 108, 176, 0.38)'
+          : 'rgba(16, 136, 224, 0.34)';
+    ctx.fillRect(0, topY, SCREEN_WIDTH, SCREEN_HEIGHT - topY);
+
+    // Animated Mega Drive water surface crest!
+    if (sy >= -16 && sy <= SCREEN_HEIGHT + 8) {
+      const waveFrame = Math.floor(tick / 6) % 4;
+      const offX = ((camX % 64) + 64) % 64;
+      for (let x = -offX; x < SCREEN_WIDTH + 64; x += 64) {
+        this.atlas.draw(ctx, 'spr_water', waveFrame, x, sy);
+      }
+    }
+    ctx.restore();
+  }
+
+  private renderParallaxBackground(
+    ctx: CanvasRenderingContext2D,
+    camX: number,
+    camY: number,
+    tick: number,
+    theme: 'morning' | 'sunset' = 'morning',
+    biome: 'emerald' | 'ruins' = 'emerald'
+  ): void {
+    const startY = -Math.min(16, Math.max(0, Math.floor(camY * 0.04)));
+
+    // Zone 2: Authentic Hydro Ruins Zone (TSZ twilight starry skyline + neon temple towers + sparkling lake!)
+    if (biome === 'ruins') {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
+      skyGrad.addColorStop(0, '#080624');
+      skyGrad.addColorStop(0.45, '#1e104c');
+      skyGrad.addColorStop(1, '#102854');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+      const drawBand = (spriteName: string, y: number, speed: number, srcY = 0, drawH?: number) => {
+        const spr = this.atlas.get(spriteName);
+        if (!spr) return;
+        const h = drawH ?? spr.height - srcY;
+        const scroll = Math.floor(camX * speed);
+        const offset = ((scroll % spr.width) + spr.width) % spr.width;
+        for (let x = -offset; x < SCREEN_WIDTH; x += spr.width) {
+          ctx.drawImage(spr.img, 0, srcY, spr.width, h, x, y, spr.width, h);
+        }
+      };
+
+      // Layer 1: Starry dusk ruins skyline
+      drawBand('spr_bg_tsz_2', startY, 0.06, 0, 92);
+      // Layer 2: Glowing violet-magenta temple spires
+      drawBand('spr_bg_tsz_8', startY + 54, 0.16, 0, 96);
+      // Layer 3: Sparkling purple-aqua temple reservoir reflection!
+      drawBand('spr_bg_tsz_10', startY + 132, 0.28, 0, 128);
+
+      // Animated mystic cyan-gold lake shimmers!
+      ctx.fillStyle = '#88f0ff';
+      for (let row = 0; row < 6; row++) {
+        const ry = startY + 142 + row * 12;
+        const spacing = 48 + row * 10;
+        const shift = Math.floor(camX * (0.14 + row * 0.03) + tick * (0.4 + row * 0.12));
+        const off = ((shift % spacing) + spacing) % spacing;
+        const len = Math.floor(tick / 9 + row) % 2 === 0 ? 10 + row * 2 : 6 + row;
+        for (let gx = -off; gx < SCREEN_WIDTH; gx += spacing) {
+          ctx.fillRect(gx, ry, len, 1);
+        }
+      }
+      return;
+    }
+
+    let yCursor = startY;
+
+    for (let i = 0; i < EHZ_BG_LAYERS.length; i++) {
+      const layer = EHZ_BG_LAYERS[i];
+      if (layer.bgFill) {
+        if (theme === 'sunset') {
+          if (i === 0) {
+            const skyGrad = ctx.createLinearGradient(0, yCursor, 0, yCursor + layer.height);
+            skyGrad.addColorStop(0, '#381058');
+            skyGrad.addColorStop(0.45, '#a82848');
+            skyGrad.addColorStop(0.82, '#e86820');
+            skyGrad.addColorStop(1, '#ffa830');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, yCursor, SCREEN_WIDTH, layer.height + 2);
+            const sunX = 310 - ((Math.floor(camX * 0.02) % 480) + 480) % 480 + 110;
+            ctx.fillStyle = '#ffe878';
+            ctx.beginPath();
+            ctx.arc(sunX, yCursor + 66, 22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(sunX, yCursor + 66, 13, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = i === 1 ? '#b84048' : '#782848';
+            ctx.fillRect(0, yCursor, SCREEN_WIDTH, layer.height + 2);
+          }
+        } else {
+          ctx.fillStyle = layer.bgFill;
+          ctx.fillRect(0, yCursor, SCREEN_WIDTH, layer.height + 2);
+        }
+      }
+
+      const spr = this.atlas.get(layer.sprite);
+      if (spr) {
+        const scroll = Math.floor(camX * layer.speed);
+        const offset = ((scroll % spr.width) + spr.width) % spr.width;
+        ctx.save();
+        if (theme === 'sunset' && i <= 2) {
+          ctx.globalAlpha = i === 0 ? 0.62 : 0.55;
+        }
+        for (let x = -offset; x < SCREEN_WIDTH; x += spr.width) {
+          ctx.drawImage(spr.img, x, yCursor);
+        }
+        ctx.restore();
+      }
+
+      if (theme === 'sunset' && i >= 3) {
+        ctx.fillStyle = i < 6 ? 'rgba(220, 72, 24, 0.24)' : 'rgba(180, 56, 16, 0.16)';
+        ctx.fillRect(0, yCursor, SCREEN_WIDTH, layer.height);
+      }
+
+      yCursor += layer.height;
+    }
+
+    const waterY = startY + 80;
+    const glintColor = theme === 'sunset' ? '#ffe078' : '#a8f0ff';
+    ctx.fillStyle = glintColor;
+    for (let row = 0; row < 5; row++) {
+      const ry = waterY + 3 + row * 6;
+      const spacing = 44 + row * 12;
+      const shift = Math.floor(camX * (0.06 + row * 0.025) + tick * (0.35 + row * 0.1));
+      const off = ((shift % spacing) + spacing) % spacing;
+      const pulse = Math.floor(tick / 8 + row) % 2 === 0;
+      const len = pulse ? 8 + row * 2 : 5 + row;
+      for (let gx = -off; gx < SCREEN_WIDTH; gx += spacing) {
+        ctx.fillRect(gx, ry, len, 1);
+      }
+    }
+  }
+
+  private renderScenery(
+    ctx: CanvasRenderingContext2D,
+    objects: LevelObjects,
+    camX: number,
+    camY: number,
+    tick: number,
+    biome: 'emerald' | 'ruins' = 'emerald'
+  ): void {
+    for (const prop of objects.scenery) {
+      const sx = Math.floor(prop.x - camX);
+      const sy = Math.floor(prop.y - camY);
+      if (sx < -80 || sx > SCREEN_WIDTH + 80 || sy < -180 || sy > SCREEN_HEIGHT + 180) continue;
+      if (prop.kind === 'waterfall') {
+        const wf = this.atlas.get('spr_waterfall');
+        const dirt = this.atlas.get(biome === 'ruins' ? 'ruins_stone_128' : 'ehz_dirt_128');
+        const grass = this.atlas.get(biome === 'ruins' ? 'ruins_top_128' : 'ehz_grass_128');
+        if (wf) {
+          const f = Math.floor(tick / 5) % wf.frameCount;
+          const topY = sy;
+          const fallH = 176;
+          // Cascading water stream pouring DOWN from the cliff spout!
+          ctx.drawImage(wf.img, f * wf.width, 0, wf.width, fallH, sx - 32, topY + 6, wf.width, fallH);
+          // Stone cliff spout framing the waterfall outlet so it NEVER floats out of thin air!
+          if (dirt) {
+            ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - 42, topY - 4, 14, 20);
+            ctx.drawImage(dirt.img, 16, 0, 14, 20, sx + 28, topY - 4, 14, 20);
+            ctx.fillStyle = biome === 'ruins' ? '#121028' : '#381404';
+            ctx.fillRect(sx - 42, topY + 16, 14, 2);
+            ctx.fillRect(sx + 28, topY + 16, 14, 2);
+          }
+          if (grass) {
+            ctx.drawImage(grass.img, 0, 0, 16, 14, sx - 44, topY - 9, 16, 14);
+            ctx.drawImage(grass.img, 16, 0, 16, 14, sx + 28, topY - 9, 16, 14);
+          }
+          // Animated frothy white crest bubbling over the waterfall lip!
+          const crestPulse = Math.floor(tick / 4) % 2;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sx - 30, topY + 4, 60, 4);
+          ctx.fillStyle = '#a8e8ff';
+          ctx.fillRect(sx - 32, topY + 8, 64, 3);
+          for (let b = 0; b < 5; b++) {
+            const bx = sx - 26 + b * 12 + (crestPulse ? 2 : 0);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(bx, topY + 2 + (b % 2), 6, 4);
+          }
+          // Animated splashing mist foam at the bottom pool!
+          const botY = topY + 6 + fallH;
+          for (let b = 0; b < 6; b++) {
+            const bx = sx - 32 + b * 11 + (crestPulse ? 3 : 0);
+            ctx.fillStyle = b % 2 === crestPulse ? '#ffffff' : '#90e0ff';
+            ctx.fillRect(bx, botY - 8 + ((b + crestPulse) % 3) * 2, 8, 6);
+          }
+        }
+      } else if (prop.kind === 'ruins_pillar') {
+        this.atlas.draw(ctx, 'spr_ruins_pillar', 0, sx, sy);
+      } else if (prop.kind === 'palm') {
+        this.atlas.draw(ctx, 'spr_palm_ehz', 0, sx, sy);
+      } else if (prop.kind === 'sunflower_ghz') {
+        ctx.fillStyle = '#007018';
+        ctx.fillRect(sx - 2, sy - 20, 4, 20);
+        ctx.fillStyle = '#28c028';
+        ctx.fillRect(sx - 1, sy - 20, 2, 18);
+        this.atlas.draw(ctx, 'spr_asset_ghz_1', Math.floor(tick / 12) % 2, sx, sy - 28);
+      } else if (prop.kind === 'purple_flower') {
+        this.atlas.draw(ctx, 'spr_asset_ghz_2', Math.floor(tick / 4) % 18, sx, sy - 14);
+      }
+    }
+  }
+
+  private renderTerrain(
+    ctx: CanvasRenderingContext2D,
+    terrain: TerrainMap,
+    camX: number,
+    camY: number,
+    activeLayer: 0 | 1,
+    foregroundPass: boolean,
+    biome: 'emerald' | 'ruins' = 'emerald'
+  ): void {
+    const startTx = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
+    const endTx = Math.min(terrain.width - 1, Math.ceil((camX + SCREEN_WIDTH) / TILE_SIZE) + 1);
+    const startTy = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
+    const endTy = Math.min(terrain.height - 1, Math.ceil((camY + SCREEN_HEIGHT) / TILE_SIZE) + 1);
+
+    for (let ty = startTy; ty <= endTy; ty++) {
+      const dy = ty * TILE_SIZE - camY;
+      for (let tx = startTx; tx <= endTx; tx++) {
+        const dx = tx * TILE_SIZE - camX;
+        const idx = ty * terrain.width + tx;
+
+        if (foregroundPass) {
+          const fgId = terrain.fgOverlay[idx];
+          if (fgId !== TILE.EMPTY && activeLayer === 1) {
+            ctx.drawImage(this.getTileCanvas(terrain.registry.get(fgId), tx, ty, false, biome), dx, dy);
+          }
+          continue;
+        }
+
+        const solidId = terrain.solid[idx];
+        const aId = terrain.planeA[idx];
+        const bId = terrain.planeB[idx];
+
+        if (solidId !== TILE.EMPTY) {
+          if (
+            solidId === TILE.BRIDGE_LOG &&
+            this.atlas.draw(ctx, biome === 'ruins' ? 'spr_bridge_log_tsz' : 'spr_bridge_ehz', 0, dx + 8, dy + 8)
+          ) {
+            // drawn
+          } else if (solidId === TILE.PLATFORM_GRASS) {
+            const dirtSpr = this.atlas.get(biome === 'ruins' ? 'ruins_stone_128' : 'ehz_dirt_128');
+            const isLeftEdge =
+              !terrain.inBounds(tx - 1, ty) || terrain.solid[ty * terrain.width + (tx - 1)] !== TILE.PLATFORM_GRASS;
+            const isRightEdge =
+              !terrain.inBounds(tx + 1, ty) || terrain.solid[ty * terrain.width + (tx + 1)] !== TILE.PLATFORM_GRASS;
+            const sx = (tx * TILE_SIZE) & 127;
+            const sy = (ty * TILE_SIZE) & 127;
+            if (dirtSpr) {
+              ctx.drawImage(dirtSpr.img, sx, sy, TILE_SIZE, 16, dx, dy, TILE_SIZE, 16);
+              const trimL = isLeftEdge ? 4 : 0;
+              const trimR = isRightEdge ? 4 : 0;
+              const uw = TILE_SIZE - trimL - trimR;
+              ctx.drawImage(dirtSpr.img, (sx + trimL) & 127, (sy + 16) & 127, uw, 8, dx + trimL, dy + 16, uw, 8);
+              ctx.fillStyle = biome === 'ruins' ? '#12102c' : '#381404';
+              ctx.fillRect(
+                dx + trimL + (isLeftEdge ? 2 : 0),
+                dy + 24,
+                uw - (isLeftEdge ? 2 : 0) - (isRightEdge ? 2 : 0),
+                3
+              );
+              if (isLeftEdge) {
+                ctx.fillRect(dx, dy + 6, 2, 12);
+                ctx.fillRect(dx + 2, dy + 16, 2, 8);
+              }
+              if (isRightEdge) {
+                ctx.fillRect(dx + 14, dy + 6, 2, 12);
+                ctx.fillRect(dx + 12, dy + 16, 2, 8);
+              }
+            } else {
+              ctx.fillStyle = biome === 'ruins' ? '#246874' : '#8c4414';
+              ctx.fillRect(dx, dy, TILE_SIZE, 22);
+              ctx.fillStyle = biome === 'ruins' ? '#12102c' : '#381404';
+              ctx.fillRect(dx, dy + 22, TILE_SIZE, 3);
+            }
+          } else {
+            ctx.drawImage(this.getTileCanvas(terrain.registry.get(solidId), tx, ty, false, biome), dx, dy);
+          }
+        }
+        if (activeLayer === 0) {
+          if (bId !== TILE.EMPTY && bId !== aId) {
+            ctx.drawImage(this.getTileCanvas(terrain.registry.get(bId), tx, ty, true, biome), dx, dy);
+          }
+          if (aId !== TILE.EMPTY) {
+            ctx.drawImage(this.getTileCanvas(terrain.registry.get(aId), tx, ty, false, biome), dx, dy);
+          }
+        } else {
+          if (aId !== TILE.EMPTY && aId !== bId) {
+            ctx.drawImage(this.getTileCanvas(terrain.registry.get(aId), tx, ty, true, biome), dx, dy);
+          }
+          if (bId !== TILE.EMPTY) {
+            ctx.drawImage(this.getTileCanvas(terrain.registry.get(bId), tx, ty, false, biome), dx, dy);
+          }
+        }
+      }
+    }
+
+    if (foregroundPass) return;
+
+    const grassSpr = this.atlas.get(biome === 'ruins' ? 'ruins_top_128' : 'ehz_grass_128');
+    if (!grassSpr) return;
+    const topOffset = biome === 'ruins' ? 4 : 5;
+
+    for (let ty = startTy; ty <= endTy; ty++) {
+      for (let tx = startTx; tx <= endTx; tx++) {
+        const idx = ty * terrain.width + tx;
+        const ids = [terrain.solid[idx], terrain.planeA[idx], terrain.planeB[idx]];
+        let grassDef: TileDef | null = null;
+        for (const id of ids) {
+          if (id === TILE.EMPTY) continue;
+          const d = terrain.registry.get(id);
+          if (d.hasGrassTop) {
+            grassDef = d;
+            break;
+          }
+        }
+        if (!grassDef) continue;
+
+        const isFlat = grassDef.id === TILE.GRASS_FLAT;
+        const isPlatform = grassDef.id === TILE.PLATFORM_GRASS;
+        const drawH = isPlatform ? Math.min(18, grassSpr.height) : grassSpr.height;
+
+        if (isFlat || isPlatform) {
+          const sx = (tx * TILE_SIZE) & 127;
+          ctx.drawImage(
+            grassSpr.img,
+            sx,
+            0,
+            TILE_SIZE,
+            drawH,
+            tx * TILE_SIZE - camX,
+            ty * TILE_SIZE - camY - topOffset,
+            TILE_SIZE,
+            drawH
+          );
+        } else {
+          for (let px = 0; px < TILE_SIZE; px++) {
+            const h = grassDef.heightFromBottom[px];
+            if (h === 0) continue;
+            const wx = tx * TILE_SIZE + px;
+            const surfaceY = (ty + 1) * TILE_SIZE - h;
+            const sx = wx & 127;
+            ctx.drawImage(grassSpr.img, sx, 0, 1, drawH, wx - camX, surfaceY - camY - topOffset, 1, drawH);
+          }
+        }
+      }
+    }
+  }
+
+  private renderObjects(
+    ctx: CanvasRenderingContext2D,
+    objects: LevelObjects,
+    camX: number,
+    camY: number,
+    tick: number,
+    character: CharacterId,
+    biome: 'emerald' | 'ruins' = 'emerald'
+  ): void {
+    // 0a. Physical Sagging Log Bridges
+    const bridgeSpr = biome === 'ruins' ? 'spr_bridge_log_tsz' : 'spr_bridge_ehz';
+    for (const br of objects.bridges) {
+      for (let i = 0; i < br.logCount; i++) {
+        const lx = Math.floor(br.x + i * 16 + 8 - camX);
+        const ly = Math.floor(br.y + br.logOffsets[i] + 6 - camY);
+        if (lx < -24 || lx > SCREEN_WIDTH + 24) continue;
+        this.atlas.draw(ctx, bridgeSpr, 0, lx, ly);
+      }
+    }
+
+    // 0b. Moving Floating Island / Temple Platforms
+    const movingPlatSpr = biome === 'ruins' ? 'spr_platform_tsz' : 'spr_platform_ehz';
+    for (const mp of objects.movingPlatforms) {
+      const sx = Math.floor(mp.x - camX);
+      const sy = Math.floor(mp.y - camY);
+      if (sx < -64 || sx > SCREEN_WIDTH + 64) continue;
+      this.atlas.draw(ctx, movingPlatSpr, 0, sx, sy);
+    }
+
+    // 0c. Collapsing Ledges (shake dramatically right before crumbling!)
+    for (const cl of objects.collapsingLedges) {
+      if (cl.state === 'collapsed') continue;
+      const shake = cl.state === 'shaking' ? (tick % 2 === 0 ? 1 : -1) : 0;
+      const sx = Math.floor(cl.x - camX) + shake;
+      const sy = Math.floor(cl.y - camY);
+      if (sx < -72 || sx > SCREEN_WIDTH + 72) continue;
+      this.atlas.draw(ctx, 'spr_collapsing_floor', 0, sx, sy);
+    }
+
+    // 0d. Swinging Pendulum Platforms (chain links from pivot -> swinging deck!)
+    const swingChainSpr = biome === 'ruins' ? 'spr_platform_swing_tsz_chain' : 'spr_platform_swing_ghz_chain';
+    const swingDeckSpr = biome === 'ruins' ? 'spr_platform_swing_tsz_platform' : 'spr_platform_swing_ghz_platform';
+    for (const sw of objects.swingingPlatforms) {
+      const px = Math.floor(sw.pivotX - camX);
+      const py = Math.floor(sw.pivotY - camY);
+      const sx = Math.floor(sw.x - camX);
+      const sy = Math.floor(sw.y - camY);
+      if (px < -120 || px > SCREEN_WIDTH + 120) continue;
+      for (let i = 0; i < sw.chainLinks; i++) {
+        const t = i / sw.chainLinks;
+        const lx = Math.floor(px + (sx - px) * t);
+        const ly = Math.floor(py + (sy - py) * t);
+        this.atlas.draw(ctx, swingChainSpr, 0, lx, ly);
+      }
+      this.atlas.draw(ctx, swingDeckSpr, 0, sx, sy);
+    }
+
+    // 0e. Solid Rocks
+    for (const rk of objects.rocks) {
+      const sx = Math.floor(rk.x - camX);
+      const sy = Math.floor(rk.y - camY);
+      if (sx < -60 || sx > SCREEN_WIDTH + 60) continue;
+      this.atlas.draw(ctx, 'spr_rock_ghz', 0, sx, sy - 16);
+    }
+
+    // 0f. Breakable Checkered / Temple Walls
+    const breakWallSpr = biome === 'ruins' ? 'spr_breakable_wall_tsz' : 'spr_breakable_wall_ghz';
+    const breakWallFrame = biome === 'ruins' ? 0 : 1;
+    for (const bw of objects.breakableWalls) {
+      if (bw.broken) continue;
+      const sx = Math.floor(bw.x - camX);
+      const sy = Math.floor(bw.y - camY);
+      if (sx < -40 || sx > SCREEN_WIDTH + 40) continue;
+      this.atlas.draw(ctx, breakWallSpr, breakWallFrame, sx, sy - 32);
+    }
+
+    // 0g. Authentic 16-bit Animated Dash Pads (spr_dash_pad!) + Turbo Trigger Flash!
+    for (const dp of objects.dashPads) {
+      const sx = Math.floor(dp.x - camX);
+      const sy = Math.floor(dp.y - camY);
+      if (sx < -48 || sx > SCREEN_WIDTH + 48) continue;
+      if (dp.cooldown > 0) {
+        ctx.save();
+        ctx.fillStyle = tick % 2 === 0 ? 'rgba(255, 224, 64, 0.35)' : 'rgba(80, 240, 255, 0.30)';
+        ctx.fillRect(sx - 26, sy - 14, 52, 14);
+        ctx.restore();
+      }
+      this.atlas.draw(ctx, 'spr_dash_pad', Math.floor(tick / 4) % 4, sx, sy, dp.dir);
+    }
+
+    // 0h. Underwater Air Bubblers & Rising Breathable Bubbles
+    for (const ab of objects.airBubblers) {
+      const sx = Math.floor(ab.x - camX);
+      const sy = Math.floor(ab.y - camY);
+      if (sx < -24 || sx > SCREEN_WIDTH + 24) continue;
+      this.atlas.draw(ctx, 'spr_air_bubbler', Math.floor(tick / 10) % 2, sx, sy - 8);
+    }
+    for (const wb of objects.waterBubbles) {
+      const sx = Math.floor(wb.x - camX);
+      const sy = Math.floor(wb.y - camY);
+      if (sx < -24 || sx > SCREEN_WIDTH + 24) continue;
+      this.atlas.draw(ctx, 'spr_bubble', wb.big ? 5 : 1, sx, sy);
+    }
+
+    // 1. Authentic Genesis Rings
+    const ringFrame = Math.floor(tick / 8) % 4;
+    for (const r of objects.rings) {
+      if (r.collected) continue;
+      if (r.scattered && r.life < 60 && Math.floor(tick / 3) % 2 === 0) continue;
+      const sx = Math.floor(r.x - camX);
+      const sy = Math.floor(r.y - camY);
+      if (sx < -16 || sx > SCREEN_WIDTH + 16 || sy < -16 || sy > SCREEN_HEIGHT + 16) continue;
+      this.atlas.draw(ctx, 'spr_ring', ringFrame, sx, sy);
+    }
+
+    // 1b. Hidden Giant Rings (Special Stage Portal!)
+    for (const gr of objects.giantRings) {
+      const sx = Math.floor(gr.x - camX);
+      const sy = Math.floor(gr.y - camY);
+      if (sx < -48 || sx > SCREEN_WIDTH + 48) continue;
+      if (!gr.collected) {
+        this.atlas.draw(ctx, 'spr_giant_ring', Math.floor(tick / 7) % 4, sx, sy);
+      } else if (gr.flashTimer > 0) {
+        const f = Math.min(7, Math.floor((24 - gr.flashTimer) / 3));
+        this.atlas.draw(ctx, 'spr_giant_ring_flash', f, sx, sy);
+      }
+    }
+
+    // 2. Springs
+    for (const s of objects.springs) {
+      const sx = Math.floor(s.x - camX);
+      const sy = Math.floor(s.y - camY);
+      if (sx < -48 || sx > SCREEN_WIDTH + 48) continue;
+      const frame = s.animTimer > 0 ? Math.min(9, Math.floor((20 - s.animTimer) / 2) + 1) : 0;
+      if (s.dir === 'up') {
+        const spr = s.color === 'red' ? 'spr_spring_v_red' : 'spr_spring_v_yellow';
+        this.atlas.draw(ctx, spr, frame, sx, sy - 8);
+      } else if (s.dir === 'up_right') {
+        const spr = s.color === 'red' ? 'spr_spring_d_red' : 'spr_spring_d_yellow';
+        this.atlas.draw(ctx, spr, frame, sx, sy - 14);
+      } else {
+        const spr = s.color === 'red' ? 'spr_spring_h_red' : 'spr_spring_h_yellow';
+        this.atlas.draw(ctx, spr, frame, sx, sy - 16);
+      }
+    }
+
+    // 3. Spikes
+    for (const sp of objects.spikes) {
+      const sx = Math.floor(sp.x - camX);
+      const sy = Math.floor(sp.y - camY);
+      if (sx < -40 || sx > SCREEN_WIDTH + 40) continue;
+      this.atlas.draw(ctx, 'spr_spikes_v', 0, sx, sy - 16);
+    }
+
+    // 4. Monitors
+    for (const m of objects.monitors) {
+      const sx = Math.floor(m.x - camX);
+      const sy = Math.floor(m.y - camY);
+      if (sx < -40 || sx > SCREEN_WIDTH + 40) continue;
+      if (m.broken) {
+        this.atlas.draw(ctx, 'spr_item_box_destroyed', 2, sx, sy - 15);
+      } else {
+        this.atlas.draw(ctx, 'spr_item_box', 0, sx, sy - 15);
+        ctx.fillStyle = '#080c18';
+        ctx.fillRect(sx - 8, sy - 27, 16, 14);
+        const cardFrame = tick % 64 === 0 ? 0 : MONITOR_CARD_FRAME[m.kind];
+        this.atlas.draw(ctx, 'spr_item_card', cardFrame, sx, sy - 19);
+      }
+    }
+
+    // 5. Starpost Checkpoints
+    for (const cp of objects.checkpoints) {
+      const sx = Math.floor(cp.x - camX);
+      const sy = Math.floor(cp.y - camY);
+      if (sx < -40 || sx > SCREEN_WIDTH + 40) continue;
+      if (!cp.activated) {
+        this.atlas.draw(ctx, 'spr_star_post', 0, sx, sy - 24);
+      } else {
+        this.atlas.draw(ctx, 'spr_star_post', 1, sx, sy - 24);
+        let lx = sx;
+        let ly = sy - 56;
+        if (cp.spinTimer && cp.spinTimer > 0) {
+          const ang = (36 - cp.spinTimer) * 0.45;
+          lx = sx + Math.sin(ang) * 11;
+          ly = sy - 56 + (1 - Math.cos(ang)) * 11;
+        }
+        const lampFrame = Math.floor(tick / 4) % 2;
+        this.atlas.draw(ctx, 'spr_star_post_lamp', lampFrame, lx, ly);
+      }
+    }
+
+    // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper!)
+    for (const e of objects.enemies) {
+      if (!e.alive) continue;
+      const sx = Math.floor(e.x - camX);
+      const sy = Math.floor(e.y - camY);
+      if (sx < -50 || sx > SCREEN_WIDTH + 50) continue;
+      const flip: 1 | -1 = e.vx > 0 ? -1 : 1;
+      if (e.kind === 'motobug') {
+        this.atlas.draw(ctx, 'spr_moto_bug', Math.floor(tick / 6), sx, sy, flip);
+      } else if (e.kind === 'crabmeat') {
+        if (e.aiState === 'fire') {
+          this.atlas.draw(ctx, 'spr_crabmeat_fire', 0, sx, sy);
+        } else if (e.aiState === 'hover') {
+          this.atlas.draw(ctx, 'spr_crabmeat_idle', Math.floor(tick / 8) % 2, sx, sy);
+        } else {
+          this.atlas.draw(ctx, 'spr_crabmeat_move', Math.floor(tick / 7) % 3, sx, sy, flip);
+        }
+      } else if (e.kind === 'chopper') {
+        this.atlas.draw(ctx, 'spr_chopper', Math.floor(tick / 6) % 2, sx, sy);
+      } else {
+        const spr =
+          e.aiState === 'fire'
+            ? 'spr_buzz_bomber_fire'
+            : e.aiState === 'hover'
+              ? 'spr_buzz_bomber_hover'
+              : 'spr_buzz_bomber_roam';
+        this.atlas.draw(ctx, spr, Math.floor(tick / 4), sx, sy, flip);
+      }
+    }
+
+    // 6b. Enemy & Boss Projectiles
+    for (const pr of objects.projectiles) {
+      const sx = Math.floor(pr.x - camX);
+      const sy = Math.floor(pr.y - camY);
+      if (pr.fireball) {
+        this.atlas.draw(ctx, 'spr_sol_fireball', 0, sx, sy, 1, tick * 0.25);
+      } else if (pr.crabOrb) {
+        this.atlas.draw(ctx, 'spr_crabmeat_projectile', Math.floor(tick / 4) % 2, sx, sy);
+      } else {
+        this.atlas.draw(ctx, 'spr_buzz_bomber_projectile_flare', Math.floor(tick / 3) % 2, sx, sy);
+      }
+    }
+
+    // 6c. Rescued Critters
+    for (const c of objects.critters) {
+      const sx = Math.floor(c.x - camX);
+      const sy = Math.floor(c.y - camY);
+      const flip: 1 | -1 = c.vx < 0 ? 1 : -1;
+      const frame = c.vy < 0 ? 1 : 2;
+      this.atlas.draw(ctx, c.sprite, frame, sx, sy, flip);
+    }
+
+    // 6d. Mini-Boss (Multi-Phase Eggmobile Wrecking-Ball OR Giganorbi!)
+    if (objects.boss && objects.boss.state !== 'sleeping' && objects.boss.state !== 'defeated') {
+      const b = objects.boss;
+      const bx = Math.floor(b.x - camX);
+      const by = Math.floor(b.y - camY);
+
+      if (b.kind === 'eggmobile') {
+        const links = b.chainLinks ?? 4;
+        const ballSx = Math.floor((b.ballX ?? b.x) - camX);
+        const ballSy = Math.floor((b.ballY ?? b.y + 20 + links * 16) - camY);
+
+        // Draw swinging steel chain + heavy checkered Wrecking Ball (unless dying!)
+        if (b.state !== 'dying') {
+          const winchY = by + 26;
+          for (let i = 0; i < links; i++) {
+            const t = i / links;
+            const lx = Math.floor(bx + (ballSx - bx) * t);
+            const ly = Math.floor(winchY + (ballSy - winchY) * t);
+            this.atlas.draw(ctx, 'spr_platform_swing_ghz_chain', 0, lx, ly);
+          }
+          this.atlas.draw(ctx, 'spr_wrecking_ball', 0, ballSx, ballSy);
+        }
+
+        // Animated jet exhaust flame behind Eggmobile rear thruster nozzle
+        const flip: 1 | -1 = b.facing === 1 ? -1 : 1;
+        const flameLen = (Math.floor(tick / 3) % 2 === 0 ? 12 : 7) + (b.enraged ? 5 : 0);
+        const exhaustX = bx + flip * 38;
+        ctx.fillStyle = b.enraged ? '#ff3810' : '#ff9018';
+        ctx.fillRect(flip > 0 ? exhaustX : exhaustX - flameLen, by + 6, flameLen, 6);
+        ctx.fillStyle = '#fff080';
+        ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
+
+        const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+        const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : b.diveTimer > 0 ? 1 : 0;
+        if (hitFlash) {
+          ctx.save();
+          ctx.filter = 'brightness(3.5) contrast(0.5)';
+          this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
+          ctx.restore();
+        } else {
+          this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
+        }
+      } else {
+        if (b.state !== 'dying') {
+          for (let i = 0; i < b.spikeCount; i++) {
+            const ang = b.spikeOrbitAngle + (i * Math.PI * 2) / b.spikeCount;
+            const depth = Math.sin(ang);
+            if (depth <= 0) {
+              this.atlas.draw(
+                ctx,
+                'spr_giganorbi_spike',
+                2,
+                Math.floor(bx + Math.cos(ang) * 46),
+                Math.floor(by + depth * 18)
+              );
+            }
+          }
+        }
+
+        if (b.state === 'dying') {
+          this.atlas.draw(ctx, 'spr_giganorbi_defeated', Math.floor(tick / 5) % 4, bx, by);
+        } else {
+          const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+          const bodyFrame = b.hurtTimer > 0 ? 2 : b.diveTimer > 0 ? 1 : 0;
+          if (hitFlash) {
+            ctx.save();
+            ctx.filter = 'brightness(3.5) contrast(0.5)';
+            this.atlas.draw(ctx, 'spr_giganorbi', bodyFrame, bx, by);
+            ctx.restore();
+          } else {
+            this.atlas.draw(ctx, 'spr_giganorbi', bodyFrame, bx, by);
+          }
+        }
+
+        if (b.state !== 'dying') {
+          for (let i = 0; i < b.spikeCount; i++) {
+            const ang = b.spikeOrbitAngle + (i * Math.PI * 2) / b.spikeCount;
+            const depth = Math.sin(ang);
+            if (depth > 0) {
+              this.atlas.draw(
+                ctx,
+                'spr_giganorbi_spike',
+                depth > 0.6 ? 0 : 1,
+                Math.floor(bx + Math.cos(ang) * 46),
+                Math.floor(by + depth * 18)
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 6e. End-of-Act-2 Animal Capsule
+    if (objects.capsule) {
+      const cap = objects.capsule;
+      const sx = Math.floor(cap.x - camX);
+      const sy = Math.floor(cap.y - camY);
+      if (sx > -80 && sx < SCREEN_WIDTH + 80) {
+        const btnOffset = cap.opened ? 8 : 0;
+        this.atlas.draw(ctx, 'spr_capsule_button', 0, sx, sy - 66 + btnOffset);
+        this.atlas.draw(ctx, 'spr_capsule', 0, sx, sy - 33);
+        if (!cap.opened) {
+          this.atlas.draw(ctx, 'spr_capsule_gate', 0, sx, sy - 38);
+        } else if (cap.openTimer < 18) {
+          this.atlas.draw(ctx, 'spr_capsule_gate', Math.min(2, Math.floor(cap.openTimer / 6)), sx, sy - 38);
+        }
+      }
+    }
+
+    // 7. Authentic Spinning Goal Signpost
+    if (objects.signpost && !objects.signpost.hidden) {
+      const sg = objects.signpost;
+      const sx = Math.floor(sg.x - camX);
+      const sy = Math.floor(sg.y - camY);
+      const heroSign =
+        character === 'tails'
+          ? 'spr_sign_post_tails'
+          : character === 'knuckles'
+            ? 'spr_sign_post_knuckles'
+            : 'spr_sign_post_sonic';
+      if (sg.falling || sg.spinTimer > 0) {
+        const elapsed = sg.falling ? tick : 110 - sg.spinTimer;
+        const spinStep = Math.floor(elapsed / (sg.falling || sg.spinTimer > 40 ? 2 : 4));
+        const cycle = spinStep % 8;
+        if (cycle < 4) {
+          this.atlas.draw(ctx, 'spr_sign_post', cycle, sx, sy - 24);
+        } else {
+          this.atlas.draw(ctx, heroSign, cycle - 4, sx, sy - 24);
+        }
+      } else if (sg.triggered) {
+        this.atlas.draw(ctx, heroSign, 0, sx, sy - 24);
+      } else {
+        this.atlas.draw(ctx, 'spr_sign_post', 0, sx, sy - 24);
+      }
+    }
+  }
+
+  private renderPlayer(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    anim: { sprite: SonicAnimName; frame: number },
+    camX: number,
+    camY: number,
+    tick: number
+  ): void {
+    // Speed Shoes / Flame Dash / Super Sonic translucent afterimages
+    if (!player.dead && player.afterimages.length > 0) {
+      ctx.save();
+      for (let i = 0; i < player.afterimages.length; i++) {
+        const g = player.afterimages[i];
+        ctx.globalAlpha = 0.16 + (i / player.afterimages.length) * 0.28;
+        if (player.isSuper) ctx.filter = 'sepia(1) saturate(5) hue-rotate(8deg) brightness(1.3)';
+        this.atlas.draw(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, g.facing, g.angle);
+      }
+      ctx.restore();
+    }
+
+    if (!player.dead && player.invulnTimer > 0 && Math.floor(tick / 2) % 2 === 0) {
+      return;
+    }
+
+    const sx = Math.floor(player.x - camX);
+    const sy = Math.floor(player.y - camY);
+
+    const isBall = player.rolling || player.jumping || player.spindashing;
+    let rotRad = 0;
+    if (!player.dead && !isBall && !player.hurt && !player.flying && !player.gliding && !player.climbing && player.visualAngle !== 0) {
+      if (player.visualAngle > 8 && player.visualAngle < 248) {
+        rotRad = -byteAngleToRad(player.visualAngle);
+      }
+    }
+
+    if (!player.dead && player.spindashing) {
+      this.atlas.draw(
+        ctx,
+        'spr_spin_dash_dust',
+        Math.floor(tick / 2),
+        sx - player.facing * 6,
+        sy + player.heightRadius,
+        player.facing
+      );
+    }
+
+    let drawY = sy - 1;
+    if (player.character === 'tails') {
+      if (player.flying || player.hurt || player.dead || player.rolling || player.jumping) {
+        drawY = sy;
+      } else {
+        drawY = sy + 3;
+      }
+    }
+
+    // Tails separate animated Twin Fox Tails / Official 16-bit Helicopter Rotor (`spr_tails_tail_fly`)!
+    if (player.character === 'tails' && !player.dead && !player.hurt) {
+      if (player.flying) {
+        const flyFrame = Math.floor(tick / (player.flyTired ? 4 : 2)) % 2;
+        this.atlas.draw(ctx, 'spr_tails_tail_fly', flyFrame, sx, drawY, player.facing);
+      } else if (player.spindashing || player.rolling || player.jumping) {
+        this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing);
+      } else if (Math.abs(player.gsp) < 0.25 && !player.pushing) {
+        this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, sx, drawY, player.facing, rotRad);
+      } else {
+        this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing, rotRad);
+      }
+    }
+
+    // Super Sonic Golden Palette Glow + Aura Sparkles!
+    if (player.isSuper && !player.dead) {
+      ctx.save();
+      const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.45 : 1.25;
+      ctx.filter = `sepia(1) saturate(4.5) hue-rotate(12deg) brightness(${pulse})`;
+      this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
+      ctx.restore();
+      this.atlas.draw(ctx, 'spr_super_star', Math.floor(tick / 3) % 6, sx, sy);
+    } else {
+      const drawn = this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
+      if (!drawn) {
+        ctx.fillStyle = player.character === 'tails' ? '#ff9800' : player.character === 'knuckles' ? '#e01828' : '#1850e8';
+        ctx.fillRect(sx - 10, sy - 16, 20, 32);
+      }
+    }
+
+    if (player.dead) return;
+
+    // Underwater drowning countdown bubble (5..4..3..2..1) floating right above Sonic!
+    if (player.drownCountdown > 0 && player.underwater) {
+      const frameIdx = Math.max(0, Math.min(4, 5 - player.drownCountdown));
+      this.atlas.draw(ctx, 'spr_countdown_bubble', frameIdx, sx, sy - 30);
+    }
+
+    if (player.instaShieldTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = player.instaShieldTimer % 2 === 0 ? '#ffffff' : '#90e8ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 20 + (8 - player.instaShieldTimer), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (player.shield === 'flame') {
+      if (player.flameDashTimer > 0) {
+        this.atlas.draw(ctx, 'spr_shield_fire_dash', Math.floor(tick / 2), sx, sy, player.facing);
+      } else {
+        this.atlas.draw(ctx, 'spr_shield_fire', Math.floor(tick / 3), sx, sy);
+      }
+    } else if (player.shield === 'bubble') {
+      if (player.bubbleDropping) {
+        this.atlas.draw(ctx, 'spr_shield_bubble_drop', Math.floor(tick / 2), sx, sy);
+      } else if (player.bubbleBounceTimer > 0 && !player.grounded) {
+        this.atlas.draw(ctx, 'spr_shield_bubble_bounce', Math.floor(tick / 3), sx, sy);
+      } else {
+        this.atlas.draw(ctx, 'spr_shield_bubble', Math.floor(tick / 4), sx, sy);
+      }
+    } else if (player.shield === 'lightning') {
+      this.atlas.draw(ctx, 'spr_shield_lightning', Math.floor(tick / 3) % 18, sx, sy);
+    }
+
+    if (player.invincibilityTimer > 0) {
+      for (let i = 0; i < 4; i++) {
+        const a = tick * 0.24 + (i * Math.PI) / 2;
+        const ox = sx + Math.cos(a) * 22;
+        const oy = sy + Math.sin(a) * 22;
+        this.atlas.draw(ctx, 'spr_shield_sparkle', Math.floor(tick / 3) + i, ox, oy);
+      }
+    }
+  }
+
+  private renderParticles(
+    ctx: CanvasRenderingContext2D,
+    particles: Particle[],
+    camX: number,
+    camY: number
+  ): void {
+    for (const p of particles) {
+      const sx = Math.floor(p.x - camX);
+      const sy = Math.floor(p.y - camY);
+      if (p.kind === 'card' && p.sprite) {
+        this.atlas.draw(ctx, p.sprite, p.fixedFrame ?? 0, sx, sy);
+      } else if (p.kind === 'sprite' && p.sprite) {
+        const elapsed = (p.maxLife ?? p.life) - p.life;
+        const frame = Math.floor(elapsed / (p.frameDelay ?? 4));
+        this.atlas.draw(ctx, p.sprite, frame, sx, sy, p.facing ?? 1);
+      } else if (p.kind === 'debris') {
+        ctx.fillStyle = '#381404';
+        ctx.fillRect(sx - p.size / 2 - 1, sy - p.size / 2 - 1, p.size + 2, p.size + 2);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(sx - p.size / 2, sy - p.size / 2, p.size, p.size);
+        ctx.fillStyle = '#f8c058';
+        ctx.fillRect(sx - p.size / 2, sy - p.size / 2, p.size, 2);
+      } else if (p.kind === 'score') {
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 9px monospace';
+        ctx.fillText(p.text ?? '100', sx + 1, sy + 1);
+        ctx.fillStyle = '#fff068';
+        ctx.fillText(p.text ?? '100', sx, sy);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(sx - p.size / 2, sy - p.size / 2, p.size, p.size);
+      }
+    }
+  }
+
+  private drawGenesisLargeText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    centerX: number,
+    centerY: number,
+    scale = 1
+  ): void {
+    const spr = this.atlas.get('spr_font_large');
+    const upper = text.toUpperCase();
+    if (!spr) {
+      ctx.font = 'bold 16px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(upper, centerX + 2, centerY + 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(upper, centerX, centerY + 4);
+      ctx.textAlign = 'left';
+      return;
+    }
+
+    const step = Math.round(19.5 * scale);
+    const totalW = upper.length * step;
+    let x = Math.round(centerX - totalW / 2 + step / 2);
+
+    ctx.save();
+    for (let i = 0; i < upper.length; i++) {
+      const code = upper.charCodeAt(i);
+      if (code >= 65 && code <= 90) {
+        const f = code - 65;
+        const dw = Math.round(spr.width * scale);
+        const dh = Math.round(spr.height * scale);
+        ctx.drawImage(
+          spr.img,
+          f * spr.width,
+          0,
+          spr.width,
+          spr.height,
+          Math.round(x - dw / 2),
+          Math.round(centerY - dh / 2),
+          dw,
+          dh
+        );
+      }
+      x += step;
+    }
+    ctx.restore();
+  }
+
+  private drawGenesisDigits(ctx: CanvasRenderingContext2D, str: string, rightX: number, centerY: number): void {
+    const spr = this.atlas.get('spr_font_digits');
+    if (!spr) {
+      ctx.font = 'bold 11px "Courier New", monospace';
+      ctx.fillStyle = '#081020';
+      ctx.fillText(str, rightX - str.length * 7 + 1, centerY + 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(str, rightX - str.length * 7, centerY + 4);
+      return;
+    }
+
+    const charW = 8;
+    let x = rightX - (str.length - 1) * charW;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      let frame = -1;
+      if (ch >= '0' && ch <= '9') frame = ch.charCodeAt(0) - 48;
+      else if (ch === ':') frame = 10;
+      else if (ch === "'") frame = 11;
+      else if (ch === '"') frame = 12;
+      if (frame >= 0) {
+        this.atlas.draw(ctx, 'spr_font_digits', frame, x, centerY);
+      }
+      x += charW;
+    }
+  }
+
+  private renderHUD(
+    ctx: CanvasRenderingContext2D,
+    score: number,
+    rings: number,
+    lives: number,
+    timeFrames: number,
+    tick: number,
+    player: Player,
+    emeralds: number,
+    oneUpTimer: number,
+    objects: LevelObjects
+  ): void {
+    const totalSecs = Math.floor(timeFrames / 60);
+    const mins = Math.floor(totalSecs / 60);
+    const secs = totalSecs % 60;
+    const cs = Math.floor(((timeFrames % 60) / 60) * 100);
+    const timeStr = `${mins}:${secs.toString().padStart(2, '0')}:${cs.toString().padStart(2, '0')}`;
+
+    this.atlas.draw(ctx, 'spr_gui_hud_score', 0, 16 + 19, 14);
+    this.drawGenesisDigits(ctx, score.toString(), 114, 14);
+
+    this.atlas.draw(ctx, 'spr_gui_hud_time', 0, 16 + 15, 30);
+    this.drawGenesisDigits(ctx, timeStr, 114, 30);
+
+    const ringsFlash = rings === 0 && Math.floor(tick / 12) % 2 === 0 ? 1 : 0;
+    this.atlas.draw(ctx, 'spr_gui_hud_rings', ringsFlash, 16 + 19, 46);
+    this.drawGenesisDigits(ctx, rings.toString(), 114, 46);
+
+    const livesFrame = player.character === 'tails' ? 1 : player.character === 'knuckles' ? 2 : 0;
+    this.atlas.draw(ctx, 'spr_gui_hud_lives', livesFrame, 16 + 24, SCREEN_HEIGHT - 16);
+    this.drawGenesisDigits(ctx, lives.toString(), 62, SCREEN_HEIGHT - 12);
+
+    if (oneUpTimer > 0 && Math.floor(tick / 4) % 2 === 0) {
+      ctx.font = 'bold 12px "Courier New", monospace';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('1UP!', 78, SCREEN_HEIGHT - 11);
+      ctx.fillStyle = '#68ff78';
+      ctx.fillText('1UP!', 77, SCREEN_HEIGHT - 12);
+    }
+
+    let badgeY = 18;
+    const drawBadge = (label: string, col: string) => {
+      ctx.font = 'bold 10px "Courier New", monospace';
+      ctx.fillStyle = '#081020';
+      ctx.fillText(label, SCREEN_WIDTH - 122 + 1, badgeY + 1);
+      ctx.fillStyle = col;
+      ctx.fillText(label, SCREEN_WIDTH - 122, badgeY);
+      badgeY += 13;
+    };
+    if (player.isSuper) {
+      drawBadge('SUPER SONIC', Math.floor(tick / 6) % 2 === 0 ? '#ffe848' : '#ffffff');
+    } else if (player.character === 'sonic' && emeralds >= 3 && rings >= 50) {
+      drawBadge('SUPER: SALTAx2!', '#ffe848');
+    }
+    if (player.shield !== 'none') {
+      const label =
+        player.shield === 'flame'
+          ? 'FLAME SHIELD'
+          : player.shield === 'bubble'
+            ? 'BUBBLE SHIELD'
+            : 'LIGHTNING SHIELD';
+      const col =
+        player.shield === 'flame' ? '#ff8020' : player.shield === 'bubble' ? '#48d0ff' : '#fff058';
+      drawBadge(label, col);
+    }
+    if (player.carriedByTails) {
+      drawBadge('TAILS CARRY!', '#ffb830');
+    }
+    if (player.peelOutCharging) {
+      drawBadge('SUPER PEEL-OUT!', '#50f0ff');
+    }
+    if (player.speedShoesTimer > 0) {
+      drawBadge('SPEED SHOES', '#ff4848');
+    }
+    if (player.invincibilityTimer > 0) {
+      drawBadge('INVINCIBLE', '#ffff78');
+    }
+
+    if (objects.boss && (objects.boss.state === 'intro' || objects.boss.state === 'active')) {
+      const b = objects.boss;
+      const barW = 132;
+      const bx = Math.floor(SCREEN_WIDTH / 2 - barW / 2);
+      ctx.fillStyle = 'rgba(6, 12, 32, 0.84)';
+      ctx.fillRect(bx - 4, 6, barW + 8, 22);
+      ctx.strokeStyle = b.enraged && Math.floor(tick / 6) % 2 === 0 ? '#ff3848' : '#ffd820';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - 4, 6, barW + 8, 22);
+
+      ctx.font = 'bold 8px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = b.enraged ? '#ff7868' : '#ffd820';
+      ctx.fillText(b.enraged ? `${b.name} ★` : b.name, SCREEN_WIDTH / 2, 15);
+      ctx.textAlign = 'left';
+
+      const segW = Math.floor((barW - 4) / b.maxHp);
+      for (let i = 0; i < b.maxHp; i++) {
+        ctx.fillStyle = i < b.hp ? (b.enraged || b.hp <= 2 ? '#ff3030' : '#40e840') : '#283048';
+        ctx.fillRect(bx + 2 + i * segW, 19, segW - 2, 5);
+      }
+    }
+  }
+
+  private renderPauseMenu(
+    ctx: CanvasRenderingContext2D,
+    selectedIndex: number,
+    muted: boolean,
+    tick: number
+  ): void {
+    ctx.fillStyle = 'rgba(4, 10, 28, 0.72)';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    const cx = Math.floor(SCREEN_WIDTH / 2);
+    ctx.fillStyle = '#0c183c';
+    ctx.fillRect(cx - 104, 54, 208, 134);
+    ctx.strokeStyle = '#ffd820';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - 104, 54, 208, 134);
+
+    this.drawGenesisLargeText(ctx, 'PAUSED', cx, 74, 0.85);
+
+    const items = ['RESUME', 'RESTART ACT', 'LEVEL EDITOR (F2)', `MUSIC: ${muted ? 'OFF' : 'ON'}`, 'DATA SELECT'];
+    const ringFrame = Math.floor(tick / 6) % 4;
+    ctx.textAlign = 'center';
+    items.forEach((label, i) => {
+      const y = 100 + i * 17;
+      const active = i === selectedIndex;
+      if (active) {
+        this.atlas.draw(ctx, 'spr_ring', ringFrame, cx - 80, y - 3);
+        this.atlas.draw(ctx, 'spr_ring', ringFrame, cx + 80, y - 3);
+      }
+      ctx.font = 'bold 10px "Courier New", monospace';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(label, cx + 1, y + 1);
+      ctx.fillStyle = active ? '#ffd820' : '#c8d8f0';
+      ctx.fillText(label, cx, y);
+    });
+    ctx.textAlign = 'left';
+  }
+
+  private renderTitleCard(
+    ctx: CanvasRenderingContext2D,
+    timer: number,
+    actNumber: 1 | 2,
+    zoneName: string,
+    character: CharacterId
+  ): void {
+    let slide = 1;
+    if (timer > 105) {
+      slide = (130 - timer) / 25;
+    } else if (timer < 30) {
+      slide = timer / 30;
+    }
+
+    if (timer > 95) {
+      this.renderFadeOverlay(ctx, ((timer - 95) / 35) * 0.9, 'black');
+    }
+
+    const bannerY = Math.round(-240 + slide * 240);
+    const ribbonCol =
+      character === 'tails'
+        ? '#e88808'
+        : character === 'knuckles'
+          ? '#c81828'
+          : actNumber === 2
+            ? '#1850c8'
+            : '#d81020';
+    ctx.fillStyle = ribbonCol;
+    ctx.fillRect(58, bannerY, 58, 178);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(58, bannerY + 174, 58, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(character.toUpperCase(), 87, bannerY + 156);
+    ctx.fillText('SPG ENGINE', 87, bannerY + 168);
+    ctx.textAlign = 'left';
+
+    const textX = Math.round(SCREEN_WIDTH + 140 - slide * (SCREEN_WIDTH / 2 + 115));
+    this.drawGenesisLargeText(ctx, zoneName, textX, 92, 0.92);
+    this.drawGenesisLargeText(ctx, 'ZONE', textX + 24, 118, 0.9);
+    this.atlas.draw(ctx, 'spr_gui_act', actNumber - 1, textX + 86, 122);
+  }
+
+  private renderActClear(
+    ctx: CanvasRenderingContext2D,
+    tally: ActClearTallyState,
+    actNumber: 1 | 2,
+    character: CharacterId,
+    tick: number
+  ): void {
+    const slide = Math.min(1, tally.timer / 28);
+    const cx = Math.floor(SCREEN_WIDTH / 2);
+
+    ctx.fillStyle = 'rgba(0, 8, 28, 0.65)';
+    ctx.fillRect(0, 44, SCREEN_WIDTH, 152);
+    ctx.fillStyle = actNumber === 2 ? '#1850c8' : '#d81020';
+    ctx.fillRect(0, 44, SCREEN_WIDTH, 3);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(0, 194, SCREEN_WIDTH, 3);
+
+    const heroName = character === 'tails' ? 'TAILS' : character === 'knuckles' ? 'KNUCKLES' : 'SONIC';
+    const topX = Math.round(-120 + slide * (cx + 120));
+    const subX = Math.round(SCREEN_WIDTH + 120 - slide * (SCREEN_WIDTH - cx + 106));
+    this.drawGenesisLargeText(ctx, `${heroName} GOT`, topX, 68, character === 'knuckles' ? 0.8 : 0.95);
+    this.drawGenesisLargeText(ctx, 'THROUGH  ACT', subX - 16, 92, 0.85);
+    this.atlas.draw(ctx, 'spr_gui_act', actNumber - 1, subX + 94, 90);
+
+    const leftBadgeX = 114;
+    const rightValX = 310;
+
+    this.atlas.draw(ctx, 'spr_gui_results_time', 0, leftBadgeX + 41, 122);
+    this.drawGenesisDigits(ctx, tally.timeBonus.toString(), rightValX, 122);
+
+    this.atlas.draw(ctx, 'spr_gui_results_rings', 0, leftBadgeX + 41, 142);
+    this.drawGenesisDigits(ctx, tally.ringBonus.toString(), rightValX, 142);
+
+    this.atlas.draw(ctx, 'spr_gui_results_score', 0, leftBadgeX + 21, 166);
+    this.drawGenesisDigits(ctx, tally.totalAdded.toString(), rightValX, 166);
+
+    if (tally.done && Math.floor(tick / 24) % 2 === 0) {
+      ctx.font = 'bold 9px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      const prompt = actNumber === 1 ? 'PRESS ENTER TO CONTINUE!' : 'ZONE CLEAR! PRESS ENTER!';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(prompt, cx + 1, 189);
+      ctx.fillStyle = '#ffd820';
+      ctx.fillText(prompt, cx, 188);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  private renderDebug(
+    ctx: CanvasRenderingContext2D,
+    terrain: TerrainMap,
+    player: Player,
+    anim: { sprite: SonicAnimName; frame: number },
+    camX: number,
+    camY: number
+  ): void {
+    for (const s of player.debugSensors) {
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x1 - camX, s.y1 - camY);
+      ctx.lineTo(s.x2 - camX, s.y2 - camY);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#ffff00';
+    ctx.strokeRect(
+      player.x - player.widthRadius - camX,
+      player.y - player.heightRadius - camY,
+      player.widthRadius * 2,
+      player.heightRadius * 2
+    );
+
+    ctx.strokeStyle = '#ff00ff';
+    for (const sw of terrain.switchers) {
+      ctx.strokeRect(sw.x - camX, sw.y - camY, sw.w, sw.h);
+    }
+
+    const modeNames = ['FLOOR', 'R_WALL', 'CEIL', 'L_WALL'];
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.fillRect(SCREEN_WIDTH - 168, 24, 162, 116);
+    ctx.font = '9px monospace';
+    ctx.fillStyle = '#78ff98';
+    const lines = [
+      `CHR: ${player.character.toUpperCase()} ${player.isSuper ? 'SUP' : ''} ${player.underwater ? 'H2O' : ''}`,
+      `POS: ${player.x.toFixed(1)}, ${player.y.toFixed(1)}`,
+      `GSP: ${player.gsp.toFixed(3)}`,
+      `VEL: ${player.xsp.toFixed(2)}, ${player.ysp.toFixed(2)}`,
+      `ANG: ${player.angle} (${Math.round((player.angle / 256) * 360)}°)`,
+      `MOD: ${modeNames[player.mode]}  LYR: ${player.layer === 0 ? 'A' : 'B'}`,
+      `ANM: ${anim.sprite.replace(/^spr_[a-z]+_/, '')}#${anim.frame}`,
+      `DRP: ${player.dropDashCharge}  AIR: ${Math.ceil(player.airTimer / 60)}s`,
+    ];
+    lines.forEach((l, i) => ctx.fillText(l, SCREEN_WIDTH - 162, 35 + i * 12));
+  }
+}

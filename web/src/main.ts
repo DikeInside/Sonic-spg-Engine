@@ -1,0 +1,1052 @@
+import { SonicAnimName, SonicAnimator } from './engine/animator';
+import { Camera } from './engine/camera';
+import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
+import { Player } from './engine/player';
+import { TailsSidekick } from './engine/sidekick';
+import { MusicTrack, SoundManager } from './game/audio';
+import { LevelEditor } from './game/editor';
+import { GhostRecorder } from './game/ghost';
+import { InputManager } from './game/input';
+import { LevelData, buildEmeraldCoastAct1 } from './game/levelEmeraldCoast';
+import { buildEmeraldCoastAct2 } from './game/levelEmeraldCoastAct2';
+import { buildHydroRuinsAct1 } from './game/levelHydroRuins';
+import {
+  cloneLevelData,
+  deserializeLevel,
+  hasCustomLevelInStorage,
+  loadCustomLevelFromStorage,
+} from './game/levelSerializer';
+import { decodeLevelFromShareCode } from './game/levelShare';
+import { SpecialStage } from './game/specialStage';
+import { createSpriteAtlas } from './gfx/pixelAtlas';
+import {
+  ActClearTallyState,
+  HeroChoice,
+  OptionsScreenState,
+  PauseMenuState,
+  PixelRenderer,
+  SelectScreenState,
+  StageRecord,
+  heroChoiceToChar,
+} from './gfx/renderer';
+
+const SETTINGS_KEY = 'sonic3_settings_v2';
+const RECORDS_KEY = 'sonic3_records_v1';
+
+interface SavedSettings {
+  heroChoice: HeroChoice;
+  musicVolume: number;
+  sfxVolume: number;
+  dropDash: boolean;
+  peelOut: boolean;
+  timeAttackGhost: boolean;
+  crtScanlines: boolean;
+  aspect43: boolean;
+  debugMode: boolean;
+  emeralds: number;
+}
+
+type BuiltInStageId = 'act1' | 'act2' | 'ruins';
+
+interface SavedRecords {
+  act1?: StageRecord;
+  act2?: StageRecord;
+  ruins?: StageRecord;
+}
+
+function loadSettings(): SavedSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<SavedSettings>;
+      const validHero =
+        p.heroChoice === 'sonic_tails' ||
+        p.heroChoice === 'sonic' ||
+        p.heroChoice === 'tails' ||
+        p.heroChoice === 'knuckles'
+          ? p.heroChoice
+          : 'sonic_tails';
+      return {
+        heroChoice: validHero,
+        musicVolume: typeof p.musicVolume === 'number' ? Math.max(0, Math.min(1, p.musicVolume)) : 0.7,
+        sfxVolume: typeof p.sfxVolume === 'number' ? Math.max(0, Math.min(1, p.sfxVolume)) : 0.7,
+        dropDash: p.dropDash !== undefined ? Boolean(p.dropDash) : true,
+        peelOut: p.peelOut !== undefined ? Boolean(p.peelOut) : true,
+        timeAttackGhost: p.timeAttackGhost !== undefined ? Boolean(p.timeAttackGhost) : true,
+        crtScanlines: Boolean(p.crtScanlines),
+        aspect43: Boolean(p.aspect43),
+        debugMode: Boolean(p.debugMode),
+        emeralds: typeof p.emeralds === 'number' ? Math.max(0, Math.min(7, Math.floor(p.emeralds))) : 0,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    heroChoice: 'sonic_tails',
+    musicVolume: 0.7,
+    sfxVolume: 0.7,
+    dropDash: true,
+    peelOut: true,
+    timeAttackGhost: true,
+    crtScanlines: false,
+    aspect43: false,
+    debugMode: false,
+    emeralds: 0,
+  };
+}
+
+function saveSettings(s: SavedSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch {
+    // ignore
+  }
+}
+
+function loadRecords(): SavedRecords {
+  try {
+    const raw = localStorage.getItem(RECORDS_KEY);
+    if (raw) return JSON.parse(raw) as SavedRecords;
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function saveRecord(stageId: BuiltInStageId, score: number, timeFrames: number): void {
+  const recs = loadRecords();
+  const cur = recs[stageId];
+  if (!cur || score > cur.bestScore || (score === cur.bestScore && timeFrames < cur.bestTimeFrames)) {
+    recs[stageId] = {
+      bestScore: Math.max(score, cur?.bestScore ?? 0),
+      bestTimeFrames: cur ? Math.min(timeFrames, cur.bestTimeFrames) : timeFrames,
+    };
+    try {
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(recs));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const stageFrame = document.getElementById('stage-frame') as HTMLElement | null;
+canvas.width = SCREEN_WIDTH;
+canvas.height = SCREEN_HEIGHT;
+const ctx = canvas.getContext('2d')!;
+ctx.imageSmoothingEnabled = false;
+
+const gamepadEl = document.getElementById('gamepad-status');
+
+const atlas = createSpriteAtlas();
+const renderer = new PixelRenderer(atlas);
+const audio = new SoundManager();
+const input = new InputManager();
+const ghostRecorder = new GhostRecorder();
+const specialStage = new SpecialStage();
+
+const settings = loadSettings();
+const records = loadRecords();
+
+function applyVisualSettings(): void {
+  audio.setMusicVolume(settings.musicVolume);
+  audio.setSfxVolume(settings.sfxVolume);
+  if (stageFrame) {
+    stageFrame.classList.toggle('crt-on', settings.crtScanlines);
+    stageFrame.classList.toggle('aspect-43', settings.aspect43);
+  }
+}
+applyVisualSettings();
+
+type GameScreen = 'title' | 'select' | 'options' | 'editor' | 'special' | 'playing';
+let screen: GameScreen = 'title';
+let titleIntroTimer = 0;
+
+const HERO_ORDER: HeroChoice[] = ['sonic_tails', 'sonic', 'tails', 'knuckles'];
+
+const selectState: SelectScreenState = {
+  selectedSlot: 0,
+  heroChoice: settings.heroChoice,
+  customSubMode: 'editor',
+  hasCustomLevel: hasCustomLevelInStorage(),
+  emeralds: settings.emeralds,
+  timeAttackGhost: settings.timeAttackGhost,
+  records,
+};
+
+const optionsState: OptionsScreenState = {
+  selectedIndex: 0,
+  musicVolume: settings.musicVolume,
+  sfxVolume: settings.sfxVolume,
+  dropDash: settings.dropDash,
+  peelOut: settings.peelOut,
+  timeAttackGhost: settings.timeAttackGhost,
+  crtScanlines: settings.crtScanlines,
+  aspect43: settings.aspect43,
+  debugMode: settings.debugMode,
+};
+
+const fadeState: { phase: 'none' | 'out' | 'in'; alpha: number; color: 'black' | 'white'; onMid?: () => void } = {
+  phase: 'none',
+  alpha: 0,
+  color: 'black',
+};
+
+function transitionTo(action: () => void, color: 'black' | 'white' = 'black'): void {
+  if (fadeState.phase === 'out') return;
+  fadeState.phase = 'out';
+  fadeState.alpha = 0;
+  fadeState.color = color;
+  fadeState.onMid = action;
+}
+
+let currentStageId: BuiltInStageId = 'act1';
+let isCustomStage = false;
+let customSourceTemplate: LevelData | null = null;
+let returnToEditorAfterTest = false;
+
+function buildStage(stageId: BuiltInStageId): LevelData {
+  if (stageId === 'act2') return buildEmeraldCoastAct2();
+  if (stageId === 'ruins') return buildHydroRuinsAct1();
+  return buildEmeraldCoastAct1();
+}
+
+function stageTrackFor(lvl: LevelData): MusicTrack {
+  if (lvl.biome === 'ruins') return 'ruins';
+  return lvl.theme === 'sunset' || lvl.actNumber === 2 ? 'stage2' : 'stage';
+}
+
+let level: LevelData = buildStage('act1');
+let player = new Player(level.spawnX, level.spawnY, heroChoiceToChar(selectState.heroChoice));
+let sidekick: TailsSidekick | null = null;
+const animator = new SonicAnimator();
+let currentAnim: { sprite: SonicAnimName; frame: number } = { sprite: 'spr_sonic_idle', frame: 0 };
+const camera = new Camera();
+camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+
+const gameState = {
+  score: 0,
+  rings: 0,
+  lives: 3,
+  nextLifeRings: 100,
+  timeFrames: 0,
+  respawnX: level.spawnX,
+  respawnY: level.spawnY,
+  actClear: false,
+};
+
+let titleCardTimer = 0;
+let gameOverTimer = 0;
+let oneUpTimer = 0;
+let bossActive = false;
+let actClearTally: ActClearTallyState | null = null;
+const pauseState: PauseMenuState = { active: false, selectedIndex: 0 };
+let tick = 0;
+let lastSkidSfxTick = -30;
+
+const editor = new LevelEditor(canvas, {
+  onPlaytest: (editedLevel) => {
+    editor.close();
+    returnToEditorAfterTest = true;
+    startCustomStage(editedLevel);
+  },
+  onExitToMenu: () => {
+    editor.close();
+    selectState.hasCustomLevel = hasCustomLevelInStorage();
+    screen = 'select';
+    audio.playMusic('title');
+  },
+  onPlaySfx: (name) => audio.play(name),
+});
+
+function startStage(stageId: BuiltInStageId, keepProgress = false): void {
+  editor.close();
+  isCustomStage = false;
+  customSourceTemplate = null;
+  returnToEditorAfterTest = false;
+  currentStageId = stageId;
+  level = buildStage(stageId);
+  beginStageCommon(keepProgress);
+}
+
+function startCustomStage(customLevel: LevelData): void {
+  editor.close();
+  isCustomStage = true;
+  customSourceTemplate = cloneLevelData(customLevel);
+  level = cloneLevelData(customLevel);
+  beginStageCommon(false);
+}
+
+function beginStageCommon(keepProgress: boolean): void {
+  if (!keepProgress) {
+    gameState.score = 0;
+    gameState.lives = 3;
+  }
+  gameState.rings = 0;
+  gameState.nextLifeRings = 100;
+  gameState.timeFrames = 0;
+  gameState.respawnX = level.spawnX;
+  gameState.respawnY = level.spawnY;
+  gameState.actClear = false;
+  actClearTally = null;
+  pauseState.active = false;
+  pauseState.selectedIndex = 0;
+  bossActive = false;
+  gameOverTimer = 0;
+  oneUpTimer = 0;
+  titleCardTimer = 130;
+
+  const charId = heroChoiceToChar(selectState.heroChoice);
+  player.character = charId;
+  player.dropDashEnabled = settings.dropDash;
+  player.peelOutEnabled = settings.peelOut;
+  player.reset(level.spawnX, level.spawnY, !keepProgress);
+  animator.reset();
+
+  if (selectState.heroChoice === 'sonic_tails') {
+    sidekick = new TailsSidekick(level.spawnX, level.spawnY);
+  } else {
+    sidekick = null;
+  }
+
+  const stageKey = isCustomStage ? 'custom' : currentStageId;
+  ghostRecorder.startRun(stageKey, charId);
+
+  camera.unlockArena();
+  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+  screen = 'playing';
+
+  const track = stageTrackFor(level);
+  audio.setSpeedShoesRate(false);
+  audio.unlock(track);
+  audio.playMusic(track);
+}
+
+function openEditorOn(source?: LevelData): void {
+  pauseState.active = false;
+  bossActive = false;
+  screen = 'editor';
+  audio.setSpeedShoesRate(false);
+  editor.open(source);
+}
+
+function respawnPlayer(fullReset = false): void {
+  if (screen !== 'playing') return;
+  if (fullReset) {
+    if (isCustomStage && customSourceTemplate) {
+      startCustomStage(customSourceTemplate);
+    } else {
+      startStage(currentStageId, false);
+    }
+    return;
+  }
+  gameState.rings = 0;
+  pauseState.active = false;
+  if (level.objects.boss && level.objects.boss.state !== 'defeated') {
+    level.objects.boss.state = 'sleeping';
+    level.objects.boss.hp = level.objects.boss.maxHp;
+    level.objects.boss.enraged = false;
+    level.objects.boss.hurtTimer = 0;
+    level.objects.boss.attackTimer = 0;
+    level.objects.boss.diveTimer = 0;
+    level.objects.projectiles.length = 0;
+  }
+  bossActive = false;
+  camera.unlockArena();
+  player.dropDashEnabled = settings.dropDash;
+  player.peelOutEnabled = settings.peelOut;
+  player.reset(gameState.respawnX, gameState.respawnY, true);
+  if (sidekick) sidekick.reset(gameState.respawnX, gameState.respawnY);
+  animator.reset();
+  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+  audio.setSpeedShoesRate(false);
+  audio.playMusic(stageTrackFor(level));
+}
+
+input.onAnyKey = () => audio.unlock(screen === 'playing' ? stageTrackFor(level) : 'title');
+
+input.onToggleDebug = () => {
+  settings.debugMode = !settings.debugMode;
+  optionsState.debugMode = settings.debugMode;
+  saveSettings(settings);
+};
+
+input.onToggleEditor = () => {
+  if (screen === 'editor') {
+    editor.close();
+    selectState.hasCustomLevel = hasCustomLevelInStorage();
+    screen = 'select';
+    audio.playMusic('title');
+  } else if (screen !== 'special') {
+    openEditorOn(screen === 'playing' ? level : undefined);
+  }
+};
+
+input.onRespawn = () => respawnPlayer(gameState.actClear);
+input.onToggleMute = () => audio.toggleMute();
+
+canvas.addEventListener('click', (e) => {
+  audio.unlock(screen === 'playing' ? stageTrackFor(level) : 'title');
+  if (screen === 'title') {
+    if (titleIntroTimer < 52) {
+      titleIntroTimer = 54;
+      audio.play('menu_move');
+      return;
+    }
+    audio.play('menu_confirm');
+    transitionTo(() => {
+      selectState.hasCustomLevel = hasCustomLevelInStorage();
+      selectState.records = loadRecords();
+      selectState.emeralds = settings.emeralds;
+      screen = 'select';
+    });
+  } else if (screen === 'select') {
+    const rect = canvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * SCREEN_WIDTH;
+    const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
+    if (cy >= 36 && cy <= 200) {
+      const slotIdx = Math.max(0, Math.min(4, Math.floor(((cx - 10) / 404) * 5)));
+      if (slotIdx === selectState.selectedSlot) {
+        confirmSelectSlot();
+      } else {
+        selectState.selectedSlot = slotIdx;
+        audio.play('menu_move');
+      }
+    }
+  }
+});
+
+function cycleHero(dir: 1 | -1): void {
+  const idx = HERO_ORDER.indexOf(selectState.heroChoice);
+  selectState.heroChoice = HERO_ORDER[(idx + dir + HERO_ORDER.length) % HERO_ORDER.length];
+  settings.heroChoice = selectState.heroChoice;
+  saveSettings(settings);
+  audio.play('menu_move');
+}
+
+function confirmSelectSlot(): void {
+  audio.play('menu_confirm');
+  if (selectState.selectedSlot === 0) {
+    transitionTo(() => startStage('act1', false));
+  } else if (selectState.selectedSlot === 1) {
+    transitionTo(() => startStage('act2', false));
+  } else if (selectState.selectedSlot === 2) {
+    transitionTo(() => startStage('ruins', false));
+  } else if (selectState.selectedSlot === 3) {
+    if (selectState.customSubMode === 'play' && selectState.hasCustomLevel) {
+      const saved = loadCustomLevelFromStorage();
+      if (saved) {
+        returnToEditorAfterTest = false;
+        transitionTo(() => startCustomStage(saved));
+        return;
+      }
+    }
+    transitionTo(() => openEditorOn());
+  } else if (selectState.selectedSlot === 4) {
+    optionsState.selectedIndex = 0;
+    screen = 'options';
+  }
+}
+
+function stepTitle(): void {
+  titleIntroTimer++;
+  const inp = input.poll();
+  if (gamepadEl) {
+    gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
+  }
+  if (titleIntroTimer < 52) {
+    if (inp.startPressed) {
+      audio.unlock('title');
+      titleIntroTimer = 54;
+    }
+    return;
+  }
+  if (inp.leftPressed) cycleHero(-1);
+  if (inp.rightPressed) cycleHero(1);
+  if (inp.startPressed && titleIntroTimer > 58) {
+    audio.unlock('title');
+    audio.play('menu_confirm');
+    transitionTo(() => {
+      selectState.hasCustomLevel = hasCustomLevelInStorage();
+      selectState.records = loadRecords();
+      selectState.emeralds = settings.emeralds;
+      screen = 'select';
+    });
+  }
+}
+
+function stepSelect(): void {
+  const inp = input.poll();
+  if (gamepadEl) {
+    gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
+  }
+  if (inp.leftPressed) {
+    selectState.selectedSlot = (selectState.selectedSlot + 4) % 5;
+    audio.play('menu_move');
+  } else if (inp.rightPressed) {
+    selectState.selectedSlot = (selectState.selectedSlot + 1) % 5;
+    audio.play('menu_move');
+  }
+
+  if (inp.upPressed || inp.downPressed) {
+    const dir: 1 | -1 = inp.downPressed ? 1 : -1;
+    if (selectState.selectedSlot <= 2) {
+      cycleHero(dir);
+    } else if (selectState.selectedSlot === 3 && selectState.hasCustomLevel) {
+      selectState.customSubMode = selectState.customSubMode === 'editor' ? 'play' : 'editor';
+      audio.play('menu_move');
+    }
+  }
+
+  if (inp.pausePressed) {
+    audio.play('menu_move');
+    transitionTo(() => {
+      titleIntroTimer = 78;
+      screen = 'title';
+    });
+    return;
+  }
+
+  if (inp.startPressed) {
+    confirmSelectSlot();
+  }
+}
+
+function stepOptions(): void {
+  const inp = input.poll();
+  const totalRows = 9;
+  if (inp.upPressed) {
+    optionsState.selectedIndex = (optionsState.selectedIndex + totalRows - 1) % totalRows;
+    audio.play('menu_move');
+  } else if (inp.downPressed) {
+    optionsState.selectedIndex = (optionsState.selectedIndex + 1) % totalRows;
+    audio.play('menu_move');
+  }
+
+  const toggleOrAdjust = (delta: number) => {
+    const i = optionsState.selectedIndex;
+    if (i === 0) {
+      optionsState.musicVolume = Math.round(Math.max(0, Math.min(1, optionsState.musicVolume + delta * 0.1)) * 10) / 10;
+      settings.musicVolume = optionsState.musicVolume;
+      applyVisualSettings();
+      saveSettings(settings);
+      audio.play('menu_move');
+    } else if (i === 1) {
+      optionsState.sfxVolume = Math.round(Math.max(0, Math.min(1, optionsState.sfxVolume + delta * 0.1)) * 10) / 10;
+      settings.sfxVolume = optionsState.sfxVolume;
+      applyVisualSettings();
+      saveSettings(settings);
+      audio.play('ring');
+    } else if (i === 2) {
+      optionsState.dropDash = !optionsState.dropDash;
+      settings.dropDash = optionsState.dropDash;
+      player.dropDashEnabled = settings.dropDash;
+      saveSettings(settings);
+      audio.play('menu_move');
+    } else if (i === 3) {
+      optionsState.peelOut = !optionsState.peelOut;
+      settings.peelOut = optionsState.peelOut;
+      player.peelOutEnabled = settings.peelOut;
+      saveSettings(settings);
+      audio.play('menu_move');
+    } else if (i === 4) {
+      optionsState.timeAttackGhost = !optionsState.timeAttackGhost;
+      settings.timeAttackGhost = optionsState.timeAttackGhost;
+      selectState.timeAttackGhost = settings.timeAttackGhost;
+      saveSettings(settings);
+      audio.play('menu_move');
+    } else if (i === 5) {
+      optionsState.crtScanlines = !optionsState.crtScanlines;
+      settings.crtScanlines = optionsState.crtScanlines;
+      applyVisualSettings();
+      saveSettings(settings);
+      audio.play('menu_move');
+    } else if (i === 6) {
+      optionsState.aspect43 = !optionsState.aspect43;
+      settings.aspect43 = optionsState.aspect43;
+      applyVisualSettings();
+      saveSettings(settings);
+      audio.play('menu_move');
+    } else if (i === 7) {
+      optionsState.debugMode = !optionsState.debugMode;
+      settings.debugMode = optionsState.debugMode;
+      saveSettings(settings);
+      audio.play('menu_move');
+    }
+  };
+
+  if (inp.rightPressed) toggleOrAdjust(1);
+  else if (inp.leftPressed) toggleOrAdjust(-1);
+
+  if (inp.pausePressed || (inp.startPressed && optionsState.selectedIndex === 8)) {
+    audio.play('menu_move');
+    screen = 'select';
+  } else if (inp.startPressed && optionsState.selectedIndex >= 2 && optionsState.selectedIndex <= 7) {
+    toggleOrAdjust(1);
+  }
+}
+
+function stepSpecialStage(): void {
+  const inp = input.poll();
+  const res = specialStage.step(inp);
+  for (const ev of specialStage.events) {
+    if (ev === 'emerald_win') {
+      audio.play('extra_life');
+    } else if (ev === 'fail') {
+      audio.play('hurt');
+    } else {
+      audio.play(ev);
+    }
+  }
+  if (res) {
+    audio.play('warp_exit');
+    transitionTo(() => {
+      if (res.won) {
+        settings.emeralds = Math.min(7, settings.emeralds + 1);
+        selectState.emeralds = settings.emeralds;
+        saveSettings(settings);
+        gameState.rings += 50;
+        gameState.score += 2000;
+      }
+      screen = 'playing';
+      audio.playMusic(stageTrackFor(level));
+    }, 'white');
+  }
+}
+
+function stepPlaying(): void {
+  const inp = input.poll();
+
+  if (gamepadEl) {
+    gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
+  }
+
+  if (!gameState.actClear && !player.dead && gameOverTimer === 0 && titleCardTimer <= 95) {
+    if (inp.pausePressed) {
+      pauseState.active = !pauseState.active;
+      pauseState.selectedIndex = 0;
+      audio.play('menu_move');
+      return;
+    }
+  }
+
+  if (pauseState.active) {
+    if (inp.upPressed) {
+      pauseState.selectedIndex = (pauseState.selectedIndex + 4) % 5;
+      audio.play('menu_move');
+    } else if (inp.downPressed) {
+      pauseState.selectedIndex = (pauseState.selectedIndex + 1) % 5;
+      audio.play('menu_move');
+    } else if (inp.startPressed) {
+      if (pauseState.selectedIndex === 0) {
+        pauseState.active = false;
+        audio.play('menu_move');
+      } else if (pauseState.selectedIndex === 1) {
+        audio.play('menu_confirm');
+        respawnPlayer(true);
+      } else if (pauseState.selectedIndex === 2) {
+        audio.play('menu_confirm');
+        openEditorOn(isCustomStage && customSourceTemplate ? customSourceTemplate : level);
+      } else if (pauseState.selectedIndex === 3) {
+        audio.toggleMute();
+        audio.play('menu_move');
+      } else if (pauseState.selectedIndex === 4) {
+        pauseState.active = false;
+        bossActive = false;
+        audio.setSpeedShoesRate(false);
+        transitionTo(() => {
+          selectState.hasCustomLevel = hasCustomLevelInStorage();
+          selectState.records = loadRecords();
+          selectState.emeralds = settings.emeralds;
+          screen = 'select';
+          audio.playMusic('title');
+        });
+      }
+    }
+    return;
+  }
+
+  if (gameOverTimer > 0) {
+    gameOverTimer--;
+    if (gameOverTimer === 0 || inp.startPressed) {
+      transitionTo(() => {
+        screen = 'select';
+        audio.playMusic('title');
+      });
+    }
+    return;
+  }
+
+  if (titleCardTimer > 0) titleCardTimer--;
+  if (oneUpTimer > 0) oneUpTimer--;
+
+  const controlsLocked = titleCardTimer > 95 || gameState.actClear || player.dead;
+  const effectiveInput = controlsLocked
+    ? { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false }
+    : inp;
+
+  // Super Sonic transformation check! (Sonic mid-air jump press with >= 3 Emeralds & >= 50 Rings)
+  if (
+    !controlsLocked &&
+    player.character === 'sonic' &&
+    !player.isSuper &&
+    player.jumping &&
+    effectiveInput.jumpPressed &&
+    settings.emeralds >= 3 &&
+    gameState.rings >= 50
+  ) {
+    player.tryTransformSuper(gameState.rings, settings.emeralds);
+  }
+
+  player.step(effectiveInput, level.terrain);
+  player.updateWater(level.waterLevelY);
+
+  // Super Sonic 1-ring-per-second drain
+  if (player.isSuper && !player.dead && !gameState.actClear) {
+    player.superRingTick--;
+    if (player.superRingTick <= 0) {
+      player.superRingTick = 60;
+      if (gameState.rings > 0) {
+        gameState.rings--;
+      }
+      if (gameState.rings <= 0) {
+        player.isSuper = false;
+      }
+    }
+  }
+
+  if (sidekick && !player.dead) {
+    sidekick.step(player, effectiveInput, level.terrain, gameState.actClear);
+    sidekick.player.updateWater(level.waterLevelY);
+    sidekick.player.airTimer = 1080; // Tails AI never drowns!
+    if (sidekick.carryingLeader) {
+      for (const sev of sidekick.player.events) {
+        if (sev === 'flight' || sev === 'flight_tired') audio.play(sev);
+      }
+    }
+  }
+
+  if (!player.dead && player.y > level.terrain.pixelHeight + 32) {
+    player.y = level.terrain.pixelHeight + 24;
+    player.die();
+  }
+
+  if (!player.dead) {
+    level.objects.update(player, level.terrain, gameState, level.waterLevelY, sidekick?.player);
+  }
+
+  for (const ev of player.events) {
+    if (ev === 'death' || ev === 'drown') {
+      audio.stopMusic();
+      audio.play(ev);
+    } else if (ev === 'spindash_rev') {
+      audio.play('spindash_rev', 1.0 + player.spindashRev * 0.065);
+    } else if (ev === 'drop_dash') {
+      level.objects.spawnDropDashDust(player.x, player.y + player.heightRadius, player.facing);
+      audio.play('drop_dash');
+    } else if (ev === 'splash') {
+      if (level.waterLevelY !== undefined) {
+        level.objects.spawnWaterSplash(player.x, level.waterLevelY);
+      }
+      audio.play('splash');
+    } else if (ev === 'lightning_jump') {
+      level.objects.spawnLightningSparks(player.x, player.y);
+      audio.play('lightning_jump');
+    } else if (ev === 'skid') {
+      if (tick - lastSkidSfxTick > 18) {
+        audio.play('skid');
+        lastSkidSfxTick = tick;
+      }
+    } else {
+      audio.play(ev);
+    }
+  }
+
+  for (const ev of level.objects.events) {
+    if (ev === 'boss_start' && level.objects.boss) {
+      const b = level.objects.boss;
+      bossActive = true;
+      camera.lockArena(b.arenaMinX, b.arenaMaxX, Math.max(0, b.homeY - 76));
+      audio.setSpeedShoesRate(false);
+      audio.playMusic('boss');
+    } else if (ev === 'boss_hit') {
+      camera.triggerShake(8);
+      audio.play('boss_hit');
+    } else if (ev === 'boss_explode') {
+      camera.triggerShake(12);
+      audio.play('boss_explode');
+    } else if (ev === 'boss_defeated') {
+      bossActive = false;
+      camera.unlockArena();
+      audio.playMusic(stageTrackFor(level));
+    } else if (ev === 'giant_ring') {
+      audio.play('giant_ring');
+      audio.play('warp_enter');
+      transitionTo(() => {
+        specialStage.start(player.character, settings.emeralds);
+        screen = 'special';
+        audio.playMusic('invincibility');
+      }, 'white');
+      return;
+    } else if (ev === 'act_clear') {
+      bossActive = false;
+      audio.setSpeedShoesRate(false);
+      audio.playActClear();
+      ghostRecorder.finishRunAndMaybeSave(gameState.timeFrames);
+      const secs = Math.floor(gameState.timeFrames / 60);
+      const timeBonus =
+        secs < 30 ? 50000 : secs < 45 ? 10000 : secs < 60 ? 5000 : secs < 90 ? 4000 : secs < 120 ? 3000 : 1000;
+      const ringBonus = gameState.rings * 100;
+      actClearTally = {
+        timer: 1,
+        timeBonus,
+        ringBonus,
+        totalAdded: 0,
+        done: false,
+      };
+    } else if (ev === 'wall_break' || ev === 'break_ledge') {
+      camera.triggerShake(8);
+      audio.play(ev);
+    } else if (ev === 'extra_life') {
+      oneUpTimer = 140;
+      audio.play('extra_life');
+    } else {
+      audio.play(ev);
+    }
+  }
+
+  if (!player.dead && !gameState.actClear && !bossActive) {
+    audio.setSpeedShoesRate(player.speedShoesTimer > 0);
+    const drowningDanger =
+      player.underwater && !player.isSuper && player.shield !== 'bubble' && player.airTimer <= 600;
+    if (drowningDanger) {
+      if (audio.getTrack() !== 'drowning') audio.playMusic('drowning');
+    } else if (player.invincibilityTimer > 0 || player.isSuper) {
+      if (audio.getTrack() !== 'invincibility') audio.playMusic('invincibility');
+    } else if (audio.getTrack() === 'invincibility' || audio.getTrack() === 'drowning') {
+      audio.playMusic(stageTrackFor(level));
+    }
+  }
+
+  if (player.dead) {
+    currentAnim = animator.update(player, false);
+    if (player.deathTimer >= 120) {
+      gameState.lives--;
+      if (gameState.lives <= 0) {
+        gameOverTimer = 180;
+      } else {
+        respawnPlayer(false);
+      }
+    }
+    return;
+  }
+
+  if (gameState.actClear && actClearTally) {
+    actClearTally.timer++;
+    if (actClearTally.timer > 120 && !actClearTally.done) {
+      let ticked = false;
+      if (actClearTally.timeBonus > 0) {
+        const take = Math.min(100, actClearTally.timeBonus);
+        actClearTally.timeBonus -= take;
+        actClearTally.totalAdded += take;
+        gameState.score += take;
+        ticked = true;
+      }
+      if (actClearTally.ringBonus > 0) {
+        const take = Math.min(100, actClearTally.ringBonus);
+        actClearTally.ringBonus -= take;
+        actClearTally.totalAdded += take;
+        gameState.score += take;
+        ticked = true;
+      }
+      if (ticked) {
+        if (actClearTally.timer % 3 === 0) audio.play('tally_tick');
+      } else {
+        actClearTally.done = true;
+        audio.play('tally_done');
+        if (!isCustomStage) {
+          saveRecord(currentStageId, gameState.score, gameState.timeFrames);
+          selectState.records = loadRecords();
+        }
+      }
+    } else if (actClearTally.done && inp.startPressed) {
+      audio.play('menu_confirm');
+      if (returnToEditorAfterTest && customSourceTemplate) {
+        transitionTo(() => openEditorOn(customSourceTemplate!));
+      } else if (!isCustomStage && currentStageId === 'act1') {
+        transitionTo(() => startStage('act2', true));
+      } else if (!isCustomStage && currentStageId === 'act2') {
+        transitionTo(() => startStage('ruins', true));
+      } else {
+        transitionTo(() => {
+          selectState.hasCustomLevel = hasCustomLevelInStorage();
+          selectState.records = loadRecords();
+          selectState.emeralds = settings.emeralds;
+          screen = 'select';
+          audio.playMusic('title');
+        });
+      }
+      return;
+    }
+  } else if (titleCardTimer <= 95) {
+    gameState.timeFrames++;
+    ghostRecorder.recordFrame(
+      gameState.timeFrames,
+      player.x,
+      player.y,
+      player.facing,
+      currentAnim.sprite,
+      currentAnim.frame
+    );
+  }
+
+  currentAnim = animator.update(player, gameState.actClear);
+
+  if ((player.speedShoesTimer > 0 || player.flameDashTimer > 0 || player.isSuper) && tick % 2 === 0) {
+    const isBall = player.rolling || player.jumping || player.spindashing;
+    const ang = !isBall && player.visualAngle > 8 && player.visualAngle < 248 ? -byteAngleToRad(player.visualAngle) : 0;
+    player.afterimages.push({
+      x: player.x,
+      y: player.y,
+      facing: player.facing,
+      sprite: currentAnim.sprite,
+      frame: currentAnim.frame,
+      angle: ang,
+    });
+    if (player.afterimages.length > 5) player.afterimages.shift();
+  } else if (player.speedShoesTimer === 0 && player.flameDashTimer === 0 && !player.isSuper && player.afterimages.length > 0) {
+    player.afterimages.shift();
+  }
+
+  camera.update(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+}
+
+function stepFixed(): void {
+  tick++;
+
+  if (fadeState.phase === 'out') {
+    fadeState.alpha += 0.08;
+    if (fadeState.alpha >= 1) {
+      fadeState.alpha = 1;
+      fadeState.phase = 'in';
+      const cb = fadeState.onMid;
+      fadeState.onMid = undefined;
+      cb?.();
+    }
+    return;
+  } else if (fadeState.phase === 'in') {
+    fadeState.alpha -= 0.08;
+    if (fadeState.alpha <= 0) {
+      fadeState.alpha = 0;
+      fadeState.phase = 'none';
+    }
+  }
+
+  if (screen === 'title') {
+    stepTitle();
+  } else if (screen === 'select') {
+    stepSelect();
+  } else if (screen === 'options') {
+    stepOptions();
+  } else if (screen === 'editor') {
+    editor.step();
+  } else if (screen === 'special') {
+    stepSpecialStage();
+  } else {
+    stepPlaying();
+  }
+}
+
+let accumulator = 0;
+let lastTime = performance.now();
+
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - lastTime) / 1000);
+  lastTime = now;
+  accumulator += dt;
+
+  while (accumulator >= FIXED_DT) {
+    stepFixed();
+    accumulator -= FIXED_DT;
+  }
+
+  if (screen === 'title') {
+    renderer.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice);
+  } else if (screen === 'select') {
+    renderer.renderSelectScreen(ctx, tick, selectState);
+  } else if (screen === 'options') {
+    renderer.renderOptionsScreen(ctx, tick, optionsState);
+  } else if (screen === 'editor') {
+    renderer.renderEditorWorld(
+      ctx,
+      editor.level,
+      editor.camX,
+      editor.camY,
+      tick,
+      heroChoiceToChar(selectState.heroChoice)
+    );
+    editor.renderOverlay(ctx, atlas, tick);
+  } else if (screen === 'special') {
+    specialStage.render(ctx, atlas, tick);
+  } else {
+    const ghostSample = settings.timeAttackGhost
+      ? ghostRecorder.getPlaybackSample(gameState.timeFrames)
+      : null;
+    renderer.render(
+      ctx,
+      level.terrain,
+      player,
+      currentAnim,
+      level.objects,
+      camera,
+      tick,
+      gameState.score,
+      gameState.rings,
+      gameState.lives,
+      gameState.timeFrames,
+      level.actNumber,
+      level.zoneName,
+      level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning'),
+      level.biome ?? 'emerald',
+      level.waterLevelY,
+      sidekick ? { player: sidekick.player, anim: sidekick.currentAnim } : null,
+      ghostSample,
+      settings.emeralds,
+      titleCardTimer,
+      actClearTally,
+      gameOverTimer,
+      pauseState,
+      audio.muted,
+      oneUpTimer,
+      settings.debugMode
+    );
+  }
+
+  if (fadeState.phase !== 'none') {
+    renderer.renderFadeOverlay(ctx, fadeState.alpha, fadeState.color);
+  }
+
+  requestAnimationFrame(frame);
+}
+
+// Auto-load shared custom level if URL contains `#level=<code>`!
+async function checkSharedLevelHash(): Promise<void> {
+  if (screen === 'editor') return;
+  const hash = window.location.hash;
+  if (!hash.startsWith('#level=')) return;
+  const code = hash.slice('#level='.length);
+  if (!code) return;
+  const parsed = await decodeLevelFromShareCode(code);
+  if (parsed) {
+    const sharedLevel = deserializeLevel(parsed);
+    returnToEditorAfterTest = false;
+    startCustomStage(sharedLevel);
+  }
+}
+void checkSharedLevelHash();
+window.addEventListener('hashchange', () => {
+  void checkSharedLevelHash();
+});
+
+requestAnimationFrame(frame);

@@ -20,6 +20,12 @@ void player_init(Player *player, float x, float y) {
     player->facing_right = true;
     player->on_loop = false;
     player->invuln_timer = 0.0f;
+    player->dropdash_charging = false;
+    player->dropdash_ready = false;
+    player->dropdash_timer = 0;
+    player->dropdash_charged_this_frame = false;
+    player->dropdash_released_this_frame = false;
+    player->uv_surge_timer = 0.0f;
 }
 
 float player_get_width(const Player *player) {
@@ -40,6 +46,12 @@ float player_get_half_height(const Player *player) {
 
 void player_update(Player *player, PlayerInput input, const Terrain *terrain) {
     if (!player) return;
+
+    // Clear per-frame Drop Dash trigger flags and tick timers
+    player->dropdash_charged_this_frame = false;
+    player->dropdash_released_this_frame = false;
+    player->uv_surge_timer -= 1.0f / 60.0f;
+    if (player->uv_surge_timer < 0.0f) player->uv_surge_timer = 0.0f;
 
     // Decrement invulnerability timer
     player->invuln_timer -= 1.0f / 60.0f;
@@ -91,6 +103,9 @@ void player_update(Player *player, PlayerInput input, const Terrain *terrain) {
             player->jumping = true;
             player->rolling = true;
             player->on_loop = false;
+            player->dropdash_charging = false;
+            player->dropdash_ready = false;
+            player->dropdash_timer = 0;
 
 
             // Compute jump velocity along ground normal
@@ -397,10 +412,41 @@ void player_update(Player *player, PlayerInput input, const Terrain *terrain) {
         }
 
         float ground_y = (y_left + y_right) * 0.5f;
-        player->y = ground_y - player_get_half_height(player);
+        float drop = ground_y - (player->y + player_get_half_height(player));
+        if (drop > LEDGE_DETACH_DROP) {
+            player->grounded = false;
+            player->jumping = false;
+            player->dropdash_charging = false;
+            player->dropdash_ready = false;
+            player->dropdash_timer = 0;
+        } else {
+            player->y = ground_y - player_get_half_height(player);
+        }
 
     } else {
         // --- AIRBORNE STATE ---
+
+        // 0. Sonic Mania Drop Dash (tap & hold Jump while already in mid-air jump)
+        if (player->jumping) {
+            if (input.jump_pressed && !player->dropdash_charging) {
+                player->dropdash_charging = true;
+                player->dropdash_timer = 0;
+                player->dropdash_ready = false;
+            }
+            if (player->dropdash_charging) {
+                if (input.jump) {
+                    player->dropdash_timer++;
+                    if (!player->dropdash_ready && player->dropdash_timer >= DROPDASH_CHARGE_FRAMES) {
+                        player->dropdash_ready = true;
+                        player->dropdash_charged_this_frame = true;
+                    }
+                } else {
+                    player->dropdash_charging = false;
+                    player->dropdash_ready = false;
+                    player->dropdash_timer = 0;
+                }
+            }
+        }
 
         // 1. Variable jump height: cap upward velocity when jump button is released
         if (player->jumping && !input.jump) {
@@ -460,26 +506,59 @@ void player_update(Player *player, PlayerInput input, const Terrain *terrain) {
             float ground_y = (y_left + y_right) * 0.5f;
 
             if (feet_y >= ground_y) {
-                // Landing on terrain
-                player->grounded = true;
-                player->jumping = false;
-                player->rolling = false;
-                player->spindash = false;
-                player->spindash_charge = 0.0f;
-                player->on_loop = false;
-                player->vy = 0.0f;
+                if (player->dropdash_ready) {
+                    // Sonic Mania Drop Dash Launch!
+                    player->grounded = true;
+                    player->jumping = false;
+                    player->rolling = true;
+                    player->spindash = false;
+                    player->spindash_charge = 0.0f;
+                    player->on_loop = false;
+                    player->dropdash_charging = false;
+                    player->dropdash_ready = false;
+                    player->dropdash_timer = 0;
+                    player->dropdash_released_this_frame = true;
+                    player->vy = 0.0f;
 
+                    if (angle_left == angle_right && fabsf(angle_left) > 0.0f) {
+                        player->angle = angle_left;
+                    } else {
+                        float measured_angle = rad_to_deg(atan2f(y_left - y_right, SENSOR_DISTANCE));
+                        if (fabsf(measured_angle) < 0.0001f) measured_angle = 0.0f;
+                        player->angle = measured_angle;
+                    }
 
-                if (angle_left == angle_right && fabsf(angle_left) > 0.0f) {
-                    player->angle = angle_left;
+                    if (player->facing_right) {
+                        player->ground_speed = (player->vx > DROPDASH_SPEED) ? player->vx : DROPDASH_SPEED;
+                    } else {
+                        player->ground_speed = (player->vx < -DROPDASH_SPEED) ? player->vx : -DROPDASH_SPEED;
+                    }
+                    player->vx = player->ground_speed;
+                    player->y = ground_y - player_get_half_height(player);
                 } else {
-                    float measured_angle = rad_to_deg(atan2f(y_left - y_right, SENSOR_DISTANCE));
-                    if (fabsf(measured_angle) < 0.0001f) measured_angle = 0.0f;
-                    player->angle = measured_angle;
-                }
+                    // Landing on terrain
+                    player->grounded = true;
+                    player->jumping = false;
+                    player->rolling = false;
+                    player->spindash = false;
+                    player->spindash_charge = 0.0f;
+                    player->on_loop = false;
+                    player->dropdash_charging = false;
+                    player->dropdash_ready = false;
+                    player->dropdash_timer = 0;
+                    player->vy = 0.0f;
 
-                player->ground_speed = player->vx;
-                player->y = ground_y - PLAYER_HALF_HEIGHT;
+                    if (angle_left == angle_right && fabsf(angle_left) > 0.0f) {
+                        player->angle = angle_left;
+                    } else {
+                        float measured_angle = rad_to_deg(atan2f(y_left - y_right, SENSOR_DISTANCE));
+                        if (fabsf(measured_angle) < 0.0001f) measured_angle = 0.0f;
+                        player->angle = measured_angle;
+                    }
+
+                    player->ground_speed = player->vx;
+                    player->y = ground_y - PLAYER_HALF_HEIGHT;
+                }
             }
         }
     }

@@ -5,15 +5,16 @@
 #include "raylib.h"
 
 typedef enum {
-    BIOME_GREEN_COAST     = 0,
-    BIOME_NEON_METRO      = 1,
-    BIOME_MARBLE_RUINS    = 2,
-    BIOME_HYDRO_CAVERN    = 3,
-    BIOME_CASINO_CARNIVAL = 4,
-    BIOME_SKY_SANCTUARY   = 5,
-    BIOME_MAGMA_FOUNDRY   = 6,
-    BIOME_CYBER_FORTRESS  = 7,
-    BIOME_COUNT           = 8
+    BIOME_INDUSTRIAL_LIGHT = 0,
+    BIOME_GREEN_COAST      = 1,
+    BIOME_NEON_METRO       = 2,
+    BIOME_MARBLE_RUINS     = 3,
+    BIOME_HYDRO_CAVERN     = 4,
+    BIOME_CASINO_CARNIVAL  = 5,
+    BIOME_SKY_SANCTUARY    = 6,
+    BIOME_MAGMA_FOUNDRY    = 7,
+    BIOME_CYBER_FORTRESS   = 8,
+    BIOME_COUNT            = 9
 } BiomeType;
 
 #define BIOME_GREEN_HILL BIOME_GREEN_COAST
@@ -24,6 +25,8 @@ typedef struct {
     const char *hud_tag;
     Texture2D tileset;
     Texture2D background;
+    Texture2D background_mid;
+    Color sky_clear_color;
 
     // Colori tematici per la corona circolare del Gauntlet Loop 360°
     Color loop_track_color1;   // Segmento radiale 1 (scacchiera / metallo)

@@ -1,0 +1,1480 @@
+import {
+  CollisionMode,
+  PHYS,
+  SensorDir,
+  angleToMode,
+  byteAngleToRad,
+} from './constants';
+import { SensorResult, TerrainMap } from './terrain';
+
+export type CharacterId = 'sonic' | 'tails' | 'knuckles';
+export type ShieldType = 'none' | 'flame' | 'bubble' | 'lightning';
+
+export interface InputState {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  jumpHeld: boolean;
+  jumpPressed: boolean;
+}
+
+export type PlayerEventType =
+  | 'jump'
+  | 'roll'
+  | 'spindash_rev'
+  | 'spindash_release'
+  | 'skid'
+  | 'insta_shield'
+  | 'flame_dash'
+  | 'bubble_bounce'
+  | 'lightning_jump'
+  | 'flight'
+  | 'flight_tired'
+  | 'grab'
+  | 'slide'
+  | 'land'
+  | 'drop_dash'
+  | 'splash'
+  | 'breathe'
+  | 'drown'
+  | 'drown_alert'
+  | 'transform'
+  | 'hurt'
+  | 'death'
+  | 'spring';
+
+export interface DebugSensorViz {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+}
+
+export class Player {
+  character: CharacterId = 'sonic';
+
+  // Position (center)
+  x: number;
+  y: number;
+  // Velocities
+  xsp = 0;
+  ysp = 0;
+  gsp = 0;
+
+  // Orientation & collision
+  facing: 1 | -1 = 1;
+  angle = 0;
+  mode: CollisionMode = CollisionMode.FLOOR;
+  layer: 0 | 1 = 0;
+
+  // Hitbox radii
+  widthRadius: number = PHYS.STAND_WIDTH_RADIUS;
+  heightRadius: number = PHYS.STAND_HEIGHT_RADIUS;
+
+  // Core states
+  grounded = false;
+  standingOnObject = false;
+  rolling = false;
+  jumping = false;
+  spindashing = false;
+  spindashRev = 0;
+  crouching = false;
+  lookingUp = false;
+  skidding = false;
+  pushing = false;
+  balancing: 0 | 1 | 2 = 0;
+  springing = false;
+  hurt = false;
+  dead = false;
+  deathTimer = 0;
+  comboCount = 0;
+
+  // Tails flight state (1:1 Sonic 3 & Knuckles!)
+  flying = false;
+  flyTimer = 0;
+  flyTired = false;
+  flySfxTick = 0;
+  carryingPartner = false;
+
+  // Knuckles glide & climb states (1:1 Sonic 3 & Knuckles!)
+  gliding = false;
+  glideSpeed = 0;
+  glideFalling = false;
+  glideSliding = false;
+  climbing = false;
+  climbDir: 1 | -1 = 1;
+  climbMoving = false;
+
+  // Speed Shoes / Flame Dash afterimage ghost trail
+  afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number }> = [];
+
+  // Sonic 3 & K shield / special states
+  shield: ShieldType = 'none';
+  shieldUsed = false;
+  instaShieldTimer = 0;
+  flameDashTimer = 0;
+  bubbleDropping = false;
+  bubbleBounceTimer = 0;
+
+  // Sonic Mania Drop Dash
+  dropDashEnabled = true;
+  dropDashCharge = 0;
+  dropDashReady = false;
+
+  // Sonic CD / Mania Super Peel-Out
+  peelOutEnabled = true;
+  peelOutCharging = false;
+  peelOutCharge = 0;
+
+  // Tails Co-op Flight Carry (Sonic & Tails duo)
+  carriedByTails = false;
+
+  // Super Sonic state
+  isSuper = false;
+  superTransformTimer = 0;
+  superRingTick = 0;
+
+  // Underwater state
+  underwater = false;
+  airTimer: number = PHYS.UNDERWATER_AIR_FRAMES;
+  drownCountdown = 0;
+  breatheTimer = 0;
+  drowned = false;
+
+  // S-Tube high-speed roll timer
+  tubeTimer = 0;
+
+  // Timers
+  controlLock = 0;
+  invulnTimer = 0;
+  invincibilityTimer = 0;
+  speedShoesTimer = 0;
+  lookTimer = 0;
+  idleTimer = 0;
+  cameraLagTimer = 0;
+
+  // Visual angle
+  visualAngle = 0;
+
+  events: PlayerEventType[] = [];
+  debugSensors: DebugSensorViz[] = [];
+
+  constructor(startX: number, startY: number, character: CharacterId = 'sonic') {
+    this.x = startX;
+    this.y = startY;
+    this.character = character;
+  }
+
+  reset(x: number, y: number, clearPowerups = false): void {
+    this.x = x;
+    this.y = y;
+    this.xsp = 0;
+    this.ysp = 0;
+    this.gsp = 0;
+    this.facing = 1;
+    this.angle = 0;
+    this.mode = CollisionMode.FLOOR;
+    this.layer = 0;
+    this.setStandingHitbox(false);
+    this.grounded = false;
+    this.standingOnObject = false;
+    this.rolling = false;
+    this.jumping = false;
+    this.spindashing = false;
+    this.spindashRev = 0;
+    this.crouching = false;
+    this.lookingUp = false;
+    this.skidding = false;
+    this.pushing = false;
+    this.balancing = 0;
+    this.springing = false;
+    this.hurt = false;
+    this.dead = false;
+    this.deathTimer = 0;
+    this.comboCount = 0;
+    this.flying = false;
+    this.flyTimer = 0;
+    this.flyTired = false;
+    this.carryingPartner = false;
+    this.gliding = false;
+    this.glideSpeed = 0;
+    this.glideFalling = false;
+    this.glideSliding = false;
+    this.climbing = false;
+    this.climbMoving = false;
+    this.afterimages = [];
+    this.shieldUsed = false;
+    this.instaShieldTimer = 0;
+    this.flameDashTimer = 0;
+    this.bubbleDropping = false;
+    this.bubbleBounceTimer = 0;
+    this.dropDashCharge = 0;
+    this.dropDashReady = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.carriedByTails = false;
+    this.superTransformTimer = 0;
+    this.superRingTick = 0;
+    this.underwater = false;
+    this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+    this.drownCountdown = 0;
+    this.breatheTimer = 0;
+    this.drowned = false;
+    this.tubeTimer = 0;
+    this.controlLock = 0;
+    this.invulnTimer = 0;
+    this.lookTimer = 0;
+    this.idleTimer = 0;
+    this.cameraLagTimer = 0;
+    this.visualAngle = 0;
+    if (clearPowerups) {
+      this.shield = 'none';
+      this.invincibilityTimer = 0;
+      this.speedShoesTimer = 0;
+      this.isSuper = false;
+    }
+  }
+
+  get isAttacking(): boolean {
+    return (
+      this.isSuper ||
+      this.rolling ||
+      this.jumping ||
+      this.spindashing ||
+      this.gliding ||
+      this.glideSliding ||
+      this.instaShieldTimer > 0 ||
+      this.flameDashTimer > 0 ||
+      this.invincibilityTimer > 0
+    );
+  }
+
+  /** Transform into Super Sonic when Sonic has >= 3 Emeralds and >= 50 Rings! */
+  tryTransformSuper(rings: number, emeralds: number): boolean {
+    if (
+      this.character !== 'sonic' ||
+      this.isSuper ||
+      this.dead ||
+      this.hurt ||
+      emeralds < 3 ||
+      rings < 50
+    ) {
+      return false;
+    }
+    this.isSuper = true;
+    this.superTransformTimer = 36;
+    this.superRingTick = 60;
+    this.shield = 'none';
+    this.xsp = 0;
+    this.ysp = 0;
+    this.gsp = 0;
+    this.dropDashCharge = 0;
+    this.dropDashReady = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.carriedByTails = false;
+    this.events.push('transform');
+    return true;
+  }
+
+  /** Authentic Mega Drive underwater transition, shield interactions, & oxygen timer */
+  updateWater(waterLevelY: number | undefined): void {
+    if (waterLevelY === undefined || this.dead) {
+      this.underwater = false;
+      this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+      this.drownCountdown = 0;
+      return;
+    }
+
+    const nowUnder = this.y > waterLevelY;
+    if (nowUnder !== this.underwater) {
+      this.underwater = nowUnder;
+      this.events.push('splash');
+      if (nowUnder) {
+        this.xsp *= 0.5;
+        this.ysp *= 0.25;
+        if (this.shield === 'flame' || this.shield === 'lightning') {
+          this.shield = 'none';
+        }
+      } else if (this.ysp < 0) {
+        this.ysp = Math.max(-12, this.ysp * 1.65);
+      }
+    }
+
+    if (this.underwater && this.shield !== 'bubble' && !this.isSuper) {
+      this.airTimer--;
+      if (
+        this.airTimer === 300 ||
+        this.airTimer === 240 ||
+        this.airTimer === 180 ||
+        this.airTimer === 120 ||
+        this.airTimer === 60
+      ) {
+        this.drownCountdown = Math.round(this.airTimer / 60);
+        this.events.push('drown_alert');
+      } else if (this.airTimer <= 0) {
+        this.drownCountdown = 0;
+        this.drowned = true;
+        this.die();
+        this.ysp = 0.25;
+        this.events.push('drown');
+      }
+    } else {
+      this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+      this.drownCountdown = 0;
+    }
+  }
+
+  breatheAirBubble(): void {
+    this.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+    this.drownCountdown = 0;
+    this.breatheTimer = 30;
+    this.xsp = 0;
+    this.ysp = 0;
+    this.gsp = 0;
+    this.jumping = false;
+    this.rolling = false;
+    this.spindashing = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.flying = false;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.bubbleDropping = false;
+    this.dropDashCharge = 0;
+    this.dropDashReady = false;
+    this.visualAngle = 0;
+    this.setStandingHitbox(false);
+    this.events.push('breathe');
+  }
+
+  private triggerDropDashRelease(): void {
+    const baseSpeed = this.isSuper ? PHYS.DROP_DASH_SPEED_SUPER : PHYS.DROP_DASH_SPEED;
+    if (Math.sign(this.xsp) === this.facing && Math.abs(this.xsp) > baseSpeed) {
+      this.gsp = this.xsp;
+    } else {
+      this.gsp = baseSpeed * this.facing;
+    }
+    this.rolling = true;
+    this.setRollingHitbox(true);
+    this.dropDashReady = false;
+    this.dropDashCharge = 0;
+    this.cameraLagTimer = 16;
+    this.events.push('drop_dash');
+  }
+
+  /** Called by TailsSidekick when Sonic grabs Tails' feet mid-air */
+  attachToTailsCarry(): void {
+    this.carriedByTails = true;
+    this.grounded = false;
+    this.standingOnObject = false;
+    this.jumping = false;
+    this.rolling = false;
+    this.spindashing = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.springing = false;
+    this.bubbleDropping = false;
+    this.dropDashCharge = 0;
+    this.dropDashReady = false;
+    this.mode = CollisionMode.FLOOR;
+    this.angle = 0;
+    this.visualAngle = 0;
+    this.setStandingHitbox(false);
+  }
+
+  /** Called by TailsSidekick when Sonic drops off or lands from Carry */
+  releaseFromTailsCarry(jumpOff = false): void {
+    this.carriedByTails = false;
+    if (jumpOff) {
+      this.jumping = true;
+      this.rolling = true;
+      this.ysp = -4.5;
+      this.setRollingHitbox(true);
+      this.events.push('jump');
+    }
+  }
+
+  /** Called by solid objects (bridges, platforms, rocks, monitors, spikes, collapsing ledges) when player lands on them */
+  landOnSolidObject(surfaceY: number): void {
+    const wasAirborne = !this.grounded;
+    this.carriedByTails = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.y = surfaceY - this.heightRadius;
+    this.ysp = 0;
+    this.grounded = true;
+    this.standingOnObject = true;
+    this.jumping = false;
+    this.springing = false;
+    this.flying = false;
+    this.flyTired = false;
+    this.glideFalling = false;
+    if (this.gliding) {
+      this.gliding = false;
+      this.glideSliding = true;
+      this.gsp = this.xsp;
+      this.events.push('slide');
+    }
+    if (this.hurt) {
+      this.hurt = false;
+      this.invulnTimer = PHYS.HURT_INVULN_FRAMES;
+      this.xsp = 0;
+      this.gsp = 0;
+    } else if (wasAirborne && this.dropDashReady) {
+      this.triggerDropDashRelease();
+      return;
+    }
+    this.dropDashCharge = 0;
+    this.dropDashReady = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.carriedByTails = false;
+    if (this.rolling && Math.abs(this.gsp) < PHYS.ROLL_MIN_KEEP) {
+      this.rolling = false;
+      this.setStandingHitbox(true);
+    }
+  }
+
+  private setRollingHitbox(adjustY = true): void {
+    if (this.heightRadius !== PHYS.ROLL_HEIGHT_RADIUS) {
+      if (adjustY) {
+        const diff = PHYS.STAND_HEIGHT_RADIUS - PHYS.ROLL_HEIGHT_RADIUS;
+        if (this.mode === CollisionMode.FLOOR) this.y += diff;
+        else if (this.mode === CollisionMode.CEILING) this.y -= diff;
+        else if (this.mode === CollisionMode.RIGHT_WALL) this.x += diff;
+        else if (this.mode === CollisionMode.LEFT_WALL) this.x -= diff;
+      }
+      this.widthRadius = PHYS.ROLL_WIDTH_RADIUS;
+      this.heightRadius = PHYS.ROLL_HEIGHT_RADIUS;
+    }
+  }
+
+  private setStandingHitbox(adjustY = true): void {
+    if (this.heightRadius !== PHYS.STAND_HEIGHT_RADIUS) {
+      if (adjustY) {
+        const diff = PHYS.STAND_HEIGHT_RADIUS - PHYS.ROLL_HEIGHT_RADIUS;
+        if (this.mode === CollisionMode.FLOOR) this.y -= diff;
+        else if (this.mode === CollisionMode.CEILING) this.y += diff;
+        else if (this.mode === CollisionMode.RIGHT_WALL) this.x -= diff;
+        else if (this.mode === CollisionMode.LEFT_WALL) this.x += diff;
+      }
+      this.widthRadius = PHYS.STAND_WIDTH_RADIUS;
+      this.heightRadius = PHYS.STAND_HEIGHT_RADIUS;
+    }
+  }
+
+  die(): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.deathTimer = 0;
+    this.grounded = false;
+    this.standingOnObject = false;
+    this.hurt = false;
+    this.rolling = false;
+    this.jumping = false;
+    this.spindashing = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.carriedByTails = false;
+    this.springing = false;
+    this.flying = false;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.glideSliding = false;
+    this.climbing = false;
+    this.bubbleDropping = false;
+    this.flameDashTimer = 0;
+    this.instaShieldTimer = 0;
+    this.shield = 'none';
+    this.mode = CollisionMode.FLOOR;
+    this.angle = 0;
+    this.visualAngle = 0;
+    this.setStandingHitbox(false);
+    this.xsp = 0;
+    this.gsp = 0;
+    this.ysp = -7.0;
+    this.events.push('death');
+  }
+
+  applyHurt(sourceX: number): boolean {
+    if (this.dead || this.isSuper || this.invulnTimer > 0 || this.invincibilityTimer > 0 || this.hurt) return false;
+
+    this.hurt = true;
+    this.grounded = false;
+    this.standingOnObject = false;
+    this.rolling = false;
+    this.jumping = false;
+    this.spindashing = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.carriedByTails = false;
+    this.breatheTimer = 0;
+    this.flying = false;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.glideSliding = false;
+    this.climbing = false;
+    this.bubbleDropping = false;
+    this.flameDashTimer = 0;
+    this.instaShieldTimer = 0;
+    this.mode = CollisionMode.FLOOR;
+    this.angle = 0;
+    this.setStandingHitbox(false);
+
+    const pushDir = this.x < sourceX ? -1 : 1;
+    this.xsp = 2.0 * pushDir;
+    this.ysp = -4.0;
+    this.gsp = 0;
+    this.events.push('hurt');
+    return true;
+  }
+
+  launchFromSpring(vx: number, vy: number, lockFrames = 0): void {
+    this.hurt = false;
+    this.carriedByTails = false;
+    this.peelOutCharging = false;
+    this.peelOutCharge = 0;
+    this.flying = false;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.glideSliding = false;
+    this.climbing = false;
+    if (vy !== 0) {
+      this.ysp = vy;
+      this.grounded = false;
+      this.standingOnObject = false;
+      this.jumping = false;
+      this.rolling = false;
+      this.spindashing = false;
+      this.bubbleDropping = false;
+      this.springing = vy < 0;
+      this.mode = CollisionMode.FLOOR;
+      this.angle = 0;
+      this.setStandingHitbox(false);
+    }
+    if (vx !== 0) {
+      if (this.grounded) {
+        this.gsp = vx;
+        this.xsp = vx;
+      } else {
+        this.xsp = vx;
+      }
+      this.facing = vx > 0 ? 1 : -1;
+      this.controlLock = Math.max(this.controlLock, lockFrames || 16);
+    }
+    this.events.push('spring');
+  }
+
+  step(input: InputState, terrain: TerrainMap): void {
+    this.events.length = 0;
+    this.debugSensors.length = 0;
+
+    if (this.dead) {
+      this.deathTimer++;
+      this.y += this.ysp;
+      this.ysp += this.drowned ? 0.04 : PHYS.GRV;
+      return;
+    }
+
+    // Super Sonic dramatic transformation hover freeze!
+    if (this.superTransformTimer > 0) {
+      this.superTransformTimer--;
+      return;
+    }
+
+    // Authentic Mega Drive underwater air-bubble gulp pause (0.5s breathe pose!)
+    if (this.breatheTimer > 0) {
+      this.breatheTimer--;
+      this.xsp = 0;
+      this.ysp = 0;
+      this.gsp = 0;
+      this.visualAngle = 0;
+      if (this.invulnTimer > 0) this.invulnTimer--;
+      if (this.invincibilityTimer > 0) this.invincibilityTimer--;
+      return;
+    }
+
+    if (this.controlLock > 0) this.controlLock--;
+    if (this.invulnTimer > 0) this.invulnTimer--;
+    if (this.invincibilityTimer > 0) this.invincibilityTimer--;
+    if (this.speedShoesTimer > 0) this.speedShoesTimer--;
+    if (this.instaShieldTimer > 0) this.instaShieldTimer--;
+    if (this.flameDashTimer > 0) this.flameDashTimer--;
+    if (this.bubbleBounceTimer > 0) this.bubbleBounceTimer--;
+    if (this.cameraLagTimer > 0) this.cameraLagTimer--;
+    if (this.tubeTimer > 0) this.tubeTimer--;
+    this.pushing = false;
+
+    const prevX = this.x;
+
+    if (this.carriedByTails) {
+      // Position and velocities are driven by TailsSidekick while carrying Sonic!
+      this.checkPlaneSwitchers(prevX, terrain);
+      this.visualAngle = 0;
+      this.idleTimer = 0;
+      return;
+    }
+
+    if (this.climbing) {
+      this.stepClimbing(input, terrain);
+    } else if (this.grounded) {
+      // Safety net: landing on any surface ALWAYS clears hurt state!
+      if (this.hurt) {
+        this.hurt = false;
+        this.invulnTimer = PHYS.HURT_INVULN_FRAMES;
+        this.xsp = 0;
+        this.gsp = 0;
+      }
+      this.stepGrounded(input, terrain);
+    } else {
+      this.stepAirborne(input, terrain);
+    }
+
+    if (this.x < 16) {
+      this.x = 16;
+      if (this.xsp < 0) this.xsp = 0;
+      if (this.grounded && this.gsp < 0) this.gsp = 0;
+    } else if (this.x > terrain.pixelWidth - 16) {
+      this.x = terrain.pixelWidth - 16;
+      if (this.xsp > 0) this.xsp = 0;
+      if (this.grounded && this.gsp > 0) this.gsp = 0;
+    }
+
+    this.checkPlaneSwitchers(prevX, terrain);
+
+    if (this.grounded) {
+      this.visualAngle = this.angle;
+    } else if (this.visualAngle !== 0) {
+      if (this.visualAngle > 128) {
+        this.visualAngle = Math.min(256, this.visualAngle + 4) & 0xff;
+      } else {
+        this.visualAngle = Math.max(0, this.visualAngle - 4) & 0xff;
+      }
+    }
+
+    if (this.grounded && Math.abs(this.gsp) < 0.05 && !this.crouching && !this.lookingUp && !this.spindashing && !this.peelOutCharging && !this.glideSliding) {
+      this.idleTimer++;
+    } else {
+      this.idleTimer = 0;
+    }
+  }
+
+  private checkPlaneSwitchers(prevX: number, terrain: TerrainMap): void {
+    for (const sw of terrain.switchers) {
+      if (sw.groundedOnly && !this.grounded) continue;
+      if (
+        this.x >= sw.x &&
+        this.x <= sw.x + sw.w &&
+        this.y >= sw.y &&
+        this.y <= sw.y + sw.h
+      ) {
+        const dx = this.x - prevX;
+        if (dx > 0.01) {
+          this.layer = sw.targetLayerRight;
+        } else if (dx < -0.01) {
+          this.layer = sw.targetLayerLeft;
+        }
+      }
+    }
+  }
+
+  /** Knuckles 1:1 Sonic 3 Wall Climb! */
+  private stepClimbing(input: InputState, terrain: TerrainMap): void {
+    this.climbMoving = false;
+    this.xsp = 0;
+    this.ysp = 0;
+    this.gsp = 0;
+    this.facing = this.climbDir;
+
+    // Wall-kick jump off wall!
+    if (input.jumpPressed) {
+      this.climbing = false;
+      this.facing = (this.climbDir * -1) as 1 | -1;
+      this.xsp = this.facing * 4.0;
+      this.ysp = -4.0;
+      this.jumping = true;
+      this.rolling = true;
+      this.setRollingHitbox(true);
+      this.events.push('jump');
+      return;
+    }
+
+    const wallDir = this.climbDir === 1 ? SensorDir.RIGHT : SensorDir.LEFT;
+
+    if (input.up) {
+      this.y -= 1.5;
+      this.climbMoving = true;
+      // Check if top of wall reached -> pull up onto ledge!
+      const topProbe = terrain.castSensor(
+        this.x + this.climbDir * (PHYS.PUSH_RADIUS + 4),
+        this.y - this.heightRadius + 4,
+        wallDir,
+        this.layer,
+        true
+      );
+      if (!topProbe.found || topProbe.distance > 8) {
+        this.climbing = false;
+        this.x += this.climbDir * 14;
+        this.y -= 10;
+        this.grounded = true;
+        this.mode = CollisionMode.FLOOR;
+        this.angle = 0;
+        this.events.push('land');
+        return;
+      }
+    } else if (input.down) {
+      this.y += 1.5;
+      this.climbMoving = true;
+      // Touch floor -> release climb!
+      const floorHit = terrain.castSensor(this.x, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+      if (floorHit.found && floorHit.distance <= 0) {
+        this.y += floorHit.distance;
+        this.climbing = false;
+        this.grounded = true;
+        this.mode = CollisionMode.FLOOR;
+        this.angle = floorHit.angle;
+        return;
+      }
+    }
+
+    // Verify wall is still beside Knuckles; if not, drop off
+    const midProbe = terrain.castSensor(
+      this.x + this.climbDir * (PHYS.PUSH_RADIUS + 4),
+      this.y,
+      wallDir,
+      this.layer,
+      true
+    );
+    if (!midProbe.found || midProbe.distance > 10) {
+      this.climbing = false;
+      this.glideFalling = true;
+    }
+  }
+
+  private stepGrounded(input: InputState, terrain: TerrainMap): void {
+    const hasShoes = this.speedShoesTimer > 0;
+    const waterMul = this.underwater ? 0.5 : 1.0;
+    const acc = (this.isSuper ? PHYS.ACC_SUPER : hasShoes ? PHYS.ACC_SHOES : PHYS.ACC) * waterMul;
+    const frc = (hasShoes ? PHYS.FRC_SHOES : PHYS.FRC) * waterMul;
+    const top = (this.isSuper ? PHYS.TOP_SUPER : hasShoes ? PHYS.TOP_SHOES : PHYS.TOP) * waterMul;
+
+    this.skidding = false;
+    this.springing = false;
+    this.flying = false;
+    this.flyTired = false;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.bubbleDropping = false;
+    this.bubbleBounceTimer = 0;
+    this.dropDashCharge = 0;
+    this.dropDashReady = false;
+    this.carriedByTails = false;
+    this.shieldUsed = false;
+    this.comboCount = 0;
+    this.balancing = 0;
+
+    // 0. Knuckles Glide Slide deceleration on landing!
+    if (this.glideSliding) {
+      if (input.jumpPressed) {
+        this.glideSliding = false;
+      } else {
+        const dec = 0.125;
+        if (Math.abs(this.gsp) <= dec) {
+          this.gsp = 0;
+          this.glideSliding = false;
+        } else {
+          this.gsp -= Math.sign(this.gsp) * dec;
+        }
+        this.xsp = this.gsp;
+        this.ysp = 0;
+        this.x += this.xsp;
+        if (this.standingOnObject) {
+          this.standingOnObject = false;
+        } else {
+          this.snapToGround(terrain);
+        }
+        return;
+      }
+    }
+
+    // 1. Spindash handling
+    if (this.spindashing) {
+      this.crouching = true;
+      this.lookingUp = false;
+      if (!input.down) {
+        this.spindashing = false;
+        this.crouching = false;
+        this.rolling = true;
+        this.setRollingHitbox(true);
+        const launchSpeed = PHYS.SPINDASH_BASE_SPEED + Math.floor(this.spindashRev / 2);
+        this.gsp = launchSpeed * this.facing;
+        this.cameraLagTimer = Math.max(0, 16 - Math.floor(this.spindashRev));
+        this.events.push('spindash_release');
+      } else {
+        if (this.spindashRev > 0) {
+          this.spindashRev -= Math.floor(this.spindashRev / 0.125) / 256;
+          if (this.spindashRev < 0) this.spindashRev = 0;
+        }
+        if (input.jumpPressed) {
+          this.spindashRev = Math.min(PHYS.SPINDASH_REV_MAX, this.spindashRev + PHYS.SPINDASH_REV_INC);
+          this.events.push('spindash_rev');
+        }
+        this.gsp = 0;
+        this.xsp = 0;
+        this.ysp = 0;
+        if (!this.standingOnObject) this.snapToGround(terrain);
+        else this.standingOnObject = false;
+        return;
+      }
+    }
+
+    // 1b. Sonic CD / Mania Super Peel-Out handling!
+    if (this.peelOutCharging) {
+      this.lookingUp = true;
+      this.crouching = false;
+      if (!input.up) {
+        this.peelOutCharging = false;
+        this.lookingUp = false;
+        if (this.peelOutCharge >= PHYS.PEEL_OUT_CHARGE_FRAMES) {
+          const launchSpeed = this.isSuper ? 14.0 : PHYS.PEEL_OUT_SPEED;
+          this.gsp = launchSpeed * this.facing;
+          this.xsp = this.gsp;
+          this.cameraLagTimer = 16;
+          this.events.push('spindash_release');
+        }
+        this.peelOutCharge = 0;
+      } else {
+        this.peelOutCharge = Math.min(PHYS.PEEL_OUT_CHARGE_FRAMES, this.peelOutCharge + 1);
+        this.gsp = 0;
+        this.xsp = 0;
+        this.ysp = 0;
+        if (!this.standingOnObject) this.snapToGround(terrain);
+        else this.standingOnObject = false;
+        return;
+      }
+    }
+
+    // 2. Slope factor
+    const rad = byteAngleToRad(this.angle);
+    const sinA = Math.sin(rad);
+    const cosA = Math.cos(rad);
+    if (this.rolling) {
+      const sameSign = (this.gsp >= 0 && sinA >= 0) || (this.gsp < 0 && sinA < 0);
+      const slp = sameSign ? PHYS.SLP_ROLL_UP : PHYS.SLP_ROLL_DOWN;
+      this.gsp -= slp * sinA;
+    } else if (Math.abs(this.gsp) > 0.01 || Math.abs(sinA) > 0.25) {
+      this.gsp -= PHYS.SLP * sinA;
+    }
+
+    // 3. Crouch / Look Up / Start Spindash
+    const nearlyStopped = Math.abs(this.gsp) < PHYS.ROLL_MIN_START && this.mode === CollisionMode.FLOOR;
+    if (nearlyStopped && !this.rolling && this.controlLock === 0) {
+      if (input.down) {
+        this.crouching = true;
+        this.lookingUp = false;
+        this.lookTimer++;
+        if (input.jumpPressed) {
+          this.spindashing = true;
+          this.spindashRev = 0;
+          this.lookTimer = 0;
+          this.events.push('spindash_rev');
+          if (!this.standingOnObject) this.snapToGround(terrain);
+          else this.standingOnObject = false;
+          return;
+        }
+      } else if (input.up) {
+        this.lookingUp = true;
+        this.crouching = false;
+        this.lookTimer++;
+        if (this.character === 'sonic' && this.peelOutEnabled && input.jumpPressed) {
+          this.peelOutCharging = true;
+          this.peelOutCharge = 1;
+          this.lookTimer = 0;
+          this.events.push('spindash_rev');
+          if (!this.standingOnObject) this.snapToGround(terrain);
+          else this.standingOnObject = false;
+          return;
+        }
+      } else {
+        this.crouching = false;
+        this.lookingUp = false;
+        this.lookTimer = 0;
+      }
+    } else {
+      this.crouching = false;
+      this.lookingUp = false;
+      this.lookTimer = 0;
+    }
+
+    // 4. Jump check (Knuckles uses 6.0, Sonic/Tails 6.5, Super Sonic 8.0, Underwater 3.5 / 3.0!)
+    if (input.jumpPressed && !this.crouching && !this.peelOutCharging && this.tubeTimer === 0) {
+      if (this.hasCeilingClearance(terrain)) {
+        const jmp = this.underwater
+          ? this.character === 'knuckles'
+            ? PHYS.UNDERWATER_JMP_KNUCKLES
+            : PHYS.UNDERWATER_JMP
+          : this.isSuper
+            ? PHYS.JMP_SUPER
+            : this.character === 'knuckles'
+              ? 6.0
+              : PHYS.JMP;
+        this.xsp = this.gsp * cosA - jmp * sinA;
+        this.ysp = this.gsp * -sinA - jmp * cosA;
+        this.grounded = false;
+        this.standingOnObject = false;
+        this.jumping = true;
+        this.rolling = true;
+        this.mode = CollisionMode.FLOOR;
+        this.angle = 0;
+        this.setRollingHitbox(true);
+        this.events.push('jump');
+        return;
+      }
+    }
+
+    // 5. Horizontal input
+    if (this.controlLock === 0 && !this.crouching && !this.lookingUp) {
+      if (this.rolling) {
+        if (input.left && this.gsp > 0) {
+          this.gsp -= PHYS.ROLL_DEC;
+          if (this.gsp < 0) this.gsp = -0.5;
+        } else if (input.right && this.gsp < 0) {
+          this.gsp += PHYS.ROLL_DEC;
+          if (this.gsp > 0) this.gsp = 0.5;
+        }
+        if (Math.abs(this.gsp) <= PHYS.ROLL_FRC) {
+          this.gsp = 0;
+        } else {
+          this.gsp -= Math.sign(this.gsp) * PHYS.ROLL_FRC;
+        }
+      } else {
+        if (input.left) {
+          if (this.gsp > 0) {
+            this.gsp -= PHYS.DEC;
+            if (this.gsp >= 4.0) {
+              this.skidding = true;
+              this.events.push('skid');
+            }
+            if (this.gsp <= 0) this.gsp = -0.5;
+          } else if (this.gsp > -top) {
+            this.gsp -= acc;
+            if (this.gsp < -top) this.gsp = -top;
+          }
+          this.facing = -1;
+        } else if (input.right) {
+          if (this.gsp < 0) {
+            this.gsp += PHYS.DEC;
+            if (this.gsp <= -4.0) {
+              this.skidding = true;
+              this.events.push('skid');
+            }
+            if (this.gsp >= 0) this.gsp = 0.5;
+          } else if (this.gsp < top) {
+            this.gsp += acc;
+            if (this.gsp > top) this.gsp = top;
+          }
+          this.facing = 1;
+        } else {
+          if (Math.abs(this.gsp) <= frc) {
+            this.gsp = 0;
+          } else {
+            this.gsp -= Math.sign(this.gsp) * frc;
+          }
+        }
+
+        if (input.down && Math.abs(this.gsp) >= PHYS.ROLL_MIN_START) {
+          this.rolling = true;
+          this.setRollingHitbox(true);
+          this.events.push('roll');
+        }
+      }
+    } else if (this.rolling) {
+      if (Math.abs(this.gsp) <= PHYS.ROLL_FRC) {
+        this.gsp = 0;
+      } else {
+        this.gsp -= Math.sign(this.gsp) * PHYS.ROLL_FRC;
+      }
+    }
+
+    if (this.rolling && Math.abs(this.gsp) < PHYS.ROLL_MIN_KEEP) {
+      this.rolling = false;
+      this.setStandingHitbox(true);
+    }
+
+    if (this.gsp > PHYS.MAX_SPEED) this.gsp = PHYS.MAX_SPEED;
+    if (this.gsp < -PHYS.MAX_SPEED) this.gsp = -PHYS.MAX_SPEED;
+
+    // 6-9. High-speed Sub-Stepped Ground Movement (bulletproof 360° loops even with Speed Shoes at 16px/f!)
+    if (this.standingOnObject) {
+      this.xsp = this.gsp;
+      this.ysp = 0;
+      this.x += this.xsp;
+      this.standingOnObject = false;
+      this.angle = 0;
+      this.mode = CollisionMode.FLOOR;
+    } else {
+      const subSteps = Math.max(1, Math.min(3, Math.ceil(Math.abs(this.gsp) / 5.5)));
+      for (let s = 0; s < subSteps; s++) {
+        const subRad = byteAngleToRad(this.angle);
+        this.xsp = this.gsp * Math.cos(subRad);
+        this.ysp = this.gsp * -Math.sin(subRad);
+
+        const stepXsp = this.xsp / subSteps;
+        const stepYsp = this.ysp / subSteps;
+        const subPrevX = this.x;
+
+        this.checkGroundWalls(terrain, stepXsp);
+        this.x += this.xsp / subSteps;
+        this.y += stepYsp;
+
+        this.checkPlaneSwitchers(subPrevX, terrain);
+        this.snapToGround(terrain);
+        if (!this.grounded) break;
+      }
+    }
+
+    // 10. Sonic 3 & Knuckles Edge Balance detection
+    if (
+      this.grounded &&
+      !this.standingOnObject &&
+      this.mode === CollisionMode.FLOOR &&
+      Math.abs(this.gsp) < 0.05 &&
+      !this.crouching &&
+      !this.lookingUp &&
+      !this.spindashing &&
+      !this.rolling
+    ) {
+      const centerFloor = terrain.castSensor(this.x, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+      if (!centerFloor.found || centerFloor.distance > 12) {
+        const leftFloor = terrain.castSensor(this.x - this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+        const rightFloor = terrain.castSensor(this.x + this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+        const leftOff = !leftFloor.found || leftFloor.distance > 12;
+        const rightOff = !rightFloor.found || rightFloor.distance > 12;
+        if (rightOff && !leftOff) {
+          this.facing = 1;
+          const innerCheck = terrain.castSensor(this.x - 4, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+          this.balancing = !innerCheck.found || innerCheck.distance > 12 ? 2 : 1;
+        } else if (leftOff && !rightOff) {
+          this.facing = -1;
+          const innerCheck = terrain.castSensor(this.x + 4, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+          this.balancing = !innerCheck.found || innerCheck.distance > 12 ? 2 : 1;
+        }
+      }
+    }
+
+    // 11. Slip / Fall off steep slopes/walls/ceilings if too slow
+    if (this.grounded && this.controlLock === 0 && Math.abs(this.gsp) < PHYS.FALL_SPEED) {
+      const a = this.angle & 0xff;
+      if (a >= 46 && a <= 210) {
+        this.grounded = false;
+        this.mode = CollisionMode.FLOOR;
+        this.angle = 0;
+        this.controlLock = PHYS.CONTROL_LOCK_FRAMES;
+      } else if (a >= 33 && a <= 223) {
+        this.controlLock = PHYS.CONTROL_LOCK_FRAMES;
+      }
+    }
+  }
+
+  private hasCeilingClearance(terrain: TerrainMap): boolean {
+    if (this.mode !== CollisionMode.FLOOR) return true;
+    const c = terrain.castSensor(this.x - this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
+    const d = terrain.castSensor(this.x + this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
+    const minDist = Math.min(c.found ? c.distance : 32, d.found ? d.distance : 32);
+    return minDist >= 6;
+  }
+
+  private checkGroundWalls(terrain: TerrainMap, stepXsp: number): void {
+    // Only check horizontal push walls when in FLOOR mode and flat/shallow
+    if (this.mode !== CollisionMode.FLOOR) return;
+    if (this.angle > 16 && this.angle < 240) return;
+
+    const pushY = this.y + (this.angle === 0 && !this.rolling ? 8 : 0);
+    const isCardinalWall = (ang: number) => ang === 0 || ang === 64 || ang === 128 || ang === 192;
+
+    if (this.gsp > 0) {
+      const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS + stepXsp, pushY, SensorDir.RIGHT, this.layer, true);
+      this.debugSensors.push({
+        x1: this.x,
+        y1: pushY,
+        x2: this.x + PHYS.PUSH_RADIUS,
+        y2: pushY,
+        color: '#ff4444',
+      });
+      // Only stop on true vertical cardinal walls — NEVER snag on sloped/curved loop entries!
+      if (f.found && f.distance < 0 && isCardinalWall(f.angle)) {
+        this.x += f.distance;
+        this.gsp = 0;
+        this.xsp = 0;
+        this.pushing = true;
+      }
+    } else if (this.gsp < 0) {
+      const e = terrain.castSensor(this.x - PHYS.PUSH_RADIUS + stepXsp, pushY, SensorDir.LEFT, this.layer, true);
+      this.debugSensors.push({
+        x1: this.x,
+        y1: pushY,
+        x2: this.x - PHYS.PUSH_RADIUS,
+        y2: pushY,
+        color: '#ff4444',
+      });
+      if (e.found && e.distance < 0 && isCardinalWall(e.angle)) {
+        this.x -= e.distance;
+        this.gsp = 0;
+        this.xsp = 0;
+        this.pushing = true;
+      }
+    }
+  }
+
+  private snapToGround(terrain: TerrainMap): void {
+    const w = this.widthRadius;
+    const h = this.heightRadius;
+
+    let resA: SensorResult;
+    let resB: SensorResult;
+
+    if (this.mode === CollisionMode.FLOOR) {
+      resA = terrain.castSensor(this.x - w, this.y + h, SensorDir.DOWN, this.layer, false);
+      resB = terrain.castSensor(this.x + w, this.y + h, SensorDir.DOWN, this.layer, false);
+      this.debugSensors.push(
+        { x1: this.x - w, y1: this.y, x2: this.x - w, y2: this.y + h, color: '#00ff66' },
+        { x1: this.x + w, y1: this.y, x2: this.x + w, y2: this.y + h, color: '#00ccff' }
+      );
+    } else if (this.mode === CollisionMode.RIGHT_WALL) {
+      resA = terrain.castSensor(this.x + h, this.y + w, SensorDir.RIGHT, this.layer, true);
+      resB = terrain.castSensor(this.x + h, this.y - w, SensorDir.RIGHT, this.layer, true);
+      this.debugSensors.push(
+        { x1: this.x, y1: this.y + w, x2: this.x + h, y2: this.y + w, color: '#00ff66' },
+        { x1: this.x, y1: this.y - w, x2: this.x + h, y2: this.y - w, color: '#00ccff' }
+      );
+    } else if (this.mode === CollisionMode.CEILING) {
+      resA = terrain.castSensor(this.x + w, this.y - h, SensorDir.UP, this.layer, true);
+      resB = terrain.castSensor(this.x - w, this.y - h, SensorDir.UP, this.layer, true);
+      this.debugSensors.push(
+        { x1: this.x + w, y1: this.y, x2: this.x + w, y2: this.y - h, color: '#00ff66' },
+        { x1: this.x - w, y1: this.y, x2: this.x - w, y2: this.y - h, color: '#00ccff' }
+      );
+    } else {
+      resA = terrain.castSensor(this.x - h, this.y - w, SensorDir.LEFT, this.layer, true);
+      resB = terrain.castSensor(this.x - h, this.y + w, SensorDir.LEFT, this.layer, true);
+      this.debugSensors.push(
+        { x1: this.x, y1: this.y - w, x2: this.x - h, y2: this.y - w, color: '#00ff66' },
+        { x1: this.x, y1: this.y + w, x2: this.x - h, y2: this.y + w, color: '#00ccff' }
+      );
+    }
+
+    const win =
+      resA.found && (!resB.found || resA.distance <= resB.distance)
+        ? resA
+        : resB.found
+          ? resB
+          : null;
+
+    const maxSnap = Math.min(Math.floor(Math.abs(this.gsp)) + 5, 14);
+    if (!win || win.distance > maxSnap || win.distance < -14) {
+      this.grounded = false;
+      this.mode = CollisionMode.FLOOR;
+      this.angle = 0;
+      return;
+    }
+
+    if (this.mode === CollisionMode.FLOOR) {
+      this.y += win.distance;
+    } else if (this.mode === CollisionMode.RIGHT_WALL) {
+      this.x += win.distance;
+    } else if (this.mode === CollisionMode.CEILING) {
+      this.y -= win.distance;
+    } else {
+      this.x -= win.distance;
+    }
+
+    this.angle = win.angle;
+    this.mode = angleToMode(this.angle);
+  }
+
+  private stepAirborne(input: InputState, terrain: TerrainMap): void {
+    const hasShoes = this.speedShoesTimer > 0;
+    const waterMul = this.underwater ? 0.5 : 1.0;
+    const airAcc = (this.isSuper ? PHYS.AIR_ACC_SUPER : hasShoes ? PHYS.AIR_ACC_SHOES : PHYS.AIR_ACC) * waterMul;
+    const top = (this.isSuper ? PHYS.TOP_SUPER : hasShoes ? PHYS.TOP_SHOES : PHYS.TOP) * waterMul;
+
+    // 1. Variable jump height cut
+    const jmpRelease = this.underwater ? PHYS.UNDERWATER_JMP_RELEASE : PHYS.JMP_RELEASE;
+    if (this.jumping && !input.jumpHeld && this.ysp < jmpRelease) {
+      this.ysp = jmpRelease;
+    }
+
+    // 2. Character-specific mid-air abilities!
+    if (this.jumping && input.jumpPressed && !this.hurt) {
+      if (this.character === 'tails' && !this.flying) {
+        // TAILS HELICOPTER FLIGHT (1:1 Sonic 3 & Knuckles!)
+        this.flying = true;
+        this.flyTimer = 480; // 8 seconds
+        this.flyTired = false;
+        this.flySfxTick = 0;
+        this.jumping = false;
+        this.rolling = false;
+        this.setStandingHitbox(true);
+        this.ysp = Math.min(this.ysp, -0.8);
+        this.events.push('flight');
+      } else if (this.character === 'knuckles' && !this.gliding && !this.glideFalling) {
+        // KNUCKLES GLIDE (1:1 Sonic 3 & Knuckles!)
+        this.gliding = true;
+        this.glideSpeed = 4.0;
+        this.jumping = false;
+        this.rolling = false;
+        this.setStandingHitbox(false);
+        this.ysp = Math.max(0, this.ysp);
+        this.xsp = this.facing * this.glideSpeed;
+      } else if (this.character === 'sonic' && !this.shieldUsed) {
+        // SONIC INSTA-SHIELD / ELEMENTAL SHIELD ACTIONS!
+        this.shieldUsed = true;
+        if (this.shield === 'flame') {
+          this.xsp = PHYS.FLAME_DASH_SPEED * this.facing;
+          this.ysp = 0;
+          this.flameDashTimer = 20;
+          this.cameraLagTimer = 16;
+          this.events.push('flame_dash');
+        } else if (this.shield === 'bubble') {
+          this.xsp = 0;
+          this.ysp = PHYS.BUBBLE_DROP_SPEED;
+          this.bubbleDropping = true;
+          this.events.push('bubble_bounce');
+        } else if (this.shield === 'lightning') {
+          this.ysp = PHYS.LIGHTNING_JUMP_SPEED;
+          this.jumping = false;
+          this.events.push('lightning_jump');
+        } else {
+          this.instaShieldTimer = PHYS.INSTA_SHIELD_FRAMES;
+          this.events.push('insta_shield');
+          if (this.dropDashEnabled) {
+            this.dropDashCharge = 1;
+          }
+        }
+      }
+    }
+
+    // 2a. Sonic Mania Drop Dash mid-air charging (hold Jump after pressing Jump mid-air!)
+    if (this.character === 'sonic' && this.dropDashEnabled && this.dropDashCharge > 0 && !this.hurt) {
+      if (input.jumpHeld && this.jumping) {
+        if (this.dropDashCharge < PHYS.DROP_DASH_CHARGE_FRAMES) {
+          this.dropDashCharge++;
+          if (this.dropDashCharge >= PHYS.DROP_DASH_CHARGE_FRAMES) {
+            this.dropDashReady = true;
+          }
+        }
+      } else {
+        this.dropDashCharge = 0;
+        this.dropDashReady = false;
+      }
+    }
+
+    // 2b. Active Tails Flight physics
+    if (this.flying) {
+      if (this.flyTimer > 0) {
+        this.flyTimer--;
+        if (this.flyTimer <= 0) {
+          this.flyTired = true;
+        } else if (input.jumpPressed) {
+          this.ysp = Math.max(-2.4, this.ysp - 1.35);
+        }
+      } else {
+        this.flyTired = true;
+      }
+      this.flySfxTick++;
+      if (this.flySfxTick >= 16) {
+        this.flySfxTick = 0;
+        this.events.push(this.flyTired ? 'flight_tired' : 'flight');
+      }
+    }
+
+    // 2c. Active Knuckles Glide physics
+    if (this.gliding) {
+      if (!input.jumpHeld) {
+        this.gliding = false;
+        this.glideFalling = true;
+        this.xsp *= 0.25;
+      } else {
+        // Turn in mid-air
+        if (input.left && this.facing === 1) {
+          this.facing = -1;
+          this.glideSpeed = Math.max(2.0, this.glideSpeed * 0.5);
+        } else if (input.right && this.facing === -1) {
+          this.facing = 1;
+          this.glideSpeed = Math.max(2.0, this.glideSpeed * 0.5);
+        }
+        this.glideSpeed = Math.min(12.0, this.glideSpeed + 0.03125);
+        this.xsp = this.facing * this.glideSpeed;
+        // Stabilize vertical glide sink at +0.5 px/frame
+        if (this.ysp < 0.5) this.ysp = Math.min(0.5, this.ysp + 0.125);
+        else if (this.ysp > 0.5) this.ysp = Math.max(0.5, this.ysp - 0.125);
+      }
+    }
+
+    // 3. Horizontal air control
+    if (!this.hurt && !this.bubbleDropping && !this.gliding) {
+      if (input.left) {
+        this.facing = -1;
+        if (this.xsp > -top) {
+          this.xsp -= airAcc;
+          if (this.xsp < -top) this.xsp = -top;
+        }
+      } else if (input.right) {
+        this.facing = 1;
+        if (this.xsp < top) {
+          this.xsp += airAcc;
+          if (this.xsp > top) this.xsp = top;
+        }
+      }
+    }
+
+    // 4. Air drag
+    if (!this.flying && !this.gliding && this.ysp < 0 && this.ysp > -4 && Math.abs(this.xsp) >= 0.125) {
+      this.xsp -= Math.trunc(this.xsp / 0.125) / 256;
+    }
+
+    // 5. Move
+    this.x += this.xsp;
+    this.y += this.ysp;
+
+    // 6. Gravity
+    if (this.flying) {
+      this.ysp += this.flyTired ? 0.09375 : this.ysp < 0 ? 0.046875 : 0.055;
+      if (this.ysp > 2.0) this.ysp = 2.0;
+    } else if (!this.gliding) {
+      const grv = this.underwater ? PHYS.UNDERWATER_GRV : this.hurt ? PHYS.HURT_GRV : PHYS.GRV;
+      this.ysp += grv;
+      if (this.ysp > PHYS.MAX_SPEED) this.ysp = PHYS.MAX_SPEED;
+    }
+
+    // 7. Airborne collision resolution
+    if (this.xsp < 0) {
+      const e = terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true);
+      if (e.found && e.distance < 0) {
+        this.x -= e.distance;
+        // Knuckles Wall Grab!
+        if (this.gliding && (e.angle === 0 || e.angle === 192 || e.angle === 64)) {
+          this.gliding = false;
+          this.climbing = true;
+          this.climbDir = -1;
+          this.xsp = 0;
+          this.ysp = 0;
+          this.events.push('grab');
+          return;
+        }
+        this.xsp = 0;
+      }
+    } else if (this.xsp > 0) {
+      const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true);
+      if (f.found && f.distance < 0) {
+        this.x += f.distance;
+        // Knuckles Wall Grab!
+        if (this.gliding && (f.angle === 0 || f.angle === 64 || f.angle === 192)) {
+          this.gliding = false;
+          this.climbing = true;
+          this.climbDir = 1;
+          this.xsp = 0;
+          this.ysp = 0;
+          this.events.push('grab');
+          return;
+        }
+        this.xsp = 0;
+      }
+    }
+
+    // Ceiling check
+    if (this.ysp < 0) {
+      const c = terrain.castSensor(this.x - this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
+      const d = terrain.castSensor(this.x + this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
+      const winCeil = c.found && (!d.found || c.distance <= d.distance) ? c : d.found ? d : null;
+      if (winCeil && winCeil.distance < 0) {
+        this.y -= winCeil.distance;
+        const a = winCeil.angle & 0xff;
+        if (!this.hurt && !this.flying && ((a >= 64 && a <= 96) || (a >= 160 && a <= 192))) {
+          this.grounded = true;
+          this.jumping = false;
+          this.springing = false;
+          this.angle = a;
+          this.mode = angleToMode(a);
+          this.gsp = a < 128 ? -this.ysp : this.ysp;
+          return;
+        }
+        this.ysp = 0;
+      }
+    }
+
+    // Floor check
+    if (this.ysp >= 0) {
+      const a = terrain.castSensor(this.x - this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+      const b = terrain.castSensor(this.x + this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+      const winFloor = a.found && (!b.found || a.distance <= b.distance) ? a : b.found ? b : null;
+
+      const minEmbed = winFloor?.isTopOnly ? -(this.ysp + 8) : -64;
+      if (winFloor && winFloor.distance <= 0 && winFloor.distance >= minEmbed) {
+        this.y += winFloor.distance;
+
+        if (this.bubbleDropping) {
+          this.bubbleDropping = false;
+          this.bubbleBounceTimer = 14;
+          this.shieldUsed = false;
+          this.ysp = PHYS.BUBBLE_BOUNCE_SPEED;
+          this.jumping = true;
+          this.events.push('bubble_bounce');
+          return;
+        }
+
+        if (this.hurt) {
+          this.hurt = false;
+          this.invulnTimer = PHYS.HURT_INVULN_FRAMES;
+          this.xsp = 0;
+          this.gsp = 0;
+          this.dropDashCharge = 0;
+          this.dropDashReady = false;
+        } else if (this.dropDashReady) {
+          this.ysp = 0;
+          this.grounded = true;
+          this.jumping = false;
+          this.springing = false;
+          this.flameDashTimer = 0;
+          this.angle = winFloor.angle;
+          this.mode = angleToMode(this.angle);
+          this.triggerDropDashRelease();
+          return;
+        } else if (this.gliding) {
+          this.gliding = false;
+          this.glideSliding = true;
+          this.gsp = this.xsp;
+          this.events.push('slide');
+        } else {
+          const ang = winFloor.angle & 0xff;
+          if (ang <= 23 || ang >= 232) {
+            this.gsp = this.xsp;
+          } else if (ang <= 45 || ang >= 210) {
+            this.gsp = Math.abs(this.xsp) > this.ysp ? this.xsp : this.ysp * 0.5 * (ang < 128 ? -1 : 1);
+          } else {
+            this.gsp = Math.abs(this.xsp) > this.ysp ? this.xsp : this.ysp * (ang < 128 ? -1 : 1);
+          }
+        }
+
+        this.ysp = 0;
+        this.grounded = true;
+        this.jumping = false;
+        this.springing = false;
+        this.flying = false;
+        this.flyTired = false;
+        this.glideFalling = false;
+        this.flameDashTimer = 0;
+        this.angle = winFloor.angle;
+        this.mode = angleToMode(this.angle);
+
+        if (this.rolling) {
+          this.rolling = false;
+          this.setStandingHitbox(true);
+        }
+      }
+    }
+  }
+}

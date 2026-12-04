@@ -9,15 +9,16 @@
 
 const char* level_get_zone_name(int zone_id) {
     switch (zone_id) {
-        case ZONE_1_GREEN_COAST:     return "Green Coast Zone";
-        case ZONE_2_NEON_METRO:      return "Neon Metro Zone";
-        case ZONE_3_MARBLE_RUINS:    return "Marble Ruins Zone";
-        case ZONE_4_HYDRO_CAVERN:    return "Hydro Cavern Zone";
-        case ZONE_5_CASINO_CARNIVAL: return "Casino Carnival Zone";
-        case ZONE_6_SKY_SANCTUARY:   return "Sky Sanctuary Zone";
-        case ZONE_7_MAGMA_FOUNDRY:   return "Magma Foundry Zone";
-        case ZONE_8_CYBER_FORTRESS:  return "Cyber Fortress Zone";
-        default:                     return "Unknown Zone";
+        case ZONE_1_INDUSTRIAL_LIGHT: return "Industrial Light Zone";
+        case ZONE_2_GREEN_COAST:      return "Green Coast Zone";
+        case ZONE_3_NEON_METRO:       return "Neon Metro Zone";
+        case ZONE_4_MARBLE_RUINS:     return "Marble Ruins Zone";
+        case ZONE_5_HYDRO_CAVERN:     return "Hydro Cavern Zone";
+        case ZONE_6_CASINO_CARNIVAL:  return "Casino Carnival Zone";
+        case ZONE_7_SKY_SANCTUARY:    return "Sky Sanctuary Zone";
+        case ZONE_8_MAGMA_FOUNDRY:    return "Magma Foundry Zone";
+        case ZONE_9_CYBER_FORTRESS:   return "Cyber Fortress Zone";
+        default:                      return "Unknown Zone";
     }
 }
 
@@ -52,6 +53,183 @@ static void add_starpost(Level *lvl, float x, float y) {
     starpost_add(&lvl->starposts, x, y);
 }
 
+static void level_build_industrial_light(Level *lvl) {
+    float floor_y = 420.0f;
+    lvl->start_x = 120.0f;
+    lvl->start_y = floor_y - PLAYER_HALF_HEIGHT;
+    lvl->spawn_x = lvl->start_x;
+    lvl->spawn_y = lvl->start_y;
+    lvl->length = 14800.0f;
+    lvl->terrain.default_floor_y = floor_y;
+
+    terrain_add_wall(&lvl->terrain, -500.0f, 40.0f, floor_y, -1, 0);
+    terrain_add_wall(&lvl->terrain, 14900.0f, 40.0f, floor_y, 1, 0);
+
+    lvl->goal_post.x = 14400.0f;
+    lvl->goal_post.y = floor_y;
+    lvl->goal_post.triggered = false;
+    lvl->goal_post.spin_timer = 0.0f;
+    lvl->goal_post.angle = 0.0f;
+    lvl->goal_post.show_sonic = false;
+
+    add_starpost(lvl, 4800.0f, floor_y);
+    add_starpost(lvl, 10000.0f, floor_y);
+
+    // =========================================================================
+    // SECTION 1: ATRIUM LAUNCH, PHOTONIC DIP & 360° LOOP (0 - 4800 px)
+    // =========================================================================
+    terrain_add_segment(&lvl->terrain, -500.0f, floor_y, 700.0f, floor_y, 0);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 220.0f + (float)i * 50.0f, floor_y - 25.0f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_ARMOR,   280.0f, floor_y, 1.0f, 0.0f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_DATA_MONITOR, 520.0f, floor_y, 1.0f, 0.8f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 360.0f, 150.0f, floor_y, 120.0f, false, 0.0f);
+
+    // Photonic Accelerator Dip (700 - 1550 px)
+    float dip_y = floor_y + 100.0f;
+    terrain_add_segment(&lvl->terrain, 700.0f, floor_y, 980.0f, dip_y, 0);
+    terrain_add_segment(&lvl->terrain, 980.0f, dip_y, 1300.0f, dip_y, 0);
+    terrain_add_segment(&lvl->terrain, 1300.0f, dip_y, 1550.0f, floor_y, 0);
+    for (int i = 0; i < 6; i++) add_ring(lvl, 1010.0f + (float)i * 44.0f, dip_y - 25.0f);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 1140.0f, dip_y, 96.0f, 1);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_UV_POD, 1050.0f, dip_y, 0.9f, 0.3f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_UV_POD, 1230.0f, dip_y, 0.9f, 1.7f);
+
+    // 360° Photonic Loop (center x = 2150)
+    float loop_cx = 2150.0f;
+    float loop_r  = 128.0f;
+    float loop_cy = floor_y - loop_r;
+    float up_start = loop_cx - loop_r - 40.0f;
+    float up_end   = loop_cx + loop_r + 40.0f;
+    terrain_add_segment(&lvl->terrain, 1550.0f, floor_y, up_start, floor_y, 0);
+    terrain_set_loop(&lvl->terrain, loop_cx, loop_cy, loop_r);
+    terrain_add_segment(&lvl->terrain, up_start, floor_y, up_end, floor_y, 0);
+    terrain_add_segment(&lvl->terrain, up_end, floor_y, 2750.0f, floor_y, 0);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_TORUS, 1760.0f, floor_y, 1.0f, 0.5f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 1760.0f, 150.0f, floor_y, 110.0f, false, 1.0f);
+
+    float r_ring = loop_r - 24.0f;
+    float angs[6] = { 45.0f, 90.0f, 150.0f, 210.0f, 270.0f, 315.0f };
+    for (int i = 0; i < 6; i++) {
+        add_ring(lvl, loop_cx + r_ring * sonic_sin(angs[i]), loop_cy + r_ring * sonic_cos(angs[i]));
+    }
+
+    // Multi-Tier Holo-Catwalk Lab (2750 - 4800 px)
+    terrain_add_segment(&lvl->terrain, 2750.0f, floor_y, 4800.0f, floor_y, 0);
+    add_spring(lvl, 2840.0f, floor_y, SPRING_YELLOW_UP);
+    terrain_add_platform(&lvl->terrain, 2920.0f, floor_y - 130.0f, 3680.0f, floor_y - 130.0f, 0, true, SURFACE_SOLID);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 3680.0f, 4360.0f, floor_y - 130.0f, floor_y, false, false, 0.0f);
+    for (int i = 0; i < 10; i++) add_ring(lvl, 3000.0f + (float)i * 125.0f, floor_y - 155.0f);
+    add_spike(lvl, 3450.0f, floor_y - 16.0f, 64.0f, 16.0f, SPIKE_UP);
+    for (int i = 0; i < 6; i++) add_ring(lvl, 3780.0f + (float)i * 52.0f, floor_y - 25.0f);
+
+    // Stark Arc-Reactor Bumpers + UV Boost Exit
+    add_bumper(lvl, 3300.0f, floor_y - 185.0f, 20.0f);
+    add_bumper(lvl, 3520.0f, floor_y - 215.0f, 20.0f);
+    add_bumper(lvl, 3740.0f, floor_y - 185.0f, 20.0f);
+    add_bumper(lvl, 4050.0f, floor_y - 65.0f,  20.0f);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 4460.0f, floor_y, 88.0f, 1);
+
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_ARMOR,   3150.0f, floor_y, 0.9f, 1.2f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_GANTRY_CRANE, 3550.0f, 110.0f, 1.0f, 0.4f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_TORUS,   4000.0f, floor_y - 130.0f, 0.85f, 1.6f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_DATA_MONITOR, 4600.0f, floor_y, 1.0f, 2.0f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 3150.0f, 150.0f, floor_y, 115.0f, false, 0.2f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 4150.0f, 150.0f, floor_y, 115.0f, false, 1.3f);
+
+    // =========================================================================
+    // SECTION 2: HOLO-BRIDGE GAUNTLET & UV LASER SECURITY (4800 - 10000 px)
+    // =========================================================================
+    terrain_add_segment(&lvl->terrain, 4800.0f, floor_y, 5250.0f, floor_y, 0);
+    terrain_add_segment(&lvl->terrain, 5250.0f, floor_y, 5600.0f, floor_y - 90.0f, 0);
+    terrain_add_segment(&lvl->terrain, 5600.0f, floor_y - 90.0f, 6200.0f, floor_y - 90.0f, 0);
+    terrain_add_segment(&lvl->terrain, 6200.0f, floor_y - 90.0f, 6550.0f, floor_y, 0);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 5660.0f + (float)i * 65.0f, floor_y - 115.0f);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 5760.0f, floor_y - 90.0f, 88.0f, 1);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_UV_POD,     5000.0f, floor_y, 1.0f, 0.5f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_ARMOR, 5960.0f, floor_y - 90.0f, 0.95f, 2.1f);
+
+    // Phasing Holographic Bridge Gauntlet (High) vs. UV Laser Security Wing (Low)
+    terrain_add_segment(&lvl->terrain, 6550.0f, floor_y, 10000.0f, floor_y, 0);
+    add_spring(lvl, 6720.0f, floor_y, SPRING_RED_UP);
+
+    // Low route timed UV laser containment gates
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 7300.0f, 250.0f, floor_y, 40.0f, true, 0.0f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 7850.0f, 250.0f, floor_y, 40.0f, true, 1.8f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 8450.0f, 250.0f, floor_y, 40.0f, true, 0.9f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 9100.0f, 250.0f, floor_y, 40.0f, true, 2.4f);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 9450.0f, floor_y, 96.0f, 1);
+
+    // High route: Landing catwalk -> 3 Phasing Holo-Platforms -> Reactor Terrace -> Static Holo Exit
+    terrain_add_platform(&lvl->terrain, 6840.0f, floor_y - 150.0f, 7200.0f, floor_y - 150.0f, 0, true, SURFACE_SOLID);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 7240.0f, 7580.0f, floor_y - 150.0f, floor_y, true, false, 0.0f);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 7640.0f, 7980.0f, floor_y - 170.0f, floor_y, true, true,  1.6f);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 8040.0f, 8380.0f, floor_y - 150.0f, floor_y, true, false, 0.8f);
+    terrain_add_platform(&lvl->terrain, 8420.0f, floor_y - 150.0f, 9250.0f, floor_y - 150.0f, 0, true, SURFACE_SOLID);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 9250.0f, 9600.0f, floor_y - 150.0f, floor_y, false, true, 0.0f);
+
+    for (int i = 0; i < 12; i++) add_ring(lvl, 7300.0f + (float)i * 180.0f, floor_y - 195.0f);
+    add_bumper(lvl, 8650.0f, floor_y - 220.0f, 20.0f);
+    add_bumper(lvl, 8850.0f, floor_y - 245.0f, 22.0f);
+    add_bumper(lvl, 9050.0f, floor_y - 220.0f, 20.0f);
+
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_DATA_MONITOR, 6950.0f, floor_y, 1.0f, 0.5f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_GANTRY_CRANE, 7500.0f, 95.0f, 1.0f, 1.2f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_TORUS,   8850.0f, floor_y - 150.0f, 1.0f, 0.2f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_ARMOR,   9750.0f, floor_y, 1.0f, 1.4f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 6950.0f, 140.0f, floor_y, 115.0f, false, 0.4f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 8800.0f, 100.0f, floor_y - 150.0f, 110.0f, false, 1.5f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 9700.0f, 150.0f, floor_y, 115.0f, false, 0.7f);
+
+    // =========================================================================
+    // SECTION 3: UV CURING VALLEY & TRIPLE-TIER STARK CORE CLIMAX (10000 - 14800)
+    // =========================================================================
+    float chasm_y = floor_y + 110.0f;
+    terrain_add_segment(&lvl->terrain, 10000.0f, floor_y, 10350.0f, floor_y, 0);
+    terrain_add_segment(&lvl->terrain, 10350.0f, floor_y, 10650.0f, chasm_y, 0);
+    terrain_add_segment(&lvl->terrain, 10650.0f, chasm_y, 11150.0f, chasm_y, 0);
+    terrain_add_segment(&lvl->terrain, 11150.0f, chasm_y, 11500.0f, floor_y, 0);
+    for (int i = 0; i < 6; i++) add_ring(lvl, 10680.0f + (float)i * 62.0f, chasm_y - 25.0f);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 10850.0f, chasm_y, 104.0f, 1);
+    add_spring(lvl, 11080.0f, chasm_y, SPRING_RED_RIGHT);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_UV_POD, 10720.0f, chasm_y, 1.0f, 0.1f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_UV_POD, 11040.0f, chasm_y, 1.0f, 1.5f);
+
+    // Triple-Tier Holo-Deck Climax (11500 - 13600 px)
+    terrain_add_segment(&lvl->terrain, 11500.0f, floor_y, 13600.0f, floor_y, 0);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 12150.0f, 300.0f, floor_y, 40.0f, true, 0.5f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 12850.0f, 300.0f, floor_y, 40.0f, true, 2.0f);
+    add_spike(lvl, 12480.0f, floor_y - 16.0f, 64.0f, 16.0f, SPIKE_UP);
+    for (int i = 0; i < 6; i++) add_ring(lvl, 13100.0f + (float)i * 60.0f, floor_y - 25.0f);
+
+    // Tier 1: Mid Titanium Catwalk (y = floor_y - 120)
+    add_spring(lvl, 11650.0f, floor_y, SPRING_YELLOW_UP);
+    terrain_add_platform(&lvl->terrain, 11740.0f, floor_y - 120.0f, 13350.0f, floor_y - 120.0f, 0, true, SURFACE_SOLID);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 12400.0f, floor_y - 120.0f, 88.0f, 1);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_ARMOR,   12000.0f, floor_y - 120.0f, 0.85f, 0.8f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_DATA_MONITOR, 12900.0f, floor_y - 120.0f, 0.9f, 1.9f);
+
+    // Tier 2: Top Holo-Skyline (y = floor_y - 235)
+    add_spring(lvl, 11850.0f, floor_y - 120.0f, SPRING_RED_UP);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 11950.0f, 12350.0f, floor_y - 235.0f, floor_y - 120.0f, true,  false, 0.0f);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 12420.0f, 12780.0f, floor_y - 235.0f, floor_y - 120.0f, false, true,  0.0f);
+    lab_gimmicks_add_holo_platform(&lvl->lab_gimmicks, &lvl->terrain, 12850.0f, 13250.0f, floor_y - 235.0f, floor_y - 120.0f, true,  true,  1.4f);
+    for (int i = 0; i < 8; i++) add_ring(lvl, 12020.0f + (float)i * 165.0f, floor_y - 260.0f);
+    add_bumper(lvl, 12520.0f, floor_y - 295.0f, 18.0f);
+    add_bumper(lvl, 12620.0f, floor_y - 320.0f, 20.0f);
+    add_bumper(lvl, 12720.0f, floor_y - 295.0f, 18.0f);
+
+    // Final UV Hyper-Runway & Goal Post (13600 - 14900 px)
+    terrain_add_segment(&lvl->terrain, 13600.0f, floor_y, 14900.0f, floor_y, 0);
+    lab_gimmicks_add_uv_boost(&lvl->lab_gimmicks, 13750.0f, floor_y, 96.0f, 1);
+    for (int i = 0; i < 10; i++) add_ring(lvl, 13860.0f + (float)i * 48.0f, floor_y - 25.0f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 13850.0f, 150.0f, floor_y, 115.0f, false, 0.0f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 14150.0f, 150.0f, floor_y, 115.0f, false, 1.0f);
+    lab_gimmicks_add_uv_lamp(&lvl->lab_gimmicks, 14400.0f, 150.0f, floor_y, 115.0f, false, 2.0f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_TORUS,   14050.0f, floor_y, 1.05f, 0.3f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_HOLO_ARMOR,   14250.0f, floor_y, 1.0f, 1.6f);
+    lab_gimmicks_add_prop(&lvl->lab_gimmicks, PROP_GANTRY_CRANE, 14400.0f, 110.0f, 1.0f, 0.9f);
+}
+
 void level_init(Level *lvl, int zone_id) {
     if (!lvl) return;
     if (zone_id < 0 || zone_id >= ZONE_COUNT) zone_id = 0;
@@ -69,14 +247,21 @@ void level_init(Level *lvl, int zone_id) {
 
     terrain_clear(&lvl->terrain);
     objects_init_lists(&lvl->springs, &lvl->spikes, &lvl->starposts, &lvl->popups);
+    lab_gimmicks_init(&lvl->lab_gimmicks);
+
+    if (zone_id == ZONE_1_INDUSTRIAL_LIGHT) {
+        level_build_industrial_light(lvl);
+        enemies_init_for_zone(&lvl->enemies, zone_id);
+        return;
+    }
 
     float floor_y = 420.0f;
-    if (zone_id == ZONE_1_GREEN_COAST) floor_y = 428.0f;
-    else if (zone_id == ZONE_3_MARBLE_RUINS) floor_y = 400.0f;
-    else if (zone_id == ZONE_5_CASINO_CARNIVAL) floor_y = 410.0f;
-    else if (zone_id == ZONE_6_SKY_SANCTUARY) floor_y = 360.0f;
-    else if (zone_id == ZONE_7_MAGMA_FOUNDRY) floor_y = 410.0f;
-    else if (zone_id == ZONE_8_CYBER_FORTRESS) floor_y = 410.0f;
+    if (zone_id == ZONE_2_GREEN_COAST) floor_y = 428.0f;
+    else if (zone_id == ZONE_4_MARBLE_RUINS) floor_y = 400.0f;
+    else if (zone_id == ZONE_6_CASINO_CARNIVAL) floor_y = 410.0f;
+    else if (zone_id == ZONE_7_SKY_SANCTUARY) floor_y = 360.0f;
+    else if (zone_id == ZONE_8_MAGMA_FOUNDRY) floor_y = 410.0f;
+    else if (zone_id == ZONE_9_CYBER_FORTRESS) floor_y = 410.0f;
 
     lvl->start_x = 100.0f;
     lvl->start_y = floor_y - PLAYER_HALF_HEIGHT;
@@ -192,7 +377,7 @@ void level_init(Level *lvl, int zone_id) {
     for (int i = 0; i < 10; i++) add_ring(lvl, 13450.0f + (float)i * 45.0f, floor_y - 25.0f);
 
     // SPECIAL ZONE FEATURES:
-    if (zone_id == ZONE_5_CASINO_CARNIVAL) {
+    if (zone_id == ZONE_6_CASINO_CARNIVAL) {
         // Pinball Bumpers
         add_bumper(lvl, 1150.0f, dip_y - 45.0f, 18.0f);
         add_bumper(lvl, 3400.0f, floor_y - 70.0f, 20.0f);
@@ -207,7 +392,7 @@ void level_init(Level *lvl, int zone_id) {
         add_bumper(lvl, 12000.0f, floor_y - 65.0f, 22.0f);
         add_bumper(lvl, 12200.0f, floor_y - 105.0f, 22.0f);
     }
-    else if (zone_id == ZONE_2_NEON_METRO || zone_id == ZONE_8_CYBER_FORTRESS) {
+    else if (zone_id == ZONE_3_NEON_METRO || zone_id == ZONE_9_CYBER_FORTRESS) {
         // Additional high-speed boosters
         add_spring(lvl, 2100.0f, floor_y, SPRING_RED_RIGHT);
         add_spring(lvl, 7100.0f, floor_y, SPRING_RED_RIGHT);
@@ -327,6 +512,7 @@ void level_update(Level *lvl, Player *player, float dt) {
     }
     level_update_rings(lvl, player);
     level_update_bumpers(lvl, player, dt);
+    lab_gimmicks_update(&lvl->lab_gimmicks, &lvl->terrain, player, lvl, dt);
     objects_update(&lvl->springs, &lvl->spikes, &lvl->starposts, &lvl->popups, player, lvl, dt);
     enemies_update(&lvl->enemies, player, lvl, dt);
     level_update_goal_post(lvl, player, dt);
@@ -377,10 +563,21 @@ void level_draw_rings(const Level *lvl) {
 
 void level_draw_bumpers(const Level *lvl) {
     if (!lvl) return;
+    Texture2D props_tex = lab_gimmicks_get_props_texture();
+    bool use_arc_reactor = (lvl->id == ZONE_1_INDUSTRIAL_LIGHT) && IsTextureReady(props_tex);
+
     for (int i = 0; i < lvl->bumper_count; i++) {
         const Bumper *b = &lvl->bumpers[i];
         bool flash = (b->hit_timer > 0.0f);
-        float r = b->radius + (flash ? 3.0f : 0.0f);
+        float r = b->radius + (flash ? 3.5f : 0.0f);
+
+        if (use_arc_reactor) {
+            DrawCircle((int)b->x, (int)b->y, r + 5.0f, Fade(flash ? WHITE : CLITERAL(Color){ 0, 232, 255, 255 }, flash ? 0.65f : 0.25f));
+            Rectangle src = { 256.0f, 0.0f, 128.0f, 128.0f };
+            Rectangle dst = { b->x - r, b->y - r, r * 2.0f, r * 2.0f };
+            DrawTexturePro(props_tex, src, dst, (Vector2){ 0, 0 }, 0.0f, flash ? CLITERAL(Color){ 210, 255, 255, 255 } : WHITE);
+            continue;
+        }
 
         Color outer = flash ? WHITE : CLITERAL(Color){ 255, 20, 140, 255 };
         Color mid   = flash ? YELLOW : CLITERAL(Color){ 220, 0, 100, 255 };
@@ -394,6 +591,16 @@ void level_draw_bumpers(const Level *lvl) {
         // Center star / symbol
         DrawCircle((int)b->x, (int)b->y, 3.0f, flash ? WHITE : RED);
     }
+}
+
+void level_draw_lab_props_bg(const Level *lvl) {
+    if (!lvl) return;
+    lab_gimmicks_draw_background_props(&lvl->lab_gimmicks);
+}
+
+void level_draw_lab_gimmicks_fg(const Level *lvl) {
+    if (!lvl) return;
+    lab_gimmicks_draw_foreground(&lvl->lab_gimmicks);
 }
 
 void level_draw_goal_post(const Level *lvl) {
@@ -457,40 +664,81 @@ void level_draw_goal_post(const Level *lvl) {
 void level_draw_hud(const Level *lvl, int fps, bool show_debug_panel, const Player *player, const BiomeData *biome) {
     if (!lvl) return;
 
-    int hud_x = 24;
-    int hud_y = 20;
+    int hud_x = 20;
+    int hud_y = 16;
 
-    DrawRectangle(hud_x - 8, hud_y - 6, 175, 78, Fade(BLACK, 0.70f));
-    DrawRectangleLines(hud_x - 8, hud_y - 6, 175, 78, CLITERAL(Color){ 60, 60, 90, 200 });
+    Color hud_bg   = CLITERAL(Color){ 11, 16, 33, 215 };
+    Color hud_cyan = CLITERAL(Color){ 0, 229, 255, 255 };
+    Color hud_gold = CLITERAL(Color){ 255, 209, 102, 255 };
+    Color hud_uv   = CLITERAL(Color){ 157, 78, 221, 255 };
 
-    DrawText("SCORE", hud_x, hud_y, 16, YELLOW);
+    // Top-left Sonic Mania beveled HUD box
+    DrawRectangle(hud_x - 6, hud_y - 4, 198, 80, hud_bg);
+    DrawRectangle(hud_x - 6, hud_y - 4, 4, 80, hud_cyan);
+    DrawRectangleLines(hud_x - 6, hud_y - 4, 198, 80, Fade(hud_cyan, 0.70f));
+
+    DrawText("SCORE", hud_x + 4, hud_y, 16, hud_gold);
     char buf[64];
     snprintf(buf, sizeof(buf), "%d", lvl->score);
-    DrawText(buf, hud_x + 68, hud_y, 16, WHITE);
+    DrawText(buf, hud_x + 74, hud_y, 16, WHITE);
 
-    int total_sec = (int)lvl->level_time;
-    int minutes = total_sec / 60;
-    int seconds = total_sec % 60;
-    DrawText("TIME", hud_x, hud_y + 24, 16, YELLOW);
-    snprintf(buf, sizeof(buf), "%d:%02d", minutes, seconds);
-    DrawText(buf, hud_x + 68, hud_y + 24, 16, WHITE);
+    int total_cs = (int)(lvl->level_time * 100.0f);
+    int minutes = total_cs / 6000;
+    int seconds = (total_cs / 100) % 60;
+    int centis  = total_cs % 100;
+    DrawText("TIME", hud_x + 4, hud_y + 24, 16, hud_gold);
+    snprintf(buf, sizeof(buf), "%d:%02d:%02d", minutes, seconds, centis);
+    DrawText(buf, hud_x + 74, hud_y + 24, 16, WHITE);
 
     bool ring_flash = (lvl->rings == 0) && (((int)(GetTime() * 4.0)) & 1);
-    Color ring_label_color = ring_flash ? RED : YELLOW;
-    DrawText("RINGS", hud_x, hud_y + 48, 16, ring_label_color);
+    Color ring_label_color = ring_flash ? RED : hud_gold;
+    DrawText("RINGS", hud_x + 4, hud_y + 48, 16, ring_label_color);
     snprintf(buf, sizeof(buf), "%d", lvl->rings);
-    DrawText(buf, hud_x + 68, hud_y + 48, 16, WHITE);
+    DrawText(buf, hud_x + 74, hud_y + 48, 16, ring_flash ? RED : WHITE);
 
-    int tag_w = 200;
-    int tag_x = 960 - tag_w - 20;
-    DrawRectangle(tag_x, 14, tag_w, 28, Fade(BLACK, 0.70f));
-    DrawRectangleLines(tag_x, 14, tag_w, 28, GOLD);
-    DrawText(lvl->name, tag_x + 10, 20, 14, YELLOW);
+    // Top-right Zone Badge & Mania Ability Indicators
+    char tag_buf[96];
+    if (lvl->id == ZONE_1_INDUSTRIAL_LIGHT) {
+        snprintf(tag_buf, sizeof(tag_buf), "INDUSTRIAL LIGHT - ACT 1");
+    } else {
+        snprintf(tag_buf, sizeof(tag_buf), "%s", lvl->name);
+    }
+    int tw = MeasureText(tag_buf, 13);
+    int tag_w = (tw + 24 > 218) ? tw + 24 : 218;
+    int tag_x = 960 - tag_w - 16;
+    DrawRectangle(tag_x, 14, tag_w, 28, hud_bg);
+    DrawRectangle(tag_x, 14, tag_w, 3, hud_cyan);
+    DrawRectangleLines(tag_x, 14, tag_w, 28, Fade(hud_gold, 0.85f));
+    DrawText(tag_buf, tag_x + 12, 21, 13, hud_gold);
+
+    if (player) {
+        int badge_y = 48;
+        if (player->dropdash_ready) {
+            DrawRectangle(960 - 160, badge_y, 144, 20, Fade(hud_cyan, 0.25f));
+            DrawRectangleLines(960 - 160, badge_y, 144, 20, hud_cyan);
+            DrawText("DROP DASH READY!", 960 - 152, badge_y + 4, 11, WHITE);
+            badge_y += 24;
+        }
+        if (player->uv_surge_timer > 0.0f) {
+            DrawRectangle(960 - 140, badge_y, 124, 20, Fade(hud_uv, 0.35f));
+            DrawRectangleLines(960 - 140, badge_y, 124, 20, CLITERAL(Color){ 210, 140, 255, 255 });
+            DrawText("UV SURGE ACTIVE", 960 - 131, badge_y + 4, 11, WHITE);
+        }
+    }
+
+    // Bottom-left Sonic Mania life badge (above control hint strip)
+    DrawRectangle(14, 476, 118, 28, hud_bg);
+    DrawRectangle(14, 476, 4, 28, hud_cyan);
+    DrawRectangleLines(14, 476, 118, 28, Fade(hud_gold, 0.75f));
+    DrawCircle(31, 490, 8.0f, CLITERAL(Color){ 0, 90, 240, 255 });
+    DrawCircle(34, 488, 3.0f, CLITERAL(Color){ 0, 229, 255, 255 });
+    DrawText("SONIC", 45, 480, 12, hud_cyan);
+    DrawText("x 3", 92, 484, 12, WHITE);
 
     if (show_debug_panel && player) {
         int dbg_x = 960 - 240;
-        int dbg_y = 52;
-        DrawRectangle(dbg_x, dbg_y, 225, 230, Fade(BLACK, 0.82f));
+        int dbg_y = 98;
+        DrawRectangle(dbg_x, dbg_y, 225, 230, Fade(BLACK, 0.85f));
         DrawRectangleLines(dbg_x, dbg_y, 225, 230, GOLD);
 
         DrawText("--- TELEMETRY DEBUG ---", dbg_x + 12, dbg_y + 8, 12, YELLOW);

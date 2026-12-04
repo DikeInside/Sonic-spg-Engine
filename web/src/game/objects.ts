@@ -1,0 +1,1758 @@
+import { PHYS, SensorDir } from '../engine/constants';
+import { Player, ShieldType } from '../engine/player';
+import { TerrainMap } from '../engine/terrain';
+
+export interface RingObj {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  collected: boolean;
+  scattered: boolean;
+  life: number;
+  pickupDelay: number;
+}
+
+export interface SpringObj {
+  x: number;
+  y: number;
+  dir: 'up' | 'right' | 'up_right';
+  color: 'red' | 'yellow';
+  animTimer: number;
+}
+
+export interface DashPadObj {
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  cooldown: number;
+}
+
+export interface SpikeObj {
+  x: number;
+  y: number;
+}
+
+export type MonitorKind = 'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility';
+
+export interface MonitorObj {
+  x: number;
+  y: number;
+  kind: MonitorKind;
+  broken: boolean;
+}
+
+export interface CheckpointObj {
+  x: number;
+  y: number;
+  activated: boolean;
+  spinTimer?: number;
+}
+
+export interface RockObj {
+  x: number;
+  y: number;
+}
+
+export interface BreakableWallObj {
+  x: number;
+  y: number; // bottom-center Y
+  broken: boolean;
+}
+
+export interface BridgeObj {
+  x: number; // left edge X
+  y: number; // rest top surface Y
+  logCount: number;
+  logOffsets: number[];
+}
+
+export interface MovingPlatformObj {
+  x: number;
+  y: number;
+  baseX: number;
+  baseY: number;
+  ampX: number;
+  ampY: number;
+  speed: number;
+  phase: number;
+}
+
+export interface CollapsingLedgeObj {
+  x: number; // center X
+  y: number; // top surface Y
+  width: number; // default 64
+  state: 'intact' | 'shaking' | 'collapsed';
+  timer: number;
+  respawnTimer: number;
+}
+
+export interface SwingingPlatformObj {
+  pivotX: number;
+  pivotY: number;
+  chainLinks: number; // e.g. 4..6 links * 16px
+  maxAngle: number;   // radians, e.g. 1.05
+  speed: number;
+  phase: number;
+  x: number;
+  y: number;
+}
+
+export interface SpeedTubeObj {
+  x: number; // center X
+  y: number; // center Y
+  w: number;
+  h: number;
+  exitDir: 1 | -1;
+  boostSpeed: number;
+}
+
+export interface GiantRingObj {
+  x: number;
+  y: number;
+  collected: boolean;
+  flashTimer: number;
+}
+
+export interface AirBubblerObj {
+  x: number;
+  y: number; // floor Y
+  timer: number;
+}
+
+export interface WaterBubbleObj {
+  x: number;
+  y: number;
+  baseX: number;
+  vy: number;
+  phase: number;
+  big: boolean;
+  life: number;
+}
+
+export interface EnemyObj {
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  vx: number;
+  vy?: number;
+  patrolRange: number;
+  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat';
+  alive: boolean;
+  phase: number;
+  aiState?: 'roam' | 'hover' | 'fire';
+  aiTimer?: number;
+  fireCooldown?: number;
+  smokeTimer?: number;
+}
+
+export interface ProjectileObj {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity?: number;
+  life: number;
+  fireball?: boolean;
+  crabOrb?: boolean;
+}
+
+export interface BossObj {
+  name: string;
+  kind?: 'giganorbi' | 'eggmobile';
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  arenaMinX: number;
+  arenaMaxX: number;
+  triggerX: number;
+  hp: number;
+  maxHp: number;
+  spikeCount: number;
+  spikeOrbitAngle: number;
+  chainLinks?: number;
+  ballAngle?: number;
+  ballX?: number;
+  ballY?: number;
+  facing?: 1 | -1;
+  enraged?: boolean;
+  phase: number;
+  state: 'sleeping' | 'intro' | 'active' | 'dying' | 'defeated';
+  hurtTimer: number;
+  attackTimer: number;
+  diveTimer: number;
+  defeatTimer: number;
+  dropSignpostOnDefeat: boolean;
+}
+
+export interface CapsuleObj {
+  x: number;
+  y: number; // ground floor Y
+  opened: boolean;
+  openTimer: number;
+}
+
+export interface CritterObj {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  sprite: 'spr_animal_flicky' | 'spr_animal_pocky' | 'spr_animal_ricky';
+  life: number;
+}
+
+export interface SignpostObj {
+  x: number;
+  y: number;
+  groundY?: number;
+  vy?: number;
+  falling?: boolean;
+  hidden?: boolean;
+  triggered: boolean;
+  spinTimer: number;
+}
+
+export interface SceneryProp {
+  x: number;
+  y: number;
+  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar';
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity?: number;
+  life: number;
+  maxLife?: number;
+  color: string;
+  size: number;
+  kind?: 'dot' | 'score' | 'sprite' | 'card' | 'debris';
+  sprite?: string;
+  fixedFrame?: number;
+  frameDelay?: number;
+  facing?: 1 | -1;
+  text?: string;
+}
+
+export type ObjectEvent =
+  | 'ring'
+  | 'spring'
+  | 'dash_pad'
+  | 'explosion'
+  | 'boss_start'
+  | 'boss_hit'
+  | 'boss_explode'
+  | 'boss_defeated'
+  | 'wall_break'
+  | 'break_ledge'
+  | 'checkpoint'
+  | 'giant_ring'
+  | 'hurt'
+  | 'hurt_spikes'
+  | 'ring_scatter'
+  | 'projectile'
+  | 'act_clear'
+  | 'extra_life'
+  | 'shield_flame'
+  | 'shield_bubble'
+  | 'shield_lightning';
+
+const COMBO_SCORES = [100, 200, 500, 1000];
+
+export class LevelObjects {
+  rings: RingObj[] = [];
+  springs: SpringObj[] = [];
+  dashPads: DashPadObj[] = [];
+  spikes: SpikeObj[] = [];
+  monitors: MonitorObj[] = [];
+  checkpoints: CheckpointObj[] = [];
+  rocks: RockObj[] = [];
+  breakableWalls: BreakableWallObj[] = [];
+  bridges: BridgeObj[] = [];
+  movingPlatforms: MovingPlatformObj[] = [];
+  collapsingLedges: CollapsingLedgeObj[] = [];
+  swingingPlatforms: SwingingPlatformObj[] = [];
+  speedTubes: SpeedTubeObj[] = [];
+  giantRings: GiantRingObj[] = [];
+  airBubblers: AirBubblerObj[] = [];
+  waterBubbles: WaterBubbleObj[] = [];
+  enemies: EnemyObj[] = [];
+  projectiles: ProjectileObj[] = [];
+  critters: CritterObj[] = [];
+  scenery: SceneryProp[] = [];
+  particles: Particle[] = [];
+  boss: BossObj | null = null;
+  capsule: CapsuleObj | null = null;
+  signpost: SignpostObj | null = null;
+
+  events: ObjectEvent[] = [];
+
+  addRing(x: number, y: number): void {
+    this.rings.push({ x, y, vx: 0, vy: 0, collected: false, scattered: false, life: 999999, pickupDelay: 0 });
+  }
+
+  addRingLine(x0: number, y0: number, count: number, dx = 24, dy = 0): void {
+    for (let i = 0; i < count; i++) {
+      this.addRing(x0 + i * dx, y0 + i * dy);
+    }
+  }
+
+  addRingArc(cx: number, cy: number, radius: number, startAngle: number, endAngle: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      const a = startAngle + (endAngle - startAngle) * t;
+      this.addRing(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+    }
+  }
+
+  addBridge(leftX: number, topY: number, logCount: number): void {
+    this.bridges.push({
+      x: leftX,
+      y: topY,
+      logCount,
+      logOffsets: new Array(logCount).fill(0),
+    });
+  }
+
+  addCollapsingLedge(centerX: number, topY: number, width = 64): void {
+    this.collapsingLedges.push({
+      x: centerX,
+      y: topY,
+      width,
+      state: 'intact',
+      timer: 0,
+      respawnTimer: 0,
+    });
+  }
+
+  addSwingingPlatform(pivotX: number, pivotY: number, chainLinks = 5, maxAngle = 1.0, speed = 0.032, phase = 0): void {
+    const len = chainLinks * 16;
+    const ang = Math.sin(phase) * maxAngle;
+    this.swingingPlatforms.push({
+      pivotX,
+      pivotY,
+      chainLinks,
+      maxAngle,
+      speed,
+      phase,
+      x: pivotX + Math.sin(ang) * len,
+      y: pivotY + Math.cos(ang) * len,
+    });
+  }
+
+  spawnDropDashDust(x: number, feetY: number, facing: 1 | -1): void {
+    this.particles.push({
+      x: x - facing * 4,
+      y: feetY,
+      vx: -facing * 0.4,
+      vy: 0,
+      life: 20,
+      maxLife: 20,
+      color: '#ffffff',
+      size: 32,
+      kind: 'sprite',
+      sprite: 'spr_drop_dash_dust',
+      frameDelay: 2,
+      facing,
+    });
+  }
+
+  spawnWaterSplash(x: number, waterY: number): void {
+    this.particles.push({
+      x,
+      y: waterY + 2,
+      vx: 0,
+      vy: 0,
+      life: 21,
+      maxLife: 21,
+      color: '#ffffff',
+      size: 32,
+      kind: 'sprite',
+      sprite: 'spr_water_splash',
+      frameDelay: 3,
+    });
+  }
+
+  spawnExplosion(x: number, y: number, scoreText?: string): void {
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life: 24,
+      maxLife: 24,
+      color: '#ffffff',
+      size: 32,
+      kind: 'sprite',
+      sprite: 'spr_explosion',
+      frameDelay: 4,
+    });
+    if (scoreText) {
+      this.particles.push({
+        x: x - 8,
+        y: y - 10,
+        vx: 0,
+        vy: -0.65,
+        life: 48,
+        color: '#ffffff',
+        size: 8,
+        kind: 'score',
+        text: scoreText,
+      });
+    }
+  }
+
+  spawnCritter(x: number, y: number): void {
+    const types: CritterObj['sprite'][] = ['spr_animal_flicky', 'spr_animal_pocky', 'spr_animal_ricky'];
+    const sprite = types[Math.floor(Math.random() * types.length)];
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.critters.push({
+      x,
+      y,
+      vx: dir * (1.2 + Math.random() * 0.8),
+      vy: -4.2,
+      sprite,
+      life: 240,
+    });
+  }
+
+  spawnLightningSparks(x: number, y: number): void {
+    const dirs = [
+      [-2.2, -2.2],
+      [2.2, -2.2],
+      [-2.2, 2.2],
+      [2.2, 2.2],
+    ];
+    for (const [vx, vy] of dirs) {
+      this.particles.push({
+        x,
+        y,
+        vx,
+        vy,
+        life: 20,
+        maxLife: 20,
+        color: '#ffffff',
+        size: 16,
+        kind: 'sprite',
+        sprite: 'spr_shield_sparkle',
+        frameDelay: 4,
+      });
+    }
+  }
+
+  spawnWallDebris(x: number, yBottom: number, pushDir: 1 | -1): void {
+    const colors = ['#c86c18', '#98480c', '#e89c30', '#582408'];
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 2; col++) {
+        this.particles.push({
+          x: x - 8 + col * 16,
+          y: yBottom - 8 - row * 16,
+          vx: pushDir * (2.2 + col * 1.4 + Math.random() * 1.2),
+          vy: -2.0 - row * 0.8 - Math.random() * 1.2,
+          gravity: 0.22,
+          life: 55,
+          color: colors[(row + col) % colors.length],
+          size: 12,
+          kind: 'debris',
+        });
+      }
+    }
+  }
+
+  spawnLedgeCrumble(cx: number, topY: number, width: number): void {
+    const cols = Math.max(2, Math.floor(width / 16));
+    const startX = cx - width / 2 + 8;
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < 2; r++) {
+        this.particles.push({
+          x: startX + c * 16,
+          y: topY + 8 + r * 14,
+          vx: (c - cols / 2) * 0.25,
+          vy: -0.4 + r * 0.3,
+          gravity: 0.22,
+          life: 60 + c * 4,
+          color: r === 0 ? '#28b828' : '#b86018',
+          size: 14,
+          kind: 'debris',
+        });
+      }
+    }
+  }
+
+  spawnRingSparkle(x: number, y: number): void {
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      life: 20,
+      maxLife: 20,
+      color: '#ffd820',
+      size: 16,
+      kind: 'sprite',
+      sprite: 'spr_sparkle',
+      frameDelay: 5,
+    });
+  }
+
+  scatterRings(x: number, y: number, count: number): void {
+    const n = Math.min(32, count);
+    for (let i = 0; i < n; i++) {
+      const ringIdx = Math.floor(i / 2);
+      const angle = (101.25 - ringIdx * 11.25) * (Math.PI / 180);
+      const speed = i < 16 ? 4 : 2;
+      const sign = i % 2 === 0 ? 1 : -1;
+      this.rings.push({
+        x,
+        y: y - 4,
+        vx: Math.cos(angle) * speed * sign,
+        vy: -Math.sin(angle) * speed,
+        collected: false,
+        scattered: true,
+        life: 256,
+        pickupDelay: 40,
+      });
+    }
+  }
+
+  /** Helper: smooth solid-top landing & continuous standing check (prevents 2-frame rock/monitor micro-bounce!) */
+  private isStandingOnSolidTop(player: Player, objX: number, topY: number, halfW: number, extraDown = 0): boolean {
+    if (player.dead || player.ysp < 0) return false;
+    const feetY = player.y + player.heightRadius;
+    return (
+      Math.abs(player.x - objX) <= halfW + player.widthRadius - 2 &&
+      feetY >= topY - 4 &&
+      feetY <= topY + 12 + extraDown
+    );
+  }
+
+  update(
+    player: Player,
+    terrain: TerrainMap,
+    state: {
+      score: number;
+      rings: number;
+      lives?: number;
+      nextLifeRings?: number;
+      respawnX: number;
+      respawnY: number;
+      actClear: boolean;
+    },
+    waterLevelY?: number,
+    sidekick?: Player
+  ): void {
+    this.events.length = 0;
+
+    // 0. Physical Sagging Log Bridges
+    for (const br of this.bridges) {
+      const spanW = br.logCount * 16;
+      const onSpanX = player.x >= br.x - 4 && player.x <= br.x + spanW + 4;
+      let playerOnBridge = false;
+      let playerLogT = 0.5;
+      let activeDip = 0;
+
+      if (onSpanX && !player.dead) {
+        playerLogT = Math.max(0, Math.min(1, (player.x - br.x) / spanW));
+        const maxSag = Math.sin(playerLogT * Math.PI) * 16;
+        const surfaceY = br.y + maxSag;
+        const feetY = player.y + player.heightRadius;
+        if (player.ysp >= 0 && feetY >= br.y - 6 && feetY <= surfaceY + 14) {
+          player.landOnSolidObject(surfaceY);
+          playerOnBridge = true;
+          activeDip = maxSag;
+        }
+      }
+
+      if (sidekick && !sidekick.dead && sidekick.x >= br.x - 4 && sidekick.x <= br.x + spanW + 4) {
+        const sT = Math.max(0, Math.min(1, (sidekick.x - br.x) / spanW));
+        const sSurf = br.y + Math.sin(sT * Math.PI) * 12;
+        const sFeet = sidekick.y + sidekick.heightRadius;
+        if (sidekick.ysp >= 0 && sFeet >= br.y - 6 && sFeet <= sSurf + 14) {
+          sidekick.landOnSolidObject(sSurf);
+        }
+      }
+
+      for (let i = 0; i < br.logCount; i++) {
+        let target = 0;
+        if (playerOnBridge) {
+          const logT = (i + 0.5) / br.logCount;
+          const distRatio =
+            logT <= playerLogT
+              ? playerLogT > 0.001
+                ? logT / playerLogT
+                : 0
+              : playerLogT < 0.999
+                ? (1 - logT) / (1 - playerLogT)
+                : 0;
+          target = Math.sin(Math.max(0, Math.min(1, distRatio)) * (Math.PI / 2)) * activeDip;
+        }
+        br.logOffsets[i] += (target - br.logOffsets[i]) * 0.35;
+      }
+    }
+
+    // 0b. Moving Floating EHZ Platforms
+    for (const mp of this.movingPlatforms) {
+      const prevX = mp.x;
+      const prevY = mp.y;
+      mp.phase += mp.speed;
+      mp.x = mp.baseX + Math.sin(mp.phase) * mp.ampX;
+      mp.y = mp.baseY + Math.cos(mp.phase) * mp.ampY;
+      const dxMove = mp.x - prevX;
+      const dyMove = mp.y - prevY;
+      const topY = mp.y - 10;
+
+      if (this.isStandingOnSolidTop(player, mp.x, topY, 32, Math.max(0, dyMove))) {
+        player.x += dxMove;
+        player.landOnSolidObject(topY);
+      }
+      if (sidekick && this.isStandingOnSolidTop(sidekick, mp.x, topY, 32, Math.max(0, dyMove))) {
+        sidekick.x += dxMove;
+        sidekick.landOnSolidObject(topY);
+      }
+    }
+
+    // 0c. Collapsing Ledges (crumble cleanly 26 frames after stepping on them!)
+    for (const cl of this.collapsingLedges) {
+      if (cl.state === 'collapsed') {
+        cl.respawnTimer--;
+        if (cl.respawnTimer <= 0) {
+          cl.state = 'intact';
+          cl.timer = 0;
+        }
+        continue;
+      }
+
+      const halfW = cl.width / 2;
+      if (this.isStandingOnSolidTop(player, cl.x, cl.y, halfW)) {
+        player.landOnSolidObject(cl.y);
+        if (cl.state === 'intact') {
+          cl.state = 'shaking';
+          cl.timer = 26;
+        }
+      }
+      if (sidekick && this.isStandingOnSolidTop(sidekick, cl.x, cl.y, halfW)) {
+        sidekick.landOnSolidObject(cl.y);
+      }
+
+      if (cl.state === 'shaking') {
+        cl.timer--;
+        if (cl.timer <= 0) {
+          cl.state = 'collapsed';
+          cl.respawnTimer = 300;
+          this.spawnLedgeCrumble(cl.x, cl.y, cl.width);
+          this.events.push('break_ledge');
+        }
+      }
+    }
+
+    // 0d. Swinging Pendulum Platforms (chain + arc momentum!)
+    for (const sw of this.swingingPlatforms) {
+      const prevX = sw.x;
+      const prevY = sw.y;
+      sw.phase += sw.speed;
+      const len = sw.chainLinks * 16;
+      const ang = Math.sin(sw.phase) * sw.maxAngle;
+      sw.x = sw.pivotX + Math.sin(ang) * len;
+      sw.y = sw.pivotY + Math.cos(ang) * len;
+      const dxMove = sw.x - prevX;
+      const dyMove = sw.y - prevY;
+      const topY = sw.y - 8;
+
+      if (this.isStandingOnSolidTop(player, sw.x, topY, 24, Math.max(0, dyMove))) {
+        player.x += dxMove;
+        player.landOnSolidObject(topY);
+      }
+      if (sidekick && this.isStandingOnSolidTop(sidekick, sw.x, topY, 24, Math.max(0, dyMove))) {
+        sidekick.x += dxMove;
+        sidekick.landOnSolidObject(topY);
+      }
+    }
+
+    // 0e. High-Speed S-Tubes (force rolling tunnel momentum!)
+    for (const tb of this.speedTubes) {
+      if (
+        !player.dead &&
+        Math.abs(player.x - tb.x) < tb.w / 2 &&
+        Math.abs(player.y - tb.y) < tb.h / 2
+      ) {
+        if (!player.rolling) {
+          player.rolling = true;
+          this.events.push('dash_pad');
+        }
+        player.tubeTimer = 24;
+        player.facing = tb.exitDir;
+        player.gsp = tb.boostSpeed * tb.exitDir;
+        player.xsp = player.gsp;
+        player.controlLock = 14;
+      }
+    }
+
+    // 0f. Underwater Air Bubblers & Rising Breathable Bubbles!
+    if (waterLevelY !== undefined) {
+      for (const ab of this.airBubblers) {
+        ab.timer++;
+        if (ab.timer === 45 || ab.timer === 85) {
+          this.waterBubbles.push({
+            x: ab.x,
+            y: ab.y - 8,
+            baseX: ab.x,
+            vy: -0.65,
+            phase: Math.random() * 6,
+            big: false,
+            life: 260,
+          });
+        } else if (ab.timer >= 120) {
+          ab.timer = 0;
+          this.waterBubbles.push({
+            x: ab.x,
+            y: ab.y - 10,
+            baseX: ab.x,
+            vy: -0.75,
+            phase: Math.random() * 6,
+            big: true,
+            life: 320,
+          });
+        }
+      }
+
+      for (let i = this.waterBubbles.length - 1; i >= 0; i--) {
+        const wb = this.waterBubbles[i];
+        wb.phase += 0.08;
+        wb.y += wb.vy;
+        wb.x = wb.baseX + Math.sin(wb.phase) * 5;
+        wb.life--;
+        if (wb.life <= 0 || wb.y <= waterLevelY + 2) {
+          this.waterBubbles.splice(i, 1);
+          continue;
+        }
+        if (
+          wb.big &&
+          player.underwater &&
+          !player.dead &&
+          Math.hypot(player.x - wb.x, player.y - wb.y) < 18
+        ) {
+          player.breatheAirBubble();
+          this.particles.push({
+            x: wb.x,
+            y: wb.y,
+            vx: 0,
+            vy: 0,
+            life: 12,
+            maxLife: 12,
+            color: '#ffffff',
+            size: 32,
+            kind: 'sprite',
+            sprite: 'spr_bubble_burst',
+            frameDelay: 6,
+          });
+          this.waterBubbles.splice(i, 1);
+        }
+      }
+    }
+
+    // 1. Rings (with Lightning Shield magnet, scattered bounce, and 100-ring 1UP!)
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      if (r.collected) continue;
+
+      if (r.scattered) {
+        r.life--;
+        if (r.pickupDelay > 0) r.pickupDelay--;
+        if (r.life <= 0) {
+          this.rings.splice(i, 1);
+          continue;
+        }
+        r.x += r.vx;
+        r.y += r.vy;
+        r.vy += 0.09375;
+        if (r.vy > 0) {
+          const hit = terrain.castSensor(r.x, r.y + 8, SensorDir.DOWN, 0, false);
+          if (hit.found && hit.distance <= 0 && hit.distance >= -12) {
+            r.y += hit.distance;
+            r.vy *= -0.75;
+          }
+        }
+      } else if (player.shield === 'lightning' && !player.hurt && !player.dead) {
+        const dx = player.x - r.x;
+        const dy = player.y - r.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < PHYS.LIGHTNING_MAGNET_RADIUS && dist > 1) {
+          r.x += (dx / dist) * 5.5;
+          r.y += (dy / dist) * 5.5;
+        }
+      }
+
+      const checkRingPickup = (actor: Player) => {
+        if (r.collected || r.pickupDelay > 0 || actor.hurt || actor.dead) return;
+        const dx = Math.abs(actor.x - r.x);
+        const dy = Math.abs(actor.y - r.y);
+        if (dx < actor.widthRadius + 8 && dy < actor.heightRadius + 8) {
+          r.collected = true;
+          state.rings++;
+          state.score += 10;
+          this.spawnRingSparkle(r.x, r.y);
+          this.events.push('ring');
+
+          const threshold = state.nextLifeRings ?? 100;
+          if (state.rings >= threshold) {
+            if (state.lives !== undefined) state.lives++;
+            state.nextLifeRings = threshold + 100;
+            this.events.push('extra_life');
+          }
+        }
+      };
+      checkRingPickup(player);
+      if (sidekick) checkRingPickup(sidekick);
+    }
+
+    // 1b. Hidden Giant Rings (Special Stage Chaos Emerald portal!)
+    for (const gr of this.giantRings) {
+      if (gr.flashTimer > 0) gr.flashTimer--;
+      if (gr.collected || player.dead) continue;
+      if (Math.hypot(player.x - gr.x, player.y - gr.y) < 30) {
+        gr.collected = true;
+        gr.flashTimer = 24;
+        this.events.push('giant_ring');
+      }
+    }
+
+    // 2. Springs
+    for (const s of this.springs) {
+      if (s.animTimer > 0) s.animTimer--;
+      if (player.dead) continue;
+      const dx = Math.abs(player.x - s.x);
+      const dy = player.y - s.y;
+      if (s.dir === 'up') {
+        if (dx < 18 && dy > -34 && dy < 4 && player.ysp >= -1) {
+          player.launchFromSpring(0, s.color === 'red' ? -16 : -10);
+          s.animTimer = 20;
+          this.events.push('spring');
+        }
+      } else if (s.dir === 'up_right') {
+        if (Math.abs(player.x - s.x) < 20 && Math.abs(player.y - (s.y - 14)) < 22) {
+          const spd = s.color === 'red' ? 11.5 : 8.5;
+          player.launchFromSpring(spd, -spd, 14);
+          s.animTimer = 20;
+          this.events.push('spring');
+        }
+      } else {
+        if (Math.abs(player.x - s.x) < 16 && Math.abs(player.y - (s.y - 16)) < 20) {
+          player.launchFromSpring(s.color === 'red' ? 16 : 10, 0, 16);
+          s.animTimer = 20;
+          this.events.push('spring');
+        }
+      }
+    }
+
+    // 2b. Speed Dash Pads (16-bit Booster Pad with speed sparks + dash_pad SFX!)
+    for (const dp of this.dashPads) {
+      if (dp.cooldown > 0) dp.cooldown--;
+      if (player.dead || dp.cooldown > 0) continue;
+      if (
+        player.grounded &&
+        Math.abs(player.x - dp.x) < 24 &&
+        Math.abs(player.y + player.heightRadius - dp.y) < 14
+      ) {
+        player.gsp = 13.5 * dp.dir;
+        player.facing = dp.dir;
+        player.controlLock = 14;
+        dp.cooldown = 16;
+        this.spawnRingSparkle(dp.x, dp.y - 10);
+        this.events.push('dash_pad');
+      }
+    }
+
+    // 3. Monitors (smooth solid-top standing without micro-bounce!)
+    const cardFrames: Record<MonitorKind, number> = {
+      ring: 2,
+      shoes: 3,
+      bubble: 5,
+      flame: 6,
+      lightning: 7,
+      invincibility: 8,
+    };
+    for (const m of this.monitors) {
+      if (m.broken || player.dead) continue;
+      const mx = m.x;
+      const my = m.y - 15;
+      const topY = my - 15;
+      const dx = player.x - mx;
+      const dy = player.y - my;
+      const hitRad = player.instaShieldTimer > 0 ? 10 : 0;
+      const overlapX = player.widthRadius + 14 + hitRad - Math.abs(dx);
+      const overlapY = player.heightRadius + 15 + hitRad - Math.abs(dy);
+      const touchingTop = this.isStandingOnSolidTop(player, mx, topY, 14 + hitRad);
+
+      const hitFromBelow = overlapX > 0 && overlapY > 0 && dy > 6 && player.ysp < 0;
+      const canBreak =
+        player.rolling ||
+        player.jumping ||
+        player.spindashing ||
+        player.gliding ||
+        player.glideSliding ||
+        player.isSuper ||
+        player.instaShieldTimer > 0 ||
+        player.flameDashTimer > 0 ||
+        player.invincibilityTimer > 0 ||
+        player.bubbleDropping ||
+        hitFromBelow;
+
+      if (((overlapX > 0 && overlapY > 0) || touchingTop) && canBreak) {
+        m.broken = true;
+        if (!player.grounded && player.ysp >= 0) {
+          player.ysp = -Math.max(4.5, Math.abs(player.ysp));
+        } else if (hitFromBelow) {
+          player.ysp = Math.abs(player.ysp) * 0.5;
+        }
+        this.applyMonitorReward(m.kind, player, state);
+        this.spawnExplosion(mx, my);
+        this.particles.push({
+          x: mx,
+          y: my - 4,
+          vx: 0,
+          vy: -1.1,
+          life: 44,
+          maxLife: 44,
+          color: '#ffffff',
+          size: 16,
+          kind: 'card',
+          sprite: 'spr_item_card',
+          fixedFrame: cardFrames[m.kind],
+        });
+        this.events.push('explosion');
+      } else if (touchingTop) {
+        player.landOnSolidObject(topY);
+      } else if (overlapX > 0 && overlapY > 0 && player.y + player.heightRadius > topY + 6) {
+        if (dx < 0) {
+          player.x = mx - 14 - player.widthRadius;
+          if (player.gsp > 0) {
+            player.gsp = 0;
+            player.pushing = true;
+          }
+          if (player.xsp > 0) player.xsp = 0;
+        } else {
+          player.x = mx + 14 + player.widthRadius;
+          if (player.gsp < 0) {
+            player.gsp = 0;
+            player.pushing = true;
+          }
+          if (player.xsp < 0) player.xsp = 0;
+        }
+      }
+    }
+
+    // 3b. Solid Rocks (FIXED: butter-smooth standing on top with zero 2-frame bounce!)
+    for (const rk of this.rocks) {
+      if (player.dead) continue;
+      const rx = rk.x;
+      const halfW = 20;
+      const halfH = 14;
+      const ry = rk.y - halfH;
+      const topY = rk.y - halfH * 2;
+      const dx = player.x - rx;
+      const dy = player.y - ry;
+
+      if (this.isStandingOnSolidTop(player, rx, topY, halfW)) {
+        player.landOnSolidObject(topY);
+      } else {
+        const overlapX = player.widthRadius + halfW - Math.abs(dx);
+        const overlapY = player.heightRadius + halfH - Math.abs(dy);
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapY <= overlapX && dy > 0 && player.ysp < 0) {
+            player.y = ry + halfH + player.heightRadius;
+            player.ysp = 0;
+          } else if (player.y + player.heightRadius > topY + 6) {
+            if (dx < 0) {
+              player.x = rx - halfW - player.widthRadius;
+              if (player.gsp > 0) {
+                player.gsp = 0;
+                player.pushing = true;
+              }
+              if (player.xsp > 0) player.xsp = 0;
+            } else {
+              player.x = rx + halfW + player.widthRadius;
+              if (player.gsp < 0) {
+                player.gsp = 0;
+                player.pushing = true;
+              }
+              if (player.xsp < 0) player.xsp = 0;
+            }
+          }
+        }
+      }
+    }
+
+    // 3c. Breakable Checkered Walls (shatter on fast roll / spindash / Knuckles / Super / Flame Dash!)
+    for (const bw of this.breakableWalls) {
+      if (bw.broken || player.dead) continue;
+      const wx = bw.x;
+      const halfW = 16;
+      const halfH = 32;
+      const wy = bw.y - halfH;
+      const topY = bw.y - halfH * 2;
+      const dx = player.x - wx;
+      const dy = player.y - wy;
+      const overlapX = player.widthRadius + halfW - Math.abs(dx);
+      const overlapY = player.heightRadius + halfH - Math.abs(dy);
+
+      const fastRoll = player.rolling && Math.abs(player.gsp) >= 4.0;
+      const knucklesSmash =
+        player.character === 'knuckles' &&
+        (overlapX < overlapY || player.gliding || player.glideSliding || Math.abs(player.gsp) > 0.2);
+      const canSmash =
+        fastRoll ||
+        knucklesSmash ||
+        player.isSuper ||
+        player.spindashing ||
+        player.flameDashTimer > 0 ||
+        player.invincibilityTimer > 0;
+
+      if (overlapX > 0 && overlapY > 0 && canSmash && player.y + player.heightRadius > topY + 8) {
+        bw.broken = true;
+        const pushDir: 1 | -1 = dx < 0 ? 1 : -1;
+        this.spawnWallDebris(wx, bw.y, pushDir);
+        this.events.push('wall_break');
+      } else if (this.isStandingOnSolidTop(player, wx, topY, halfW)) {
+        player.landOnSolidObject(topY);
+      } else if (overlapX > 0 && overlapY > 0 && player.y + player.heightRadius > topY + 6) {
+        if (dx < 0) {
+          player.x = wx - halfW - player.widthRadius;
+          if (player.gsp > 0) {
+            player.gsp = 0;
+            player.pushing = true;
+          }
+          if (player.xsp > 0) player.xsp = 0;
+        } else {
+          player.x = wx + halfW + player.widthRadius;
+          if (player.gsp < 0) {
+            player.gsp = 0;
+            player.pushing = true;
+          }
+          if (player.xsp < 0) player.xsp = 0;
+        }
+      }
+    }
+
+    // 4. Authentic 1:1 Mega Drive Vertical Spikes!
+    // SOLID BLOCK ON LEFT/RIGHT SIDES (NO DAMAGE when walking into side — stops & pushes!),
+    // LETHAL ONLY ON THE SHARP TOP TIPS when landing/falling from above!
+    for (const sp of this.spikes) {
+      if (player.dead) continue;
+      const sx = sp.x;
+      const halfW = 14;
+      const halfH = 16;
+      const sy = sp.y - halfH;
+      const topY = sp.y - 32;
+      const dx = player.x - sx;
+      const dy = player.y - sy;
+      const feetY = player.y + player.heightRadius;
+
+      // Top tips check FIRST
+      if (
+        Math.abs(dx) <= halfW + player.widthRadius - 3 &&
+        player.ysp >= 0 &&
+        feetY >= topY - 3 &&
+        feetY <= topY + 12
+      ) {
+        if (
+          player.instaShieldTimer === 0 &&
+          player.invulnTimer === 0 &&
+          player.invincibilityTimer === 0 &&
+          !player.isSuper
+        ) {
+          this.damagePlayer(player, sx, state, true);
+        } else {
+          player.landOnSolidObject(topY);
+        }
+      } else {
+        // Solid side wall check (ZERO damage when bumping into the side of spikes!)
+        const overlapX = player.widthRadius + halfW - Math.abs(dx);
+        const overlapY = player.heightRadius + halfH - Math.abs(dy);
+        if (overlapX > 0 && overlapY > 0 && feetY > topY + 6) {
+          if (dx < 0) {
+            player.x = sx - halfW - player.widthRadius;
+            if (player.gsp > 0) {
+              player.gsp = 0;
+              player.pushing = true;
+            }
+            if (player.xsp > 0) player.xsp = 0;
+          } else {
+            player.x = sx + halfW + player.widthRadius;
+            if (player.gsp < 0) {
+              player.gsp = 0;
+              player.pushing = true;
+            }
+            if (player.xsp < 0) player.xsp = 0;
+          }
+        }
+      }
+    }
+
+    // 5. Checkpoints (Starpost)
+    for (const cp of this.checkpoints) {
+      if (cp.spinTimer && cp.spinTimer > 0) cp.spinTimer--;
+      if (cp.activated || player.dead) continue;
+      if (Math.abs(player.x - cp.x) < 16 && Math.abs(player.y - (cp.y - 28)) < 36) {
+        cp.activated = true;
+        cp.spinTimer = 36;
+        state.respawnX = cp.x;
+        state.respawnY = cp.y - 24;
+        this.events.push('checkpoint');
+      }
+    }
+
+    // 6. Smarter Badniks (Moto Bug, Buzz Bomber, Chopper, AND Crabmeat!)
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.phase += 0.08;
+
+      if (e.kind === 'motobug') {
+        e.x += e.vx;
+        if (Math.abs(e.x - e.startX) > e.patrolRange) {
+          e.vx *= -1;
+        }
+        const floorHit = terrain.castSensor(e.x, e.y + 14, SensorDir.DOWN, 0, false);
+        if (floorHit.found && floorHit.distance >= -12 && floorHit.distance <= 12) {
+          e.y += floorHit.distance;
+        }
+        e.smokeTimer = (e.smokeTimer ?? 0) + 1;
+        if (e.smokeTimer >= 18) {
+          e.smokeTimer = 0;
+          this.particles.push({
+            x: e.x - Math.sign(e.vx) * 16,
+            y: e.y - 2,
+            vx: -Math.sign(e.vx) * 0.25,
+            vy: -0.3,
+            life: 24,
+            maxLife: 24,
+            color: '#ffffff',
+            size: 8,
+            kind: 'sprite',
+            sprite: 'spr_moto_bug_smoke',
+            frameDelay: 3,
+          });
+        }
+      } else if (e.kind === 'crabmeat') {
+        // Authentic Green Hill Crabmeat: patrols ledge, stops, fires twin arcing plasma orbs!
+        if (e.fireCooldown && e.fireCooldown > 0) e.fireCooldown--;
+        const stateAI = e.aiState ?? 'roam';
+        if (stateAI === 'roam') {
+          e.x += e.vx;
+          const floorHit = terrain.castSensor(e.x, e.y + 15, SensorDir.DOWN, 0, false);
+          if (floorHit.found && floorHit.distance >= -12 && floorHit.distance <= 12) {
+            e.y += floorHit.distance;
+          }
+          if (Math.abs(e.x - e.startX) > e.patrolRange) {
+            e.vx *= -1;
+            e.aiState = 'hover';
+            e.aiTimer = 32;
+          }
+        } else if (stateAI === 'hover') {
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'fire';
+            e.aiTimer = 28;
+            if (Math.abs(player.x - e.x) < 220) {
+              // Fire twin arcing plasma orbs left & right!
+              this.projectiles.push({
+                x: e.x - 16,
+                y: e.y - 10,
+                vx: -1.6,
+                vy: -3.5,
+                gravity: 0.14,
+                life: 110,
+                crabOrb: true,
+              });
+              this.projectiles.push({
+                x: e.x + 16,
+                y: e.y - 10,
+                vx: 1.6,
+                vy: -3.5,
+                gravity: 0.14,
+                life: 110,
+                crabOrb: true,
+              });
+              this.events.push('projectile');
+            }
+          }
+        } else if (stateAI === 'fire') {
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'roam';
+          }
+        }
+      } else if (e.kind === 'buzzbomber') {
+        if (e.fireCooldown && e.fireCooldown > 0) e.fireCooldown--;
+        const stateAI = e.aiState ?? 'roam';
+
+        if (stateAI === 'roam') {
+          e.x += e.vx;
+          e.y = e.startY + Math.sin(e.phase) * 6;
+          if (Math.abs(e.x - e.startX) > e.patrolRange) {
+            e.vx *= -1;
+          }
+          const distX = player.x - e.x;
+          const distY = player.y - e.y;
+          if (
+            !player.dead &&
+            (!e.fireCooldown || e.fireCooldown <= 0) &&
+            Math.abs(distX) < 120 &&
+            Math.abs(distX) > 28 &&
+            distY > 0 &&
+            distY < 130
+          ) {
+            e.aiState = 'hover';
+            e.aiTimer = 24;
+            e.vx = Math.abs(e.vx) * (distX >= 0 ? 1 : -1);
+          }
+        } else if (stateAI === 'hover') {
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'fire';
+            e.aiTimer = 20;
+            const dir = Math.sign(e.vx) || -1;
+            this.projectiles.push({
+              x: e.x + dir * 14,
+              y: e.y + 10,
+              vx: dir * 2.2,
+              vy: 2.2,
+              life: 140,
+            });
+            this.events.push('projectile');
+          }
+        } else if (stateAI === 'fire') {
+          e.aiTimer = (e.aiTimer ?? 1) - 1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'roam';
+            e.fireCooldown = 140;
+          }
+        }
+      } else if (e.kind === 'chopper') {
+        e.vy = (e.vy ?? -7.0) + 0.16;
+        e.y += e.vy;
+        if (e.y >= e.startY) {
+          e.y = e.startY;
+          e.vy = -7.0;
+        }
+      }
+
+      if (player.dead) continue;
+
+      // Sidekick Tails can also bash badniks safely!
+      if (sidekick && sidekick.isAttacking) {
+        if (Math.abs(sidekick.x - e.x) < 22 && Math.abs(sidekick.y - e.y) < 22) {
+          e.alive = false;
+          state.score += 100;
+          this.spawnExplosion(e.x, e.y, '100');
+          this.spawnCritter(e.x, e.y);
+          this.events.push('explosion');
+          continue;
+        }
+      }
+
+      const extra = player.instaShieldTimer > 0 ? 12 : 0;
+      const dx = Math.abs(player.x - e.x);
+      const dy = Math.abs(player.y - e.y);
+      if (dx < player.widthRadius + 15 + extra && dy < player.heightRadius + 13 + extra) {
+        const tailsPropellerHit = player.character === 'tails' && player.flying && e.y < player.y + 4;
+        if (player.isAttacking || tailsPropellerHit) {
+          e.alive = false;
+          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
+          player.comboCount++;
+          state.score += pts;
+          if (!player.grounded && !player.gliding && !player.flying && player.ysp > 0) {
+            player.ysp = -Math.max(4.5, Math.abs(player.ysp));
+          }
+          this.spawnExplosion(e.x, e.y, pts.toString());
+          this.spawnCritter(e.x, e.y);
+          this.events.push('explosion');
+        } else {
+          this.damagePlayer(player, e.x, state, false);
+        }
+      }
+    }
+
+    // 6b. Enemy & Boss Projectiles
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+      if (pr.gravity) pr.vy += pr.gravity;
+      pr.life--;
+      if (pr.life <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      if (
+        !player.dead &&
+        Math.abs(player.x - pr.x) < player.widthRadius + 6 &&
+        Math.abs(player.y - pr.y) < player.heightRadius + 6
+      ) {
+        if (
+          player.isSuper ||
+          player.instaShieldTimer > 0 ||
+          player.invincibilityTimer > 0 ||
+          player.shield === 'flame'
+        ) {
+          this.projectiles.splice(i, 1);
+        } else {
+          this.damagePlayer(player, pr.x, state, false);
+          this.projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // 6c. Rescued Critters
+    for (let i = this.critters.length - 1; i >= 0; i--) {
+      const c = this.critters[i];
+      c.life--;
+      if (c.life <= 0) {
+        this.critters.splice(i, 1);
+        continue;
+      }
+      c.x += c.vx;
+      c.y += c.vy;
+      c.vy += c.sprite === 'spr_animal_flicky' ? 0.08 : 0.18;
+      if (c.vy > 0) {
+        const hit = terrain.castSensor(c.x, c.y + 10, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 0 && hit.distance >= -14) {
+          c.y += hit.distance;
+          c.vy = c.sprite === 'spr_animal_flicky' ? -2.4 : -3.8;
+        }
+      }
+    }
+
+    // 6d. Mini-Boss Arena & AI (Giganorbi / Multi-Phase Eggmobile Wrecking-Ball!)
+    if (this.boss && this.boss.state !== 'defeated') {
+      const b = this.boss;
+      if (b.hurtTimer > 0) b.hurtTimer--;
+      const isEggmobile = b.kind === 'eggmobile';
+      const chainLen = (b.chainLinks ?? 4) * 16;
+
+      if (b.state === 'sleeping') {
+        if (!player.dead && player.x >= b.triggerX) {
+          b.state = 'intro';
+          b.x = b.homeX;
+          b.y = b.homeY - 120;
+          b.facing = -1;
+          b.enraged = false;
+          if (isEggmobile) {
+            b.ballAngle = 0;
+            b.ballX = b.x;
+            b.ballY = b.y + 20 + chainLen;
+          }
+          this.events.push('boss_start');
+        }
+      } else if (b.state === 'intro') {
+        if (player.x < b.arenaMinX + 12) {
+          player.x = b.arenaMinX + 12;
+          if (player.xsp < 0) player.xsp = 0;
+          if (player.gsp < 0) player.gsp = 0;
+        }
+        if (player.x > b.arenaMaxX - 12) {
+          player.x = b.arenaMaxX - 12;
+          if (player.xsp > 0) player.xsp = 0;
+          if (player.gsp > 0) player.gsp = 0;
+        }
+        b.y += (b.homeY - b.y) * 0.08;
+        b.spikeOrbitAngle += 0.05;
+        if (isEggmobile) {
+          b.ballAngle = 0;
+          b.ballX = b.x;
+          b.ballY = b.y + 20 + chainLen;
+        }
+        if (Math.abs(b.y - b.homeY) < 3) {
+          b.y = b.homeY;
+          b.state = 'active';
+        }
+      } else if (b.state === 'active') {
+        if (player.x < b.arenaMinX + 12) {
+          player.x = b.arenaMinX + 12;
+          if (player.xsp < 0) player.xsp = 0;
+          if (player.gsp < 0) player.gsp = 0;
+        }
+        if (player.x > b.arenaMaxX - 12) {
+          player.x = b.arenaMaxX - 12;
+          if (player.xsp > 0) player.xsp = 0;
+          if (player.gsp > 0) player.gsp = 0;
+        }
+
+        if (isEggmobile) {
+          const enraged = b.hp <= Math.ceil(b.maxHp / 2);
+          b.enraged = enraged;
+          const speedMult = enraged ? 1.42 : 1.0;
+          b.phase += 0.028 * speedMult;
+          b.attackTimer++;
+
+          const prevBx = b.x;
+          const targetX = b.homeX + Math.sin(b.phase) * 112;
+          let targetY = b.homeY + Math.sin(b.phase * 2) * 16;
+          if (b.diveTimer > 0) {
+            b.diveTimer--;
+            targetY = b.homeY + 34;
+          } else if (enraged && b.attackTimer >= 100) {
+            b.attackTimer = 0;
+            b.diveTimer = 42;
+            const dir = player.x < b.x ? -1 : 1;
+            this.projectiles.push({
+              x: b.x + dir * 18,
+              y: b.y + 12,
+              vx: dir * 2.4,
+              vy: -1.6,
+              gravity: 0.11,
+              life: 140,
+              fireball: true,
+            });
+            this.projectiles.push({
+              x: b.x - dir * 12,
+              y: b.y + 12,
+              vx: -dir * 1.9,
+              vy: -1.8,
+              gravity: 0.11,
+              life: 140,
+              fireball: true,
+            });
+            this.events.push('projectile');
+          }
+
+          b.x += (targetX - b.x) * 0.085;
+          b.y += (targetY - b.y) * 0.085;
+          if (Math.abs(b.x - prevBx) > 0.15) {
+            b.facing = b.x > prevBx ? 1 : -1;
+          }
+
+          // Pendulum Wrecking Ball!
+          const maxSwing = enraged ? 1.18 : 0.88;
+          b.ballAngle = Math.sin(b.phase * (enraged ? 1.48 : 1.05)) * maxSwing;
+          b.ballX = b.x + Math.sin(b.ballAngle) * chainLen;
+          b.ballY = b.y + 20 + Math.cos(b.ballAngle) * chainLen;
+
+          if (!player.dead) {
+            // Wrecking ball collision (lethal solid hazard!)
+            const bdist = Math.hypot(player.x - b.ballX, player.y - b.ballY);
+            if (
+              bdist < 17 + player.widthRadius &&
+              player.instaShieldTimer === 0 &&
+              player.invulnTimer === 0 &&
+              player.invincibilityTimer === 0 &&
+              !player.isSuper
+            ) {
+              this.damagePlayer(player, b.ballX, state, true);
+            }
+
+            // Eggmobile hull collision (jump-attack target!)
+            const dx = player.x - b.x;
+            const dy = player.y - b.y;
+            const dist = Math.hypot(dx, dy);
+            const extra = player.instaShieldTimer > 0 ? 10 : 0;
+            if (dist < 32 + player.widthRadius + extra) {
+              if (player.isAttacking && b.hurtTimer === 0) {
+                b.hp--;
+                b.hurtTimer = 34;
+                player.gliding = false;
+                player.glideSliding = false;
+                player.xsp = (dx < 0 ? -1 : 1) * 3.8;
+                player.ysp = dy < 10 ? -5.8 : 4.2;
+                player.grounded = false;
+                this.events.push('boss_hit');
+
+                if (b.hp <= 0) {
+                  b.state = 'dying';
+                  b.defeatTimer = 96;
+                  state.score += 1000;
+                  this.spawnExplosion(b.x, b.y, '1000');
+                  this.events.push('boss_explode');
+                }
+              } else if (!player.isAttacking && b.hurtTimer === 0) {
+                this.damagePlayer(player, b.x, state, false);
+              }
+            }
+          }
+        } else {
+          const speedMult = b.maxHp >= 8 ? 1.25 : 1.0;
+          b.phase += 0.03 * speedMult;
+          b.spikeOrbitAngle += 0.055 * speedMult;
+          b.attackTimer++;
+
+          const targetX = b.homeX + Math.sin(b.phase) * 116;
+          let targetY = b.homeY + Math.sin(b.phase * 2) * 26;
+          if (b.diveTimer > 0) {
+            b.diveTimer--;
+            targetY = b.homeY + 52;
+          } else if (b.attackTimer >= 110) {
+            b.attackTimer = 0;
+            b.diveTimer = 54;
+            const dir = player.x < b.x ? -1 : 1;
+            this.projectiles.push({
+              x: b.x,
+              y: b.y + 18,
+              vx: dir * 2.4,
+              vy: 1.8,
+              life: 160,
+              fireball: true,
+            });
+            if (b.maxHp >= 8) {
+              this.projectiles.push({
+                x: b.x,
+                y: b.y + 18,
+                vx: -dir * 2.0,
+                vy: 2.1,
+                life: 160,
+                fireball: true,
+              });
+            }
+            this.events.push('projectile');
+          }
+
+          b.x += (targetX - b.x) * 0.08;
+          b.y += (targetY - b.y) * 0.08;
+
+          if (!player.dead) {
+            for (let i = 0; i < b.spikeCount; i++) {
+              const ang = b.spikeOrbitAngle + (i * Math.PI * 2) / b.spikeCount;
+              const depth = Math.sin(ang);
+              if (depth > 0.2) {
+                const sx = b.x + Math.cos(ang) * 46;
+                const sy = b.y + depth * 18;
+                if (
+                  Math.abs(player.x - sx) < player.widthRadius + 12 &&
+                  Math.abs(player.y - sy) < player.heightRadius + 12 &&
+                  player.instaShieldTimer === 0
+                ) {
+                  this.damagePlayer(player, sx, state, true);
+                }
+              }
+            }
+
+            const dx = player.x - b.x;
+            const dy = player.y - b.y;
+            const dist = Math.hypot(dx, dy);
+            const extra = player.instaShieldTimer > 0 ? 10 : 0;
+            if (dist < 30 + player.widthRadius + extra) {
+              if (player.isAttacking && b.hurtTimer === 0) {
+                b.hp--;
+                b.hurtTimer = 34;
+                player.gliding = false;
+                player.glideSliding = false;
+                player.xsp = (dx < 0 ? -1 : 1) * 3.6;
+                player.ysp = dy < 10 ? -5.6 : 4.2;
+                player.grounded = false;
+                this.events.push('boss_hit');
+
+                if (b.hp <= 0) {
+                  b.state = 'dying';
+                  b.defeatTimer = 96;
+                  state.score += 1000;
+                  this.spawnExplosion(b.x, b.y, '1000');
+                  this.events.push('boss_explode');
+                }
+              } else if (!player.isAttacking && b.hurtTimer === 0) {
+                this.damagePlayer(player, b.x, state, false);
+              }
+            }
+          }
+        }
+      } else if (b.state === 'dying') {
+        if (player.x < b.arenaMinX + 12) {
+          player.x = b.arenaMinX + 12;
+          if (player.xsp < 0) player.xsp = 0;
+          if (player.gsp < 0) player.gsp = 0;
+        }
+        if (player.x > b.arenaMaxX - 12) {
+          player.x = b.arenaMaxX - 12;
+          if (player.xsp > 0) player.xsp = 0;
+          if (player.gsp > 0) player.gsp = 0;
+        }
+        b.defeatTimer--;
+        b.y += 0.35;
+        if (b.defeatTimer % 10 === 0) {
+          this.spawnExplosion(
+            b.x + (Math.random() - 0.5) * 56,
+            b.y + (Math.random() - 0.5) * 48
+          );
+          this.events.push('boss_explode');
+        }
+        if (b.defeatTimer <= 0) {
+          b.state = 'defeated';
+          this.spawnExplosion(b.x, b.y);
+          for (let i = 0; i < 4; i++) this.spawnCritter(b.x, b.y);
+          this.events.push('boss_defeated');
+
+          if (b.dropSignpostOnDefeat && this.signpost) {
+            this.signpost.hidden = false;
+            this.signpost.falling = true;
+            this.signpost.x = Math.max(b.arenaMinX + 80, Math.min(b.arenaMaxX - 80, b.homeX + 40));
+            this.signpost.y = b.homeY - 140;
+            this.signpost.vy = 1.5;
+            this.signpost.spinTimer = 110;
+          }
+        }
+      }
+    }
+
+    // 6e. End-of-Act-2 Animal Capsule
+    if (this.capsule) {
+      const cap = this.capsule;
+      if (cap.opened) {
+        cap.openTimer++;
+      } else if (!player.dead) {
+        const cx = cap.x;
+        const capTopY = cap.y - 64;
+        const btnTopY = capTopY - 12;
+        const dx = player.x - cx;
+        const dy = player.y - (cap.y - 32);
+
+        if (
+          Math.abs(dx) < 22 &&
+          player.y + player.heightRadius >= btnTopY - 4 &&
+          player.y + player.heightRadius <= capTopY + 14 &&
+          player.ysp >= 0
+        ) {
+          cap.opened = true;
+          cap.openTimer = 1;
+          player.ysp = -5.5;
+          this.spawnExplosion(cx, capTopY + 12, '1000');
+          state.score += 1000;
+          state.actClear = true;
+          for (let i = 0; i < 12; i++) {
+            this.spawnCritter(cx + (Math.random() - 0.5) * 40, cap.y - 36 - Math.random() * 20);
+          }
+          this.events.push('boss_explode');
+          this.events.push('act_clear');
+        } else if (this.isStandingOnSolidTop(player, cx, capTopY, 32)) {
+          player.landOnSolidObject(capTopY);
+        } else if (Math.abs(dx) < 32 + player.widthRadius && Math.abs(dy) < 32 + player.heightRadius) {
+          if (dx < 0) {
+            player.x = cx - 32 - player.widthRadius;
+            if (player.gsp > 0) player.gsp = 0;
+            if (player.xsp > 0) player.xsp = 0;
+          } else {
+            player.x = cx + 32 + player.widthRadius;
+            if (player.gsp < 0) player.gsp = 0;
+            if (player.xsp < 0) player.xsp = 0;
+          }
+        }
+      }
+    }
+
+    // 7. Goal Signpost
+    if (this.signpost && !this.signpost.hidden) {
+      const sg = this.signpost;
+      if (sg.falling) {
+        sg.vy = (sg.vy ?? 0) + 0.16;
+        sg.y += sg.vy;
+        const floorY = sg.groundY ?? 26 * 16;
+        if (sg.y >= floorY) {
+          sg.y = floorY;
+          sg.falling = false;
+          sg.triggered = true;
+          sg.spinTimer = 90;
+          state.actClear = true;
+          this.events.push('act_clear');
+        }
+      } else if (!sg.triggered && !player.dead) {
+        if (player.x >= sg.x) {
+          sg.triggered = true;
+          sg.spinTimer = 110;
+          state.actClear = true;
+          this.events.push('act_clear');
+        }
+      } else if (sg.spinTimer > 0) {
+        sg.spinTimer--;
+        if (sg.spinTimer % 8 === 0) {
+          this.spawnRingSparkle(
+            sg.x + (Math.random() - 0.5) * 44,
+            sg.y - 32 + (Math.random() - 0.5) * 32
+          );
+        }
+      }
+    }
+
+    // 8. Skid dust
+    if (player.skidding && Math.random() < 0.3) {
+      this.particles.push({
+        x: player.x,
+        y: player.y + player.heightRadius - 4,
+        vx: -player.facing * 0.4,
+        vy: -0.3,
+        life: 16,
+        maxLife: 16,
+        color: '#e8f0ff',
+        size: 16,
+        kind: 'sprite',
+        sprite: 'spr_skid_dust',
+        frameDelay: 4,
+      });
+    }
+
+    // 9. Update particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.gravity) p.vy += p.gravity;
+      if (p.kind === 'card' && p.life < 22) {
+        p.vy = 0;
+      }
+      p.life--;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  private applyMonitorReward(
+    kind: MonitorKind,
+    player: Player,
+    state: { rings: number; score: number; lives?: number; nextLifeRings?: number }
+  ): void {
+    if (kind === 'ring') {
+      state.rings += 10;
+      state.score += 100;
+      this.events.push('ring');
+      const threshold = state.nextLifeRings ?? 100;
+      if (state.rings >= threshold) {
+        if (state.lives !== undefined) state.lives++;
+        state.nextLifeRings = threshold + 100;
+        this.events.push('extra_life');
+      }
+    } else if (kind === 'shoes') {
+      player.speedShoesTimer = PHYS.SPEED_SHOES_FRAMES;
+    } else if (kind === 'invincibility') {
+      player.invincibilityTimer = PHYS.INVINCIBILITY_FRAMES;
+    } else {
+      player.shield = kind as ShieldType;
+      if (kind === 'flame') this.events.push('shield_flame');
+      else if (kind === 'bubble') this.events.push('shield_bubble');
+      else if (kind === 'lightning') this.events.push('shield_lightning');
+    }
+  }
+
+  private damagePlayer(
+    player: Player,
+    sourceX: number,
+    state: { rings: number },
+    isSpike: boolean
+  ): void {
+    if (player.dead || player.isSuper || player.invulnTimer > 0 || player.invincibilityTimer > 0 || player.hurt) return;
+
+    if (player.shield === 'none' && state.rings === 0) {
+      player.die();
+      return;
+    }
+
+    if (!player.applyHurt(sourceX)) return;
+    if (player.shield !== 'none') {
+      player.shield = 'none';
+      this.events.push(isSpike ? 'hurt_spikes' : 'hurt');
+    } else if (state.rings > 0) {
+      this.scatterRings(player.x, player.y, state.rings);
+      state.rings = 0;
+      this.events.push('ring_scatter');
+    }
+  }
+}

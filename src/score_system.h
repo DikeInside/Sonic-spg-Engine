@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#define MAX_ZONES 8
+#define MAX_ZONES 9
 
 typedef struct {
     int high_score[MAX_ZONES];

@@ -75,6 +75,7 @@ typedef struct {
     EnemyProjectile projectiles[MAX_PROJECTILES];
     int projectile_count;
     int combo_count;
+    bool lab_theme;
 } EnemyList;
 
 // Initialization

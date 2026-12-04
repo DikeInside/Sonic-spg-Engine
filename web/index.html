@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sonic 3 &amp; K Engine — 1:1 SPG + Level Editor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      inline-size: 100%;
+      block-size: 100dvh;
+      background: #060812;
+      overflow: clip;
+      display: flex;
+      flex-direction: column;
+      font-family: 'Courier New', monospace;
+      color: #e2e8f0;
+      user-select: none;
+    }
+
+    /* Built-in Visual Level Editor Toolbar (shown only in Editor mode) */
+    #editor-bar {
+      flex: 0 0 auto;
+      inline-size: 100%;
+      background: #09122a;
+      border-block-end: 2px solid #2850a8;
+      padding: 5px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 10;
+    }
+    #editor-bar[hidden] { display: none; }
+    .ed-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: safe center;
+      gap: 4px;
+    }
+    .ed-lbl {
+      font-size: 10px;
+      font-weight: bold;
+      color: #ffd820;
+      letter-spacing: 0.04em;
+      min-inline-size: 58px;
+    }
+    .ed-btn {
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 3px 7px;
+      border-radius: 4px;
+      border: 1px solid #305090;
+      background: #122048;
+      color: #dbeafe;
+      cursor: pointer;
+      transition: background 0.1s, border-color 0.1s;
+    }
+    .ed-btn:hover { background: #1e3678; border-color: #60a5fa; }
+    .ed-btn.active {
+      background: #ffd820;
+      color: #081228;
+      border-color: #fff6a8;
+    }
+    .ed-btn.ed-play {
+      background: #16a34a;
+      border-color: #4ade80;
+      color: #ffffff;
+    }
+    .ed-btn.ed-play:hover { background: #15803d; }
+    .ed-btn.ed-act {
+      background: #1d4ed8;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    .ed-btn.ed-tpl {
+      background: #1e293b;
+      border-color: #475569;
+      color: #cbd5e1;
+    }
+    .ed-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .ed-btn.ed-tab {
+      background: #172554;
+      border-color: #3b82f6;
+      color: #93c5fd;
+    }
+    .ed-btn.ed-tab.active {
+      background: #2563eb;
+      border-color: #ffd820;
+      color: #ffffff;
+    }
+    .ed-sep {
+      color: #334155;
+      font-weight: bold;
+      padding-inline: 2px;
+    }
+    .ed-stats {
+      margin-inline-start: auto;
+      font-size: 10px;
+      font-weight: bold;
+      color: #7dd3fc;
+      background: #0f172a;
+      border: 1px solid #1e3a8a;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .ed-btn.ed-exit {
+      margin-inline-start: auto;
+      background: #991b1b;
+      border-color: #f87171;
+      color: #ffffff;
+    }
+
+    #stage-wrap {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      inline-size: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #04060d;
+      padding: 4px;
+    }
+
+    #stage-frame {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 424 / 240;
+      max-inline-size: 100%;
+      max-block-size: 100%;
+      block-size: 100%;
+      box-shadow: 0 0 40px rgba(0, 120, 255, 0.25);
+      isolation: isolate;
+      overflow: clip;
+    }
+    #stage-frame.aspect-43 {
+      aspect-ratio: 4 / 3;
+      box-shadow: 0 0 40px rgba(80, 140, 255, 0.35), inset 0 0 0 2px #1e293b;
+    }
+
+    canvas#game {
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      inline-size: 100%;
+      block-size: 100%;
+      background: #081848;
+      object-fit: cover;
+    }
+
+    /* Authentic CRT Scanlines + subtle phosphor aperture vignette (pure CSS gradients) */
+    #crt-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0) 0 2px,
+          rgba(0, 0, 0, 0.28) 2px 4px
+        ),
+        radial-gradient(
+          ellipse at center,
+          transparent 62%,
+          rgba(0, 4, 18, 0.52) 100%
+        );
+    }
+    #stage-frame.crt-on #crt-overlay {
+      display: block;
+    }
+
+    #controls-bar {
+      flex: 0 0 32px;
+      inline-size: 100%;
+      background: #0d1224;
+      border-block-start: 1px solid #1e293b;
+      display: flex;
+      align-items: safe center;
+      justify-content: center;
+      gap: 14px;
+      font-size: 11px;
+      color: #94a3b8;
+      padding-inline: 10px;
+      white-space: nowrap;
+      overflow: clip;
+    }
+    #controls-bar b { color: #f8fafc; }
+    #controls-bar .pill {
+      background: #1e293b;
+      color: #38bdf8;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div id="editor-bar" hidden aria-label="Level Editor Toolbar"></div>
+  <div id="stage-wrap">
+    <div id="stage-frame">
+      <canvas id="game" width="424" height="240"></canvas>
+      <div id="crt-overlay" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div id="controls-bar">
+    <span><b>Frecce/WASD</b> Muovi</span>
+    <span><b>Z/Spazio</b> Salto, Volo, Planata, Scudi</span>
+    <span><b>Esc/P</b> Pausa</span>
+    <span><b>R</b> Respawn</span>
+    <span><b>F1</b> Debug</span>
+    <span><b>F2</b> Level Editor</span>
+    <span><b>M</b> Musica</span>
+    <span class="pill" id="gamepad-status">Gamepad: pronto</span>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

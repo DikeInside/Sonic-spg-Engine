@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <string.h>
 #include <math.h>
 
 #include "physics_constants.h"
@@ -9,6 +10,7 @@
 #include "player.h"
 #include "enemies.h"
 #include "level.h"
+#include "lab_gimmicks.h"
 
 #define TEST_EPSILON 0.0001f
 
@@ -928,15 +930,190 @@ static bool test_scenario_18_starpost_checkpoint(void) {
 }
 
 // ============================================================================
+// Scenario 19: Sonic Mania Drop Dash (20-frame mid-air charge & 8.0 px/fr launch)
+// ============================================================================
+static bool test_scenario_19_drop_dash_launch(void) {
+    printf("\n=== [SCENARIO 19] Sonic Mania Drop Dash (20-Frame Charge -> 8.0 px/fr Rolling Launch) ===\n");
+
+    Terrain terrain;
+    terrain_init(&terrain, DEFAULT_FLOOR_Y);
+
+    float start_y = DEFAULT_FLOOR_Y - PLAYER_HALF_HEIGHT;
+    Player player;
+    player_init(&player, 100.0f, start_y);
+
+    PlayerInput input = { 0 };
+    // Frame 1: jump off the ground
+    input.jump = true;
+    input.jump_pressed = true;
+    player_update(&player, input, &terrain);
+    ASSERT_TRUE(!player.grounded && player.jumping, "Scenario 19: Player is jumping after launch");
+
+    // Frames 2..4: continue holding jump
+    input.jump_pressed = false;
+    for (int f = 2; f <= 4; f++) {
+        player_update(&player, input, &terrain);
+    }
+
+    // Frame 5: tap jump again in mid-air and hold to charge Drop Dash
+    input.jump_pressed = true;
+    player_update(&player, input, &terrain);
+    input.jump_pressed = false;
+    ASSERT_TRUE(player.dropdash_charging, "Scenario 19: Drop Dash charging begins on mid-air jump press");
+
+    bool charged_noticed = false;
+    bool released_noticed = false;
+    for (int f = 6; f <= 70; f++) {
+        player_update(&player, input, &terrain);
+        if (player.dropdash_charged_this_frame) {
+            charged_noticed = true;
+        }
+        if (player.grounded) {
+            released_noticed = player.dropdash_released_this_frame;
+            break;
+        }
+    }
+
+    ASSERT_TRUE(charged_noticed, "Scenario 19: Drop Dash completed 20-frame charge in mid-air");
+    ASSERT_TRUE(released_noticed, "Scenario 19: Drop Dash fired on landing");
+    ASSERT_TRUE(player.rolling, "Scenario 19: Player stays rolling after Drop Dash landing");
+    ASSERT_DELTA(player.ground_speed, DROPDASH_SPEED, TEST_EPSILON, "Scenario 19: Ground speed equals DROPDASH_SPEED (8.0 px/frame)");
+    ASSERT_DELTA(player.y, DEFAULT_FLOOR_Y - PLAYER_ROLL_HALF_HEIGHT, TEST_EPSILON, "Scenario 19: Rolling hitbox bottom aligned to floor");
+
+    printf("--> SCENARIO 19 PASSED: Drop Dash charged in 20 frames and launched rolling at %.1f px/frame.\n", (double)player.ground_speed);
+    return true;
+}
+
+// ============================================================================
+// Scenario 20: Sonic Mania Drop Dash Mid-Air Release Cancel
+// ============================================================================
+static bool test_scenario_20_drop_dash_cancel(void) {
+    printf("\n=== [SCENARIO 20] Drop Dash Mid-Air Release Cancel (Lands Without Boost) ===\n");
+
+    Terrain terrain;
+    terrain_init(&terrain, DEFAULT_FLOOR_Y);
+
+    Player player;
+    player_init(&player, 100.0f, DEFAULT_FLOOR_Y - PLAYER_HALF_HEIGHT);
+
+    PlayerInput input = { 0 };
+    input.jump = true;
+    input.jump_pressed = true;
+    player_update(&player, input, &terrain);
+    input.jump_pressed = false;
+    for (int f = 2; f <= 4; f++) player_update(&player, input, &terrain);
+
+    input.jump_pressed = true;
+    player_update(&player, input, &terrain);
+    input.jump_pressed = false;
+    for (int f = 6; f <= 26; f++) player_update(&player, input, &terrain);
+    ASSERT_TRUE(player.dropdash_ready, "Scenario 20: Drop Dash reached ready state before release");
+
+    // Release jump before landing -> cancels Drop Dash
+    input.jump = false;
+    player_update(&player, input, &terrain);
+    ASSERT_TRUE(!player.dropdash_charging && !player.dropdash_ready, "Scenario 20: Drop Dash cancelled on mid-air button release");
+
+    for (int f = 28; f <= 75; f++) {
+        player_update(&player, input, &terrain);
+        if (player.grounded) break;
+    }
+
+    ASSERT_TRUE(player.grounded, "Scenario 20: Player landed on floor");
+    ASSERT_TRUE(!player.rolling, "Scenario 20: Player does not roll after cancelled Drop Dash");
+    ASSERT_TRUE(!player.dropdash_released_this_frame, "Scenario 20: No Drop Dash release trigger on landing");
+    ASSERT_DELTA(player.ground_speed, 0.0f, TEST_EPSILON, "Scenario 20: Ground speed remains 0.0 px/frame");
+
+    printf("--> SCENARIO 20 PASSED: Mid-air jump release cleanly cancelled Drop Dash before landing.\n");
+    return true;
+}
+
+// ============================================================================
+// Scenario 21: Industrial Light Phasing Holographic Platform Cycle
+// ============================================================================
+static bool test_scenario_21_phasing_holo_platform(void) {
+    printf("\n=== [SCENARIO 21] Industrial Light Phasing Hologram Cycle (Solid -> Off Detach -> Re-Solidify) ===\n");
+
+    Terrain terrain;
+    terrain_init(&terrain, 500.0f);
+
+    LabGimmickSet set;
+    lab_gimmicks_init(&set);
+    int idx = lab_gimmicks_add_holo_platform(&set, &terrain, 200.0f, 500.0f, 300.0f, 500.0f, true, false, 0.0f);
+    ASSERT_TRUE(idx == 0, "Scenario 21: Phasing holo platform registered at index 0");
+
+    Player player;
+    player_init(&player, 350.0f, 300.0f - PLAYER_HALF_HEIGHT);
+    PlayerInput input = { 0 };
+    const float dt = 1.0f / 60.0f;
+
+    // 1. Solid state
+    lab_gimmicks_update(&set, &terrain, &player, NULL, dt);
+    player_update(&player, input, &terrain);
+    ASSERT_TRUE(set.holo_platforms[0].state == HOLO_SOLID, "Scenario 21: Holo platform starts in HOLO_SOLID state");
+    ASSERT_TRUE(player.grounded, "Scenario 21: Player stands grounded on solid holo platform");
+    ASSERT_DELTA(player.y, 300.0f - PLAYER_HALF_HEIGHT, TEST_EPSILON, "Scenario 21: Player Y aligns to 300 - PLAYER_HALF_HEIGHT");
+
+    // 2. Advance past solid_dur (3.0s) + warn_dur (0.7s) -> HOLO_OFF
+    for (int f = 0; f < 228; f++) {
+        lab_gimmicks_update(&set, &terrain, &player, NULL, dt);
+        player_update(&player, input, &terrain);
+    }
+    ASSERT_TRUE(set.holo_platforms[0].state == HOLO_OFF, "Scenario 21: Holo platform enters HOLO_OFF state");
+    ASSERT_TRUE(!terrain.segments[set.holo_platforms[0].terrain_seg_idx].active, "Scenario 21: Terrain segment disabled while HOLO_OFF");
+    ASSERT_TRUE(!player.grounded, "Scenario 21: Player detaches cleanly when platform phases out");
+    ASSERT_TRUE(player.y > 300.0f - PLAYER_HALF_HEIGHT + 1.0f, "Scenario 21: Player falls under gravity after phase-out");
+
+    // 3. Advance past off_dur (1.3s) -> HOLO_SOLID restored
+    for (int f = 0; f < 85; f++) {
+        lab_gimmicks_update(&set, &terrain, &player, NULL, dt);
+    }
+    ASSERT_TRUE(set.holo_platforms[0].state == HOLO_SOLID, "Scenario 21: Holo platform re-solidifies after off_dur");
+    ASSERT_TRUE(terrain.segments[set.holo_platforms[0].terrain_seg_idx].active, "Scenario 21: Terrain segment re-enabled");
+
+    printf("--> SCENARIO 21 PASSED: Phasing holo-platform solidifies, warns, detaches player on phase-out, and re-solidifies.\n");
+    return true;
+}
+
+// ============================================================================
+// Scenario 22: Industrial Light Zone Init & UV Photonic Boost Pad
+// ============================================================================
+static bool test_scenario_22_industrial_light_zone_and_uv_boost(void) {
+    printf("\n=== [SCENARIO 22] Industrial Light Zone Integrity & UV Boost Pad (13.5 px/fr + UV Surge) ===\n");
+
+    Level lvl;
+    level_init(&lvl, ZONE_1_INDUSTRIAL_LIGHT);
+
+    ASSERT_TRUE(strcmp(lvl.name, "Industrial Light Zone") == 0, "Scenario 22: Zone 1 is Industrial Light Zone");
+    ASSERT_TRUE(lvl.lab_gimmicks.holo_count >= 4, "Scenario 22: Zone 1 contains >= 4 holographic platforms");
+    ASSERT_TRUE(lvl.lab_gimmicks.boost_count >= 4, "Scenario 22: Zone 1 contains >= 4 UV boost pads");
+    ASSERT_TRUE(lvl.lab_gimmicks.lamp_count >= 8, "Scenario 22: Zone 1 contains >= 8 UV lamps/lasers");
+    ASSERT_TRUE(lvl.enemies.lab_theme, "Scenario 22: Zone 1 activates Stark-Lab Badnik theme");
+    ASSERT_TRUE(lvl.enemies.enemy_count >= 20, "Scenario 22: Zone 1 populates >= 20 Badniks");
+
+    // Place Sonic on the first UV Boost Pad
+    UVBoostPad *pad = &lvl.lab_gimmicks.uv_boosts[0];
+    Player player;
+    player_init(&player, pad->x, pad->y - PLAYER_HALF_HEIGHT);
+    level_update(&lvl, &player, 1.0f / 60.0f);
+
+    ASSERT_DELTA(player.ground_speed, UV_BOOST_SPEED, TEST_EPSILON, "Scenario 22: UV Boost Pad launches Sonic at 13.5 px/frame");
+    ASSERT_TRUE(player.uv_surge_timer > 1.0f, "Scenario 22: UV Surge afterimage timer activated (> 1.0s)");
+
+    printf("--> SCENARIO 22 PASSED: Industrial Light Zone layout, Stark Badniks, and UV Boost Pad validated.\n");
+    return true;
+}
+
+// ============================================================================
 // Main Runner
 // ============================================================================
 int main(void) {
     printf("====================================================================\n");
-    printf("        SONIC 1 PHYSICS TEST RUNNER - C99 HEADLESS VALIDATION        \n");
-    printf("       (TASKS 1, 2, 3, SPINDASH, COMBAT & EXPANSION 18-SUITE)        \n");
+    printf("       SONIC MANIA ENGINE TEST RUNNER - C99 HEADLESS VALIDATION      \n");
+    printf("     (22-SUITE: CLASSIC PHYSICS, DROP DASH & INDUSTRIAL LIGHT LAB)   \n");
     printf("====================================================================\n");
 
-    int total_tests = 18;
+    int total_tests = 22;
     int passed_tests = 0;
 
     if (test_scenario_1_acceleration()) passed_tests++;
@@ -957,13 +1134,17 @@ int main(void) {
     if (test_scenario_16_player_hurt_ring_scatter()) passed_tests++;
     if (test_scenario_17_spring_physics()) passed_tests++;
     if (test_scenario_18_starpost_checkpoint()) passed_tests++;
+    if (test_scenario_19_drop_dash_launch()) passed_tests++;
+    if (test_scenario_20_drop_dash_cancel()) passed_tests++;
+    if (test_scenario_21_phasing_holo_platform()) passed_tests++;
+    if (test_scenario_22_industrial_light_zone_and_uv_boost()) passed_tests++;
 
     printf("\n====================================================================\n");
     printf("TEST RESULTS: %d / %d Scenarios Passed.\n", passed_tests, total_tests);
     printf("====================================================================\n");
 
     if (passed_tests == total_tests) {
-        printf("[SUCCESS] All 18 physics validation scenarios passed with numerical delta < %.6f!\n\n", (double)TEST_EPSILON);
+        printf("[SUCCESS] All %d physics & Industrial Light validation scenarios passed with numerical delta < %.6f!\n\n", total_tests, (double)TEST_EPSILON);
         return 0;
     } else {
         printf("[FAILURE] One or more scenarios failed.\n\n");

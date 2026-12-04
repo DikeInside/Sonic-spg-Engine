@@ -42,10 +42,16 @@ void audio_manager_init(void) {
     s_sounds[SFX_SPRING]           = LoadSound("assets/sfx/spring.wav");
     s_sounds[SFX_CHECKPOINT]       = LoadSound("assets/sfx/checkpoint.wav");
     s_sounds[SFX_SPIKE]            = LoadSound("assets/sfx/spike.wav");
+    s_sounds[SFX_DROPDASH_CHARGE]  = LoadSound("assets/sfx/dropdash_charge.wav");
+    s_sounds[SFX_DROPDASH_RELEASE] = LoadSound("assets/sfx/dropdash_release.wav");
+    s_sounds[SFX_HOLO_TOGGLE]      = LoadSound("assets/sfx/holo_toggle.wav");
+    s_sounds[SFX_UV_BOOST]         = LoadSound("assets/sfx/uv_boost.wav");
 
     // Load BGM Streams
-    s_musics[BGM_TITLE]           = LoadMusicStream("assets/music/title_theme.ogg");
-    s_musics[BGM_GREEN_COAST]     = LoadMusicStream("assets/music/green_coast.ogg");
+    s_musics[BGM_TITLE]            = LoadMusicStream("assets/music/title_theme.ogg");
+    s_musics[BGM_MANIA_TITLE]      = LoadMusicStream("assets/music/mania_title.ogg");
+    s_musics[BGM_INDUSTRIAL_LIGHT] = LoadMusicStream("assets/music/industrial_light.ogg");
+    s_musics[BGM_GREEN_COAST]      = LoadMusicStream("assets/music/green_coast.ogg");
     s_musics[BGM_NEON_METRO]      = LoadMusicStream("assets/music/neon_metro.ogg");
     s_musics[BGM_MARBLE_RUINS]    = LoadMusicStream("assets/music/marble_ruins.ogg");
     s_musics[BGM_HYDRO_CAVERN]    = LoadMusicStream("assets/music/hydro_cavern.ogg");
@@ -130,10 +136,10 @@ void audio_manager_play_music(BgmType bgm) {
 }
 
 void audio_manager_play_zone_music(int zone_id) {
-    if (zone_id >= 0 && zone_id < 8) {
-        audio_manager_play_music((BgmType)(BGM_GREEN_COAST + zone_id));
+    if (zone_id >= 0 && zone_id < 9) {
+        audio_manager_play_music((BgmType)(BGM_INDUSTRIAL_LIGHT + zone_id));
     } else {
-        audio_manager_play_music(BGM_GREEN_COAST);
+        audio_manager_play_music(BGM_INDUSTRIAL_LIGHT);
     }
 }
 

@@ -7,27 +7,29 @@
 #include "enemies.h"
 
 #include "objects.h"
+#include "lab_gimmicks.h"
 
 #define MAX_LEVEL_RINGS 256
 #define MAX_BUMPERS 32
 
 typedef enum {
-    ZONE_1_GREEN_COAST     = 0,
-    ZONE_2_NEON_METRO      = 1,
-    ZONE_3_MARBLE_RUINS    = 2,
-    ZONE_4_HYDRO_CAVERN    = 3,
-    ZONE_5_CASINO_CARNIVAL = 4,
-    ZONE_6_SKY_SANCTUARY   = 5,
-    ZONE_7_MAGMA_FOUNDRY   = 6,
-    ZONE_8_CYBER_FORTRESS  = 7,
-    ZONE_COUNT             = 8
+    ZONE_1_INDUSTRIAL_LIGHT = 0,
+    ZONE_2_GREEN_COAST      = 1,
+    ZONE_3_NEON_METRO       = 2,
+    ZONE_4_MARBLE_RUINS     = 3,
+    ZONE_5_HYDRO_CAVERN     = 4,
+    ZONE_6_CASINO_CARNIVAL  = 5,
+    ZONE_7_SKY_SANCTUARY    = 6,
+    ZONE_8_MAGMA_FOUNDRY    = 7,
+    ZONE_9_CYBER_FORTRESS   = 8,
+    ZONE_COUNT              = 9
 } ZoneId;
 
 // Backward-compatible alias for existing code
 typedef ZoneId LevelId;
 
-#define LEVEL_GREEN_COAST_ACT_1 ZONE_1_GREEN_COAST
-#define LEVEL_GAUNTLET_ARENA    ZONE_2_NEON_METRO
+#define LEVEL_GREEN_COAST_ACT_1 ZONE_2_GREEN_COAST
+#define LEVEL_GAUNTLET_ARENA    ZONE_3_NEON_METRO
 #define LEVEL_COUNT             ZONE_COUNT
 
 typedef struct {
@@ -69,6 +71,7 @@ typedef struct Level {
     SpikeList spikes;      // Hazard spike beds
     StarpostList starposts;// Checkpoints with spinning lamp
     ScorePopupList popups; // +100, +200, etc. floating popups
+    LabGimmickSet lab_gimmicks; // Stark-lab UV lamps, holo platforms, boost strips
     GoalPost goal_post;
     int score;
     float level_time;
@@ -114,6 +117,10 @@ void level_draw_goal_post(const Level *lvl);
 
 // Disegna oggetti interattivi (molle, spine, starposts, popups)
 void level_draw_objects(const Level *lvl);
+
+// Disegna apparati olografici di sfondo e dispositivi UV / ologrammi in primo piano
+void level_draw_lab_props_bg(const Level *lvl);
+void level_draw_lab_gimmicks_fg(const Level *lvl);
 
 // Disegna l'HUD classico
 void level_draw_hud(const Level *lvl, int fps, bool show_debug_panel, const Player *player, const BiomeData *biome);

@@ -1,0 +1,1650 @@
+{
+  "spr_buzz_bomber_roam": {
+    "file": "/orbinaut/spr_buzz_bomber_roam.png",
+    "width": 46,
+    "height": 25,
+    "xorigin": 25,
+    "yorigin": 15,
+    "frameCount": 2
+  },
+  "spr_explosion": {
+    "file": "/orbinaut/spr_explosion.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 27
+  },
+  "spr_font_digits": {
+    "file": "/orbinaut/spr_font_digits.png",
+    "width": 7,
+    "height": 11,
+    "xorigin": 3,
+    "yorigin": 5,
+    "frameCount": 13
+  },
+  "spr_gui_hud_lives": {
+    "file": "/orbinaut/spr_gui_hud_lives.png",
+    "width": 48,
+    "height": 16,
+    "xorigin": 24,
+    "yorigin": 8,
+    "frameCount": 4
+  },
+  "spr_gui_hud_rings": {
+    "file": "/orbinaut/spr_gui_hud_rings.png",
+    "width": 39,
+    "height": 11,
+    "xorigin": 19,
+    "yorigin": 5,
+    "frameCount": 2
+  },
+  "spr_gui_hud_score": {
+    "file": "/orbinaut/spr_gui_hud_score.png",
+    "width": 39,
+    "height": 11,
+    "xorigin": 19,
+    "yorigin": 5,
+    "frameCount": 1
+  },
+  "spr_gui_hud_time": {
+    "file": "/orbinaut/spr_gui_hud_time.png",
+    "width": 31,
+    "height": 11,
+    "xorigin": 15,
+    "yorigin": 5,
+    "frameCount": 2
+  },
+  "spr_item_box": {
+    "file": "/orbinaut/spr_item_box.png",
+    "width": 30,
+    "height": 30,
+    "xorigin": 15,
+    "yorigin": 15,
+    "frameCount": 6
+  },
+  "spr_item_box_destroyed": {
+    "file": "/orbinaut/spr_item_box_destroyed.png",
+    "width": 30,
+    "height": 30,
+    "xorigin": 15,
+    "yorigin": 15,
+    "frameCount": 3
+  },
+  "spr_item_card": {
+    "file": "/orbinaut/spr_item_card.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 13
+  },
+  "spr_moto_bug": {
+    "file": "/orbinaut/spr_moto_bug.png",
+    "width": 40,
+    "height": 29,
+    "xorigin": 20,
+    "yorigin": 14,
+    "frameCount": 4
+  },
+  "spr_ring": {
+    "file": "/orbinaut/spr_ring.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 4
+  },
+  "spr_shield": {
+    "file": "/orbinaut/spr_shield.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 10
+  },
+  "spr_shield_bubble": {
+    "file": "/orbinaut/spr_shield_bubble.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 54
+  },
+  "spr_shield_bubble_bounce": {
+    "file": "/orbinaut/spr_shield_bubble_bounce.png",
+    "width": 72,
+    "height": 40,
+    "xorigin": 36,
+    "yorigin": 20,
+    "frameCount": 3
+  },
+  "spr_shield_bubble_drop": {
+    "file": "/orbinaut/spr_shield_bubble_drop.png",
+    "width": 56,
+    "height": 48,
+    "xorigin": 28,
+    "yorigin": 24,
+    "frameCount": 4
+  },
+  "spr_shield_fire": {
+    "file": "/orbinaut/spr_shield_fire.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 18
+  },
+  "spr_shield_fire_dash": {
+    "file": "/orbinaut/spr_shield_fire_dash.png",
+    "width": 64,
+    "height": 48,
+    "xorigin": 40,
+    "yorigin": 24,
+    "frameCount": 12
+  },
+  "spr_shield_lightning": {
+    "file": "/orbinaut/spr_shield_lightning.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 42
+  },
+  "spr_shield_sparkle": {
+    "file": "/orbinaut/spr_shield_sparkle.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 2
+  },
+  "spr_sign_post": {
+    "file": "/orbinaut/spr_sign_post.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 4
+  },
+  "spr_sign_post_sonic": {
+    "file": "/orbinaut/spr_sign_post_sonic.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 4
+  },
+  "spr_skid_dust": {
+    "file": "/orbinaut/spr_skid_dust.png",
+    "width": 13,
+    "height": 14,
+    "xorigin": 6,
+    "yorigin": 7,
+    "frameCount": 4
+  },
+  "spr_sonic_act_clear": {
+    "file": "/orbinaut/spr_sonic_act_clear.png",
+    "width": 23,
+    "height": 39,
+    "xorigin": 14,
+    "yorigin": 19,
+    "frameCount": 2
+  },
+  "spr_sonic_balance": {
+    "file": "/orbinaut/spr_sonic_balance.png",
+    "width": 34,
+    "height": 37,
+    "xorigin": 19,
+    "yorigin": 17,
+    "frameCount": 4
+  },
+  "spr_sonic_bounce": {
+    "file": "/orbinaut/spr_sonic_bounce.png",
+    "width": 24,
+    "height": 45,
+    "xorigin": 12,
+    "yorigin": 22,
+    "frameCount": 1
+  },
+  "spr_sonic_dash": {
+    "file": "/orbinaut/spr_sonic_dash.png",
+    "width": 39,
+    "height": 32,
+    "xorigin": 20,
+    "yorigin": 12,
+    "frameCount": 4
+  },
+  "spr_sonic_duck": {
+    "file": "/orbinaut/spr_sonic_duck.png",
+    "width": 29,
+    "height": 32,
+    "xorigin": 11,
+    "yorigin": 12,
+    "frameCount": 2
+  },
+  "spr_sonic_hurt": {
+    "file": "/orbinaut/spr_sonic_hurt.png",
+    "width": 40,
+    "height": 28,
+    "xorigin": 20,
+    "yorigin": 12,
+    "frameCount": 1
+  },
+  "spr_sonic_idle": {
+    "file": "/orbinaut/spr_sonic_idle.png",
+    "width": 27,
+    "height": 39,
+    "xorigin": 16,
+    "yorigin": 19,
+    "frameCount": 1
+  },
+  "spr_sonic_look_up": {
+    "file": "/orbinaut/spr_sonic_look_up.png",
+    "width": 29,
+    "height": 38,
+    "xorigin": 16,
+    "yorigin": 18,
+    "frameCount": 2
+  },
+  "spr_sonic_push": {
+    "file": "/orbinaut/spr_sonic_push.png",
+    "width": 29,
+    "height": 37,
+    "xorigin": 18,
+    "yorigin": 17,
+    "frameCount": 4
+  },
+  "spr_sonic_run": {
+    "file": "/orbinaut/spr_sonic_run.png",
+    "width": 31,
+    "height": 36,
+    "xorigin": 15,
+    "yorigin": 16,
+    "frameCount": 4
+  },
+  "spr_sonic_skid": {
+    "file": "/orbinaut/spr_sonic_skid.png",
+    "width": 38,
+    "height": 39,
+    "xorigin": 18,
+    "yorigin": 19,
+    "frameCount": 4
+  },
+  "spr_sonic_spin": {
+    "file": "/orbinaut/spr_sonic_spin.png",
+    "width": 30,
+    "height": 30,
+    "xorigin": 15,
+    "yorigin": 15,
+    "frameCount": 8
+  },
+  "spr_sonic_spin_dash": {
+    "file": "/orbinaut/spr_sonic_spin_dash.png",
+    "width": 30,
+    "height": 27,
+    "xorigin": 11,
+    "yorigin": 7,
+    "frameCount": 10
+  },
+  "spr_sonic_wait": {
+    "file": "/orbinaut/spr_sonic_wait.png",
+    "width": 30,
+    "height": 39,
+    "xorigin": 15,
+    "yorigin": 19,
+    "frameCount": 33
+  },
+  "spr_sonic_walk": {
+    "file": "/orbinaut/spr_sonic_walk.png",
+    "width": 40,
+    "height": 41,
+    "xorigin": 20,
+    "yorigin": 21,
+    "frameCount": 8
+  },
+  "spr_sparkle": {
+    "file": "/orbinaut/spr_sparkle.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 4
+  },
+  "spr_spikes_v": {
+    "file": "/orbinaut/spr_spikes_v.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_spin_dash_dust": {
+    "file": "/orbinaut/spr_spin_dash_dust.png",
+    "width": 32,
+    "height": 23,
+    "xorigin": 32,
+    "yorigin": 23,
+    "frameCount": 7
+  },
+  "spr_spring_h_red": {
+    "file": "/orbinaut/spr_spring_h_red.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 8,
+    "yorigin": 16,
+    "frameCount": 10
+  },
+  "spr_spring_h_yellow": {
+    "file": "/orbinaut/spr_spring_h_yellow.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 8,
+    "yorigin": 16,
+    "frameCount": 10
+  },
+  "spr_spring_v_red": {
+    "file": "/orbinaut/spr_spring_v_red.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 24,
+    "frameCount": 10
+  },
+  "spr_spring_v_yellow": {
+    "file": "/orbinaut/spr_spring_v_yellow.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 24,
+    "frameCount": 10
+  },
+  "spr_star_post": {
+    "file": "/orbinaut/spr_star_post.png",
+    "width": 16,
+    "height": 64,
+    "xorigin": 8,
+    "yorigin": 40,
+    "frameCount": 2
+  },
+  "spr_star_post_lamp": {
+    "file": "/orbinaut/spr_star_post_lamp.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 2
+  },
+  "spr_asset_ehz_1": {
+    "file": "/orbinaut/spr_asset_ehz_1.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 45
+  },
+  "spr_asset_ehz_2": {
+    "file": "/orbinaut/spr_asset_ehz_2.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 95
+  },
+  "spr_asset_ehz_3": {
+    "file": "/orbinaut/spr_asset_ehz_3.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 49
+  },
+  "spr_asset_ehz_4": {
+    "file": "/orbinaut/spr_asset_ehz_4.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 2
+  },
+  "spr_asset_ehz_5": {
+    "file": "/orbinaut/spr_asset_ehz_5.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 46
+  },
+  "spr_asset_ghz_1": {
+    "file": "/orbinaut/spr_asset_ghz_1.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 2
+  },
+  "spr_asset_ghz_2": {
+    "file": "/orbinaut/spr_asset_ghz_2.png",
+    "width": 32,
+    "height": 40,
+    "xorigin": 16,
+    "yorigin": 24,
+    "frameCount": 18
+  },
+  "spr_bg_ehz_1": {
+    "file": "/orbinaut/spr_bg_ehz_1.png",
+    "width": 512,
+    "height": 80,
+    "xorigin": 256,
+    "yorigin": 40,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_2": {
+    "file": "/orbinaut/spr_bg_ehz_2.png",
+    "width": 512,
+    "height": 33,
+    "xorigin": 256,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_3": {
+    "file": "/orbinaut/spr_bg_ehz_3.png",
+    "width": 512,
+    "height": 15,
+    "xorigin": 256,
+    "yorigin": 7,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_4": {
+    "file": "/orbinaut/spr_bg_ehz_4.png",
+    "width": 512,
+    "height": 16,
+    "xorigin": 256,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_5": {
+    "file": "/orbinaut/spr_bg_ehz_5.png",
+    "width": 512,
+    "height": 15,
+    "xorigin": 256,
+    "yorigin": 7,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_6": {
+    "file": "/orbinaut/spr_bg_ehz_6.png",
+    "width": 512,
+    "height": 18,
+    "xorigin": 256,
+    "yorigin": 9,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_7": {
+    "file": "/orbinaut/spr_bg_ehz_7.png",
+    "width": 512,
+    "height": 45,
+    "xorigin": 256,
+    "yorigin": 22,
+    "frameCount": 1
+  },
+  "spr_bg_ehz_8": {
+    "file": "/orbinaut/spr_bg_ehz_8.png",
+    "width": 512,
+    "height": 34,
+    "xorigin": 256,
+    "yorigin": 17,
+    "frameCount": 1
+  },
+  "spr_bg_ghz_1": {
+    "file": "/orbinaut/spr_bg_ghz_1.png",
+    "width": 2048,
+    "height": 32,
+    "xorigin": 1024,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_bg_ghz_2": {
+    "file": "/orbinaut/spr_bg_ghz_2.png",
+    "width": 2048,
+    "height": 16,
+    "xorigin": 1024,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_bg_ghz_3": {
+    "file": "/orbinaut/spr_bg_ghz_3.png",
+    "width": 2048,
+    "height": 19,
+    "xorigin": 1024,
+    "yorigin": 9,
+    "frameCount": 1
+  },
+  "spr_bg_ghz_4": {
+    "file": "/orbinaut/spr_bg_ghz_4.png",
+    "width": 2048,
+    "height": 45,
+    "xorigin": 1024,
+    "yorigin": 22,
+    "frameCount": 1
+  },
+  "spr_bg_ghz_5": {
+    "file": "/orbinaut/spr_bg_ghz_5.png",
+    "width": 2048,
+    "height": 40,
+    "xorigin": 1024,
+    "yorigin": 20,
+    "frameCount": 1
+  },
+  "spr_bg_ghz_6": {
+    "file": "/orbinaut/spr_bg_ghz_6.png",
+    "width": 2048,
+    "height": 104,
+    "xorigin": 1024,
+    "yorigin": 52,
+    "frameCount": 1
+  },
+  "spr_rock_ghz": {
+    "file": "/orbinaut/spr_rock_ghz.png",
+    "width": 48,
+    "height": 32,
+    "xorigin": 24,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_bridge_ehz": {
+    "file": "/orbinaut/spr_bridge_ehz.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_font_large": {
+    "file": "/orbinaut/spr_font_large.png",
+    "width": 22,
+    "height": 16,
+    "xorigin": 11,
+    "yorigin": 8,
+    "frameCount": 27
+  },
+  "spr_font_small": {
+    "file": "/orbinaut/spr_font_small.png",
+    "width": 8,
+    "height": 7,
+    "xorigin": 4,
+    "yorigin": 3,
+    "frameCount": 43
+  },
+  "spr_gui_act": {
+    "file": "/orbinaut/spr_gui_act.png",
+    "width": 23,
+    "height": 32,
+    "xorigin": 11,
+    "yorigin": 16,
+    "frameCount": 4
+  },
+  "spr_gui_card_banner": {
+    "file": "/orbinaut/spr_gui_card_banner.png",
+    "width": 64,
+    "height": 240,
+    "xorigin": 32,
+    "yorigin": 152,
+    "frameCount": 1
+  },
+  "spr_gui_results_rings": {
+    "file": "/orbinaut/spr_gui_results_rings.png",
+    "width": 83,
+    "height": 16,
+    "xorigin": 41,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_gui_results_score": {
+    "file": "/orbinaut/spr_gui_results_score.png",
+    "width": 43,
+    "height": 16,
+    "xorigin": 21,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_gui_results_time": {
+    "file": "/orbinaut/spr_gui_results_time.png",
+    "width": 83,
+    "height": 16,
+    "xorigin": 41,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_platform_ehz": {
+    "file": "/orbinaut/spr_platform_ehz.png",
+    "width": 64,
+    "height": 32,
+    "xorigin": 32,
+    "yorigin": 12,
+    "frameCount": 1
+  },
+  "spr_sonic_continue": {
+    "file": "/orbinaut/spr_sonic_continue.png",
+    "width": 39,
+    "height": 24,
+    "xorigin": 19,
+    "yorigin": 5,
+    "frameCount": 2
+  },
+  "spr_sonic_death": {
+    "file": "/orbinaut/spr_sonic_death.png",
+    "width": 34,
+    "height": 43,
+    "xorigin": 18,
+    "yorigin": 22,
+    "frameCount": 1
+  },
+  "ehz_dirt_128": {
+    "file": "/orbinaut/ehz_dirt_128.png",
+    "width": 128,
+    "height": 128,
+    "xorigin": 0,
+    "yorigin": 0,
+    "frameCount": 1
+  },
+  "ehz_grass_128": {
+    "file": "/orbinaut/ehz_grass_128.png",
+    "width": 128,
+    "height": 48,
+    "xorigin": 0,
+    "yorigin": 0,
+    "frameCount": 1
+  },
+  "spr_animal_flicky": {
+    "file": "/orbinaut/spr_animal_flicky.png",
+    "width": 16,
+    "height": 20,
+    "xorigin": 8,
+    "yorigin": 10,
+    "frameCount": 3
+  },
+  "spr_animal_pocky": {
+    "file": "/orbinaut/spr_animal_pocky.png",
+    "width": 16,
+    "height": 24,
+    "xorigin": 8,
+    "yorigin": 12,
+    "frameCount": 3
+  },
+  "spr_animal_ricky": {
+    "file": "/orbinaut/spr_animal_ricky.png",
+    "width": 24,
+    "height": 24,
+    "xorigin": 12,
+    "yorigin": 12,
+    "frameCount": 3
+  },
+  "spr_breakable_wall_ghz": {
+    "file": "/orbinaut/spr_breakable_wall_ghz.png",
+    "width": 32,
+    "height": 64,
+    "xorigin": 16,
+    "yorigin": 32,
+    "frameCount": 3
+  },
+  "spr_buzz_bomber_fire": {
+    "file": "/orbinaut/spr_buzz_bomber_fire.png",
+    "width": 37,
+    "height": 35,
+    "xorigin": 25,
+    "yorigin": 15,
+    "frameCount": 2
+  },
+  "spr_buzz_bomber_hover": {
+    "file": "/orbinaut/spr_buzz_bomber_hover.png",
+    "width": 46,
+    "height": 25,
+    "xorigin": 25,
+    "yorigin": 15,
+    "frameCount": 2
+  },
+  "spr_buzz_bomber_projectile_flare": {
+    "file": "/orbinaut/spr_buzz_bomber_projectile_flare.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 2
+  },
+  "spr_chopper": {
+    "file": "/orbinaut/spr_chopper.png",
+    "width": 30,
+    "height": 32,
+    "xorigin": 15,
+    "yorigin": 16,
+    "frameCount": 2
+  },
+  "spr_moto_bug_smoke": {
+    "file": "/orbinaut/spr_moto_bug_smoke.png",
+    "width": 8,
+    "height": 8,
+    "xorigin": 4,
+    "yorigin": 4,
+    "frameCount": 12
+  },
+  "spr_sonic_balance_panic": {
+    "file": "/orbinaut/spr_sonic_balance_panic.png",
+    "width": 39,
+    "height": 37,
+    "xorigin": 16,
+    "yorigin": 17,
+    "frameCount": 4
+  },
+  "spr_spring_d_red": {
+    "file": "/orbinaut/spr_spring_d_red.png",
+    "width": 44,
+    "height": 43,
+    "xorigin": 17,
+    "yorigin": 26,
+    "frameCount": 10
+  },
+  "spr_spring_d_yellow": {
+    "file": "/orbinaut/spr_spring_d_yellow.png",
+    "width": 44,
+    "height": 43,
+    "xorigin": 17,
+    "yorigin": 26,
+    "frameCount": 10
+  },
+  "spr_capsule": {
+    "file": "/orbinaut/spr_capsule.png",
+    "width": 64,
+    "height": 64,
+    "xorigin": 32,
+    "yorigin": 31,
+    "frameCount": 1
+  },
+  "spr_capsule_button": {
+    "file": "/orbinaut/spr_capsule_button.png",
+    "width": 32,
+    "height": 16,
+    "xorigin": 16,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_capsule_gate": {
+    "file": "/orbinaut/spr_capsule_gate.png",
+    "width": 64,
+    "height": 24,
+    "xorigin": 32,
+    "yorigin": 12,
+    "frameCount": 3
+  },
+  "spr_giganorbi": {
+    "file": "/orbinaut/spr_giganorbi.png",
+    "width": 64,
+    "height": 64,
+    "xorigin": 32,
+    "yorigin": 32,
+    "frameCount": 3
+  },
+  "spr_giganorbi_defeated": {
+    "file": "/orbinaut/spr_giganorbi_defeated.png",
+    "width": 64,
+    "height": 64,
+    "xorigin": 32,
+    "yorigin": 32,
+    "frameCount": 4
+  },
+  "spr_giganorbi_spike": {
+    "file": "/orbinaut/spr_giganorbi_spike.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 3
+  },
+  "spr_sol_fireball": {
+    "file": "/orbinaut/spr_sol_fireball.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_gui_save_knuckles": {
+    "file": "/orbinaut/spr_gui_save_knuckles.png",
+    "width": 14,
+    "height": 14,
+    "xorigin": 7,
+    "yorigin": 7,
+    "frameCount": 3
+  },
+  "spr_gui_save_sonic": {
+    "file": "/orbinaut/spr_gui_save_sonic.png",
+    "width": 14,
+    "height": 14,
+    "xorigin": 7,
+    "yorigin": 7,
+    "frameCount": 3
+  },
+  "spr_gui_save_tails": {
+    "file": "/orbinaut/spr_gui_save_tails.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 3
+  },
+  "spr_knuckles_act_clear": {
+    "file": "/orbinaut/spr_knuckles_act_clear.png",
+    "width": 39,
+    "height": 38,
+    "xorigin": 12,
+    "yorigin": 18,
+    "frameCount": 6
+  },
+  "spr_knuckles_balance": {
+    "file": "/orbinaut/spr_knuckles_balance.png",
+    "width": 52,
+    "height": 51,
+    "xorigin": 21,
+    "yorigin": 28,
+    "frameCount": 39
+  },
+  "spr_knuckles_bounce": {
+    "file": "/orbinaut/spr_knuckles_bounce.png",
+    "width": 24,
+    "height": 45,
+    "xorigin": 10,
+    "yorigin": 21,
+    "frameCount": 1
+  },
+  "spr_knuckles_climb": {
+    "file": "/orbinaut/spr_knuckles_climb.png",
+    "width": 32,
+    "height": 40,
+    "xorigin": 21,
+    "yorigin": 20,
+    "frameCount": 6
+  },
+  "spr_knuckles_climb_ledge": {
+    "file": "/orbinaut/spr_knuckles_climb_ledge.png",
+    "width": 36,
+    "height": 40,
+    "xorigin": 16,
+    "yorigin": 20,
+    "frameCount": 3
+  },
+  "spr_knuckles_death": {
+    "file": "/orbinaut/spr_knuckles_death.png",
+    "width": 34,
+    "height": 40,
+    "xorigin": 15,
+    "yorigin": 18,
+    "frameCount": 1
+  },
+  "spr_knuckles_duck": {
+    "file": "/orbinaut/spr_knuckles_duck.png",
+    "width": 29,
+    "height": 32,
+    "xorigin": 13,
+    "yorigin": 12,
+    "frameCount": 2
+  },
+  "spr_knuckles_glide": {
+    "file": "/orbinaut/spr_knuckles_glide.png",
+    "width": 48,
+    "height": 24,
+    "xorigin": 24,
+    "yorigin": 12,
+    "frameCount": 3
+  },
+  "spr_knuckles_glide_fall": {
+    "file": "/orbinaut/spr_knuckles_glide_fall.png",
+    "width": 44,
+    "height": 47,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 2
+  },
+  "spr_knuckles_hurt": {
+    "file": "/orbinaut/spr_knuckles_hurt.png",
+    "width": 36,
+    "height": 38,
+    "xorigin": 14,
+    "yorigin": 20,
+    "frameCount": 1
+  },
+  "spr_knuckles_idle": {
+    "file": "/orbinaut/spr_knuckles_idle.png",
+    "width": 26,
+    "height": 40,
+    "xorigin": 13,
+    "yorigin": 20,
+    "frameCount": 1
+  },
+  "spr_knuckles_look_up": {
+    "file": "/orbinaut/spr_knuckles_look_up.png",
+    "width": 26,
+    "height": 39,
+    "xorigin": 13,
+    "yorigin": 19,
+    "frameCount": 2
+  },
+  "spr_knuckles_push": {
+    "file": "/orbinaut/spr_knuckles_push.png",
+    "width": 40,
+    "height": 37,
+    "xorigin": 21,
+    "yorigin": 17,
+    "frameCount": 4
+  },
+  "spr_knuckles_run": {
+    "file": "/orbinaut/spr_knuckles_run.png",
+    "width": 32,
+    "height": 35,
+    "xorigin": 20,
+    "yorigin": 15,
+    "frameCount": 4
+  },
+  "spr_knuckles_skid": {
+    "file": "/orbinaut/spr_knuckles_skid.png",
+    "width": 47,
+    "height": 37,
+    "xorigin": 24,
+    "yorigin": 17,
+    "frameCount": 4
+  },
+  "spr_knuckles_slide": {
+    "file": "/orbinaut/spr_knuckles_slide.png",
+    "width": 54,
+    "height": 29,
+    "xorigin": 25,
+    "yorigin": 9,
+    "frameCount": 2
+  },
+  "spr_knuckles_spin": {
+    "file": "/orbinaut/spr_knuckles_spin.png",
+    "width": 30,
+    "height": 30,
+    "xorigin": 15,
+    "yorigin": 15,
+    "frameCount": 8
+  },
+  "spr_knuckles_spin_dash": {
+    "file": "/orbinaut/spr_knuckles_spin_dash.png",
+    "width": 30,
+    "height": 27,
+    "xorigin": 11,
+    "yorigin": 7,
+    "frameCount": 10
+  },
+  "spr_knuckles_wait": {
+    "file": "/orbinaut/spr_knuckles_wait.png",
+    "width": 42,
+    "height": 40,
+    "xorigin": 15,
+    "yorigin": 20,
+    "frameCount": 100
+  },
+  "spr_knuckles_walk": {
+    "file": "/orbinaut/spr_knuckles_walk.png",
+    "width": 40,
+    "height": 37,
+    "xorigin": 21,
+    "yorigin": 17,
+    "frameCount": 8
+  },
+  "spr_sign_post_knuckles": {
+    "file": "/orbinaut/spr_sign_post_knuckles.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 4
+  },
+  "spr_sign_post_tails": {
+    "file": "/orbinaut/spr_sign_post_tails.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 4
+  },
+  "spr_tails_act_clear": {
+    "file": "/orbinaut/spr_tails_act_clear.png",
+    "width": 36,
+    "height": 35,
+    "xorigin": 22,
+    "yorigin": 19,
+    "frameCount": 2
+  },
+  "spr_tails_balance": {
+    "file": "/orbinaut/spr_tails_balance.png",
+    "width": 30,
+    "height": 31,
+    "xorigin": 24,
+    "yorigin": 15,
+    "frameCount": 2
+  },
+  "spr_tails_bounce": {
+    "file": "/orbinaut/spr_tails_bounce.png",
+    "width": 24,
+    "height": 47,
+    "xorigin": 16,
+    "yorigin": 23,
+    "frameCount": 12
+  },
+  "spr_tails_dash": {
+    "file": "/orbinaut/spr_tails_dash.png",
+    "width": 36,
+    "height": 32,
+    "xorigin": 21,
+    "yorigin": 16,
+    "frameCount": 2
+  },
+  "spr_tails_death": {
+    "file": "/orbinaut/spr_tails_death.png",
+    "width": 29,
+    "height": 32,
+    "xorigin": 14,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_tails_duck": {
+    "file": "/orbinaut/spr_tails_duck.png",
+    "width": 22,
+    "height": 20,
+    "xorigin": 6,
+    "yorigin": 4,
+    "frameCount": 1
+  },
+  "spr_tails_fly": {
+    "file": "/orbinaut/spr_tails_fly.png",
+    "width": 31,
+    "height": 28,
+    "xorigin": 15,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_tails_fly_tired": {
+    "file": "/orbinaut/spr_tails_fly_tired.png",
+    "width": 31,
+    "height": 26,
+    "xorigin": 15,
+    "yorigin": 14,
+    "frameCount": 2
+  },
+  "spr_tails_hurt": {
+    "file": "/orbinaut/spr_tails_hurt.png",
+    "width": 32,
+    "height": 31,
+    "xorigin": 16,
+    "yorigin": 15,
+    "frameCount": 1
+  },
+  "spr_tails_idle": {
+    "file": "/orbinaut/spr_tails_idle.png",
+    "width": 22,
+    "height": 31,
+    "xorigin": 10,
+    "yorigin": 15,
+    "frameCount": 31
+  },
+  "spr_tails_look_up": {
+    "file": "/orbinaut/spr_tails_look_up.png",
+    "width": 23,
+    "height": 31,
+    "xorigin": 11,
+    "yorigin": 15,
+    "frameCount": 1
+  },
+  "spr_tails_push": {
+    "file": "/orbinaut/spr_tails_push.png",
+    "width": 28,
+    "height": 30,
+    "xorigin": 13,
+    "yorigin": 14,
+    "frameCount": 4
+  },
+  "spr_tails_run": {
+    "file": "/orbinaut/spr_tails_run.png",
+    "width": 37,
+    "height": 32,
+    "xorigin": 22,
+    "yorigin": 16,
+    "frameCount": 4
+  },
+  "spr_tails_skid": {
+    "file": "/orbinaut/spr_tails_skid.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 3
+  },
+  "spr_tails_spin": {
+    "file": "/orbinaut/spr_tails_spin.png",
+    "width": 28,
+    "height": 28,
+    "xorigin": 14,
+    "yorigin": 14,
+    "frameCount": 3
+  },
+  "spr_tails_spin_dash": {
+    "file": "/orbinaut/spr_tails_spin_dash.png",
+    "width": 26,
+    "height": 25,
+    "xorigin": 12,
+    "yorigin": 9,
+    "frameCount": 3
+  },
+  "spr_tails_tail": {
+    "file": "/orbinaut/spr_tails_tail.png",
+    "width": 22,
+    "height": 16,
+    "xorigin": 34,
+    "yorigin": 8,
+    "frameCount": 4
+  },
+  "spr_tails_tail_idle": {
+    "file": "/orbinaut/spr_tails_tail_idle.png",
+    "width": 20,
+    "height": 23,
+    "xorigin": 24,
+    "yorigin": 7,
+    "frameCount": 5
+  },
+  "spr_tails_wait": {
+    "file": "/orbinaut/spr_tails_wait.png",
+    "width": 22,
+    "height": 31,
+    "xorigin": 10,
+    "yorigin": 15,
+    "frameCount": 28
+  },
+  "spr_tails_walk": {
+    "file": "/orbinaut/spr_tails_walk.png",
+    "width": 44,
+    "height": 36,
+    "xorigin": 26,
+    "yorigin": 20,
+    "frameCount": 8
+  },
+  "spr_crabmeat_idle": {
+    "file": "/orbinaut/spr_crabmeat_idle.png",
+    "width": 42,
+    "height": 38,
+    "xorigin": 21,
+    "yorigin": 22,
+    "frameCount": 2
+  },
+  "spr_crabmeat_move": {
+    "file": "/orbinaut/spr_crabmeat_move.png",
+    "width": 44,
+    "height": 31,
+    "xorigin": 22,
+    "yorigin": 15,
+    "frameCount": 3
+  },
+  "spr_crabmeat_fire": {
+    "file": "/orbinaut/spr_crabmeat_fire.png",
+    "width": 48,
+    "height": 30,
+    "xorigin": 24,
+    "yorigin": 14,
+    "frameCount": 1
+  },
+  "spr_crabmeat_projectile": {
+    "file": "/orbinaut/spr_crabmeat_projectile.png",
+    "width": 12,
+    "height": 12,
+    "xorigin": 6,
+    "yorigin": 6,
+    "frameCount": 2
+  },
+  "spr_giant_ring": {
+    "file": "/orbinaut/spr_giant_ring.png",
+    "width": 64,
+    "height": 64,
+    "xorigin": 32,
+    "yorigin": 32,
+    "frameCount": 4
+  },
+  "spr_giant_ring_flash": {
+    "file": "/orbinaut/spr_giant_ring_flash.png",
+    "width": 64,
+    "height": 64,
+    "xorigin": 32,
+    "yorigin": 32,
+    "frameCount": 8
+  },
+  "spr_gui_emerald": {
+    "file": "/orbinaut/spr_gui_emerald.png",
+    "width": 14,
+    "height": 16,
+    "xorigin": 7,
+    "yorigin": 8,
+    "frameCount": 7
+  },
+  "spr_sonic_dropdash": {
+    "file": "/orbinaut/spr_sonic_dropdash.png",
+    "width": 30,
+    "height": 30,
+    "xorigin": 15,
+    "yorigin": 15,
+    "frameCount": 16
+  },
+  "spr_drop_dash_dust": {
+    "file": "/orbinaut/spr_drop_dash_dust.png",
+    "width": 32,
+    "height": 40,
+    "xorigin": 30,
+    "yorigin": 40,
+    "frameCount": 10
+  },
+  "spr_ledge_ghz": {
+    "file": "/orbinaut/spr_ledge_ghz.png",
+    "width": 96,
+    "height": 96,
+    "xorigin": 48,
+    "yorigin": 32,
+    "frameCount": 1
+  },
+  "spr_collapsing_floor": {
+    "file": "/orbinaut/spr_collapsing_floor.png",
+    "width": 64,
+    "height": 36,
+    "xorigin": 32,
+    "yorigin": 5,
+    "frameCount": 1
+  },
+  "spr_platform_swing_ghz_platform": {
+    "file": "/orbinaut/spr_platform_swing_ghz_platform.png",
+    "width": 48,
+    "height": 16,
+    "xorigin": 24,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_platform_swing_ghz_chain": {
+    "file": "/orbinaut/spr_platform_swing_ghz_chain.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_air_bubbler": {
+    "file": "/orbinaut/spr_air_bubbler.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 2
+  },
+  "spr_bubble": {
+    "file": "/orbinaut/spr_bubble.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 6
+  },
+  "spr_bubble_burst": {
+    "file": "/orbinaut/spr_bubble_burst.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 16,
+    "frameCount": 2
+  },
+  "spr_countdown_bubble": {
+    "file": "/orbinaut/spr_countdown_bubble.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 5
+  },
+  "spr_water_splash": {
+    "file": "/orbinaut/spr_water_splash.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 32,
+    "frameCount": 7
+  },
+  "spr_water": {
+    "file": "/orbinaut/spr_water.png",
+    "width": 64,
+    "height": 16,
+    "xorigin": 0,
+    "yorigin": 8,
+    "frameCount": 4
+  },
+  "spr_waterfall": {
+    "file": "/orbinaut/spr_waterfall.png",
+    "width": 64,
+    "height": 288,
+    "xorigin": 32,
+    "yorigin": 144,
+    "frameCount": 2
+  },
+  "spr_sonic_transform": {
+    "file": "/orbinaut/spr_sonic_transform.png",
+    "width": 29,
+    "height": 48,
+    "xorigin": 16,
+    "yorigin": 28,
+    "frameCount": 13
+  },
+  "spr_sonic_idle_super": {
+    "file": "/orbinaut/spr_sonic_idle_super.png",
+    "width": 26,
+    "height": 45,
+    "xorigin": 15,
+    "yorigin": 25,
+    "frameCount": 4
+  },
+  "spr_sonic_walk_super": {
+    "file": "/orbinaut/spr_sonic_walk_super.png",
+    "width": 40,
+    "height": 49,
+    "xorigin": 20,
+    "yorigin": 29,
+    "frameCount": 8
+  },
+  "spr_sonic_dash_super": {
+    "file": "/orbinaut/spr_sonic_dash_super.png",
+    "width": 37,
+    "height": 35,
+    "xorigin": 17,
+    "yorigin": 19,
+    "frameCount": 2
+  },
+  "spr_sonic_duck_super": {
+    "file": "/orbinaut/spr_sonic_duck_super.png",
+    "width": 32,
+    "height": 32,
+    "xorigin": 16,
+    "yorigin": 12,
+    "frameCount": 1
+  },
+  "spr_sonic_push_super": {
+    "file": "/orbinaut/spr_sonic_push_super.png",
+    "width": 32,
+    "height": 48,
+    "xorigin": 21,
+    "yorigin": 28,
+    "frameCount": 4
+  },
+  "spr_sonic_balance_super": {
+    "file": "/orbinaut/spr_sonic_balance_super.png",
+    "width": 25,
+    "height": 48,
+    "xorigin": 20,
+    "yorigin": 28,
+    "frameCount": 8
+  },
+  "spr_super_star": {
+    "file": "/orbinaut/spr_super_star.png",
+    "width": 48,
+    "height": 48,
+    "xorigin": 24,
+    "yorigin": 24,
+    "frameCount": 6
+  },
+  "spr_dash_pad": {
+    "file": "/orbinaut/spr_dash_pad.png",
+    "width": 48,
+    "height": 10,
+    "xorigin": 24,
+    "yorigin": 10,
+    "frameCount": 4
+  },
+  "spr_palm_ehz": {
+    "file": "/orbinaut/spr_palm_ehz.png",
+    "width": 80,
+    "height": 144,
+    "xorigin": 40,
+    "yorigin": 144,
+    "frameCount": 1
+  },
+  "spr_title_emblem": {
+    "file": "/orbinaut/spr_title_emblem.png",
+    "width": 320,
+    "height": 152,
+    "xorigin": 160,
+    "yorigin": 74,
+    "frameCount": 1
+  },
+  "spr_bg_tsz_1": {
+    "file": "/orbinaut/spr_bg_tsz_1.png",
+    "width": 512,
+    "height": 72,
+    "xorigin": 256,
+    "yorigin": 36,
+    "frameCount": 1
+  },
+  "spr_bg_tsz_2": {
+    "file": "/orbinaut/spr_bg_tsz_2.png",
+    "width": 512,
+    "height": 120,
+    "xorigin": 256,
+    "yorigin": 60,
+    "frameCount": 1
+  },
+  "spr_bg_tsz_8": {
+    "file": "/orbinaut/spr_bg_tsz_8.png",
+    "width": 512,
+    "height": 112,
+    "xorigin": 256,
+    "yorigin": 56,
+    "frameCount": 1
+  },
+  "spr_bg_tsz_9": {
+    "file": "/orbinaut/spr_bg_tsz_9.png",
+    "width": 512,
+    "height": 96,
+    "xorigin": 256,
+    "yorigin": 48,
+    "frameCount": 1
+  },
+  "spr_bg_tsz_10": {
+    "file": "/orbinaut/spr_bg_tsz_10.png",
+    "width": 512,
+    "height": 128,
+    "xorigin": 256,
+    "yorigin": 64,
+    "frameCount": 1
+  },
+  "spr_platform_tsz": {
+    "file": "/orbinaut/spr_platform_tsz.png",
+    "width": 64,
+    "height": 28,
+    "xorigin": 32,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_platform_swing_tsz_platform": {
+    "file": "/orbinaut/spr_platform_swing_tsz_platform.png",
+    "width": 48,
+    "height": 16,
+    "xorigin": 24,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_platform_swing_tsz_chain": {
+    "file": "/orbinaut/spr_platform_swing_tsz_chain.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "spr_breakable_wall_tsz": {
+    "file": "/orbinaut/spr_breakable_wall_tsz.png",
+    "width": 32,
+    "height": 64,
+    "xorigin": 16,
+    "yorigin": 32,
+    "frameCount": 3
+  },
+  "spr_bridge_log_tsz": {
+    "file": "/orbinaut/spr_bridge_log_tsz.png",
+    "width": 16,
+    "height": 16,
+    "xorigin": 8,
+    "yorigin": 8,
+    "frameCount": 1
+  },
+  "ruins_stone_128": {
+    "file": "/orbinaut/ruins_stone_128.png",
+    "width": 128,
+    "height": 128,
+    "xorigin": 0,
+    "yorigin": 0,
+    "frameCount": 1
+  },
+  "ruins_top_128": {
+    "file": "/orbinaut/ruins_top_128.png",
+    "width": 128,
+    "height": 24,
+    "xorigin": 0,
+    "yorigin": 0,
+    "frameCount": 1
+  },
+  "spr_ruins_pillar": {
+    "file": "/orbinaut/spr_ruins_pillar.png",
+    "width": 88,
+    "height": 156,
+    "xorigin": 44,
+    "yorigin": 156,
+    "frameCount": 1
+  },
+  "spr_eggmobile": {
+    "file": "/orbinaut/spr_eggmobile.png",
+    "width": 88,
+    "height": 66,
+    "xorigin": 44,
+    "yorigin": 35,
+    "frameCount": 3
+  },
+  "spr_wrecking_ball": {
+    "file": "/orbinaut/spr_wrecking_ball.png",
+    "width": 36,
+    "height": 36,
+    "xorigin": 18,
+    "yorigin": 18,
+    "frameCount": 1
+  },
+  "spr_sonic_breathe": {
+    "file": "/orbinaut/spr_sonic_breathe.png",
+    "width": 36,
+    "height": 36,
+    "xorigin": 18,
+    "yorigin": 17,
+    "frameCount": 1
+  },
+  "spr_tails_breathe": {
+    "file": "/orbinaut/spr_tails_breathe.png",
+    "width": 31,
+    "height": 32,
+    "xorigin": 15,
+    "yorigin": 16,
+    "frameCount": 1
+  },
+  "spr_knuckles_breathe": {
+    "file": "/orbinaut/spr_knuckles_breathe.png",
+    "width": 39,
+    "height": 36,
+    "xorigin": 20,
+    "yorigin": 18,
+    "frameCount": 1
+  },
+  "spr_sonic_drown": {
+    "file": "/orbinaut/spr_sonic_drown.png",
+    "width": 34,
+    "height": 40,
+    "xorigin": 18,
+    "yorigin": 19,
+    "frameCount": 1
+  },
+  "spr_knuckles_drown": {
+    "file": "/orbinaut/spr_knuckles_drown.png",
+    "width": 34,
+    "height": 40,
+    "xorigin": 15,
+    "yorigin": 18,
+    "frameCount": 1
+  },
+  "spr_bumper": {
+    "file": "/orbinaut/spr_bumper.png",
+    "width": 36,
+    "height": 36,
+    "xorigin": 18,
+    "yorigin": 18,
+    "frameCount": 4
+  },
+  "spr_bg_special_1": {
+    "file": "/orbinaut/spr_bg_special_1.png",
+    "width": 512,
+    "height": 240,
+    "xorigin": 256,
+    "yorigin": 120,
+    "frameCount": 1
+  },
+  "spr_sonic_back": {
+    "file": "/orbinaut/spr_sonic_back.png",
+    "width": 36,
+    "height": 44,
+    "xorigin": 18,
+    "yorigin": 40,
+    "frameCount": 4
+  },
+  "spr_tails_back": {
+    "file": "/orbinaut/spr_tails_back.png",
+    "width": 36,
+    "height": 44,
+    "xorigin": 18,
+    "yorigin": 40,
+    "frameCount": 4
+  },
+  "spr_knuckles_back": {
+    "file": "/orbinaut/spr_knuckles_back.png",
+    "width": 36,
+    "height": 44,
+    "xorigin": 18,
+    "yorigin": 40,
+    "frameCount": 4
+  },
+  "spr_tails_tail_fly": {
+    "file": "/orbinaut/spr_tails_tail_fly.png",
+    "width": 32,
+    "height": 8,
+    "xorigin": 22,
+    "yorigin": 20,
+    "frameCount": 2
+  },
+  "spr_tails_fly_carry": {
+    "file": "/orbinaut/spr_tails_fly_carry.png",
+    "width": 31,
+    "height": 30,
+    "xorigin": 15,
+    "yorigin": 18,
+    "frameCount": 2
+  },
+  "spr_tails_fly_carry_tired": {
+    "file": "/orbinaut/spr_tails_fly_carry_tired.png",
+    "width": 31,
+    "height": 26,
+    "xorigin": 15,
+    "yorigin": 14,
+    "frameCount": 2
+  },
+  "spr_sonic_grab": {
+    "file": "/orbinaut/spr_sonic_grab.png",
+    "width": 40,
+    "height": 40,
+    "xorigin": 16,
+    "yorigin": 24,
+    "frameCount": 2
+  }
+}

@@ -20,6 +20,14 @@ typedef struct {
     bool facing_right;      // True if facing right, false if facing left
     bool on_loop;           // True if currently traversing circular loop
     float invuln_timer;     // Invulnerability timer after damage (seconds)
+
+    // Sonic Mania Drop Dash & Industrial Light UV Boost state
+    bool dropdash_charging;
+    bool dropdash_ready;
+    int dropdash_timer;
+    bool dropdash_charged_this_frame;
+    bool dropdash_released_this_frame;
+    float uv_surge_timer;
 } Player;
 
 

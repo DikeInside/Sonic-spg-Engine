@@ -1,0 +1,92 @@
+import { CharacterId } from '../engine/player';
+
+const GHOST_STORAGE_PREFIX = 'sonic3_ghost_v1_';
+
+export interface GhostSample {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  sprite: string;
+  frame: number;
+}
+
+export interface GhostRecording {
+  stageKey: string;
+  character: CharacterId;
+  totalFrames: number;
+  /** Recorded every 2 physics frames (30 Hz) to stay super compact in localStorage */
+  samples: Array<[number, number, 1 | -1, string, number]>;
+}
+
+export class GhostRecorder {
+  private samples: Array<[number, number, 1 | -1, string, number]> = [];
+  private activePlayback: GhostRecording | null = null;
+  private stageKey = 'act1';
+  private character: CharacterId = 'sonic';
+
+  startRun(stageKey: string, character: CharacterId): void {
+    this.stageKey = stageKey;
+    this.character = character;
+    this.samples = [];
+    this.activePlayback = loadGhost(stageKey);
+  }
+
+  recordFrame(timeFrames: number, x: number, y: number, facing: 1 | -1, sprite: string, frame: number): void {
+    if (timeFrames % 2 !== 0) return;
+    if (this.samples.length > 7200) return; // cap at 4 minutes
+    this.samples.push([Math.round(x), Math.round(y), facing, sprite, frame]);
+  }
+
+  getPlaybackSample(timeFrames: number): GhostSample | null {
+    if (!this.activePlayback || this.activePlayback.samples.length === 0) return null;
+    const idx = Math.floor(timeFrames / 2);
+    if (idx < 0 || idx >= this.activePlayback.samples.length) return null;
+    const [x, y, facing, sprite, frame] = this.activePlayback.samples[idx];
+    return { x, y, facing, sprite, frame };
+  }
+
+  hasGhost(): boolean {
+    return this.activePlayback !== null && this.activePlayback.samples.length > 0;
+  }
+
+  getBestGhostFrames(): number | null {
+    return this.activePlayback ? this.activePlayback.totalFrames : null;
+  }
+
+  finishRunAndMaybeSave(totalFrames: number): boolean {
+    if (this.samples.length < 10) return false;
+    const existing = loadGhost(this.stageKey);
+    if (existing && existing.totalFrames <= totalFrames) {
+      return false;
+    }
+    const rec: GhostRecording = {
+      stageKey: this.stageKey,
+      character: this.character,
+      totalFrames,
+      samples: this.samples,
+    };
+    saveGhost(rec);
+    this.activePlayback = rec;
+    return true;
+  }
+}
+
+export function saveGhost(rec: GhostRecording): void {
+  try {
+    localStorage.setItem(GHOST_STORAGE_PREFIX + rec.stageKey, JSON.stringify(rec));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadGhost(stageKey: string): GhostRecording | null {
+  try {
+    const raw = localStorage.getItem(GHOST_STORAGE_PREFIX + stageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GhostRecording;
+    if (!parsed || !Array.isArray(parsed.samples)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}

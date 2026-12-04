@@ -18,8 +18,8 @@ void terrain_clear(Terrain *terrain) {
     terrain->loop.active = false;
 }
 
-void terrain_add_segment(Terrain *terrain, float x1, float y1, float x2, float y2, int layer) {
-    if (!terrain || terrain->segment_count >= MAX_TERRAIN_SEGMENTS) return;
+int terrain_add_platform(Terrain *terrain, float x1, float y1, float x2, float y2, int layer, bool thin_platform, SurfaceStyle style) {
+    if (!terrain || terrain->segment_count >= MAX_TERRAIN_SEGMENTS) return -1;
 
     if (x1 > x2) {
         float tx = x1; float ty = y1;
@@ -27,12 +27,16 @@ void terrain_add_segment(Terrain *terrain, float x1, float y1, float x2, float y
         x2 = tx; y2 = ty;
     }
 
-    TerrainSegment *seg = &terrain->segments[terrain->segment_count++];
+    int idx = terrain->segment_count++;
+    TerrainSegment *seg = &terrain->segments[idx];
     seg->x1 = x1;
     seg->y1 = y1;
     seg->x2 = x2;
     seg->y2 = y2;
     seg->layer = layer;
+    seg->active = true;
+    seg->thin_platform = thin_platform;
+    seg->surface_style = style;
 
     float dx = x2 - x1;
     float dy_elev = y1 - y2;
@@ -48,6 +52,11 @@ void terrain_add_segment(Terrain *terrain, float x1, float y1, float x2, float y
     else if (fabsf(angle - (-45.0f)) < 0.01f) angle = -45.0f;
 
     seg->angle = angle;
+    return idx;
+}
+
+void terrain_add_segment(Terrain *terrain, float x1, float y1, float x2, float y2, int layer) {
+    terrain_add_platform(terrain, x1, y1, x2, y2, layer, false, SURFACE_SOLID);
 }
 
 void terrain_add_wall(Terrain *terrain, float x, float y_top, float y_bottom, int solid_direction, int layer) {
@@ -144,6 +153,7 @@ float terrain_get_ground_height(const Terrain *terrain, float x, float current_y
 
     for (int i = 0; i < terrain->segment_count; i++) {
         const TerrainSegment *seg = &terrain->segments[i];
+        if (!seg->active) continue;
         if (layer != -1 && seg->layer != -1 && seg->layer != layer) {
             continue;
         }
@@ -155,6 +165,9 @@ float terrain_get_ground_height(const Terrain *terrain, float x, float current_y
             if (t > 1.0f) t = 1.0f;
 
             float y = seg->y1 + t * (seg->y2 - seg->y1);
+            if (seg->thin_platform && current_y > y + 10.0f) {
+                continue;
+            }
             float dist = fabsf(y - current_y);
 
             if (dist < best_dist) {
@@ -283,22 +296,60 @@ bool terrain_check_floor(const Terrain *terrain, float x, float y, int layer, fl
 #include "tile_meta.h"
 #include "biomes.h"
 
-void terrain_draw(const Terrain *terrain, const BiomeData *biome) {
+void terrain_draw(const Terrain *terrain, const BiomeData *biome, bool show_debug) {
     if (!terrain || !biome) return;
 
     Texture2D tileset_texture = biome->tileset;
     const float bottom_y = 800.0f;
     const float block_size = 48.0f;
+    float time_sec = (float)GetTime();
 
     // 1. Rendering dei segmenti di terreno con tileset del bioma attivo
     for (int i = 0; i < terrain->segment_count; i++) {
         const TerrainSegment *s = &terrain->segments[i];
+        if (!s->active) continue;
         float seg_w = s->x2 - s->x1;
         if (seg_w <= 0.0f) continue;
+
+        // Piattaforma olografica traslucida (Stark Lab Cyan / UV)
+        if (s->surface_style == SURFACE_HOLO_CYAN || s->surface_style == SURFACE_HOLO_UV) {
+            Color holo_main = (s->surface_style == SURFACE_HOLO_UV)
+                ? CLITERAL(Color){ 170, 85, 255, 255 }
+                : CLITERAL(Color){ 0, 232, 255, 255 };
+            Color holo_core = (s->surface_style == SURFACE_HOLO_UV)
+                ? CLITERAL(Color){ 235, 195, 255, 255 }
+                : CLITERAL(Color){ 195, 252, 255, 255 };
+            float deck_h = 18.0f;
+
+            if (fabsf(s->angle) < 0.1f || fabsf(s->y1 - s->y2) < 0.1f) {
+                float y_top = s->y1;
+                float pulse = 0.85f + 0.15f * sinf(time_sec * 6.0f + s->x1 * 0.01f);
+                DrawRectangle((int)s->x1, (int)y_top, (int)seg_w, (int)deck_h, Fade(holo_main, 0.28f * pulse));
+                // Animated scanlines inside holographic deck
+                float scan_off = fmodf(time_sec * 40.0f, 16.0f);
+                for (float hx = s->x1 + scan_off; hx < s->x2 - 4.0f; hx += 16.0f) {
+                    DrawLine((int)hx, (int)(y_top + 2.0f), (int)(hx + 6.0f), (int)(y_top + deck_h - 2.0f), Fade(holo_core, 0.45f));
+                }
+                DrawRectangle((int)s->x1, (int)y_top, (int)seg_w, 3, holo_core);
+                DrawRectangle((int)s->x1, (int)(y_top + 3), (int)seg_w, 2, holo_main);
+                DrawRectangle((int)s->x1, (int)(y_top + deck_h - 2), (int)seg_w, 2, Fade(holo_main, 0.85f));
+                // End emitter brackets
+                DrawRectangle((int)s->x1 - 3, (int)y_top - 2, 7, (int)deck_h + 4, CLITERAL(Color){ 36, 44, 66, 255 });
+                DrawRectangleLines((int)s->x1 - 3, (int)y_top - 2, 7, (int)deck_h + 4, holo_main);
+                DrawRectangle((int)s->x2 - 4, (int)y_top - 2, 7, (int)deck_h + 4, CLITERAL(Color){ 36, 44, 66, 255 });
+                DrawRectangleLines((int)s->x2 - 4, (int)y_top - 2, 7, (int)deck_h + 4, holo_main);
+            } else {
+                DrawLineEx((Vector2){ s->x1, s->y1 + 8.0f }, (Vector2){ s->x2, s->y2 + 8.0f }, 16.0f, Fade(holo_main, 0.35f));
+                DrawLineEx((Vector2){ s->x1, s->y1 }, (Vector2){ s->x2, s->y2 }, 4.0f, holo_core);
+                DrawLineEx((Vector2){ s->x1, s->y1 + 16.0f }, (Vector2){ s->x2, s->y2 + 16.0f }, 2.0f, Fade(holo_main, 0.85f));
+            }
+            continue;
+        }
 
         // Segmento piatto orizzontale
         if (fabsf(s->angle) < 0.1f || fabsf(s->y1 - s->y2) < 0.1f) {
             float y_top = s->y1;
+            float plat_h = s->thin_platform ? 30.0f : block_size;
 
             for (float bx = s->x1; bx < s->x2; bx += block_size) {
                 float bw = ((bx + block_size) > s->x2) ? (s->x2 - bx) : block_size;
@@ -308,39 +359,62 @@ void terrain_draw(const Terrain *terrain, const BiomeData *biome) {
                 // Blocco superficie
                 Rectangle src_grass = TILE_GRASS_FLAT[tile_idx];
                 src_grass.width = (bw / block_size) * TILE_NATIVE_SIZE;
-                Rectangle dst_grass = { bx, y_top, bw, block_size };
+                if (s->thin_platform) {
+                    src_grass.height = (plat_h / block_size) * TILE_NATIVE_SIZE;
+                }
+                Rectangle dst_grass = { bx, y_top, bw, plat_h };
                 DrawTexturePro(tileset_texture, src_grass, dst_grass, (Vector2){ 0, 0 }, 0.0f, WHITE);
 
-                // Riempimento sottosuolo fino al fondo
-                for (float by = y_top + block_size; by < bottom_y; by += block_size) {
-                    float bh = ((by + block_size) > bottom_y) ? (bottom_y - by) : block_size;
-                    int dirt_idx = (int)(floorf((bx + by) / block_size)) & 3;
-                    if (dirt_idx < 0) dirt_idx = -dirt_idx & 3;
+                if (!s->thin_platform) {
+                    // Riempimento sottosuolo fino al fondo
+                    for (float by = y_top + block_size; by < bottom_y; by += block_size) {
+                        float bh = ((by + block_size) > bottom_y) ? (bottom_y - by) : block_size;
+                        int dirt_idx = (int)(floorf((bx + by) / block_size)) & 3;
+                        if (dirt_idx < 0) dirt_idx = -dirt_idx & 3;
 
-                    Rectangle src_dirt = TILE_DIRT_FILL[dirt_idx];
-                    src_dirt.width = (bw / block_size) * TILE_NATIVE_SIZE;
-                    src_dirt.height = (bh / block_size) * TILE_NATIVE_SIZE;
+                        Rectangle src_dirt = TILE_DIRT_FILL[dirt_idx];
+                        src_dirt.width = (bw / block_size) * TILE_NATIVE_SIZE;
+                        src_dirt.height = (bh / block_size) * TILE_NATIVE_SIZE;
 
-                    Rectangle dst_dirt = { bx, by, bw, bh };
-                    DrawTexturePro(tileset_texture, src_dirt, dst_dirt, (Vector2){ 0, 0 }, 0.0f, WHITE);
+                        Rectangle dst_dirt = { bx, by, bw, bh };
+                        DrawTexturePro(tileset_texture, src_dirt, dst_dirt, (Vector2){ 0, 0 }, 0.0f, WHITE);
+                    }
+                }
+            }
+
+            // Sleek metallic under-truss for suspended thin catwalks
+            if (s->thin_platform) {
+                float beam_y = y_top + plat_h;
+                DrawRectangle((int)s->x1, (int)beam_y, (int)seg_w, 6, CLITERAL(Color){ 20, 26, 42, 255 });
+                DrawLine((int)s->x1, (int)(beam_y + 6), (int)s->x2, (int)(beam_y + 6), biome->loop_inner_edge);
+                for (float tx = s->x1; tx < s->x2 - 12.0f; tx += 24.0f) {
+                    DrawLine((int)tx, (int)beam_y, (int)(tx + 12.0f), (int)(beam_y + 6), CLITERAL(Color){ 70, 90, 120, 255 });
+                    DrawLine((int)(tx + 12.0f), (int)(beam_y + 6), (int)(tx + 24.0f), (int)beam_y, CLITERAL(Color){ 70, 90, 120, 255 });
                 }
             }
         }
-        // Rampa inclinata a 30°
+        // Rampa inclinata (deck continuo senza seghettatura)
         else {
             float dx = s->x2 - s->x1;
-            float step = block_size * 0.5f;
+            float step = 16.0f;
+            Color deck_dark = biome->loop_track_color2;
             for (float bx = s->x1; bx < s->x2; bx += step) {
                 float bw = ((bx + step) > s->x2) ? (s->x2 - bx) : step;
-                float t = (bx - s->x1) / dx;
-                float y_surf = s->y1 + t * (s->y2 - s->y1);
+                float t0 = (bx - s->x1) / dx;
+                float t1 = (bx + bw - s->x1) / dx;
+                float y0 = s->y1 + t0 * (s->y2 - s->y1);
+                float y1 = s->y1 + t1 * (s->y2 - s->y1);
+                float y_fill_top = (y0 > y1) ? y0 : y1;
 
-                Rectangle src_slope = (s->angle > 0.0f) ? TILE_SLOPE_UP : TILE_SLOPE_DOWN;
-                Rectangle dst_slope = { bx, y_surf, bw, block_size };
-                DrawTexturePro(tileset_texture, src_slope, dst_slope, (Vector2){ 0, 0 }, 0.0f, WHITE);
+                // Small triangle bridging step slope smoothly under deck
+                if (y0 < y1) {
+                    DrawTriangle((Vector2){ bx, y0 }, (Vector2){ bx, y1 }, (Vector2){ bx + bw, y1 }, deck_dark);
+                } else if (y1 < y0) {
+                    DrawTriangle((Vector2){ bx + bw, y1 }, (Vector2){ bx, y0 }, (Vector2){ bx + bw, y0 }, deck_dark);
+                }
 
                 // Sottosuolo
-                for (float by = y_surf + block_size; by < bottom_y; by += block_size) {
+                for (float by = y_fill_top; by < bottom_y; by += block_size) {
                     float bh = ((by + block_size) > bottom_y) ? (bottom_y - by) : block_size;
                     int dirt_idx = (int)(floorf((bx + by) / block_size)) & 3;
                     if (dirt_idx < 0) dirt_idx = -dirt_idx & 3;
@@ -353,9 +427,11 @@ void terrain_draw(const Terrain *terrain, const BiomeData *biome) {
                 }
             }
 
-            // Bordo tematico lungo la superficie della rampa
-            DrawLineEx((Vector2){ s->x1, s->y1 }, (Vector2){ s->x2, s->y2 }, 6.0f, biome->loop_inner_edge);
-            DrawLineEx((Vector2){ s->x1, s->y1 }, (Vector2){ s->x2, s->y2 }, 2.0f, biome->loop_inner_glow);
+            // Bordo strutturale e binario luminoso continuo lungo la rampa
+            DrawLineEx((Vector2){ s->x1, s->y1 + 7.0f }, (Vector2){ s->x2, s->y2 + 7.0f }, 14.0f, deck_dark);
+            DrawLineEx((Vector2){ s->x1, s->y1 + 11.0f }, (Vector2){ s->x2, s->y2 + 11.0f }, 3.0f, biome->loop_outer_edge);
+            DrawLineEx((Vector2){ s->x1, s->y1 + 2.0f }, (Vector2){ s->x2, s->y2 + 2.0f }, 5.0f, biome->loop_inner_edge);
+            DrawLineEx((Vector2){ s->x1, s->y1 + 1.0f }, (Vector2){ s->x2, s->y2 + 1.0f }, 2.0f, biome->loop_inner_glow);
         }
     }
 
@@ -395,6 +471,17 @@ void terrain_draw(const Terrain *terrain, const BiomeData *biome) {
         // Bordo esterno del loop
         DrawRing(center, r_outer - 2.0f, r_outer, 0.0f, 360.0f, 64, biome->loop_outer_edge);
 
+        // Directional photonic light nodes along loop track
+        int pulse_idx = ((int)(time_sec * 10.0f)) % 12;
+        for (int c = 0; c < 12; c++) {
+            float ang = (float)c * 30.0f * DEG2RAD;
+            float cr = r + 13.0f;
+            float cx = center.x + cr * sinf(ang);
+            float cy = center.y + cr * cosf(ang);
+            Color ccol = (c == pulse_idx) ? WHITE : ((c % 2 == 0) ? biome->loop_inner_edge : biome->loop_outer_edge);
+            DrawCircle((int)cx, (int)cy, (c == pulse_idx) ? 4.5f : 2.8f, Fade(ccol, (c == pulse_idx) ? 0.95f : 0.70f));
+        }
+
         // Layer 0 Underpass: tunnel alla base del loop che attraversa orizzontalmente
         float underpass_w = 48.0f;
         Rectangle underpass_box = {
@@ -405,26 +492,25 @@ void terrain_draw(const Terrain *terrain, const BiomeData *biome) {
         };
         DrawRectangleRec(underpass_box, biome->loop_underpass_bg);
         DrawRectangleLinesEx(underpass_box, 2.0f, biome->loop_underpass_line);
-        DrawText("UNDERPASS (LAYER 0)", (int)(loop->center_x - 62), (int)(loop->center_y + r - 8.0f), 10, biome->loop_underpass_line);
 
-        // Overpass badge (Layer 1)
-        DrawText("OVERPASS 360 (LAYER 1)", (int)(loop->center_x - 70), (int)(loop->center_y - r - 22.0f), 11, biome->loop_outer_edge);
+        if (show_debug) {
+            DrawText("UNDERPASS (LAYER 0)", (int)(loop->center_x - 62), (int)(loop->center_y + r - 8.0f), 10, biome->loop_underpass_line);
+            DrawText("OVERPASS 360 (LAYER 1)", (int)(loop->center_x - 70), (int)(loop->center_y - r - 22.0f), 11, biome->loop_outer_edge);
 
-        // Trigger A (45° - Ingresso Loop overpass)
-        float ta_x = loop->center_x + r * sonic_sin(45.0f);
-        float ta_y = loop->center_y + r * sonic_cos(45.0f);
-        DrawCircle((int)ta_x, (int)ta_y, 6.0f, biome->trigger_a_color);
-        DrawCircle((int)ta_x, (int)ta_y, 3.0f, WHITE);
-        DrawLineEx((Vector2){ ta_x - 14, ta_y - 14 }, (Vector2){ ta_x + 14, ta_y + 14 }, 3.5f, biome->trigger_a_color);
-        DrawText("TRIGGER A [Layer 1]", (int)(ta_x + 10), (int)(ta_y - 14), 11, biome->trigger_a_color);
+            float ta_x = loop->center_x + r * sonic_sin(45.0f);
+            float ta_y = loop->center_y + r * sonic_cos(45.0f);
+            DrawCircle((int)ta_x, (int)ta_y, 6.0f, biome->trigger_a_color);
+            DrawCircle((int)ta_x, (int)ta_y, 3.0f, WHITE);
+            DrawLineEx((Vector2){ ta_x - 14, ta_y - 14 }, (Vector2){ ta_x + 14, ta_y + 14 }, 3.5f, biome->trigger_a_color);
+            DrawText("TRIGGER A [Layer 1]", (int)(ta_x + 10), (int)(ta_y - 14), 11, biome->trigger_a_color);
 
-        // Trigger B (315° - Uscita Loop verso underpass)
-        float tb_x = loop->center_x + r * sonic_sin(315.0f);
-        float tb_y = loop->center_y + r * sonic_cos(315.0f);
-        DrawCircle((int)tb_x, (int)tb_y, 6.0f, biome->trigger_b_color);
-        DrawCircle((int)tb_x, (int)tb_y, 3.0f, WHITE);
-        DrawLineEx((Vector2){ tb_x - 14, tb_y + 14 }, (Vector2){ tb_x + 14, tb_y - 14 }, 3.5f, biome->trigger_b_color);
-        DrawText("TRIGGER B [Layer 0]", (int)(tb_x - 120), (int)(tb_y - 14), 11, biome->trigger_b_color);
+            float tb_x = loop->center_x + r * sonic_sin(315.0f);
+            float tb_y = loop->center_y + r * sonic_cos(315.0f);
+            DrawCircle((int)tb_x, (int)tb_y, 6.0f, biome->trigger_b_color);
+            DrawCircle((int)tb_x, (int)tb_y, 3.0f, WHITE);
+            DrawLineEx((Vector2){ tb_x - 14, tb_y + 14 }, (Vector2){ tb_x + 14, tb_y - 14 }, 3.5f, biome->trigger_b_color);
+            DrawText("TRIGGER B [Layer 0]", (int)(tb_x - 120), (int)(tb_y - 14), 11, biome->trigger_b_color);
+        }
     }
 
     // 3. Rendering Pareti verticali con texture rocciosa / muro

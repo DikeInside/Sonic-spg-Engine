@@ -1,0 +1,126 @@
+// Exact Sonic 3 & Knuckles / Mega Drive physics constants (60 Hz fixed step)
+// Source: Sonic Physics Guide (SPG)
+
+export const SCREEN_WIDTH = 424;   // 16:9 Genesis widescreen (same as Sonic 3 A.I.R. & Sonic Mania)
+export const SCREEN_HEIGHT = 240;
+export const TILE_SIZE = 16;
+export const FIXED_DT = 1 / 60;
+
+export const PHYS = {
+  // Ground movement
+  ACC: 0.046875,            // 12 / 256
+  DEC: 0.5,                 // 128 / 256
+  FRC: 0.046875,            // 12 / 256
+  TOP: 6.0,                 // Normal ground top speed
+  TOP_SHOES: 12.0,          // Speed Shoes top speed
+  ACC_SHOES: 0.09375,       // Speed Shoes acceleration
+  FRC_SHOES: 0.09375,       // Speed Shoes friction
+
+  // Rolling
+  ROLL_FRC: 0.0234375,      // 6 / 256
+  ROLL_DEC: 0.125,          // 32 / 256
+  ROLL_MIN_START: 0.5,      // Min |gsp| to start rolling on S3&K (0.5 in S3&K, 1.03125 in S1)
+  ROLL_MIN_KEEP: 0.5,       // Unroll when |gsp| < 0.5
+
+  // Slopes
+  SLP: 0.125,               // 32 / 256 normal standing slope factor
+  SLP_ROLL_UP: 0.078125,    // 20 / 256 rolling uphill
+  SLP_ROLL_DOWN: 0.3125,    // 80 / 256 rolling downhill
+
+  // Air movement
+  AIR_ACC: 0.09375,         // 24 / 256
+  AIR_ACC_SHOES: 0.1875,
+  GRV: 0.21875,             // 56 / 256
+  HURT_GRV: 0.1875,         // 48 / 256
+  JMP: 6.5,                 // Jump impulse
+  JMP_RELEASE: -4.0,        // Variable jump cut velocity
+  MAX_SPEED: 16.0,          // Terminal velocity / max ground speed
+
+  // Slip & fall off steep walls/ceilings
+  FALL_SPEED: 2.5,
+  CONTROL_LOCK_FRAMES: 30,
+
+  // Spindash (S3&K)
+  SPINDASH_REV_INC: 2.0,
+  SPINDASH_REV_MAX: 8.0,
+  SPINDASH_BASE_SPEED: 8.0,
+
+  // Sonic 3 & Knuckles Insta-Shield & Elemental Shields
+  INSTA_SHIELD_FRAMES: 8,
+  FLAME_DASH_SPEED: 8.0,
+  BUBBLE_DROP_SPEED: 8.0,
+  BUBBLE_BOUNCE_SPEED: -7.5,
+  LIGHTNING_JUMP_SPEED: -5.5,
+  LIGHTNING_MAGNET_RADIUS: 64,
+
+  // Sonic Mania Drop Dash & Sonic CD Super Peel-Out
+  DROP_DASH_CHARGE_FRAMES: 20,
+  DROP_DASH_SPEED: 8.0,
+  DROP_DASH_SPEED_SUPER: 12.0,
+  PEEL_OUT_CHARGE_FRAMES: 30,
+  PEEL_OUT_SPEED: 12.0,
+
+  // Super Sonic (S3&K)
+  TOP_SUPER: 10.0,
+  ACC_SUPER: 0.1875,
+  AIR_ACC_SUPER: 0.375,
+  JMP_SUPER: 8.0,
+
+  // Authentic Mega Drive Underwater Physics (S3&K)
+  UNDERWATER_GRV: 0.0625,         // 16 / 256
+  UNDERWATER_JMP: 3.5,
+  UNDERWATER_JMP_KNUCKLES: 3.0,
+  UNDERWATER_JMP_RELEASE: -2.0,
+  UNDERWATER_AIR_FRAMES: 1080,    // 18 seconds before drowning
+
+  // Player hitbox radii (exact SPG)
+  STAND_WIDTH_RADIUS: 9,
+  STAND_HEIGHT_RADIUS: 19,
+  ROLL_WIDTH_RADIUS: 7,
+  ROLL_HEIGHT_RADIUS: 14,
+  PUSH_RADIUS: 10,
+
+  // Invulnerability / timers
+  HURT_INVULN_FRAMES: 120,
+  INVINCIBILITY_FRAMES: 1200, // 20 seconds
+  SPEED_SHOES_FRAMES: 1200,   // 20 seconds
+  LOOK_DELAY_FRAMES: 120,     // 2 seconds before camera pans up/down
+} as const;
+
+export const enum CollisionMode {
+  FLOOR = 0,       // 0..32 and 224..255
+  RIGHT_WALL = 1,  // 33..95
+  CEILING = 2,     // 96..160
+  LEFT_WALL = 3,   // 161..223
+}
+
+export const enum SensorDir {
+  DOWN = 0,
+  RIGHT = 1,
+  UP = 2,
+  LEFT = 3,
+}
+
+export function byteAngleToRad(byteAngle: number): number {
+  return ((byteAngle & 0xff) / 256) * Math.PI * 2;
+}
+
+export function radToByteAngle(rad: number): number {
+  let norm = (rad / (Math.PI * 2)) % 1;
+  if (norm < 0) norm += 1;
+  return Math.round(norm * 256) & 0xff;
+}
+
+export function angleToMode(byteAngle: number): CollisionMode {
+  const a = byteAngle & 0xff;
+  if (a <= 32 || a >= 224) return CollisionMode.FLOOR;
+  if (a <= 95) return CollisionMode.RIGHT_WALL;
+  if (a <= 160) return CollisionMode.CEILING;
+  return CollisionMode.LEFT_WALL;
+}
+
+export function angleDiff(a: number, b: number): number {
+  let d = ((a - b) & 0xff);
+  if (d > 128) d -= 256;
+  return Math.abs(d);
+}
