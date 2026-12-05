@@ -4,7 +4,9 @@ Questo documento traccia lo stato delle milestone principali del progetto (in co
 
 ---
 
-## Milestone 1 & 2 — Campagna, Gimmick, Badnik, Audio Studio & Juice 16-bit *(In Corso)*
+## Milestone 1 & 2 — Campagna, Gimmick, Badnik, Audio Studio & Juice 16-bit *(Completata — commit `46a717a`, 04/12/2026)*
+
+Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (32 test).
 
 ### Blocco 1 — Contenuti & Varietà di Gioco
 - **Zone 2 Act 2 (`Hydro Ruins Act 2`)** con livello d'acqua aperto per il Water Skimming, labirinto sommerso, 2 loop 360° in pietra e nuovo Boss finale **Eggmobile Poseidon** (raggio laser verticale telegraphed + onde d'urto + Fase 2 infuriata, arena bloccata 1:1 a 424px + Animal Capsule).
@@ -27,7 +29,7 @@ Questo documento traccia lo stato delle milestone principali del progetto (in co
 
 ---
 
-## Milestone 3 — Level Editor v3 ("Sonic Studio") *(Pianificato — Prossima Fase)*
+## Milestone 3 — Level Editor v3 ("Sonic Studio") *(Prossima Fase)*
 - Piazzamento e configurazione **Boss** (Eggmobile Wrecker, Eggmobile Poseidon, Giganorbi, HP, arena bloccata) e **Animal Capsule** direttamente dall'Editor.
 - **Inspector proprietà oggetto selezionato**: direzione Dash Pad e molle, ampiezza/velocità piattaforme mobili, lunghezza ponti e **nome personalizzato del livello**.
 - **Slot multipli di salvataggio custom** in `localStorage` con anteprima miniatura (oltre al singolo slot attuale).
