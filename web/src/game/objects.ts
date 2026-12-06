@@ -178,11 +178,53 @@ export interface ProjectileObj {
   crabOrb?: boolean;
   coconut?: boolean;
   plasmaBolt?: boolean;
+  /** Volcano Foundry: falling magma rock that splits into two bouncing fireballs on impact. */
+  magmaBomb?: boolean;
 }
+
+/** Volcano Foundry conveyor belt: one-way solid top that carries whoever stands on it. */
+export interface ConveyorObj {
+  x: number; // center X
+  y: number; // top surface Y
+  width: number;
+  speed: number; // px per frame, negative = leftwards
+  scroll: number; // animation offset
+}
+
+/** Volcano Foundry floor vent that periodically erupts a column of fire. */
+export interface FlameJetObj {
+  x: number; // center X
+  y: number; // floor Y (vent sits on the floor)
+  period: number; // frames per full cycle
+  activeFrames: number; // frames the fire column is lethal
+  height: number; // fire column height in px
+  timer: number;
+}
+
+export const FLAME_JET_WARNING_FRAMES = 36;
+
+/** Current phase of a flame jet cycle (shared by gameplay, renderer and editor preview). */
+export function flameJetPhase(fj: FlameJetObj): 'idle' | 'warning' | 'active' {
+  const activeStart = fj.period - fj.activeFrames;
+  if (fj.timer >= activeStart) return 'active';
+  if (fj.timer >= activeStart - FLAME_JET_WARNING_FRAMES) return 'warning';
+  return 'idle';
+}
+
+/** Current lethal height of the fire column (grows over the first frames of the eruption). */
+export function flameJetHeight(fj: FlameJetObj): number {
+  if (flameJetPhase(fj) !== 'active') return 0;
+  const t = fj.timer - (fj.period - fj.activeFrames) + 1;
+  return Math.round(fj.height * Math.min(1, t / 6));
+}
+
+/** Boss "EGGMOBILE INFERNO" flamethrower geometry (relative to the hull). */
+export const INFERNO_FLAME_REACH = 108;
+export const INFERNO_FLAME_OFFSET_Y = 12;
 
 export interface BossObj {
   name: string;
-  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser';
+  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame';
   x: number;
   y: number;
   homeX: number;
@@ -201,6 +243,9 @@ export interface BossObj {
   laserState?: 'sweep' | 'aim' | 'beam';
   laserTimer?: number;
   laserX?: number;
+  flameState?: 'patrol' | 'charge' | 'blast';
+  flameTimer?: number;
+  bombCount?: number;
   facing?: 1 | -1;
   enraged?: boolean;
   phase: number;
@@ -242,7 +287,7 @@ export interface SignpostObj {
 export interface SceneryProp {
   x: number;
   y: number;
-  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar';
+  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack';
 }
 
 export interface Particle {
@@ -289,7 +334,8 @@ export type ObjectEvent =
   | 'extra_life'
   | 'shield_flame'
   | 'shield_bubble'
-  | 'shield_lightning';
+  | 'shield_lightning'
+  | 'flame_jet';
 
 const COMBO_SCORES = [100, 200, 500, 1000];
 
@@ -312,6 +358,10 @@ export class LevelObjects {
   giantRings: GiantRingObj[] = [];
   airBubblers: AirBubblerObj[] = [];
   waterBubbles: WaterBubbleObj[] = [];
+  conveyors: ConveyorObj[] = [];
+  flameJets: FlameJetObj[] = [];
+  /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
+  lavaLevelY: number | null = null;
   enemies: EnemyObj[] = [];
   projectiles: ProjectileObj[] = [];
   critters: CritterObj[] = [];
@@ -330,6 +380,32 @@ export class LevelObjects {
 
   addPushBlock(x: number, y: number): void {
     this.pushBlocks.push({ x, y, vx: 0, vy: 0, pushSfxTick: 0 });
+  }
+
+  addConveyor(centerX: number, topY: number, width = 128, speed = 2): void {
+    this.conveyors.push({ x: centerX, y: topY, width, speed, scroll: 0 });
+  }
+
+  addFlameJet(x: number, floorY: number, period = 150, activeFrames = 54, height = 80, timer = 0): void {
+    this.flameJets.push({ x, y: floorY, period, activeFrames, height, timer });
+  }
+
+  /** Two bouncing fireballs + blast where a magma bomb lands. */
+  private splitMagmaBomb(x: number, y: number): void {
+    for (const dir of [-1, 1]) {
+      this.projectiles.push({
+        x: x + dir * 6,
+        y: y - 6,
+        vx: dir * 2.1,
+        vy: -3.4,
+        gravity: 0.16,
+        life: 96,
+        fireball: true,
+        bounceFloor: true,
+      });
+    }
+    this.spawnExplosion(x, y - 8);
+    this.events.push('projectile');
   }
 
   spawnLandDust(x: number, feetY: number): void {
@@ -578,6 +654,11 @@ export class LevelObjects {
     }
   }
 
+  /** Fire hazards (lava, flame jets, Inferno flamethrower) cannot hurt these heroes. */
+  private isFireproof(p: Player): boolean {
+    return p.shield === 'flame' || p.isSuper || p.invincibilityTimer > 0;
+  }
+
   /** Helper: smooth solid-top landing & continuous standing check (prevents 2-frame rock/monitor micro-bounce!) */
   private isStandingOnSolidTop(player: Player, objX: number, topY: number, halfW: number, extraDown = 0): boolean {
     if (player.dead || player.ysp < 0) return false;
@@ -751,6 +832,82 @@ export class LevelObjects {
       }
     }
 
+    // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider)
+    for (const cv of this.conveyors) {
+      cv.scroll = (cv.scroll + cv.speed) % 1024;
+      const halfW = cv.width / 2;
+      if (this.isStandingOnSolidTop(player, cv.x, cv.y, halfW)) {
+        player.landOnSolidObject(cv.y);
+        player.x += cv.speed;
+      }
+      if (sidekick && this.isStandingOnSolidTop(sidekick, cv.x, cv.y, halfW)) {
+        sidekick.landOnSolidObject(cv.y);
+        sidekick.x += cv.speed;
+      }
+    }
+
+    // 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column)
+    for (const fj of this.flameJets) {
+      const prevPhase = flameJetPhase(fj);
+      fj.timer = (fj.timer + 1) % Math.max(1, fj.period);
+      const ph = flameJetPhase(fj);
+      if (ph === 'active' && prevPhase !== 'active' && Math.abs(player.x - fj.x) < 260) {
+        this.events.push('flame_jet');
+      }
+      if (ph !== 'active' || player.dead) continue;
+      const colH = flameJetHeight(fj);
+      if (
+        Math.abs(player.x - fj.x) < player.widthRadius + 9 &&
+        player.y + player.heightRadius > fj.y - colH &&
+        player.y - player.heightRadius < fj.y &&
+        !this.isFireproof(player) &&
+        player.instaShieldTimer === 0
+      ) {
+        this.damagePlayer(player, fj.x, state, false);
+      }
+    }
+
+    // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
+    if (this.lavaLevelY !== null) {
+      const lavaY = this.lavaLevelY;
+      const touchLava = (actor: Player, canBurn: boolean) => {
+        if (actor.dead || actor.ysp < 0) return;
+        if (actor.y + actor.heightRadius < lavaY) return;
+        if (!canBurn) {
+          // CPU sidekick: pits are walled steel shafts it cannot jump out of, so it flies back to the leader
+          if (actor.flying) return;
+          actor.landOnSolidObject(lavaY);
+          actor.rescueRequested = true;
+          return;
+        }
+        if (actor.hurt || actor.invulnTimer > 0 || this.isFireproof(actor)) {
+          actor.landOnSolidObject(lavaY);
+          return;
+        }
+        this.damagePlayer(actor, actor.x - actor.facing * 8, state, false);
+        if (actor.dead) return;
+        // Bounce high out of the magma, like the official lava hazards
+        actor.y = lavaY - actor.heightRadius;
+        actor.ysp = -7.5;
+        actor.grounded = false;
+        for (let i = 0; i < 4; i++) {
+          this.particles.push({
+            x: actor.x + (i - 1.5) * 6,
+            y: lavaY - 2,
+            vx: (i - 1.5) * 0.5,
+            vy: -1.6 - i * 0.3,
+            gravity: 0.12,
+            life: 26,
+            color: i % 2 === 0 ? '#ffb030' : '#ff5010',
+            size: 3,
+            kind: 'dot',
+          });
+        }
+      };
+      touchLava(player, true);
+      if (sidekick) touchLava(sidekick, false);
+    }
+
     // 0f. Underwater Air Bubblers & Rising Breathable Bubbles!
     if (waterLevelY !== undefined) {
       for (const ab of this.airBubblers) {
@@ -833,6 +990,9 @@ export class LevelObjects {
           const hit = terrain.castSensor(r.x, r.y + 8, SensorDir.DOWN, 0, false);
           if (hit.found && hit.distance <= 0 && hit.distance >= -12) {
             r.y += hit.distance;
+            r.vy *= -0.75;
+          } else if (this.lavaLevelY !== null && r.y + 8 >= this.lavaLevelY) {
+            r.y = this.lavaLevelY - 8;
             r.vy *= -0.75;
           }
         }
@@ -1605,6 +1765,16 @@ export class LevelObjects {
           pr.vy = -2.2;
         }
       }
+      if (pr.magmaBomb && pr.vy > 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + 7, SensorDir.DOWN, 0, false);
+        const onLava = this.lavaLevelY !== null && pr.y + 7 >= this.lavaLevelY;
+        if ((hit.found && hit.distance <= 0 && hit.distance >= -16) || onLava) {
+          const groundY = onLava && !(hit.found && hit.distance <= 0) ? this.lavaLevelY! : pr.y + 7 + hit.distance;
+          this.projectiles.splice(i, 1);
+          this.splitMagmaBomb(pr.x, groundY);
+          continue;
+        }
+      }
       pr.life--;
       if (pr.life <= 0) {
         this.projectiles.splice(i, 1);
@@ -1655,6 +1825,7 @@ export class LevelObjects {
       if (b.hurtTimer > 0) b.hurtTimer--;
       const isEggmobile = b.kind === 'eggmobile';
       const isPoseidon = b.kind === 'eggmobile_laser';
+      const isInferno = b.kind === 'eggmobile_flame';
       const chainLen = (b.chainLinks ?? 4) * 16;
 
       if (b.state === 'sleeping') {
@@ -1672,6 +1843,10 @@ export class LevelObjects {
             b.laserState = 'sweep';
             b.laserTimer = 96;
             b.laserX = b.homeX;
+          } else if (isInferno) {
+            b.flameState = 'patrol';
+            b.flameTimer = 0;
+            b.bombCount = 0;
           }
           this.events.push('boss_start');
         }
@@ -1713,7 +1888,107 @@ export class LevelObjects {
           if (player.gsp > 0) player.gsp = 0;
         }
 
-        if (isPoseidon) {
+        if (isInferno) {
+          // EGGMOBILE INFERNO: Volcano Foundry magma-bomber with a low-sweeping flamethrower!
+          const enraged = b.hp <= Math.ceil(b.maxHp / 2);
+          b.enraged = enraged;
+          const floorY = b.homeY + 112;
+          const fState = b.flameState ?? 'patrol';
+          const prevBx = b.x;
+
+          if (fState === 'patrol') {
+            b.phase += 0.026 * (enraged ? 1.35 : 1.0);
+            const targetX = b.homeX + Math.sin(b.phase) * 120;
+            const targetY = b.homeY + Math.sin(b.phase * 2) * 10;
+            b.x += (targetX - b.x) * 0.08;
+            b.y += (targetY - b.y) * 0.08;
+            if (Math.abs(b.x - prevBx) > 0.15) b.facing = b.x > prevBx ? 1 : -1;
+            b.attackTimer++;
+            if (b.attackTimer >= (enraged ? 68 : 92)) {
+              b.attackTimer = 0;
+              this.projectiles.push({
+                x: b.x,
+                y: b.y + 26,
+                vx: Math.max(-1.6, Math.min(1.6, (player.x - b.x) * 0.012)),
+                vy: 0.4,
+                gravity: 0.16,
+                life: 240,
+                magmaBomb: true,
+              });
+              this.events.push('projectile');
+              b.bombCount = (b.bombCount ?? 0) + 1;
+              if (b.bombCount >= (enraged ? 2 : 3)) {
+                b.bombCount = 0;
+                b.flameState = 'charge';
+                b.flameTimer = enraged ? 34 : 46;
+              }
+            }
+          } else if (fState === 'charge') {
+            // Telegraph: drop to flamethrower height and turn towards the hero while the nozzle glows
+            b.flameTimer = (b.flameTimer ?? 1) - 1;
+            b.y += (floorY - 58 - b.y) * 0.12;
+            b.facing = player.x < b.x ? -1 : 1;
+            if (b.flameTimer <= 0) {
+              b.flameState = 'blast';
+              b.flameTimer = enraged ? 64 : 52;
+              this.events.push('flame_jet');
+            }
+          } else {
+            // Blast: horizontal fire jet skimming the floor — jump over it or roll/crouch under it!
+            b.flameTimer = (b.flameTimer ?? 1) - 1;
+            const dir = b.facing ?? -1;
+            b.x = Math.max(b.arenaMinX + 40, Math.min(b.arenaMaxX - 40, b.x + dir * (enraged ? 0.9 : 0.6)));
+            b.y += (floorY - 58 - b.y) * 0.12;
+            if (!player.dead && !this.isFireproof(player) && player.instaShieldTimer === 0) {
+              const nearX = b.x + dir * 34;
+              const farX = nearX + dir * INFERNO_FLAME_REACH;
+              const flameY = b.y + INFERNO_FLAME_OFFSET_Y;
+              const minX = Math.min(nearX, farX);
+              const maxX = Math.max(nearX, farX);
+              if (
+                player.x + player.widthRadius > minX &&
+                player.x - player.widthRadius < maxX &&
+                Math.abs(player.y - flameY) < player.heightRadius + 11
+              ) {
+                this.damagePlayer(player, b.x, state, false);
+              }
+            }
+            if (b.flameTimer <= 0) {
+              b.flameState = 'patrol';
+              b.attackTimer = 0;
+            }
+          }
+
+          if (!player.dead) {
+            const dx = player.x - b.x;
+            const dy = player.y - b.y;
+            const dist = Math.hypot(dx, dy);
+            const extra = player.instaShieldTimer > 0 ? 10 : 0;
+            if (dist < 32 + player.widthRadius + extra) {
+              if (player.isAttacking && b.hurtTimer === 0) {
+                b.hp--;
+                b.hurtTimer = 34;
+                player.gliding = false;
+                player.glideSliding = false;
+                player.xsp = (dx < 0 ? -1 : 1) * 3.8;
+                player.ysp = dy < 10 ? -5.8 : 4.2;
+                player.grounded = false;
+                this.events.push('boss_hit');
+
+                if (b.hp <= 0) {
+                  b.state = 'dying';
+                  b.flameState = 'patrol';
+                  b.defeatTimer = 96;
+                  state.score += 1000;
+                  this.spawnExplosion(b.x, b.y, '1000');
+                  this.events.push('boss_explode');
+                }
+              } else if (!player.isAttacking && b.hurtTimer === 0) {
+                this.damagePlayer(player, b.x, state, false);
+              }
+            }
+          }
+        } else if (isPoseidon) {
           // EGGMOBILE POSEIDON: Hydro Ruins Act 2 Laser-Beam Final Boss!
           const enraged = b.hp <= Math.ceil(b.maxHp / 2);
           b.enraged = enraged;
@@ -2043,8 +2318,16 @@ export class LevelObjects {
         const btnTopY = capTopY - 12;
         const dx = player.x - cx;
         const dy = player.y - (cap.y - 32);
+        // The capsule button stays locked while the boss fight is in progress (editor levels may place it inside the arena;
+        // the arena trigger line always comes before it, so the boss is awake by the time the player reaches it).
+        const bossPending =
+          this.boss !== null &&
+          (this.boss.state === 'intro' || this.boss.state === 'active' || this.boss.state === 'dying') &&
+          cx >= this.boss.arenaMinX &&
+          cx <= this.boss.arenaMaxX;
 
         if (
+          !bossPending &&
           Math.abs(dx) < 22 &&
           player.y + player.heightRadius >= btnTopY - 4 &&
           player.y + player.heightRadius <= capTopY + 14 &&

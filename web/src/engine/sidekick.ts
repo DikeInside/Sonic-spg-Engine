@@ -39,6 +39,7 @@ export class TailsSidekick {
     this.carryingLeader = false;
     this.carryCooldown = 0;
     this.stuckTimer = 0;
+    this.player.rescueRequested = false;
   }
 
   step(
@@ -75,7 +76,9 @@ export class TailsSidekick {
     ) {
       const distToFeet = Math.hypot(leader.x - this.player.x, leader.y - (this.player.y + 28));
       const assistGrab = leaderInput.up && leaderInput.jumpPressed;
-      const touchFlyingGrab = this.player.flying && distToFeet < 28 && leader.ysp >= -0.5;
+      // Super Sonic flies on his own: CPU Tails (who mimics the double jump) must not snatch him mid-air
+      const touchFlyingGrab =
+        this.player.flying && distToFeet < 28 && leader.ysp >= -0.5 && !leader.isSuper && leader.superTransformTimer === 0;
       if (assistGrab || touchFlyingGrab) {
         if (Math.hypot(leader.x - this.player.x, leader.y - this.player.y) > 48) {
           this.player.x = leader.x;
@@ -224,9 +227,13 @@ export class TailsSidekick {
     const dist = Math.hypot(dx, dy);
 
     // If far away or fallen into a pit, engage Sonic 2/3 Helicopter Rescue Flight!
-    if (!this.rescueFlying && (dist > 235 || this.player.y > terrain.pixelHeight - 8 || this.stuckTimer > 110)) {
+    if (
+      !this.rescueFlying &&
+      (dist > 235 || this.player.y > terrain.pixelHeight - 8 || this.stuckTimer > 110 || this.player.rescueRequested)
+    ) {
       this.rescueFlying = true;
       this.stuckTimer = 0;
+      this.player.rescueRequested = false;
       if (dist > 340 || this.player.y > terrain.pixelHeight - 8) {
         this.player.x = leader.x - leader.facing * 56;
         this.player.y = Math.max(24, leader.y - 135);

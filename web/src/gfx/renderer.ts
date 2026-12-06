@@ -9,9 +9,21 @@ import { Camera } from '../engine/camera';
 import { CharacterId, Player } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { TILE, TileDef } from '../engine/tiles';
+import { BiomeId } from '../game/biome';
 import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
-import { LevelObjects, MonitorKind, Particle } from '../game/objects';
+import { LEVEL_SELECT_ROWS, StageInfo } from '../game/stages';
+import {
+  FLAME_JET_WARNING_FRAMES,
+  INFERNO_FLAME_OFFSET_Y,
+  INFERNO_FLAME_REACH,
+  LevelObjects,
+  MonitorKind,
+  Particle,
+  flameJetHeight,
+  flameJetPhase,
+} from '../game/objects';
+import { biomeStyle } from './biomeStyle';
 import { SpriteAtlas } from './pixelAtlas';
 
 export type HeroChoice = 'sonic_tails' | 'sonic' | 'tails' | 'knuckles';
@@ -53,14 +65,26 @@ export interface PauseMenuState {
   selectedIndex: number;
 }
 
+export type PauseMenuItem = 'resume' | 'restart' | 'level_select' | 'editor' | 'music' | 'data_select';
+export const PAUSE_MENU_ITEMS: readonly PauseMenuItem[] = ['resume', 'restart', 'level_select', 'editor', 'music', 'data_select'];
+const PAUSE_MENU_LABELS: Record<PauseMenuItem, string> = {
+  resume: 'RESUME',
+  restart: 'RESTART ACT',
+  level_select: 'LEVEL SELECT (L)',
+  editor: 'LEVEL EDITOR (F2)',
+  music: 'MUSIC',
+  data_select: 'DATA SELECT',
+};
+
 export interface StageRecord {
   bestScore: number;
   bestTimeFrames: number;
 }
 
 export interface SelectScreenState {
-  selectedSlot: number; // 0 = Act 1, 1 = Act 2, 2 = Ruins (Zone 2), 3 = Editor/Custom, 4 = Options
-  ruinsAct: 1 | 2;
+  selectedSlot: number; // 0 = Act 1, 1 = Act 2, 2 = Zone 2/3 picker, 3 = Editor/Custom, 4 = Options
+  /** Stage shown in slot 2 (Tab / click on the card header cycles it). */
+  zonePick: ZonePick;
   heroChoice: HeroChoice;
   customSubMode: 'editor' | 'play';
   hasCustomLevel: boolean;
@@ -71,8 +95,38 @@ export interface SelectScreenState {
     act2?: StageRecord;
     ruins?: StageRecord;
     ruins2?: StageRecord;
+    foundry?: StageRecord;
   };
 }
+
+export type ZonePick = 'ruins' | 'ruins2' | 'foundry';
+export const ZONE_PICK_ORDER: readonly ZonePick[] = ['ruins', 'ruins2', 'foundry'];
+
+export interface LevelSelectState {
+  /** Row index into LEVEL_SELECT_ROWS. */
+  index: number;
+  heroChoice: HeroChoice;
+  startAtBoss: boolean;
+  superTest: boolean;
+  emeralds: number;
+  records: SelectScreenState['records'];
+}
+
+/** Baseline Y of a Level Select row: stage rows first, then a small gap before the run options. */
+export function levelSelectRowY(i: number): number {
+  const n = LEVEL_SELECT_ROWS.length;
+  const firstOption = LEVEL_SELECT_ROWS.findIndex((r) => r.kind === 'hero');
+  const gap = 8;
+  const step = Math.min(15, Math.floor((154 - gap) / Math.max(1, n - 1)));
+  return 52 + i * step + (firstOption >= 0 && i >= firstOption ? gap : 0);
+}
+
+export const HERO_LABELS: Record<HeroChoice, string> = {
+  sonic_tails: 'SONIC & TAILS',
+  sonic: 'SONIC',
+  tails: 'TAILS',
+  knuckles: 'KNUCKLES',
+};
 
 export interface OptionsScreenState {
   selectedIndex: number;
@@ -91,41 +145,25 @@ export interface OptionsScreenState {
  */
 export class PixelRenderer {
   private tileCache = new Map<string, HTMLCanvasElement>();
-  private dirtPixels: Uint8ClampedArray | null = null;
-  private dirtLoaded = false;
-  private ruinsPixels: Uint8ClampedArray | null = null;
-  private ruinsLoaded = false;
+  /** Raw RGBA pixels of each biome's 128x128 ground texture, read once when the texture is ready. */
+  private texPixels = new Map<string, Uint8ClampedArray>();
 
   constructor(private atlas: SpriteAtlas) {}
 
-  private ensureDirtPixels(): boolean {
-    if (this.dirtLoaded) return true;
-    const spr = this.atlas.get('ehz_dirt_128');
-    if (!spr) return false;
+  private ensureTexPixels(spriteName: string): Uint8ClampedArray | null {
+    const cached = this.texPixels.get(spriteName);
+    if (cached) return cached;
+    const spr = this.atlas.get(spriteName);
+    if (!spr) return null;
     const tmp = document.createElement('canvas');
     tmp.width = 128;
     tmp.height = 128;
     const tctx = tmp.getContext('2d')!;
     tctx.drawImage(spr.img, 0, 0);
-    this.dirtPixels = tctx.getImageData(0, 0, 128, 128).data;
-    this.dirtLoaded = true;
+    const data = tctx.getImageData(0, 0, 128, 128).data;
+    this.texPixels.set(spriteName, data);
     this.tileCache.clear();
-    return true;
-  }
-
-  private ensureRuinsPixels(): boolean {
-    if (this.ruinsLoaded) return true;
-    const spr = this.atlas.get('ruins_stone_128');
-    if (!spr) return false;
-    const tmp = document.createElement('canvas');
-    tmp.width = 128;
-    tmp.height = 128;
-    const tctx = tmp.getContext('2d')!;
-    tctx.drawImage(spr.img, 0, 0);
-    this.ruinsPixels = tctx.getImageData(0, 0, 128, 128).data;
-    this.ruinsLoaded = true;
-    this.tileCache.clear();
-    return true;
+    return data;
   }
 
   private getTileCanvas(
@@ -133,9 +171,11 @@ export class PixelRenderer {
     tx: number,
     ty: number,
     dim = false,
-    biome: 'emerald' | 'ruins' = 'emerald'
+    biome: BiomeId = 'emerald'
   ): HTMLCanvasElement {
-    const hasTex = biome === 'ruins' ? this.ensureRuinsPixels() : this.ensureDirtPixels();
+    const style = biomeStyle(biome);
+    const src = this.ensureTexPixels(style.stoneTex);
+    const hasTex = src !== null;
     const ox = tx & 7;
     const oy = ty & 7;
     const key = `${biome}_${def.id}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
@@ -155,7 +195,6 @@ export class PixelRenderer {
 
     const imgData = ctx.createImageData(TILE_SIZE, TILE_SIZE);
     const out = imgData.data;
-    const src = biome === 'ruins' ? this.ruinsPixels : this.dirtPixels;
 
     for (let y = 0; y < TILE_SIZE; y++) {
       const wy = (oy * TILE_SIZE + y) & 127;
@@ -181,15 +220,10 @@ export class PixelRenderer {
           }
         } else {
           const isLight = (((x >> 3) + (y >> 3)) & 1) === 0;
-          if (biome === 'ruins') {
-            r = dim ? (isLight ? 24 : 16) : isLight ? 48 : 30;
-            g = dim ? (isLight ? 60 : 42) : isLight ? 118 : 82;
-            b = dim ? (isLight ? 72 : 52) : isLight ? 136 : 98;
-          } else {
-            r = dim ? (isLight ? 90 : 60) : isLight ? 180 : 120;
-            g = dim ? (isLight ? 45 : 28) : isLight ? 92 : 52;
-            b = dim ? 12 : 20;
-          }
+          const [cr, cg, cb] = style.fallback[isLight ? 0 : 1];
+          r = dim ? Math.floor(cr * 0.5) : cr;
+          g = dim ? Math.floor(cg * 0.5) : cg;
+          b = dim ? Math.floor(cb * 0.52) : cb;
         }
 
         if (def.visual === 'loop_curve' && !def.hasGrassTop) {
@@ -203,15 +237,10 @@ export class PixelRenderer {
             !def.mask[y * 16 + Math.max(0, x - 1)] ||
             !def.mask[y * 16 + Math.min(15, x + 1)];
           if (isEdge) {
-            if (biome === 'ruins') {
-              r = dim ? 140 : 236;
-              g = dim ? 116 : 202;
-              b = dim ? 54 : 108;
-            } else {
-              r = dim ? 150 : 244;
-              g = dim ? 96 : 188;
-              b = dim ? 32 : 64;
-            }
+            const [er, eg, eb] = style.loopEdge;
+            r = dim ? Math.floor(er * 0.6) : er;
+            g = dim ? Math.floor(eg * 0.55) : eg;
+            b = dim ? Math.floor(eb * 0.5) : eb;
           }
         }
 
@@ -389,7 +418,7 @@ export class PixelRenderer {
     ctx.font = 'bold 8px "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff068';
-    ctx.fillText('2 ZONE • EGGMOBILE BOSS • PEEL-OUT', cx, ey + 74);
+    ctx.fillText('3 ZONE • EGGMOBILE BOSS • PEEL-OUT', cx, ey + 74);
 
     // 4. High-contrast Blinking PRESS START Prompt with crisp arcade black outline!
     if (postIntro > 14 && Math.floor(tick / 22) % 2 === 0) {
@@ -409,7 +438,7 @@ export class PixelRenderer {
     ctx.strokeRect(cx - 144, 207, 288, 14);
     ctx.font = 'bold 8px "Courier New", monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('◄ ► EROE   •   ENTER / CLICK   •   F2 LEVEL EDITOR', cx, 217);
+    ctx.fillText('◄ ► EROE  •  ENTER  •  L LEVEL SELECT  •  F2 EDITOR', cx, 217);
     ctx.textAlign = 'left';
 
     if (postIntro < 16) {
@@ -472,13 +501,15 @@ export class PixelRenderer {
     const slots = [
       { title: 'ACT 1', sub: 'EMERALD', accent: '#2088ff', record: state.records.act1, isStage: true },
       { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820', record: state.records.act2, isStage: true },
-      {
-        title: `RUINS ${state.ruinsAct}`,
-        sub: state.ruinsAct === 2 ? 'SKIM+LASER' : 'ZONE 2 H2O',
-        accent: state.ruinsAct === 2 ? '#18a8b8' : '#8040e8',
-        record: state.ruinsAct === 2 ? state.records.ruins2 : state.records.ruins,
-        isStage: true,
-      },
+      state.zonePick === 'foundry'
+        ? { title: 'FOUNDRY', sub: 'ZONE 3 LAVA', accent: '#e85010', record: state.records.foundry, isStage: true }
+        : {
+            title: state.zonePick === 'ruins2' ? 'RUINS 2' : 'RUINS 1',
+            sub: state.zonePick === 'ruins2' ? 'SKIM+LASER' : 'ZONE 2 H2O',
+            accent: state.zonePick === 'ruins2' ? '#18a8b8' : '#8040e8',
+            record: state.zonePick === 'ruins2' ? state.records.ruins2 : state.records.ruins,
+            isStage: true,
+          },
       {
         title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
         sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
@@ -554,8 +585,43 @@ export class PixelRenderer {
         ctx.fillStyle = '#1878b8';
         ctx.fillRect(winX, winY + 38, winW, 16);
       } else if (i === 2) {
-        // Hydro Ruins Zone (Zone 2) Act 1 (Twilight) vs Act 2 (Sunlit Aqueduct) preview!
-        if (state.ruinsAct === 2) {
+        // Zone 2 Hydro Ruins (Act 1 Twilight / Act 2 Sunlit Aqueduct) or Zone 3 Volcano Foundry preview
+        if (state.zonePick === 'foundry') {
+          const sky = ctx.createLinearGradient(0, winY, 0, winY + 30);
+          sky.addColorStop(0, '#1a060a');
+          sky.addColorStop(1, '#a02a0c');
+          ctx.fillStyle = sky;
+          ctx.fillRect(winX, winY, winW, 30);
+          // Volcano with glowing crater
+          ctx.fillStyle = '#3a0e14';
+          ctx.beginPath();
+          ctx.moveTo(winX + 8, winY + 30);
+          ctx.lineTo(cx - 6, winY + 8);
+          ctx.lineTo(cx + 6, winY + 8);
+          ctx.lineTo(winX + winW - 8, winY + 30);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = Math.floor(tick / 8) % 2 === 0 ? '#ffc838' : '#ff8c18';
+          ctx.fillRect(cx - 6, winY + 7, 12, 2);
+          ctx.fillStyle = '#ff5010';
+          ctx.fillRect(cx - 2, winY + 9, 2, 12);
+          // Steel walkway + hazard stripe
+          ctx.fillStyle = '#8c92a4';
+          ctx.fillRect(winX, winY + 30, winW, 3);
+          for (let hx = winX; hx < winX + winW; hx += 8) {
+            ctx.fillStyle = '#f0b818';
+            ctx.fillRect(hx, winY + 33, 4, 3);
+            ctx.fillStyle = '#1c1a1e';
+            ctx.fillRect(hx + 4, winY + 33, 4, 3);
+          }
+          ctx.fillStyle = '#2c1a1e';
+          ctx.fillRect(winX, winY + 36, winW, 6);
+          ctx.fillStyle = '#ff7a14';
+          ctx.fillRect(winX, winY + 42, winW, 12);
+          ctx.fillStyle = '#ffd860';
+          ctx.fillRect(winX + ((tick >> 2) % 20), winY + 44, 6, 1);
+          ctx.fillRect(winX + 30 + ((tick >> 3) % 16), winY + 48, 5, 1);
+        } else if (state.zonePick === 'ruins2') {
           ctx.fillStyle = '#0e3268';
           ctx.fillRect(winX, winY, winW, 24);
           ctx.fillStyle = '#247898';
@@ -660,7 +726,7 @@ export class PixelRenderer {
         if (active) {
           ctx.fillStyle = '#68e8ff';
           ctx.font = 'bold 7px "Courier New", monospace';
-          ctx.fillText(i === 2 ? 'TAB: ACT 1/2' : '▲▼ EROE', cx, y + 116);
+          ctx.fillText(i === 2 ? 'TAB: ZONA' : '▲▼ EROE', cx, y + 116);
         }
 
         ctx.font = 'bold 7px "Courier New", monospace';
@@ -715,7 +781,7 @@ export class PixelRenderer {
     ctx.fillStyle = '#ffd820';
     ctx.fillText(abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 17);
     ctx.fillStyle = '#a8c8f8';
-    ctx.fillText('◄ ► SLOT  ▲ ▼ EROE  TAB RUINS 1/2  ENTER START  ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
+    ctx.fillText('◄ ► SLOT  ▲ ▼ EROE  TAB ZONA  L LIVELLI  ENTER START  ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
     ctx.textAlign = 'left';
   }
 
@@ -799,6 +865,289 @@ export class PixelRenderer {
     ctx.textAlign = 'left';
   }
 
+  /**
+   * Sonic 2-style LEVEL SELECT: every built-in Act (from the STAGES registry), Special & Bonus Stage,
+   * plus run options (hero, start at the boss arena, Super Sonic test).
+   */
+  renderLevelSelect(ctx: CanvasRenderingContext2D, tick: number, state: LevelSelectState): void {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#081848';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    const scroll = Math.floor(tick * 0.4) & 31;
+    ctx.fillStyle = '#102868';
+    for (let y = -32; y < SCREEN_HEIGHT + 32; y += 32) {
+      for (let x = -32; x < SCREEN_WIDTH + 32; x += 32) {
+        ctx.fillRect(x + scroll, y + scroll, 16, 16);
+        ctx.fillRect(x + 16 + scroll, y + 16 + scroll, 16, 16);
+      }
+    }
+
+    // Header + Chaos Emerald shelf
+    ctx.fillStyle = '#041038';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
+    this.drawGenesisLargeText(ctx, 'LEVEL SELECT', 132, 16, 0.78);
+    const shownEmeralds = state.superTest ? 7 : state.emeralds;
+    for (let e = 0; e < 7; e++) {
+      const ex = 276 + e * 20;
+      if (e < shownEmeralds) {
+        this.atlas.draw(ctx, 'spr_gui_emerald', e, ex, 15);
+      } else {
+        ctx.fillStyle = '#182858';
+        ctx.fillRect(ex - 4, 10, 8, 10);
+        ctx.strokeStyle = '#304888';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(ex - 4, 10, 8, 10);
+      }
+    }
+
+    // Left panel: stage list + run options
+    const listX = 10;
+    const listW = 258;
+    ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
+    ctx.fillRect(listX, 38, listW, 178);
+    ctx.strokeStyle = '#ffd820';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(listX, 38, listW, 178);
+
+    const ringFrame = Math.floor(tick / 6) % 4;
+    let prevZone = '';
+    LEVEL_SELECT_ROWS.forEach((row, i) => {
+      const y = levelSelectRowY(i);
+      const active = i === state.index;
+      if (row.kind === 'hero') {
+        ctx.fillStyle = '#3858a8';
+        ctx.fillRect(listX + 10, y - 12, listW - 20, 1);
+      }
+      if (active) {
+        ctx.fillStyle = 'rgba(40, 100, 230, 0.4)';
+        ctx.fillRect(listX + 6, y - 9, listW - 12, 13);
+        this.atlas.draw(ctx, 'spr_ring', ringFrame, listX + 16, y - 3);
+      }
+      ctx.font = 'bold 9px "Courier New", monospace';
+      ctx.textAlign = 'left';
+      const labelX = listX + 28;
+      if (row.kind === 'stage') {
+        const st = row.stage;
+        if (st.zone !== prevZone || active) {
+          ctx.fillStyle = active ? '#ffd820' : '#d0e2ff';
+          ctx.fillText(st.zone, labelX, y);
+        }
+        prevZone = st.zone;
+        ctx.fillStyle = active ? '#ffffff' : '#a8c8f8';
+        ctx.fillText(`ACT ${st.act}`, listX + 168, y);
+        const rec = state.records[st.id];
+        if (rec) {
+          ctx.fillStyle = '#90f8a0';
+          ctx.fillText('★', listX + 222, y);
+        }
+        return;
+      }
+      prevZone = '';
+      const label =
+        row.kind === 'special'
+          ? 'SPECIAL STAGE'
+          : row.kind === 'bonus'
+            ? 'BONUS STAGE'
+            : row.kind === 'hero'
+              ? 'PERSONAGGIO'
+              : row.kind === 'start'
+                ? 'PARTENZA'
+                : 'SUPER TEST';
+      ctx.fillStyle = active ? '#ffd820' : row.kind === 'special' || row.kind === 'bonus' ? '#d0e2ff' : '#b8c8e8';
+      ctx.fillText(label, labelX, y);
+      let value = '';
+      if (row.kind === 'hero') value = HERO_LABELS[state.heroChoice];
+      else if (row.kind === 'start') value = state.startAtBoss ? 'ARENA BOSS' : 'INIZIO ATTO';
+      else if (row.kind === 'super') value = state.superTest ? 'ON' : 'OFF';
+      if (value) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = active ? '#80ff98' : row.kind === 'super' && state.superTest ? '#ffe848' : '#a8c8f8';
+        ctx.fillText(`< ${value} >`, listX + listW - 10, y);
+        ctx.textAlign = 'left';
+      }
+    });
+
+    // Right panel: preview + details of the highlighted row
+    const px = 276;
+    const pw = SCREEN_WIDTH - px - 10;
+    ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
+    ctx.fillRect(px, 38, pw, 178);
+    ctx.strokeStyle = '#3870d8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, 38, pw, 178);
+
+    const row = LEVEL_SELECT_ROWS[state.index] ?? LEVEL_SELECT_ROWS[0];
+    const winX = px + 8;
+    const winY = 46;
+    const winW = pw - 16;
+    const winH = 56;
+    this.drawLevelSelectPreview(ctx, row.kind === 'stage' ? row.stage : null, row.kind, winX, winY, winW, winH, tick);
+    ctx.strokeStyle = '#6898e8';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(winX, winY, winW, winH);
+
+    const lines: Array<{ text: string; color: string }> = [];
+    if (row.kind === 'stage') {
+      const st = row.stage;
+      lines.push({ text: `ZONA ${st.zoneNumber} • ACT ${st.act}`, color: '#ffffff' });
+      lines.push({ text: 'BOSS:', color: '#ff8090' });
+      lines.push({ text: st.boss, color: '#ffc0c8' });
+      const rec = state.records[st.id];
+      if (rec) {
+        const secs = Math.floor(rec.bestTimeFrames / 60);
+        lines.push({ text: `HI ${rec.bestScore}  ${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`, color: '#90f8a0' });
+      } else {
+        lines.push({ text: 'NESSUN RECORD', color: '#7090c8' });
+      }
+      lines.push({ text: state.startAtBoss ? 'PARTI DAVANTI AL BOSS' : "PARTI DALL'INIZIO", color: '#68e8ff' });
+    } else if (row.kind === 'special') {
+      lines.push({ text: 'EMERALD RUSH', color: '#ffffff' });
+      lines.push({ text: '35 RING IN 38 SECONDI', color: '#c8e0ff' });
+      lines.push({ text: '= 1 CHAOS EMERALD', color: '#90f8a0' });
+      lines.push({ text: `SMERALDI: ${state.emeralds} / 7`, color: '#ffd820' });
+    } else if (row.kind === 'bonus') {
+      lines.push({ text: 'CAMERA A BUMPER', color: '#ffffff' });
+      lines.push({ text: 'RING EXTRA E', color: '#c8e0ff' });
+      lines.push({ text: 'UNO SCUDO IN PALIO', color: '#c8e0ff' });
+    } else if (row.kind === 'hero') {
+      lines.push({ text: '◄ ► CAMBIA EROE', color: '#ffffff' });
+      lines.push({ text: 'SUPER SONIC SOLO CON', color: '#c8e0ff' });
+      lines.push({ text: 'SONIC O SONIC & TAILS', color: '#c8e0ff' });
+    } else if (row.kind === 'start') {
+      lines.push({ text: 'ARENA BOSS: PARTI', color: '#ffffff' });
+      lines.push({ text: 'DAVANTI AL BOSS DEL', color: '#c8e0ff' });
+      lines.push({ text: "L'ACT (ANCHE DOPO", color: '#c8e0ff' });
+      lines.push({ text: 'OGNI VITA PERSA)', color: '#c8e0ff' });
+    } else {
+      lines.push({ text: '7 SMERALDI + 50 RING', color: '#ffffff' });
+      lines.push({ text: 'SOLO PER QUESTA PROVA', color: '#c8e0ff' });
+      lines.push({ text: 'IN ARIA PREMI DI NUOVO', color: '#ffe848' });
+      lines.push({ text: 'SALTO = SUPER SONIC', color: '#ffe848' });
+      if (state.heroChoice !== 'sonic' && state.heroChoice !== 'sonic_tails') {
+        lines.push({ text: '(SERVE SONIC!)', color: '#ff8090' });
+      }
+    }
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.textAlign = 'left';
+    lines.forEach((ln, i) => {
+      ctx.fillStyle = ln.color;
+      ctx.fillText(ln.text, px + 8, 118 + i * 13);
+    });
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.fillStyle = '#a8c8f8';
+    ctx.fillText('▲ ▼ SCEGLI   ◄ ► CAMBIA   ENTER GIOCA   ESC INDIETRO', Math.floor(SCREEN_WIDTH / 2), 229);
+    ctx.textAlign = 'left';
+  }
+
+  private drawLevelSelectPreview(
+    ctx: CanvasRenderingContext2D,
+    stage: StageInfo | null,
+    kind: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    tick: number
+  ): void {
+    const cx = x + Math.floor(w / 2);
+    if (!stage) {
+      if (kind === 'special') {
+        ctx.fillStyle = '#101860';
+        ctx.fillRect(x, y, w, h);
+        for (let r = 0; r < 5; r++) {
+          const ry = y + 22 + r * 7;
+          const half = 10 + r * 12;
+          ctx.fillStyle = r % 2 === 0 ? '#3068f0' : '#f0f0f8';
+          ctx.fillRect(cx - half, ry, half * 2, 7);
+        }
+        this.atlas.draw(ctx, 'spr_gui_emerald', Math.floor(tick / 20) % 7, cx, y + 12);
+      } else if (kind === 'bonus') {
+        ctx.fillStyle = '#281040';
+        ctx.fillRect(x, y, w, h);
+        for (let i = 0; i < 5; i++) {
+          this.atlas.draw(ctx, 'spr_bumper', 0, x + 14 + i * 24, y + 16 + (i % 2) * 22);
+        }
+      } else {
+        ctx.fillStyle = '#0c2838';
+        ctx.fillRect(x, y, w, h);
+        ctx.font = 'bold 9px "Courier New", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#68e8ff';
+        ctx.fillText('OPZIONI PROVA', cx, y + h / 2 + 3);
+        ctx.textAlign = 'left';
+      }
+      return;
+    }
+
+    if (stage.biome === 'foundry') {
+      const sky = ctx.createLinearGradient(0, y, 0, y + 32);
+      sky.addColorStop(0, '#1a060a');
+      sky.addColorStop(1, '#a02a0c');
+      ctx.fillStyle = sky;
+      ctx.fillRect(x, y, w, 32);
+      ctx.fillStyle = '#3a0e14';
+      ctx.beginPath();
+      ctx.moveTo(x + 20, y + 32);
+      ctx.lineTo(cx - 8, y + 9);
+      ctx.lineTo(cx + 8, y + 9);
+      ctx.lineTo(x + w - 20, y + 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = Math.floor(tick / 8) % 2 === 0 ? '#ffc838' : '#ff8c18';
+      ctx.fillRect(cx - 8, y + 8, 16, 2);
+      ctx.fillStyle = '#8c92a4';
+      ctx.fillRect(x, y + 32, w, 3);
+      for (let hx = x; hx < x + w; hx += 8) {
+        ctx.fillStyle = '#f0b818';
+        ctx.fillRect(hx, y + 35, 4, 3);
+        ctx.fillStyle = '#1c1a1e';
+        ctx.fillRect(hx + 4, y + 35, 4, 3);
+      }
+      ctx.fillStyle = '#2c1a1e';
+      ctx.fillRect(x, y + 38, w, 6);
+      ctx.fillStyle = '#ff7a14';
+      ctx.fillRect(x, y + 44, w, h - 44);
+    } else if (stage.biome === 'ruins') {
+      const act2 = stage.act === 2;
+      ctx.fillStyle = act2 ? '#0e3268' : '#180c42';
+      ctx.fillRect(x, y, w, 26);
+      ctx.fillStyle = act2 ? '#247898' : '#502890';
+      ctx.fillRect(x + 10, y + 6, 12, 20);
+      ctx.fillRect(x + w - 22, y + 4, 12, 22);
+      ctx.fillStyle = act2 ? '#ffd858' : '#e8b840';
+      ctx.fillRect(x, y + 26, w, 5);
+      ctx.fillStyle = act2 ? '#20989c' : '#207880';
+      ctx.fillRect(x, y + 31, w, 11);
+      ctx.fillStyle = act2 ? '#18a8d8' : '#1460a8';
+      ctx.fillRect(x, y + 42, w, h - 42);
+    } else if (stage.act === 2) {
+      ctx.fillStyle = '#a02850';
+      ctx.fillRect(x, y, w, 14);
+      ctx.fillStyle = '#f07828';
+      ctx.fillRect(x, y + 14, w, 18);
+      ctx.fillStyle = '#ffe068';
+      ctx.beginPath();
+      ctx.arc(cx, y + 30, 9, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#289020';
+      ctx.fillRect(x, y + 32, w, 8);
+      ctx.fillStyle = '#1878b8';
+      ctx.fillRect(x, y + 40, w, h - 40);
+    } else {
+      ctx.fillStyle = '#0048e8';
+      ctx.fillRect(x, y, w, 32);
+      ctx.fillStyle = '#20a820';
+      ctx.fillRect(x, y + 32, w, 8);
+      ctx.fillStyle = '#984810';
+      ctx.fillRect(x, y + 40, w, h - 40);
+    }
+    this.atlas.draw(ctx, 'spr_sonic_idle', 0, cx, y + 22);
+  }
+
   /** Renders live 16-bit world inside the Visual Level Editor */
   renderEditorWorld(
     ctx: CanvasRenderingContext2D,
@@ -815,6 +1164,9 @@ export class PixelRenderer {
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     this.renderParallaxBackground(ctx, cx, cy, tick, theme, biome);
     this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY);
+    if (level.objects.lavaLevelY !== null) {
+      this.renderLava(ctx, level.objects.lavaLevelY, cx, cy, tick);
+    }
     this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome);
     if (level.waterLevelY !== undefined) {
@@ -837,7 +1189,7 @@ export class PixelRenderer {
     actNumber: 1 | 2,
     zoneName: string,
     theme: 'morning' | 'sunset',
-    biome: 'emerald' | 'ruins',
+    biome: BiomeId,
     waterLevelY: number | undefined,
     sidekick: { player: Player; anim: { sprite: string; frame: number } } | null,
     ghostSample: GhostSample | null,
@@ -860,6 +1212,11 @@ export class PixelRenderer {
 
     // 2. Palms, Temple Pillars, Waterfalls, Flowers & Scenery behind terrain edge
     this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY);
+
+    // 2b. Volcano Foundry molten lava fills the pits (terrain stays in front of it)
+    if (objects.lavaLevelY !== null) {
+      this.renderLava(ctx, objects.lavaLevelY, camX, camY, tick);
+    }
 
     // 3. Terrain
     this.renderTerrain(ctx, terrain, camX, camY, player.layer, false, biome);
@@ -912,9 +1269,20 @@ export class PixelRenderer {
     this.renderParticles(ctx, objects.particles, camX, camY);
 
     // Subtle warm sunset atmosphere wash on Sunset Emerald stages (skip for cool twilight Ruins!)
-    if (theme === 'sunset' && biome !== 'ruins') {
+    if (theme === 'sunset' && biome === 'emerald') {
       ctx.save();
       ctx.fillStyle = 'rgba(255, 110, 30, 0.08)';
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+      ctx.restore();
+    }
+    // Volcano Foundry: pulsing furnace heat glow from below
+    if (biome === 'foundry') {
+      ctx.save();
+      const pulse = 0.05 + Math.sin(tick * 0.05) * 0.02;
+      const heat = ctx.createLinearGradient(0, SCREEN_HEIGHT * 0.45, 0, SCREEN_HEIGHT);
+      heat.addColorStop(0, 'rgba(255, 80, 16, 0)');
+      heat.addColorStop(1, `rgba(255, 80, 16, ${pulse.toFixed(3)})`);
+      ctx.fillStyle = heat;
       ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
       ctx.restore();
     }
@@ -960,7 +1328,7 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     theme: 'morning' | 'sunset',
-    biome: 'emerald' | 'ruins' = 'emerald'
+    biome: BiomeId = 'emerald'
   ): void {
     const sy = Math.floor(waterLevelY - camY);
     if (sy >= SCREEN_HEIGHT + 16) return;
@@ -1003,15 +1371,258 @@ export class PixelRenderer {
     ctx.restore();
   }
 
+  /** Volcano Foundry molten lava: opaque glowing body with a rolling crest and popping bubbles. */
+  private renderLava(ctx: CanvasRenderingContext2D, lavaY: number, camX: number, camY: number, tick: number): void {
+    const sy = Math.floor(lavaY - camY);
+    if (sy >= SCREEN_HEIGHT + 8) return;
+    ctx.save();
+    const top = Math.max(0, sy + 1);
+    const body = ctx.createLinearGradient(0, sy, 0, sy + 72);
+    body.addColorStop(0, '#ff7a14');
+    body.addColorStop(0.12, '#e8400c');
+    body.addColorStop(0.5, '#b0200a');
+    body.addColorStop(1, '#5a0c06');
+    ctx.fillStyle = body;
+    ctx.fillRect(0, top, SCREEN_WIDTH, SCREEN_HEIGHT - top);
+
+    // Slow-drifting dark crust plates & bright magma veins inside the body
+    for (let row = 0; row < 4; row++) {
+      const ry = sy + 10 + row * 14;
+      if (ry > SCREEN_HEIGHT || ry < -4) continue;
+      const spacing = 52 + row * 18;
+      const shift = Math.floor(camX * (1 - row * 0.08) + tick * (0.25 + row * 0.1));
+      const off = ((shift % spacing) + spacing) % spacing;
+      for (let x = -off; x < SCREEN_WIDTH; x += spacing) {
+        ctx.fillStyle = row % 2 === 0 ? 'rgba(90, 12, 6, 0.55)' : 'rgba(255, 176, 48, 0.35)';
+        ctx.fillRect(x, ry, 18 + row * 4, 2);
+        ctx.fillRect(x + 4, ry + 2, 10 + row * 3, 1);
+      }
+    }
+
+    // Rolling crest (two interfering waves, 2px pixel columns)
+    for (let x = 0; x < SCREEN_WIDTH; x += 2) {
+      const wx = x + camX;
+      const h = Math.round(Math.sin(wx * 0.08 + tick * 0.12) * 1.5 + Math.sin(wx * 0.031 - tick * 0.07) * 1.5);
+      const crestY = sy - 2 + h;
+      ctx.fillStyle = '#ffc838';
+      ctx.fillRect(x, crestY, 2, sy + 3 - crestY);
+      ctx.fillStyle = '#fff0a0';
+      ctx.fillRect(x, crestY, 2, 1);
+    }
+
+    // Popping bubbles at deterministic world spots
+    const cell = 56;
+    const firstCell = Math.floor(camX / cell) - 1;
+    for (let c = firstCell; c < firstCell + Math.ceil(SCREEN_WIDTH / cell) + 3; c++) {
+      const hash = ((c * 2654435761) >>> 0) % 997;
+      const phase = (tick + hash) % 110;
+      if (phase > 26) continue;
+      const bx = Math.floor(c * cell + (hash % 40) - camX);
+      const rise = Math.floor(phase / 3);
+      if (phase < 20) {
+        ctx.fillStyle = '#ffb030';
+        ctx.fillRect(bx - 2, sy - rise, 4, 4);
+        ctx.fillStyle = '#fff0a0';
+        ctx.fillRect(bx - 1, sy - rise, 1, 1);
+      } else {
+        ctx.fillStyle = '#ffd860';
+        ctx.fillRect(bx - 5, sy - 8, 2, 2);
+        ctx.fillRect(bx + 3, sy - 9, 2, 2);
+        ctx.fillRect(bx - 1, sy - 11, 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Conveyor belt: rubber belt with moving treads over a riveted frame with spinning rollers. */
+  private renderConveyor(
+    ctx: CanvasRenderingContext2D,
+    left: number,
+    top: number,
+    width: number,
+    scroll: number,
+    speed: number,
+    tick: number
+  ): void {
+    ctx.save();
+    // Frame
+    ctx.fillStyle = '#22242c';
+    ctx.fillRect(left, top + 2, width, 14);
+    ctx.fillStyle = '#3c404c';
+    ctx.fillRect(left + 1, top + 4, width - 2, 10);
+    ctx.fillStyle = '#5c6274';
+    ctx.fillRect(left + 1, top + 4, width - 2, 1);
+    // Belt (top surface) with treads moving in the belt direction
+    ctx.fillStyle = '#1c1a1e';
+    ctx.fillRect(left, top - 1, width, 4);
+    const off = ((Math.floor(scroll) % 8) + 8) % 8;
+    ctx.fillStyle = '#6c7284';
+    for (let x = off; x < width; x += 8) {
+      ctx.fillRect(left + x, top, 3, 1);
+    }
+    // Rollers every 24px + ends
+    const spin = Math.floor(scroll / 3);
+    for (let x = 6; x <= width - 6; x += 24) {
+      const rx = left + Math.min(x, width - 6);
+      ctx.fillStyle = '#8c92a4';
+      ctx.fillRect(rx - 4, top + 5, 8, 8);
+      ctx.fillStyle = '#22242c';
+      ctx.fillRect(rx - 1, top + 8, 2, 2);
+      ctx.fillStyle = '#c8ccd8';
+      const a = ((spin % 4) + 4) % 4;
+      const dx = [0, 2, 0, -2][a];
+      const dy = [-2, 0, 2, 0][a];
+      ctx.fillRect(rx + dx - 1, top + 8 + dy, 2, 2);
+    }
+    // Blinking direction chevrons
+    if (Math.floor(tick / 16) % 2 === 0) {
+      ctx.fillStyle = '#f0b818';
+      const dir = speed < 0 ? -1 : 1;
+      for (let x = 18; x < width - 12; x += 48) {
+        const cx = left + x;
+        const tipX = dir > 0 ? cx + 2 : cx;
+        const tailX = dir > 0 ? cx : cx + 2;
+        ctx.fillRect(tailX, top + 5, 2, 2);
+        ctx.fillRect(tipX, top + 7, 2, 2);
+        ctx.fillRect(tailX, top + 9, 2, 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Flame jet vent: idle glow, smoking warning, then a roaring fire column. */
+  private renderFlameJet(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    phase: 'idle' | 'warning' | 'active',
+    colH: number,
+    fj: { timer: number; period: number; activeFrames: number },
+    tick: number
+  ): void {
+    ctx.save();
+    if (phase === 'active' && colH > 0) {
+      ctx.fillStyle = 'rgba(255, 96, 24, 0.18)';
+      ctx.fillRect(sx - 14, sy - colH - 6, 28, colH + 4);
+      for (let y = 0; y < colH; y += 4) {
+        const t = y / Math.max(1, colH);
+        const wob = Math.round(Math.sin(tick * 0.7 + y * 0.3) * 2);
+        const half = Math.max(2, Math.round(9 - t * 5) + wob);
+        const yy = sy - 6 - y - 4;
+        ctx.fillStyle = t > 0.85 ? '#c02808' : '#e8400c';
+        ctx.fillRect(sx - half, yy, half * 2, 4);
+        ctx.fillStyle = '#ff8c18';
+        ctx.fillRect(sx - Math.max(1, half - 3), yy, Math.max(2, (half - 3) * 2), 4);
+        if (t < 0.75) {
+          ctx.fillStyle = t < 0.35 ? '#fff0a0' : '#ffd860';
+          ctx.fillRect(sx - 2, yy, 4, 4);
+        }
+      }
+    } else if (phase === 'warning') {
+      const activeStart = fj.period - fj.activeFrames;
+      const k = 1 - (activeStart - fj.timer) / FLAME_JET_WARNING_FRAMES; // 0 -> 1
+      const flick = tick % 4 < 2;
+      ctx.fillStyle = flick ? '#ff8c18' : '#e8400c';
+      const h = 3 + Math.round(k * 6);
+      ctx.fillRect(sx - 3, sy - 6 - h, 6, h);
+      ctx.fillStyle = 'rgba(70, 50, 50, 0.6)';
+      const puff = (tick % 24) / 24;
+      ctx.fillRect(sx - 4 + Math.round(Math.sin(tick * 0.2) * 2), sy - 14 - Math.round(puff * 14), 6, 5);
+    }
+    // Vent grill (flush with the floor)
+    ctx.fillStyle = '#22242c';
+    ctx.fillRect(sx - 12, sy - 6, 24, 6);
+    ctx.fillStyle = '#5c6274';
+    ctx.fillRect(sx - 11, sy - 5, 22, 1);
+    ctx.fillStyle = phase === 'idle' ? '#7a1004' : phase === 'warning' ? '#ff8c18' : '#fff0a0';
+    ctx.fillRect(sx - 7, sy - 3, 14, 2);
+    ctx.fillStyle = '#22242c';
+    for (let gx = -6; gx <= 6; gx += 4) ctx.fillRect(sx + gx, sy - 4, 1, 4);
+    ctx.fillStyle = '#f0b818';
+    ctx.fillRect(sx - 12, sy - 6, 2, 2);
+    ctx.fillRect(sx + 10, sy - 6, 2, 2);
+    ctx.restore();
+  }
+
   private renderParallaxBackground(
     ctx: CanvasRenderingContext2D,
     camX: number,
     camY: number,
     tick: number,
     theme: 'morning' | 'sunset' = 'morning',
-    biome: 'emerald' | 'ruins' = 'emerald'
+    biome: BiomeId = 'emerald'
   ): void {
     const startY = -Math.min(16, Math.max(0, Math.floor(camY * 0.04)));
+
+    // Zone 3: Volcano Foundry (furnace sky, erupting volcanoes, factory skyline, lava lake)
+    if (biome === 'foundry') {
+      const drawBand = (spriteName: string, y: number, speed: number) => {
+        const spr = this.atlas.get(spriteName);
+        if (!spr) return;
+        const offset = ((Math.floor(camX * speed) % spr.width) + spr.width) % spr.width;
+        for (let x = -offset; x < SCREEN_WIDTH; x += spr.width) {
+          ctx.drawImage(spr.img, x, y);
+        }
+      };
+      const sky = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
+      sky.addColorStop(0, '#0c0408');
+      sky.addColorStop(0.32, '#2a080c');
+      sky.addColorStop(0.58, theme === 'sunset' ? '#8a1c0c' : '#6a160c');
+      sky.addColorStop(0.8, '#b0300c');
+      sky.addColorStop(1, '#3a0a08');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+      // Drifting ash clouds
+      for (let band = 0; band < 2; band++) {
+        const spacing = 170 - band * 40;
+        const shift = Math.floor(camX * (0.02 + band * 0.02) + tick * (0.08 + band * 0.05));
+        const off = ((shift % spacing) + spacing) % spacing;
+        const by = startY + 14 + band * 26;
+        ctx.fillStyle = band === 0 ? 'rgba(40, 14, 18, 0.85)' : 'rgba(70, 22, 20, 0.7)';
+        for (let x = -off - spacing; x < SCREEN_WIDTH + spacing; x += spacing) {
+          ctx.fillRect(x, by + 4, 70, 6);
+          ctx.fillRect(x + 12, by, 40, 5);
+          ctx.fillRect(x + 22, by - 3, 18, 3);
+          ctx.fillStyle = 'rgba(255, 96, 24, 0.25)';
+          ctx.fillRect(x + 4, by + 10, 60, 1);
+          ctx.fillStyle = band === 0 ? 'rgba(40, 14, 18, 0.85)' : 'rgba(70, 22, 20, 0.7)';
+        }
+      }
+
+      drawBand('bg_foundry_far', startY + 40, 0.05);
+
+      // Embers floating up from the furnaces
+      for (let i = 0; i < 16; i++) {
+        const ex = (((i * 89 - Math.floor(camX * 0.18) + Math.floor(Math.sin(tick * 0.04 + i) * 10)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;
+        const ey = SCREEN_HEIGHT - ((((i * 53 + Math.floor(tick * (0.4 + (i % 4) * 0.15))) % 220) + 220) % 220);
+        ctx.fillStyle = i % 3 === 0 ? '#ffd860' : '#ff7a14';
+        ctx.fillRect(ex, ey, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
+      }
+
+      drawBand('bg_foundry_mid', startY + 100, 0.14);
+
+      // Distant lava lake with shimmering glints
+      const lakeY = startY + 204;
+      const lake = ctx.createLinearGradient(0, lakeY, 0, SCREEN_HEIGHT);
+      lake.addColorStop(0, '#ff8c18');
+      lake.addColorStop(0.2, '#d03a0a');
+      lake.addColorStop(1, '#6a1006');
+      ctx.fillStyle = lake;
+      ctx.fillRect(0, lakeY, SCREEN_WIDTH, SCREEN_HEIGHT - lakeY);
+      ctx.fillStyle = '#ffd860';
+      for (let row = 0; row < 4; row++) {
+        const ry = lakeY + 3 + row * 6;
+        const spacing = 40 + row * 12;
+        const shift = Math.floor(camX * (0.22 + row * 0.03) + tick * (0.3 + row * 0.1));
+        const off = ((shift % spacing) + spacing) % spacing;
+        const len = Math.floor(tick / 10 + row) % 2 === 0 ? 8 + row * 2 : 5 + row;
+        for (let gx = -off; gx < SCREEN_WIDTH; gx += spacing) {
+          ctx.fillRect(gx, ry, len, 1);
+        }
+      }
+      return;
+    }
 
     // Zone 2: Authentic Hydro Ruins Zone (Act 1 Twilight Starry Temple vs Act 2 Sunlit Aqueduct Dawn!)
     if (biome === 'ruins') {
@@ -1202,25 +1813,107 @@ export class PixelRenderer {
     }
   }
 
+  /** Background lava cascade: pours from a steel spout down to the lava surface or the first floor below. */
+  private renderLavafall(
+    ctx: CanvasRenderingContext2D,
+    worldX: number,
+    worldY: number,
+    camX: number,
+    camY: number,
+    tick: number,
+    terrain: TerrainMap | undefined,
+    lavaLevelY: number | null
+  ): void {
+    let bottomWorldY = worldY + 182;
+    if (lavaLevelY !== null && lavaLevelY > worldY + 24) {
+      bottomWorldY = lavaLevelY + 2;
+    } else if (terrain) {
+      const tx = Math.max(0, Math.min(terrain.width - 1, Math.floor(worldX / TILE_SIZE)));
+      bottomWorldY = terrain.pixelHeight;
+      for (let ty = Math.max(0, Math.floor((worldY + 24) / TILE_SIZE)); ty < terrain.height; ty++) {
+        if (terrain.solid[ty * terrain.width + tx] !== TILE.EMPTY) {
+          bottomWorldY = ty * TILE_SIZE + 2;
+          break;
+        }
+      }
+    }
+    const sx = Math.floor(worldX - camX);
+    const topY = Math.floor(worldY - camY);
+    const botY = Math.floor(bottomWorldY - camY);
+    if (botY < -20 || topY > SCREEN_HEIGHT + 20) return;
+    ctx.save();
+    // Glow halo
+    ctx.fillStyle = 'rgba(255, 100, 24, 0.16)';
+    ctx.fillRect(sx - 20, topY + 6, 40, botY - topY - 6);
+    // Molten stream body
+    ctx.fillStyle = '#d83a0a';
+    ctx.fillRect(sx - 12, topY + 6, 24, botY - topY - 6);
+    ctx.fillStyle = '#ff7a14';
+    ctx.fillRect(sx - 9, topY + 6, 18, botY - topY - 6);
+    // Falling bright streaks
+    for (let i = 0; i < 4; i++) {
+      const lane = sx - 8 + i * 5;
+      const period = 34 + i * 7;
+      for (let y = topY + 6 + ((tick * (3 + (i % 2)) + i * 17) % period); y < botY; y += period) {
+        ctx.fillStyle = i % 2 === 0 ? '#ffc838' : '#fff0a0';
+        ctx.fillRect(lane, y, 2, Math.min(10, botY - y));
+      }
+    }
+    // Steel spout
+    ctx.fillStyle = '#22242c';
+    ctx.fillRect(sx - 16, topY - 2, 32, 10);
+    ctx.fillStyle = '#8c92a4';
+    ctx.fillRect(sx - 15, topY - 1, 30, 2);
+    ctx.fillStyle = '#5c6274';
+    ctx.fillRect(sx - 15, topY + 1, 30, 5);
+    ctx.fillStyle = '#ff8c18';
+    ctx.fillRect(sx - 12, topY + 6, 24, 2);
+    // Splash where it lands
+    const pulse = Math.floor(tick / 4) % 2;
+    for (let b = 0; b < 5; b++) {
+      ctx.fillStyle = b % 2 === pulse ? '#ffd860' : '#ff7a14';
+      ctx.fillRect(sx - 16 + b * 7, botY - 5 + ((b + pulse) % 3) * 2, 5, 4);
+    }
+    ctx.restore();
+  }
+
   private renderScenery(
     ctx: CanvasRenderingContext2D,
     objects: LevelObjects,
     camX: number,
     camY: number,
     tick: number,
-    biome: 'emerald' | 'ruins' = 'emerald',
+    biome: BiomeId = 'emerald',
     terrain?: TerrainMap,
     waterLevelY?: number
   ): void {
+    const style = biomeStyle(biome);
     for (const prop of objects.scenery) {
       const sx = Math.floor(prop.x - camX);
       const sy = Math.floor(prop.y - camY);
       if (sx < -80 || sx > SCREEN_WIDTH + 80) continue;
-      if (prop.kind !== 'waterfall' && (sy < -180 || sy > SCREEN_HEIGHT + 180)) continue;
+      if (prop.kind !== 'waterfall' && prop.kind !== 'lavafall' && (sy < -180 || sy > SCREEN_HEIGHT + 180)) continue;
+      if (prop.kind === 'lavafall') {
+        this.renderLavafall(ctx, prop.x, prop.y, camX, camY, tick, terrain, objects.lavaLevelY);
+        continue;
+      }
+      if (prop.kind === 'foundry_stack') {
+        this.atlas.draw(ctx, 'spr_foundry_stack', 0, sx, sy);
+        // Puffing smoke from the rim
+        for (let i = 0; i < 5; i++) {
+          const life = (tick + i * 23) % 115;
+          const px = sx + Math.round(Math.sin((tick + i * 40) * 0.03) * 3 + life * 0.12);
+          const py = sy - 160 - Math.floor(life * 0.55);
+          const size = 5 + Math.floor(life / 14);
+          ctx.fillStyle = life < 20 ? 'rgba(120, 60, 50, 0.55)' : 'rgba(60, 40, 44, 0.45)';
+          ctx.fillRect(px - size / 2, py - size / 2, size, size);
+        }
+        continue;
+      }
       if (prop.kind === 'waterfall') {
         const wf = this.atlas.get('spr_waterfall');
-        const dirt = this.atlas.get(biome === 'ruins' ? 'ruins_stone_128' : 'ehz_dirt_128');
-        const grass = this.atlas.get(biome === 'ruins' ? 'ruins_top_128' : 'ehz_grass_128');
+        const dirt = this.atlas.get(style.stoneTex);
+        const grass = this.atlas.get(style.topTex);
         if (wf) {
           const f = Math.floor(tick / 5) % wf.frameCount;
           const topY = sy;
@@ -1256,7 +1949,7 @@ export class PixelRenderer {
           if (dirt) {
             ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - 42, topY - 4, 14, 20);
             ctx.drawImage(dirt.img, 16, 0, 14, 20, sx + 28, topY - 4, 14, 20);
-            ctx.fillStyle = biome === 'ruins' ? '#121028' : '#381404';
+            ctx.fillStyle = style.edgeDark;
             ctx.fillRect(sx - 42, topY + 16, 14, 2);
             ctx.fillRect(sx + 28, topY + 16, 14, 2);
           }
@@ -1306,8 +1999,9 @@ export class PixelRenderer {
     camY: number,
     activeLayer: 0 | 1,
     foregroundPass: boolean,
-    biome: 'emerald' | 'ruins' = 'emerald'
+    biome: BiomeId = 'emerald'
   ): void {
+    const style = biomeStyle(biome);
     const startTx = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
     const endTx = Math.min(terrain.width - 1, Math.ceil((camX + SCREEN_WIDTH) / TILE_SIZE) + 1);
     const startTy = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
@@ -1334,11 +2028,11 @@ export class PixelRenderer {
         if (solidId !== TILE.EMPTY) {
           if (
             solidId === TILE.BRIDGE_LOG &&
-            this.atlas.draw(ctx, biome === 'ruins' ? 'spr_bridge_log_tsz' : 'spr_bridge_ehz', 0, dx + 8, dy + 8)
+            this.atlas.draw(ctx, style.bridge, 0, dx + 8, dy + 8)
           ) {
             // drawn
           } else if (solidId === TILE.PLATFORM_GRASS) {
-            const dirtSpr = this.atlas.get(biome === 'ruins' ? 'ruins_stone_128' : 'ehz_dirt_128');
+            const dirtSpr = this.atlas.get(style.stoneTex);
             const isLeftEdge =
               !terrain.inBounds(tx - 1, ty) || terrain.solid[ty * terrain.width + (tx - 1)] !== TILE.PLATFORM_GRASS;
             const isRightEdge =
@@ -1351,7 +2045,7 @@ export class PixelRenderer {
               const trimR = isRightEdge ? 4 : 0;
               const uw = TILE_SIZE - trimL - trimR;
               ctx.drawImage(dirtSpr.img, (sx + trimL) & 127, (sy + 16) & 127, uw, 8, dx + trimL, dy + 16, uw, 8);
-              ctx.fillStyle = biome === 'ruins' ? '#12102c' : '#381404';
+              ctx.fillStyle = style.edgeDark;
               ctx.fillRect(
                 dx + trimL + (isLeftEdge ? 2 : 0),
                 dy + 24,
@@ -1367,9 +2061,9 @@ export class PixelRenderer {
                 ctx.fillRect(dx + 12, dy + 16, 2, 8);
               }
             } else {
-              ctx.fillStyle = biome === 'ruins' ? '#246874' : '#8c4414';
+              ctx.fillStyle = style.platformFallback;
               ctx.fillRect(dx, dy, TILE_SIZE, 22);
-              ctx.fillStyle = biome === 'ruins' ? '#12102c' : '#381404';
+              ctx.fillStyle = style.edgeDark;
               ctx.fillRect(dx, dy + 22, TILE_SIZE, 3);
             }
           } else {
@@ -1396,9 +2090,9 @@ export class PixelRenderer {
 
     if (foregroundPass) return;
 
-    const grassSpr = this.atlas.get(biome === 'ruins' ? 'ruins_top_128' : 'ehz_grass_128');
+    const grassSpr = this.atlas.get(style.topTex);
     if (!grassSpr) return;
-    const topOffset = biome === 'ruins' ? 4 : 5;
+    const topOffset = style.topOffset;
 
     for (let ty = startTy; ty <= endTy; ty++) {
       for (let tx = startTx; tx <= endTx; tx++) {
@@ -1453,10 +2147,11 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     character: CharacterId,
-    biome: 'emerald' | 'ruins' = 'emerald'
+    biome: BiomeId = 'emerald'
   ): void {
+    const style = biomeStyle(biome);
     // 0a. Physical Sagging Log Bridges
-    const bridgeSpr = biome === 'ruins' ? 'spr_bridge_log_tsz' : 'spr_bridge_ehz';
+    const bridgeSpr = style.bridge;
     for (const br of objects.bridges) {
       for (let i = 0; i < br.logCount; i++) {
         const lx = Math.floor(br.x + i * 16 + 8 - camX);
@@ -1467,7 +2162,7 @@ export class PixelRenderer {
     }
 
     // 0b. Moving Floating Island / Temple Platforms
-    const movingPlatSpr = biome === 'ruins' ? 'spr_platform_tsz' : 'spr_platform_ehz';
+    const movingPlatSpr = style.movingPlatform;
     for (const mp of objects.movingPlatforms) {
       const sx = Math.floor(mp.x - camX);
       const sy = Math.floor(mp.y - camY);
@@ -1486,8 +2181,8 @@ export class PixelRenderer {
     }
 
     // 0d. Swinging Pendulum Platforms (chain links from pivot -> swinging deck!)
-    const swingChainSpr = biome === 'ruins' ? 'spr_platform_swing_tsz_chain' : 'spr_platform_swing_ghz_chain';
-    const swingDeckSpr = biome === 'ruins' ? 'spr_platform_swing_tsz_platform' : 'spr_platform_swing_ghz_platform';
+    const swingChainSpr = style.swingChain;
+    const swingDeckSpr = style.swingDeck;
     for (const sw of objects.swingingPlatforms) {
       const px = Math.floor(sw.pivotX - camX);
       const py = Math.floor(sw.pivotY - camY);
@@ -1512,8 +2207,8 @@ export class PixelRenderer {
     }
 
     // 0f. Breakable Checkered / Temple Walls
-    const breakWallSpr = biome === 'ruins' ? 'spr_breakable_wall_tsz' : 'spr_breakable_wall_ghz';
-    const breakWallFrame = biome === 'ruins' ? 0 : 1;
+    const breakWallSpr = style.breakWall;
+    const breakWallFrame = style.breakWallFrame;
     for (const bw of objects.breakableWalls) {
       if (bw.broken) continue;
       const sx = Math.floor(bw.x - camX);
@@ -1546,7 +2241,7 @@ export class PixelRenderer {
     }
 
     // 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz)
-    const pushBlockSpr = biome === 'ruins' ? 'spr_pushable_block_tsz' : 'spr_pushable_block';
+    const pushBlockSpr = style.pushBlock;
     for (const pb of objects.pushBlocks) {
       const sx = Math.floor(pb.x - camX);
       const sy = Math.floor(pb.y - camY);
@@ -1566,6 +2261,22 @@ export class PixelRenderer {
       const sy = Math.floor(wb.y - camY);
       if (sx < -24 || sx > SCREEN_WIDTH + 24) continue;
       this.atlas.draw(ctx, 'spr_bubble', wb.big ? 5 : 1, sx, sy);
+    }
+
+    // 0i. Volcano Foundry Conveyor Belts
+    for (const cv of objects.conveyors) {
+      const left = Math.floor(cv.x - cv.width / 2 - camX);
+      const top = Math.floor(cv.y - camY);
+      if (left > SCREEN_WIDTH + 16 || left + cv.width < -16) continue;
+      this.renderConveyor(ctx, left, top, cv.width, cv.scroll, cv.speed, tick);
+    }
+
+    // 0j. Volcano Foundry Flame Jets
+    for (const fj of objects.flameJets) {
+      const sx = Math.floor(fj.x - camX);
+      const sy = Math.floor(fj.y - camY);
+      if (sx < -32 || sx > SCREEN_WIDTH + 32) continue;
+      this.renderFlameJet(ctx, sx, sy, flameJetPhase(fj), flameJetHeight(fj), fj, tick);
     }
 
     // 1. Authentic Genesis Rings
@@ -1741,7 +2452,13 @@ export class PixelRenderer {
     for (const pr of objects.projectiles) {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
-      if (pr.fireball) {
+      if (pr.magmaBomb) {
+        // Smoke trail + tumbling molten rock
+        ctx.fillStyle = 'rgba(70, 40, 40, 0.5)';
+        ctx.fillRect(sx - 3, sy - 14, 6, 5);
+        ctx.fillRect(sx - 2, sy - 20, 4, 4);
+        this.atlas.draw(ctx, 'spr_magma_bomb', Math.floor(tick / 4) % 2, sx, sy, 1, tick * 0.15);
+      } else if (pr.fireball) {
         const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
         this.atlas.draw(ctx, 'spr_sol_fireball', 0, sx, sy, fireFlip);
       } else if (pr.coconut) {
@@ -1770,7 +2487,71 @@ export class PixelRenderer {
       const bx = Math.floor(b.x - camX);
       const by = Math.floor(b.y - camY);
 
-      if (b.kind === 'eggmobile_laser') {
+      if (b.kind === 'eggmobile_flame') {
+        // EGGMOBILE INFERNO: Volcano Foundry magma bomber + flamethrower
+        const flip: 1 | -1 = b.facing === 1 ? -1 : 1;
+        const dir = b.facing ?? -1;
+        const fState = b.flameState ?? 'patrol';
+
+        // Flamethrower jet (drawn behind the hull)
+        if (b.state === 'active' && fState === 'blast') {
+          const nearX = bx + dir * 34;
+          const fy = by + INFERNO_FLAME_OFFSET_Y;
+          for (let i = 0; i < INFERNO_FLAME_REACH; i += 4) {
+            const t = i / INFERNO_FLAME_REACH;
+            const wob = Math.round(Math.sin(tick * 0.6 + i * 0.35) * 2);
+            const half = Math.round(5 + t * 7) + wob;
+            const x = dir > 0 ? nearX + i : nearX - i - 4;
+            ctx.fillStyle = t > 0.82 ? '#c02808' : '#e8400c';
+            ctx.fillRect(x, fy - half, 4, half * 2);
+            ctx.fillStyle = '#ff8c18';
+            ctx.fillRect(x, fy - Math.max(1, half - 3), 4, Math.max(2, (half - 3) * 2));
+            if (t < 0.7) {
+              ctx.fillStyle = t < 0.3 ? '#fff0a0' : '#ffd860';
+              ctx.fillRect(x, fy - 2, 4, 4);
+            }
+          }
+        }
+
+        // Under-hull flamethrower nozzle pod
+        const nozzleX = bx + dir * 22;
+        ctx.fillStyle = '#22242c';
+        ctx.fillRect(bx - 14, by + 16, 28, 10);
+        ctx.fillStyle = '#5c6274';
+        ctx.fillRect(bx - 13, by + 17, 26, 3);
+        ctx.fillStyle = '#f0b818';
+        ctx.fillRect(bx - 13, by + 22, 26, 2);
+        ctx.fillStyle = '#3c404c';
+        ctx.fillRect(dir > 0 ? nozzleX : nozzleX - 12, by + 8, 12, 8);
+        const charging = b.state === 'active' && fState === 'charge';
+        const glow = fState === 'blast' && b.state === 'active' ? '#fff0a0' : charging && tick % 4 < 2 ? '#ffd860' : '#c02808';
+        ctx.fillStyle = glow;
+        ctx.fillRect(dir > 0 ? nozzleX + 10 : nozzleX - 12, by + 9, 2, 6);
+        if (charging) {
+          // Gathering embers telegraph
+          const r = 6 + ((tick >> 1) % 5);
+          ctx.fillStyle = '#ff8c18';
+          for (let k = 0; k < 4; k++) {
+            const a = tick * 0.3 + k * (Math.PI / 2);
+            ctx.fillRect(Math.round(nozzleX + dir * 14 + Math.cos(a) * r), Math.round(by + 12 + Math.sin(a) * r), 2, 2);
+          }
+        }
+
+        // Rear thruster
+        const flameLen = (Math.floor(tick / 3) % 2 === 0 ? 12 : 7) + (b.enraged ? 6 : 0);
+        const exhaustX = bx + flip * 38;
+        ctx.fillStyle = b.enraged ? '#ff3810' : '#ff9018';
+        ctx.fillRect(flip > 0 ? exhaustX : exhaustX - flameLen, by + 6, flameLen, 6);
+        ctx.fillStyle = '#fff080';
+        ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
+
+        const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+        const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : fState === 'blast' ? 1 : 0;
+        ctx.save();
+        ctx.filter = hitFlash ? 'brightness(3.5) contrast(0.5)' : 'sepia(0.45) saturate(1.6) hue-rotate(-18deg)';
+        this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
+        ctx.restore();
+      } else if (b.kind === 'eggmobile_laser') {
         // EGGMOBILE POSEIDON: Hydro Ruins Act 2 Plasma-Laser Boss!
         const floorSy = Math.floor(b.homeY + 112 - camY);
         const lx = Math.floor((b.laserX ?? b.x) - camX);
@@ -2339,18 +3120,18 @@ export class PixelRenderer {
 
     const cx = Math.floor(SCREEN_WIDTH / 2);
     ctx.fillStyle = '#0c183c';
-    ctx.fillRect(cx - 104, 54, 208, 134);
+    ctx.fillRect(cx - 104, 44, 208, 152);
     ctx.strokeStyle = '#ffd820';
     ctx.lineWidth = 2;
-    ctx.strokeRect(cx - 104, 54, 208, 134);
+    ctx.strokeRect(cx - 104, 44, 208, 152);
 
-    this.drawGenesisLargeText(ctx, 'PAUSED', cx, 74, 0.85);
+    this.drawGenesisLargeText(ctx, 'PAUSED', cx, 63, 0.85);
 
-    const items = ['RESUME', 'RESTART ACT', 'LEVEL EDITOR (F2)', `MUSIC: ${muted ? 'OFF' : 'ON'}`, 'DATA SELECT'];
+    const items = PAUSE_MENU_ITEMS.map((it) => (it === 'music' ? `MUSIC: ${muted ? 'OFF' : 'ON'}` : PAUSE_MENU_LABELS[it]));
     const ringFrame = Math.floor(tick / 6) % 4;
     ctx.textAlign = 'center';
     items.forEach((label, i) => {
-      const y = 100 + i * 17;
+      const y = 88 + i * 17;
       const active = i === selectedIndex;
       if (active) {
         this.atlas.draw(ctx, 'spr_ring', ringFrame, cx - 80, y - 3);
@@ -2565,7 +3346,7 @@ export class PixelRenderer {
     ctx.font = 'bold 8px "Courier New", monospace';
     ctx.fillStyle = isGoodEnding ? '#ffe848' : '#88e8ff';
     ctx.fillText(
-      isGoodEnding ? 'ALL 7 CHAOS EMERALDS MASTERED!' : 'HYDRO RUINS & EMERALD COAST SAVED!',
+      isGoodEnding ? 'ALL 7 CHAOS EMERALDS MASTERED!' : 'VOLCANO FOUNDRY SHUT DOWN! ALL 3 ZONES SAVED!',
       cx,
       46
     );

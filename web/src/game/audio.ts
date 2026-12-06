@@ -10,6 +10,7 @@ export type MusicTrack =
   | 'stage2'
   | 'ruins'
   | 'ruins2'
+  | 'foundry'
   | 'boss'
   | 'special'
   | 'bonus'
@@ -60,6 +61,7 @@ export class SoundManager {
     signpost: '/orbinaut_audio/snd_sign_post.wav',
     projectile: '/orbinaut_audio/snd_projectile.wav',
     flame_dash: '/orbinaut_audio/snd_shield_fire_2.wav',
+    flame_jet: '/orbinaut_audio/snd_shield_fire_2.wav',
     bubble_bounce: '/orbinaut_audio/snd_shield_bubble_2.wav',
     lightning_jump: '/orbinaut_audio/snd_shield_lightning_2.wav',
     shield_flame: '/orbinaut_audio/snd_shield_fire.wav',
@@ -98,6 +100,7 @@ export class SoundManager {
     stage2: '/orbinaut_audio/snd_bgm_ghz.ogg',
     ruins: '/orbinaut_audio/snd_bgm_tsz.ogg',
     ruins2: '/music/marble_ruins_fm.wav',
+    foundry: '/music/magma_foundry.ogg',
     boss: '/orbinaut_audio/snd_bgm_boss.ogg',
     special: '/orbinaut_audio/snd_bgm_special_stage.ogg',
     bonus: '/orbinaut_audio/snd_bgm_bonus_stage.ogg',

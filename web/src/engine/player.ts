@@ -131,6 +131,8 @@ export class Player {
 
   // Tails Co-op Flight Carry (Sonic & Tails duo)
   carriedByTails = false;
+  /** Set on the CPU sidekick when it lands in a hazard it cannot climb out of (e.g. lava): fly back to the leader. */
+  rescueRequested = false;
 
   // Super Sonic state
   isSuper = false;

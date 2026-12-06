@@ -8,10 +8,8 @@ import { BonusStage } from './game/bonusStage';
 import { LevelEditor } from './game/editor';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
-import { LevelData, buildEmeraldCoastAct1 } from './game/levelEmeraldCoast';
-import { buildEmeraldCoastAct2 } from './game/levelEmeraldCoastAct2';
-import { buildHydroRuinsAct1 } from './game/levelHydroRuins';
-import { buildHydroRuinsAct2 } from './game/levelHydroRuinsAct2';
+import { LevelData } from './game/levelEmeraldCoast';
+import { BuiltInStageId, LEVEL_SELECT_ROWS, LevelSelectRow, buildStage, moveSpawnToBoss } from './game/stages';
 import {
   cloneLevelData,
   deserializeLevel,
@@ -24,12 +22,16 @@ import { createSpriteAtlas } from './gfx/pixelAtlas';
 import {
   ActClearTallyState,
   HeroChoice,
+  LevelSelectState,
   OptionsScreenState,
+  PAUSE_MENU_ITEMS,
   PauseMenuState,
   PixelRenderer,
   SelectScreenState,
   StageRecord,
+  ZONE_PICK_ORDER,
   heroChoiceToChar,
+  levelSelectRowY,
 } from './gfx/renderer';
 
 const SETTINGS_KEY = 'sonic3_settings_v2';
@@ -48,13 +50,12 @@ interface SavedSettings {
   emeralds: number;
 }
 
-type BuiltInStageId = 'act1' | 'act2' | 'ruins' | 'ruins2';
-
 interface SavedRecords {
   act1?: StageRecord;
   act2?: StageRecord;
   ruins?: StageRecord;
   ruins2?: StageRecord;
+  foundry?: StageRecord;
 }
 
 function loadSettings(): SavedSettings {
@@ -163,7 +164,7 @@ function applyVisualSettings(): void {
 }
 applyVisualSettings();
 
-type GameScreen = 'title' | 'select' | 'options' | 'editor' | 'special' | 'bonus' | 'ending' | 'playing';
+type GameScreen = 'title' | 'select' | 'levelselect' | 'options' | 'editor' | 'special' | 'bonus' | 'ending' | 'playing';
 let screen: GameScreen = 'title';
 let titleIntroTimer = 0;
 let endingTimer = 0;
@@ -172,7 +173,7 @@ const HERO_ORDER: HeroChoice[] = ['sonic_tails', 'sonic', 'tails', 'knuckles'];
 
 const selectState: SelectScreenState = {
   selectedSlot: 0,
-  ruinsAct: 1,
+  zonePick: 'ruins',
   heroChoice: settings.heroChoice,
   customSubMode: 'editor',
   hasCustomLevel: hasCustomLevelInStorage(),
@@ -180,6 +181,24 @@ const selectState: SelectScreenState = {
   timeAttackGhost: settings.timeAttackGhost,
   records,
 };
+
+const levelSelectState: LevelSelectState = {
+  index: 0,
+  heroChoice: settings.heroChoice,
+  startAtBoss: false,
+  superTest: false,
+  emeralds: settings.emeralds,
+  records,
+};
+let levelSelectReturn: 'title' | 'select' = 'select';
+/** Super Sonic test picked in the Level Select: 7 emeralds + 50 rings for this run only (never saved). */
+let superTestRun = false;
+/** Special/Bonus Stage launched from the Level Select: return there instead of to a level. */
+let extraStageFromLevelSelect = false;
+
+function effectiveEmeralds(): number {
+  return superTestRun ? 7 : settings.emeralds;
+}
 
 const optionsState: OptionsScreenState = {
   selectedIndex: 0,
@@ -208,19 +227,15 @@ function transitionTo(action: () => void, color: 'black' | 'white' = 'black'): v
 }
 
 let currentStageId: BuiltInStageId = 'act1';
+/** Current act was started in front of its boss (Level Select): RESTART ACT keeps that. */
+let currentStartAtBoss = false;
 let isCustomStage = false;
 let customSourceTemplate: LevelData | null = null;
 let returnToEditorAfterTest = false;
 
-function buildStage(stageId: BuiltInStageId): LevelData {
-  if (stageId === 'act2') return buildEmeraldCoastAct2();
-  if (stageId === 'ruins') return buildHydroRuinsAct1();
-  if (stageId === 'ruins2') return buildHydroRuinsAct2();
-  return buildEmeraldCoastAct1();
-}
-
 function stageTrackFor(lvl: LevelData): MusicTrack {
   if (lvl.biome === 'ruins') return lvl.actNumber === 2 ? 'ruins2' : 'ruins';
+  if (lvl.biome === 'foundry') return 'foundry';
   return lvl.theme === 'sunset' || lvl.actNumber === 2 ? 'stage2' : 'stage';
 }
 
@@ -268,18 +283,21 @@ const editor = new LevelEditor(canvas, {
   onPlaySfx: (name) => audio.play(name),
 });
 
-function startStage(stageId: BuiltInStageId, keepProgress = false): void {
+function startStage(stageId: BuiltInStageId, keepProgress = false, atBoss = false): void {
   editor.close();
   isCustomStage = false;
   customSourceTemplate = null;
   returnToEditorAfterTest = false;
   currentStageId = stageId;
   level = buildStage(stageId);
+  currentStartAtBoss = atBoss && moveSpawnToBoss(level);
   beginStageCommon(keepProgress);
 }
 
 function startCustomStage(customLevel: LevelData): void {
   editor.close();
+  superTestRun = false;
+  currentStartAtBoss = false;
   isCustomStage = true;
   customSourceTemplate = cloneLevelData(customLevel);
   level = cloneLevelData(customLevel);
@@ -291,7 +309,7 @@ function beginStageCommon(keepProgress: boolean): void {
     gameState.score = 0;
     gameState.lives = 3;
   }
-  gameState.rings = 0;
+  gameState.rings = superTestRun ? 50 : 0;
   gameState.nextLifeRings = 100;
   gameState.timeFrames = 0;
   gameState.respawnX = level.spawnX;
@@ -344,6 +362,7 @@ function startAct2Seamlessly(nextStageId: 'act2' | 'ruins2'): void {
   customSourceTemplate = null;
   returnToEditorAfterTest = false;
   currentStageId = nextStageId;
+  currentStartAtBoss = false;
   level = buildStage(nextStageId);
 
   gameState.rings = prevRings;
@@ -402,11 +421,11 @@ function respawnPlayer(fullReset = false): void {
     if (isCustomStage && customSourceTemplate) {
       startCustomStage(customSourceTemplate);
     } else {
-      startStage(currentStageId, false);
+      startStage(currentStageId, false, currentStartAtBoss);
     }
     return;
   }
-  gameState.rings = 0;
+  gameState.rings = superTestRun ? 50 : 0;
   pauseState.active = false;
   if (level.objects.boss && level.objects.boss.state !== 'defeated') {
     level.objects.boss.state = 'sleeping';
@@ -431,7 +450,7 @@ function respawnPlayer(fullReset = false): void {
 
 function desiredInitialTrackForScreen(): MusicTrack {
   if (screen === 'playing') return stageTrackFor(level);
-  if (screen === 'select' || screen === 'options' || screen === 'editor') return 'select';
+  if (screen === 'select' || screen === 'levelselect' || screen === 'options' || screen === 'editor') return 'select';
   if (screen === 'special') return 'special';
   if (screen === 'bonus') return 'bonus';
   if (screen === 'ending') return settings.emeralds >= 7 ? 'emerald' : 'act_clear';
@@ -483,14 +502,26 @@ canvas.addEventListener('click', (e) => {
     if (cy >= 36 && cy <= 200) {
       const slotIdx = Math.max(0, Math.min(4, Math.floor(((cx - 10) / 404) * 5)));
       if (slotIdx === 2 && selectState.selectedSlot === 2 && cy <= 66) {
-        selectState.ruinsAct = selectState.ruinsAct === 1 ? 2 : 1;
-        audio.play('menu_move');
+        cycleZonePick();
       } else if (slotIdx === selectState.selectedSlot) {
         confirmSelectSlot();
       } else {
         selectState.selectedSlot = slotIdx;
         audio.play('menu_move');
       }
+    }
+  } else if (screen === 'levelselect') {
+    const rect = canvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * SCREEN_WIDTH;
+    const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
+    if (cx < 10 || cx > 268) return;
+    const rowIdx = LEVEL_SELECT_ROWS.findIndex((_, i) => cy >= levelSelectRowY(i) - 10 && cy <= levelSelectRowY(i) + 4);
+    if (rowIdx < 0) return;
+    if (rowIdx === levelSelectState.index) {
+      confirmLevelSelectRow();
+    } else {
+      levelSelectState.index = rowIdx;
+      audio.play('menu_move');
     }
   } else if (screen === 'ending' && endingTimer > 45) {
     audio.play('menu_confirm');
@@ -504,9 +535,16 @@ canvas.addEventListener('click', (e) => {
   }
 });
 
+function cycleZonePick(): void {
+  const i = ZONE_PICK_ORDER.indexOf(selectState.zonePick);
+  selectState.zonePick = ZONE_PICK_ORDER[(i + 1) % ZONE_PICK_ORDER.length];
+  audio.play('menu_move');
+}
+
 function cycleHero(dir: 1 | -1): void {
   const idx = HERO_ORDER.indexOf(selectState.heroChoice);
   selectState.heroChoice = HERO_ORDER[(idx + dir + HERO_ORDER.length) % HERO_ORDER.length];
+  levelSelectState.heroChoice = selectState.heroChoice;
   settings.heroChoice = selectState.heroChoice;
   saveSettings(settings);
   audio.play('menu_move');
@@ -514,12 +552,13 @@ function cycleHero(dir: 1 | -1): void {
 
 function confirmSelectSlot(): void {
   audio.play('menu_confirm');
+  superTestRun = false;
   if (selectState.selectedSlot === 0) {
     transitionTo(() => startStage('act1', false));
   } else if (selectState.selectedSlot === 1) {
     transitionTo(() => startStage('act2', false));
   } else if (selectState.selectedSlot === 2) {
-    const target = selectState.ruinsAct === 2 ? 'ruins2' : 'ruins';
+    const target: BuiltInStageId = selectState.zonePick;
     transitionTo(() => startStage(target, false));
   } else if (selectState.selectedSlot === 3) {
     if (selectState.customSubMode === 'play' && selectState.hasCustomLevel) {
@@ -548,6 +587,12 @@ function stepTitle(): void {
       audio.unlock('title');
       titleIntroTimer = 54;
     }
+    return;
+  }
+  if (inp.levelSelectPressed) {
+    audio.unlock('select');
+    audio.play('menu_confirm');
+    openLevelSelect('title');
     return;
   }
   if (inp.leftPressed) cycleHero(-1);
@@ -589,8 +634,13 @@ function stepSelect(): void {
   }
 
   if (inp.tabPressed && selectState.selectedSlot === 2) {
-    selectState.ruinsAct = selectState.ruinsAct === 1 ? 2 : 1;
-    audio.play('menu_move');
+    cycleZonePick();
+  }
+
+  if (inp.levelSelectPressed) {
+    audio.play('menu_confirm');
+    openLevelSelect('select');
+    return;
   }
 
   if (inp.pausePressed) {
@@ -606,6 +656,99 @@ function stepSelect(): void {
   if (inp.startPressed) {
     confirmSelectSlot();
   }
+}
+
+function goToDataSelect(): void {
+  selectState.hasCustomLevel = hasCustomLevelInStorage();
+  selectState.records = loadRecords();
+  selectState.emeralds = settings.emeralds;
+  screen = 'select';
+  audio.playMusic('select');
+}
+
+function openLevelSelect(returnTo: 'title' | 'select'): void {
+  levelSelectReturn = returnTo;
+  levelSelectState.heroChoice = selectState.heroChoice;
+  levelSelectState.emeralds = settings.emeralds;
+  levelSelectState.records = loadRecords();
+  pauseState.active = false;
+  bossActive = false;
+  audio.setSpeedShoesRate(false);
+  screen = 'levelselect';
+  audio.playMusic('select');
+}
+
+function changeLevelSelectRow(row: LevelSelectRow, dir: 1 | -1): void {
+  if (row.kind === 'hero') {
+    cycleHero(dir);
+  } else if (row.kind === 'start' || row.kind === 'stage') {
+    levelSelectState.startAtBoss = !levelSelectState.startAtBoss;
+    audio.play('menu_move');
+  } else if (row.kind === 'super') {
+    levelSelectState.superTest = !levelSelectState.superTest;
+    audio.play(levelSelectState.superTest ? 'ring' : 'menu_move');
+  }
+}
+
+function confirmLevelSelectRow(): void {
+  const row = LEVEL_SELECT_ROWS[levelSelectState.index];
+  if (!row) return;
+  if (row.kind === 'hero' || row.kind === 'start' || row.kind === 'super') {
+    changeLevelSelectRow(row, 1);
+    return;
+  }
+  audio.play('menu_confirm');
+  superTestRun = levelSelectState.superTest;
+  if (row.kind === 'stage') {
+    const id = row.stage.id;
+    const atBoss = levelSelectState.startAtBoss;
+    transitionTo(() => startStage(id, false, atBoss));
+    return;
+  }
+  const charId = heroChoiceToChar(selectState.heroChoice);
+  audio.play('warp_enter');
+  transitionTo(() => {
+    player.character = charId;
+    extraStageFromLevelSelect = true;
+    if (row.kind === 'special') {
+      specialStage.start(charId, settings.emeralds);
+      screen = 'special';
+      audio.playMusic('special');
+    } else {
+      bonusStage.start(charId);
+      screen = 'bonus';
+      audio.playMusic('bonus');
+    }
+  }, 'white');
+}
+
+/** Sonic 2-style Level Select: every Act from the STAGES registry, Special/Bonus Stage and test options. */
+function stepLevelSelect(): void {
+  const inp = input.poll();
+  const n = LEVEL_SELECT_ROWS.length;
+  if (inp.upPressed) {
+    levelSelectState.index = (levelSelectState.index + n - 1) % n;
+    audio.play('menu_move');
+  } else if (inp.downPressed) {
+    levelSelectState.index = (levelSelectState.index + 1) % n;
+    audio.play('menu_move');
+  }
+  const row = LEVEL_SELECT_ROWS[levelSelectState.index];
+  if (inp.leftPressed) changeLevelSelectRow(row, -1);
+  else if (inp.rightPressed) changeLevelSelectRow(row, 1);
+
+  if (inp.pausePressed || inp.levelSelectPressed) {
+    audio.play('menu_move');
+    if (levelSelectReturn === 'title') {
+      titleIntroTimer = 78;
+      screen = 'title';
+      audio.playMusic('title');
+    } else {
+      goToDataSelect();
+    }
+    return;
+  }
+  if (inp.startPressed) confirmLevelSelectRow();
 }
 
 function stepOptions(): void {
@@ -704,6 +847,11 @@ function stepSpecialStage(): void {
         gameState.rings += 50;
         gameState.score += 2000;
       }
+      if (extraStageFromLevelSelect) {
+        extraStageFromLevelSelect = false;
+        openLevelSelect(levelSelectReturn);
+        return;
+      }
       screen = 'playing';
       audio.playMusic(stageTrackFor(level));
     }, 'white');
@@ -727,6 +875,11 @@ function stepBonusStage(): void {
     const res = bonusStage.result;
     audio.play('warp_exit');
     transitionTo(() => {
+      if (extraStageFromLevelSelect) {
+        extraStageFromLevelSelect = false;
+        openLevelSelect(levelSelectReturn);
+        return;
+      }
       gameState.rings += res.ringsEarned;
       gameState.score += res.ringsEarned * 10;
       if (res.shieldWon) {
@@ -777,37 +930,37 @@ function stepPlaying(): void {
   }
 
   if (pauseState.active) {
+    const n = PAUSE_MENU_ITEMS.length;
+    const item = inp.levelSelectPressed ? 'level_select' : inp.startPressed ? PAUSE_MENU_ITEMS[pauseState.selectedIndex] : null;
     if (inp.upPressed) {
-      pauseState.selectedIndex = (pauseState.selectedIndex + 4) % 5;
+      pauseState.selectedIndex = (pauseState.selectedIndex + n - 1) % n;
       audio.play('menu_move');
     } else if (inp.downPressed) {
-      pauseState.selectedIndex = (pauseState.selectedIndex + 1) % 5;
+      pauseState.selectedIndex = (pauseState.selectedIndex + 1) % n;
       audio.play('menu_move');
-    } else if (inp.startPressed) {
-      if (pauseState.selectedIndex === 0) {
-        pauseState.active = false;
-        audio.play('menu_move');
-      } else if (pauseState.selectedIndex === 1) {
-        audio.play('menu_confirm');
-        respawnPlayer(true);
-      } else if (pauseState.selectedIndex === 2) {
-        audio.play('menu_confirm');
-        openEditorOn(isCustomStage && customSourceTemplate ? customSourceTemplate : level);
-      } else if (pauseState.selectedIndex === 3) {
-        audio.toggleMute();
-        audio.play('menu_move');
-      } else if (pauseState.selectedIndex === 4) {
-        pauseState.active = false;
-        bossActive = false;
-        audio.setSpeedShoesRate(false);
-        transitionTo(() => {
-          selectState.hasCustomLevel = hasCustomLevelInStorage();
-          selectState.records = loadRecords();
-          selectState.emeralds = settings.emeralds;
-          screen = 'select';
-          audio.playMusic('select');
-        });
-      }
+    } else if (item === 'resume') {
+      pauseState.active = false;
+      audio.play('menu_move');
+    } else if (item === 'restart') {
+      audio.play('menu_confirm');
+      respawnPlayer(true);
+    } else if (item === 'level_select') {
+      audio.play('menu_confirm');
+      pauseState.active = false;
+      bossActive = false;
+      audio.setSpeedShoesRate(false);
+      transitionTo(() => openLevelSelect('select'));
+    } else if (item === 'editor') {
+      audio.play('menu_confirm');
+      openEditorOn(isCustomStage && customSourceTemplate ? customSourceTemplate : level);
+    } else if (item === 'music') {
+      audio.toggleMute();
+      audio.play('menu_move');
+    } else if (item === 'data_select') {
+      pauseState.active = false;
+      bossActive = false;
+      audio.setSpeedShoesRate(false);
+      transitionTo(() => goToDataSelect());
     }
     return;
   }
@@ -841,10 +994,10 @@ function stepPlaying(): void {
     !player.isSuper &&
     player.jumping &&
     effectiveInput.jumpPressed &&
-    settings.emeralds >= 3 &&
+    effectiveEmeralds() >= 3 &&
     gameState.rings >= 50
   ) {
-    player.tryTransformSuper(gameState.rings, settings.emeralds);
+    player.tryTransformSuper(gameState.rings, effectiveEmeralds());
   }
 
   const wasGrounded = player.grounded;
@@ -1064,6 +1217,8 @@ function stepPlaying(): void {
       } else if (!isCustomStage && currentStageId === 'ruins') {
         startAct2Seamlessly('ruins2');
       } else if (!isCustomStage && currentStageId === 'ruins2') {
+        transitionTo(() => startStage('foundry', true));
+      } else if (!isCustomStage && currentStageId === 'foundry') {
         transitionTo(() => {
           endingTimer = 0;
           screen = 'ending';
@@ -1138,6 +1293,8 @@ function stepFixed(): void {
     stepTitle();
   } else if (screen === 'select') {
     stepSelect();
+  } else if (screen === 'levelselect') {
+    stepLevelSelect();
   } else if (screen === 'options') {
     stepOptions();
   } else if (screen === 'editor') {
@@ -1170,6 +1327,8 @@ function frame(now: number): void {
     renderer.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice);
   } else if (screen === 'select') {
     renderer.renderSelectScreen(ctx, tick, selectState);
+  } else if (screen === 'levelselect') {
+    renderer.renderLevelSelect(ctx, tick, levelSelectState);
   } else if (screen === 'options') {
     renderer.renderOptionsScreen(ctx, tick, optionsState);
   } else if (screen === 'editor') {
@@ -1217,7 +1376,7 @@ function frame(now: number): void {
       level.waterLevelY,
       sidekick ? { player: sidekick.player, anim: sidekick.currentAnim } : null,
       ghostSample,
-      settings.emeralds,
+      effectiveEmeralds(),
       titleCardTimer,
       actClearTally,
       gameOverTimer,

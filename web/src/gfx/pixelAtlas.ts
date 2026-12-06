@@ -1,4 +1,5 @@
 // Authentic 1:1 Sonic 3 & Knuckles Sprite Atlas powered by Orbinaut Framework sprite strips
+import { registerFoundryArt } from './foundryArt';
 
 export interface SpriteMeta {
   file: string;
@@ -10,7 +11,7 @@ export interface SpriteMeta {
 }
 
 export interface LoadedSprite extends SpriteMeta {
-  img: HTMLImageElement;
+  img: HTMLImageElement | HTMLCanvasElement;
   loaded: boolean;
 }
 
@@ -25,7 +26,22 @@ export class SpriteAtlas {
   constructor() {
     this.palmTree = buildPalmTree();
     this.sunflower = buildSunflowers();
+    registerFoundryArt(this);
     this.loadManifest();
+  }
+
+  /** Register a procedurally drawn sprite strip (frames laid out horizontally). */
+  registerCanvas(name: string, canvas: HTMLCanvasElement, xorigin: number, yorigin: number, frameCount = 1): void {
+    this.sprites.set(name, {
+      file: '',
+      width: Math.floor(canvas.width / frameCount),
+      height: canvas.height,
+      xorigin,
+      yorigin,
+      frameCount,
+      img: canvas,
+      loaded: true,
+    });
   }
 
   private loadManifest(): void {

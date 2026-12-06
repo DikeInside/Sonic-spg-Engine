@@ -1,10 +1,13 @@
 import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
+import { biomeStyle } from '../gfx/biomeStyle';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
+import { BIOME_LABELS, nextBiome } from './biome';
 import { LevelData, buildEmeraldCoastAct1 } from './levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from './levelHydroRuins';
 import { buildHydroRuinsAct2 } from './levelHydroRuinsAct2';
+import { FOUNDRY_LAVA_TY, buildVolcanoFoundryAct1 } from './levelVolcanoFoundry';
 import {
   SonicLevelJSON,
   cloneLevelData,
@@ -16,8 +19,42 @@ import {
 } from './levelSerializer';
 import { applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
 import { MonitorKind } from './objects';
+import {
+  MAX_LEVEL_SLOTS,
+  deleteLevelSlot,
+  listLevelSlots,
+  loadLevelSlot,
+  renderLevelThumbnail,
+  saveLevelSlot,
+} from './levelSlots';
+import {
+  BOSS_PRESETS,
+  BossKind,
+  Selection,
+  applyInspectorField,
+  bossFloorY,
+  deleteSelection,
+  describeSelection,
+  pickObjectAt,
+  placeBoss,
+  placeCapsule,
+  removeBoss,
+  removeCapsule,
+  selectionBounds,
+} from './editorOps';
 
 export type EditorToolId =
+  | 'select'
+  | 'boss_wrecker'
+  | 'boss_giganorbi'
+  | 'boss_poseidon'
+  | 'boss_inferno'
+  | 'capsule'
+  | 'moving_platform'
+  | 'conveyor'
+  | 'flame_jet'
+  | 'lavafall'
+  | 'foundry_stack'
   | 'grass'
   | 'dirt'
   | 'box_fill'
@@ -60,7 +97,14 @@ export type EditorToolId =
   | 'waterfall'
   | 'spawn';
 
-export type EditorTabId = 'terreno' | 'gimmick' | 'nemici' | 'oggetti';
+export type EditorTabId = 'terreno' | 'gimmick' | 'nemici' | 'oggetti' | 'boss';
+
+const BOSS_TOOL_KIND: Partial<Record<EditorToolId, BossKind>> = {
+  boss_wrecker: 'eggmobile',
+  boss_giganorbi: 'giganorbi',
+  boss_poseidon: 'eggmobile_laser',
+  boss_inferno: 'eggmobile_flame',
+};
 
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
 
@@ -104,10 +148,13 @@ const TABS: Array<{
       { id: 'bridge', label: 'Ponte', title: 'Ponte fisico di 12 tronchi' },
       { id: 'collapsing', label: 'Crollo', title: 'Piattaforma crollante' },
       { id: 'swing', label: 'Pendolo', title: 'Piattaforma a pendolo con catena' },
+      { id: 'moving_platform', label: 'Mobile', title: 'Piattaforma mobile (ampiezza e velocità nell\'Inspector)' },
       { id: 'speed_tube', label: 'Tunnel-S', title: 'Zona S-Tube ad alta velocità' },
       { id: 'bumper', label: 'Bumper', title: 'Bumper Pinball radiale (rimbalza in ogni direzione)' },
       { id: 'push_block', label: 'Blocco', title: 'Blocco spingibile (puzzle & piattaforme)' },
       { id: 'air_bubbler', label: 'Bolle', title: 'Soffiatore bolle d\'aria subacquee' },
+      { id: 'conveyor', label: 'Nastro', title: 'Nastro trasportatore (verso e velocità nell\'Inspector)' },
+      { id: 'flame_jet', label: 'Fiamma', title: 'Getto di fiamma dal pavimento (ritmo e altezza nell\'Inspector)' },
     ],
   },
   {
@@ -140,7 +187,21 @@ const TABS: Array<{
       { id: 'palm', label: 'Palma', title: 'Palma 16-bit Emerald Coast' },
       { id: 'ruins_pillar', label: 'Colonna', title: 'Totem / Colonna Antica Hydro Ruins' },
       { id: 'waterfall', label: 'Cascata', title: 'Cascata animata di sfondo' },
+      { id: 'foundry_stack', label: 'Ciminiera', title: 'Ciminiera fumante Volcano Foundry' },
+      { id: 'lavafall', label: 'Colata', title: 'Colata di lava animata di sfondo' },
       { id: 'spawn', label: 'Spawn', title: 'Punto di partenza eroe' },
+    ],
+  },
+  {
+    id: 'boss',
+    label: 'BOSS',
+    tools: [
+      { id: 'boss_wrecker', label: 'Wrecker', title: 'Boss Eggmobile Wrecker: arena di 1 schermata centrata sul clic' },
+      { id: 'boss_giganorbi', label: 'Giganorbi', title: 'Boss Giganorbi con spine orbitanti' },
+      { id: 'boss_poseidon', label: 'Poseidon', title: 'Boss Eggmobile Poseidon con laser' },
+      { id: 'boss_inferno', label: 'Inferno', title: 'Boss Eggmobile Inferno: bombe di magma e lanciafiamme' },
+      { id: 'capsule', label: 'Capsule', title: 'Animal Capsule di fine livello (con un boss diventa il suo finale)' },
+      { id: 'signpost', label: 'Cartello', title: 'Cartello fine livello' },
     ],
   },
 ];
@@ -163,9 +224,17 @@ const GROUND_ANCHORED_TOOLS = new Set<EditorToolId>([
   'ruins_pillar',
   'air_bubbler',
   'spawn',
+  'boss_wrecker',
+  'boss_giganorbi',
+  'boss_poseidon',
+  'boss_inferno',
+  'capsule',
+  'flame_jet',
+  'foundry_stack',
 ]);
 
 const AIR_ONLY_TOOLS = new Set<EditorToolId>([
+  'conveyor',
   'ring',
   'ring_row',
   'giant_ring',
@@ -178,7 +247,21 @@ const AIR_ONLY_TOOLS = new Set<EditorToolId>([
   'collapsing',
   'swing',
   'bridge',
+  'moving_platform',
 ]);
+
+function formatSlotDate(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** True for form fields: typing there must not drive the camera, shortcuts or gameplay keys. */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!target || typeof (target as HTMLElement).tagName !== 'string') return false;
+  const el = target as HTMLElement;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+}
 
 export interface PlacementCheck {
   valid: boolean;
@@ -216,7 +299,9 @@ export function validateEditorPlacement(
     tool === 'loop360' ||
     tool === 'erase' ||
     tool === 'speed_tube' ||
-    tool === 'waterfall'
+    tool === 'waterfall' ||
+    tool === 'lavafall' ||
+    tool === 'select'
   ) {
     return { valid: true, tx, ty, snapped: false };
   }
@@ -238,7 +323,8 @@ export function validateEditorPlacement(
       tool === 'breakable_wall' ||
       tool === 'checkpoint' ||
       tool === 'signpost' ||
-      tool === 'spawn';
+      tool === 'spawn' ||
+      tool === 'capsule';
 
     let snapTy = ty;
     let foundFloor = isSolid(tx, snapTy + 1);
@@ -320,11 +406,41 @@ export class LevelEditor {
   private biomeBtn: HTMLButtonElement | null = null;
   private themeBtn: HTMLButtonElement | null = null;
   private waterBtn: HTMLButtonElement | null = null;
+  private lavaBtn: HTMLButtonElement | null = null;
   private widthBtn: HTMLButtonElement | null = null;
   private undoBtn: HTMLButtonElement | null = null;
   private redoBtn: HTMLButtonElement | null = null;
   private statsSpan: HTMLSpanElement | null = null;
   private fileInput: HTMLInputElement | null = null;
+  private selectBtn: HTMLButtonElement | null = null;
+  private inspectorRowEl: HTMLElement | null = null;
+  private slotsBtn: HTMLButtonElement | null = null;
+  private slotsRowEl: HTMLElement | null = null;
+  private slotsOpen = false;
+  /** Slot the current level was loaded from / last saved to (💾 SALVA overwrites it). */
+  activeSlotId: string | null = null;
+
+  /** Object currently edited in the Inspector (null = level properties). */
+  selection: Selection | null = null;
+  /** Level the selection index refers to: any level swap (template, import, undo) drops the selection. */
+  private selectionOwner: LevelData | null = null;
+  private inspectorKey = '';
+
+  private select(sel: Selection | null): void {
+    this.selection = sel;
+    this.selectionOwner = sel ? this.level : null;
+    this.renderInspector();
+  }
+
+  /** Current selection if it still points at a live object of the current level. */
+  private liveSelection(): Selection | null {
+    if (!this.selection) return null;
+    if (this.selectionOwner !== this.level || !selectionBounds(this.level, this.selection)) {
+      this.selection = null;
+      this.selectionOwner = null;
+    }
+    return this.selection;
+  }
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -342,6 +458,7 @@ export class LevelEditor {
     }
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.selection = null;
     this.active = true;
     this.camX = Math.max(0, Math.floor(this.level.spawnX - 120));
     this.camY = Math.max(
@@ -381,6 +498,7 @@ export class LevelEditor {
     if (!prev) return false;
     this.redoStack.push(serializeLevel(this.level));
     this.level = deserializeLevel(prev);
+    this.selection = null;
     this.clampCamera();
     this.syncToolbarUI();
     this.showToast('ANNULLATO (UNDO)');
@@ -392,6 +510,7 @@ export class LevelEditor {
     if (!next) return false;
     this.undoStack.push(serializeLevel(this.level));
     this.level = deserializeLevel(next);
+    this.selection = null;
     this.clampCamera();
     this.syncToolbarUI();
     this.showToast('RIPRISTINATO (REDO)');
@@ -458,12 +577,14 @@ export class LevelEditor {
     rowTop.appendChild(this.redoBtn);
 
     rowTop.appendChild(
-      makeBtn('💾 SALVA', 'ed-act', () => {
-        const ok = saveCustomLevelToStorage(this.level);
-        this.callbacks.onPlaySfx('ring');
-        this.showToast(ok ? 'SALVATO IN CUSTOM LEVEL!' : 'ERRORE SALVATAGGIO');
-      })
+      makeBtn('💾 SALVA', 'ed-act', () => this.saveToSlot(this.activeSlotId), 'Salva nello slot attivo (o in un nuovo slot) — Ctrl+S')
     );
+    this.slotsBtn = makeBtn('📂 SLOT', 'ed-act', () => {
+      this.slotsOpen = !this.slotsOpen;
+      this.renderSlotsPanel();
+      this.callbacks.onPlaySfx('menu_move');
+    }, `Slot di salvataggio (max ${MAX_LEVEL_SLOTS}) con anteprima`);
+    rowTop.appendChild(this.slotsBtn);
     rowTop.appendChild(
       makeBtn('⬇ JSON', 'ed-act', () => {
         const data = JSON.stringify(serializeLevel(this.level), null, 2);
@@ -493,6 +614,7 @@ export class LevelEditor {
           if (!parsed || parsed.version !== 1) throw new Error('bad version');
           this.pushUndo();
           this.level = deserializeLevel(parsed);
+          this.activeSlotId = null;
           this.camX = Math.max(0, Math.floor(this.level.spawnX - 100));
           this.clampCamera();
           this.syncToolbarUI();
@@ -536,6 +658,7 @@ export class LevelEditor {
         this.pushUndo();
         this.level = buildEmeraldCoastAct1();
         this.camX = 0;
+        this.activeSlotId = null;
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('CARICATO TEMPLATE ACT 1');
@@ -546,6 +669,7 @@ export class LevelEditor {
         this.pushUndo();
         this.level = buildEmeraldCoastAct2();
         this.camX = 0;
+        this.activeSlotId = null;
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('CARICATO TEMPLATE ACT 2 (TRAMONTO + ACQUA)');
@@ -556,6 +680,7 @@ export class LevelEditor {
         this.pushUndo();
         this.level = buildHydroRuinsAct1();
         this.camX = 0;
+        this.activeSlotId = null;
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('CARICATO TEMPLATE HYDRO RUINS ACT 1!');
@@ -566,9 +691,21 @@ export class LevelEditor {
         this.pushUndo();
         this.level = buildHydroRuinsAct2();
         this.camX = 0;
+        this.activeSlotId = null;
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('CARICATO TEMPLATE HYDRO RUINS ACT 2 (WATER SKIM + POSEIDON)!');
+      })
+    );
+    rowTop.appendChild(
+      makeBtn('FOUNDRY', 'ed-tpl', () => {
+        this.pushUndo();
+        this.level = buildVolcanoFoundryAct1();
+        this.camX = 0;
+        this.activeSlotId = null;
+        this.clampCamera();
+        this.syncToolbarUI();
+        this.showToast('CARICATO TEMPLATE VOLCANO FOUNDRY (LAVA + INFERNO)!');
       })
     );
     rowTop.appendChild(
@@ -576,6 +713,7 @@ export class LevelEditor {
         this.pushUndo();
         this.level = createBlankCustomLevel();
         this.camX = 0;
+        this.activeSlotId = null;
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('NUOVO LIVELLO VUOTO PRONTO');
@@ -584,13 +722,19 @@ export class LevelEditor {
 
     this.biomeBtn = makeBtn('🌴 EMERALD', 'ed-tpl', () => {
       this.pushUndo();
-      const nextBiome = this.level.biome === 'ruins' ? 'emerald' : 'ruins';
-      this.level.biome = nextBiome;
-      this.level.zoneName = nextBiome === 'ruins' ? 'HYDRO RUINS' : 'CUSTOM COAST';
+      const biome = nextBiome(this.level.biome);
+      this.level.biome = biome;
+      this.level.zoneName = biome === 'ruins' ? 'HYDRO RUINS' : biome === 'foundry' ? 'VOLCANO FOUNDRY' : 'CUSTOM COAST';
       this.syncToolbarUI();
       this.callbacks.onPlaySfx('menu_move');
-      this.showToast(nextBiome === 'ruins' ? 'BIOMA: HYDRO RUINS (TEMPIO)' : 'BIOMA: EMERALD COAST');
-    }, 'Cambia bioma grafico (Emerald Coast / Hydro Ruins)');
+      this.showToast(
+        biome === 'ruins'
+          ? 'BIOMA: HYDRO RUINS (TEMPIO)'
+          : biome === 'foundry'
+            ? 'BIOMA: VOLCANO FOUNDRY (ATTIVA LA LAVA COL PULSANTE 🔥)'
+            : 'BIOMA: EMERALD COAST'
+      );
+    }, 'Cambia bioma grafico (Emerald Coast / Hydro Ruins / Volcano Foundry)');
     rowTop.appendChild(this.biomeBtn);
 
     this.themeBtn = makeBtn('☀ MATTINA', 'ed-tpl', () => {
@@ -610,6 +754,21 @@ export class LevelEditor {
       this.showToast(this.level.waterLevelY ? 'ACQUA ATTIVA A TY=33' : 'ACQUA DISATTIVATA');
     });
     rowTop.appendChild(this.waterBtn);
+
+    this.lavaBtn = makeBtn('🔥 LAVA: OFF', 'ed-tpl', () => {
+      this.pushUndo();
+      const o = this.level.objects;
+      const defaultTy = Math.min(FOUNDRY_LAVA_TY, this.level.terrain.height - 4);
+      o.lavaLevelY = o.lavaLevelY === null ? defaultTy * TILE_SIZE : null;
+      this.syncToolbarUI();
+      this.callbacks.onPlaySfx('menu_move');
+      this.showToast(
+        o.lavaLevelY !== null
+          ? `LAVA ATTIVA A TY=${defaultTy} (ALTEZZA NELL'INSPECTOR: LIVELLO)`
+          : 'LAVA DISATTIVATA'
+      );
+    }, 'Lava solida che brucia nei pozzi (lo Scudo Fuoco ci cammina sopra)');
+    rowTop.appendChild(this.lavaBtn);
 
     this.widthBtn = makeBtn('📏 W:200', 'ed-tpl', () => {
       const curW = this.level.terrain.width;
@@ -639,6 +798,13 @@ export class LevelEditor {
     // Row 2: Category Tabs + Active Tab Tools + Live Object Counter
     const rowTabs = document.createElement('div');
     rowTabs.className = 'ed-row';
+
+    this.selectBtn = makeBtn('↖ SELEZIONA', 'ed-tool', () => {
+      this.tool = 'select';
+      this.syncToolbarUI();
+      this.callbacks.onPlaySfx('menu_move');
+    }, 'Seleziona un oggetto e modificane le proprietà nell\'Inspector (tasto V)');
+    rowTabs.appendChild(this.selectBtn);
 
     for (const tab of TABS) {
       const tb = makeBtn(tab.label, 'ed-tab', () => {
@@ -672,7 +838,237 @@ export class LevelEditor {
     rowTabs.appendChild(stats);
 
     this.toolbarEl.appendChild(rowTabs);
+
+    // Row 3: Object Inspector (selected object properties, or level name when nothing is selected)
+    const rowInspector = document.createElement('div');
+    rowInspector.className = 'ed-row ed-inspector';
+    this.inspectorRowEl = rowInspector;
+    this.toolbarEl.appendChild(rowInspector);
+
+    // Row 4: Save slots panel (toggled by 📂 SLOT)
+    const rowSlots = document.createElement('div');
+    rowSlots.className = 'ed-row ed-slots';
+    rowSlots.hidden = true;
+    this.slotsRowEl = rowSlots;
+    this.toolbarEl.appendChild(rowSlots);
+
     this.renderPaletteTools();
+    this.renderInspector();
+  }
+
+  /** Save into an existing slot (overwrite) or a new one; also feeds the Data Select EDITOR slot. */
+  private saveToSlot(slotId: string | null): void {
+    const result = saveLevelSlot(this.level, renderLevelThumbnail(this.level), slotId);
+    if (!result.ok) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast(
+        result.reason === 'full'
+          ? `SLOT PIENI (${MAX_LEVEL_SLOTS}): SOVRASCRIVINE O ELIMINANE UNO`
+          : 'ERRORE SALVATAGGIO (MEMORIA DEL BROWSER)'
+      );
+      this.slotsOpen = true;
+      this.renderSlotsPanel();
+      return;
+    }
+    saveCustomLevelToStorage(this.level);
+    this.activeSlotId = result.slot.id;
+    this.callbacks.onPlaySfx('ring');
+    this.showToast(result.created ? `SALVATO IN UN NUOVO SLOT: ${this.level.name}` : `SLOT AGGIORNATO: ${this.level.name}`);
+    this.renderSlotsPanel();
+  }
+
+  private renderSlotsPanel(): void {
+    const row = this.slotsRowEl;
+    if (!row) return;
+    row.hidden = !this.slotsOpen;
+    this.slotsBtn?.classList.toggle('active', this.slotsOpen);
+    if (!this.slotsOpen) return;
+    row.innerHTML = '';
+
+    const slots = listLevelSlots();
+    const head = document.createElement('span');
+    head.className = 'ed-lbl';
+    head.textContent = `📂 SLOT ${slots.length}/${MAX_LEVEL_SLOTS}`;
+    row.appendChild(head);
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'ed-btn ed-act';
+    addBtn.textContent = '+ NUOVO SLOT';
+    addBtn.title = 'Salva il livello attuale in un nuovo slot';
+    addBtn.disabled = slots.length >= MAX_LEVEL_SLOTS;
+    addBtn.addEventListener('click', () => this.saveToSlot(null));
+    row.appendChild(addBtn);
+
+    if (slots.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'ed-hint';
+      hint.textContent = 'Nessuno slot salvato: premi 💾 SALVA o + NUOVO SLOT';
+      row.appendChild(hint);
+      return;
+    }
+
+    for (const slot of slots) {
+      const card = document.createElement('div');
+      card.className = 'ed-slot';
+      card.classList.toggle('active', slot.id === this.activeSlotId);
+
+      if (slot.thumb) {
+        const img = document.createElement('img');
+        img.src = slot.thumb;
+        img.alt = '';
+        img.width = 120;
+        img.height = 30;
+        card.appendChild(img);
+      }
+      const info = document.createElement('div');
+      info.className = 'ed-slot-info';
+      const nm = document.createElement('b');
+      nm.textContent = slot.name;
+      const dt = document.createElement('span');
+      dt.textContent = formatSlotDate(slot.savedAt);
+      info.appendChild(nm);
+      info.appendChild(dt);
+      card.appendChild(info);
+
+      const mk = (label: string, title: string, onClick: () => void, cls = 'ed-tpl') => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `ed-btn ${cls}`;
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener('click', onClick);
+        return b;
+      };
+      card.appendChild(
+        mk('CARICA', 'Apri questo slot nell\'editor', () => {
+          const lvl = loadLevelSlot(slot.id);
+          if (!lvl) {
+            this.showToast('SLOT ILLEGGIBILE');
+            return;
+          }
+          this.pushUndo();
+          this.level = lvl;
+          this.activeSlotId = slot.id;
+          this.camX = Math.max(0, Math.floor(lvl.spawnX - 120));
+          this.clampCamera();
+          this.syncToolbarUI();
+          this.renderSlotsPanel();
+          this.callbacks.onPlaySfx('menu_confirm');
+          this.showToast(`CARICATO: ${lvl.name}`);
+        })
+      );
+      card.appendChild(mk('SOVRASCRIVI', 'Salva il livello attuale al posto di questo slot', () => this.saveToSlot(slot.id)));
+      card.appendChild(
+        mk(
+          '✕',
+          'Elimina questo slot',
+          () => {
+            if (!window.confirm(`Eliminare lo slot "${slot.name}"? L'operazione non si può annullare.`)) return;
+            deleteLevelSlot(slot.id);
+            if (this.activeSlotId === slot.id) this.activeSlotId = null;
+            this.callbacks.onPlaySfx('wall_break');
+            this.showToast('SLOT ELIMINATO');
+            this.renderSlotsPanel();
+          },
+          'ed-exit'
+        )
+      );
+      row.appendChild(card);
+    }
+  }
+
+  private renderInspector(): void {
+    const row = this.inspectorRowEl;
+    if (!row) return;
+    const sel = this.liveSelection();
+    const model = describeSelection(this.level, sel);
+    const key = JSON.stringify({ sel, model, lvl: this.level.name });
+    if (key === this.inspectorKey) return;
+    this.inspectorKey = key;
+    row.innerHTML = '';
+    if (!model) return;
+
+    const title = document.createElement('span');
+    title.className = 'ed-lbl';
+    title.textContent = `🔎 ${model.title}`;
+    row.appendChild(title);
+
+    for (const f of model.fields) {
+      const wrap = document.createElement('label');
+      wrap.className = 'ed-field';
+      const cap = document.createElement('span');
+      cap.textContent = f.label;
+      wrap.appendChild(cap);
+
+      let input: HTMLInputElement | HTMLSelectElement;
+      if (f.kind === 'select') {
+        const s = document.createElement('select');
+        for (const opt of f.options ?? []) {
+          const o = document.createElement('option');
+          o.value = opt.value;
+          o.textContent = opt.label;
+          s.appendChild(o);
+        }
+        s.value = String(f.value);
+        input = s;
+      } else {
+        const i = document.createElement('input');
+        i.type = f.kind === 'number' ? 'number' : 'text';
+        if (f.kind === 'number') {
+          if (f.min !== undefined) i.min = String(f.min);
+          if (f.max !== undefined) i.max = String(f.max);
+          if (f.step !== undefined) i.step = String(f.step);
+          i.style.inlineSize = '62px';
+        } else {
+          i.maxLength = 28;
+          i.style.inlineSize = '170px';
+        }
+        i.value = String(f.value);
+        input = i;
+      }
+      input.className = 'ed-input';
+      input.addEventListener('change', () => {
+        this.pushUndo();
+        const ok = applyInspectorField(this.level, this.liveSelection(), f.key, input.value);
+        if (!ok) {
+          this.undoStack.pop();
+          this.showToast('VALORE NON VALIDO');
+        }
+        this.inspectorKey = '';
+        this.syncToolbarUI();
+        if (ok) this.callbacks.onPlaySfx('menu_move');
+      });
+      wrap.appendChild(input);
+      row.appendChild(wrap);
+    }
+
+    if (model.deletable) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'ed-btn ed-exit';
+      del.textContent = '🗑 ELIMINA';
+      del.title = 'Elimina l\'oggetto selezionato (Canc)';
+      del.addEventListener('click', () => this.deleteSelected());
+      row.appendChild(del);
+    } else {
+      const hint = document.createElement('span');
+      hint.className = 'ed-hint';
+      hint.textContent = 'Usa ↖ SELEZIONA (V) e clicca un oggetto per modificarne le proprietà';
+      row.appendChild(hint);
+    }
+  }
+
+  private deleteSelected(): void {
+    const sel = this.liveSelection();
+    if (!sel) return;
+    this.pushUndo();
+    if (deleteSelection(this.level, sel)) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast('OGGETTO ELIMINATO');
+    }
+    this.select(null);
+    this.syncToolbarUI();
   }
 
   private renderPaletteTools(): void {
@@ -705,6 +1101,7 @@ export class LevelEditor {
     for (const [id, btn] of this.tabButtons.entries()) {
       btn.classList.toggle('active', id === this.activeTab);
     }
+    this.selectBtn?.classList.toggle('active', this.tool === 'select');
     for (const [id, btn] of this.toolButtons.entries()) {
       btn.classList.toggle('active', id === this.tool);
       if (id === 'monitor') {
@@ -712,7 +1109,10 @@ export class LevelEditor {
       }
     }
     if (this.biomeBtn) {
-      this.biomeBtn.textContent = this.level.biome === 'ruins' ? '🏛 RUINS' : '🌴 EMERALD';
+      this.biomeBtn.textContent = BIOME_LABELS[this.level.biome ?? 'emerald'];
+    }
+    if (this.lavaBtn) {
+      this.lavaBtn.textContent = this.level.objects.lavaLevelY !== null ? '🔥 LAVA: ON' : '🔥 LAVA: OFF';
     }
     if (this.themeBtn) {
       this.themeBtn.textContent = this.level.theme === 'sunset' ? '🌅 TRAMONTO' : '☀ MATTINA';
@@ -734,8 +1134,10 @@ export class LevelEditor {
         o.enemies.length +
         o.collapsingLedges.length +
         o.swingingPlatforms.length;
-      this.statsSpan.textContent = `R:${o.rings.length} TV:${o.monitors.length} NEM:${o.enemies.length} TOT:${totalObjs}`;
+      const bossTag = o.boss ? ` BOSS:${o.boss.dropSignpostOnDefeat ? 'CARTELLO' : 'CAPSULE'}` : '';
+      this.statsSpan.textContent = `R:${o.rings.length} TV:${o.monitors.length} NEM:${o.enemies.length} TOT:${totalObjs}${bossTag}`;
     }
+    this.renderInspector();
   }
 
   private canvasToScreen(clientX: number, clientY: number): { sx: number; sy: number } {
@@ -775,10 +1177,26 @@ export class LevelEditor {
   private bindEvents(): void {
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
+      if (isEditableTarget(e.target)) return;
+      if (e.code === 'KeyV') {
+        this.tool = 'select';
+        this.syncToolbarUI();
+        return;
+      }
+      if ((e.code === 'Delete' || e.code === 'Backspace') && this.liveSelection()) {
+        e.preventDefault();
+        this.deleteSelected();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
         e.preventDefault();
         if (e.shiftKey) this.redo();
         else this.undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+        e.preventDefault();
+        this.saveToSlot(this.activeSlotId);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') {
@@ -839,6 +1257,13 @@ export class LevelEditor {
         this.panStartY = e.clientY;
         this.panCamStartX = this.camX;
         this.panCamStartY = this.camY;
+        return;
+      }
+
+      if (this.tool === 'select' && e.button === 0) {
+        const picked = pickObjectAt(this.level, pos.wx, pos.wy);
+        this.select(picked);
+        if (picked) this.callbacks.onPlaySfx('menu_move');
         return;
       }
 
@@ -961,6 +1386,7 @@ export class LevelEditor {
   }
 
   private applyToolAt(rawTx: number, rawTy: number, isClick: boolean): void {
+    if (this.tool === 'select') return;
     if (!isClick && !this.isDragPaintTool(this.tool)) return;
 
     const check = validateEditorPlacement(this.level, this.tool, rawTx, rawTy);
@@ -1081,6 +1507,14 @@ export class LevelEditor {
       case 'speed_tube':
         objs.speedTubes.push({ x: cx, y: cy, w: 96, h: 40, exitDir: 1, boostSpeed: 12.5 });
         this.showToast('ZONA TUNNEL S-TUBE POSIZIONATA');
+        break;
+      case 'conveyor':
+        objs.addConveyor(cx, ty * TILE_SIZE, 128, 2);
+        this.showToast('NASTRO TRASPORTATORE POSIZIONATO (VERSO E VELOCITÀ NELL\'INSPECTOR)');
+        break;
+      case 'flame_jet':
+        objs.addFlameJet(cx, floorY);
+        this.showToast('GETTO DI FIAMMA POSIZIONATO (RITMO NELL\'INSPECTOR)');
         break;
       case 'air_bubbler':
         objs.airBubblers.push({ x: cx, y: floorY, timer: 0 });
@@ -1206,8 +1640,39 @@ export class LevelEditor {
         objs.checkpoints.push({ x: cx, y: floorY, activated: false });
         break;
       case 'signpost':
+        if (objs.boss?.dropSignpostOnDefeat) {
+          this.showToast('IL CARTELLO CADE DAL BOSS: CAMBIA FINALE NELL\'INSPECTOR');
+          break;
+        }
         objs.signpost = { x: cx, y: floorY, groundY: floorY, triggered: false, spinTimer: 0 };
         this.showToast('CARTELLO FINE LIVELLO SPOSTATO');
+        break;
+      case 'boss_wrecker':
+      case 'boss_giganorbi':
+      case 'boss_poseidon':
+      case 'boss_inferno': {
+        const kind = BOSS_TOOL_KIND[this.tool]!;
+        const b = placeBoss(this.level, kind, cx, floorY);
+        this.callbacks.onPlaySfx('menu_confirm');
+        if (this.level.spawnX >= b.triggerX - 24 && this.level.spawnX <= b.arenaMaxX) {
+          this.showToast('ATTENZIONE: LO SPAWN È NELL\'ARENA, IL BOSS PARTE SUBITO');
+        } else {
+          this.showToast(
+            `BOSS ${b.name}: ARENA ${Math.round(b.arenaMinX / TILE_SIZE)}-${Math.round(b.arenaMaxX / TILE_SIZE)} TX, FINALE ${
+              b.dropSignpostOnDefeat ? 'CARTELLO' : 'CAPSULE'
+            }`
+          );
+        }
+        break;
+      }
+      case 'capsule':
+        placeCapsule(this.level, cx, floorY);
+        this.callbacks.onPlaySfx('menu_confirm');
+        this.showToast(objs.boss ? 'CAPSULE: ORA È IL FINALE DEL BOSS' : 'ANIMAL CAPSULE POSIZIONATA');
+        break;
+      case 'moving_platform':
+        objs.movingPlatforms.push({ x: cx, y: cy, baseX: cx, baseY: cy, ampX: 64, ampY: 0, speed: 0.02, phase: 0 });
+        this.showToast('PIATTAFORMA MOBILE POSIZIONATA');
         break;
       case 'palm':
         objs.scenery.push({ x: cx, y: floorY, kind: 'palm' });
@@ -1218,6 +1683,12 @@ export class LevelEditor {
       case 'waterfall':
         objs.scenery.push({ x: cx, y: floorY, kind: 'waterfall' });
         break;
+      case 'lavafall':
+        objs.scenery.push({ x: cx, y: floorY, kind: 'lavafall' });
+        break;
+      case 'foundry_stack':
+        objs.scenery.push({ x: cx, y: floorY, kind: 'foundry_stack' });
+        break;
       case 'spawn':
         this.level.spawnX = cx;
         this.level.spawnY = floorY - 22;
@@ -1225,7 +1696,59 @@ export class LevelEditor {
         break;
     }
 
+    // Freshly placed configurable objects open straight in the Inspector.
+    const placed = this.placedSelection(this.tool);
+    if (placed) {
+      this.select(placed);
+    }
     this.syncToolbarUI();
+  }
+
+  private placedSelection(tool: EditorToolId): Selection | null {
+    const o = this.level.objects;
+    const last = (arr: unknown[], type: Selection['type']): Selection | null =>
+      arr.length > 0 ? { type, index: arr.length - 1 } : null;
+    switch (tool) {
+      case 'boss_wrecker':
+      case 'boss_giganorbi':
+      case 'boss_poseidon':
+      case 'boss_inferno':
+        return o.boss ? { type: 'boss', index: 0 } : null;
+      case 'conveyor':
+        return last(o.conveyors, 'conveyor');
+      case 'flame_jet':
+        return last(o.flameJets, 'flameJet');
+      case 'capsule':
+        return o.capsule ? { type: 'capsule', index: 0 } : null;
+      case 'spring_up':
+      case 'spring_diag':
+        return last(o.springs, 'spring');
+      case 'dash_pad':
+        return last(o.dashPads, 'dashPad');
+      case 'monitor':
+        return last(o.monitors, 'monitor');
+      case 'bridge':
+        return last(o.bridges, 'bridge');
+      case 'collapsing':
+        return last(o.collapsingLedges, 'collapsing');
+      case 'swing':
+        return last(o.swingingPlatforms, 'swing');
+      case 'moving_platform':
+        return last(o.movingPlatforms, 'moving');
+      case 'speed_tube':
+        return last(o.speedTubes, 'speedTube');
+      case 'motobug':
+      case 'crabmeat':
+      case 'buzzbomber':
+      case 'chopper':
+      case 'coconuts':
+      case 'newtron':
+      case 'sol':
+      case 'masher':
+        return last(o.enemies, 'enemy');
+      default:
+        return null;
+    }
   }
 
   private eraseAt(tx: number, ty: number, wx: number, wy: number): void {
@@ -1256,6 +1779,24 @@ export class LevelEditor {
     objs.speedTubes = objs.speedTubes.filter((tb) => !(Math.abs(tb.x - wx) < tb.w / 2 && Math.abs(tb.y - wy) < tb.h / 2));
     objs.airBubblers = objs.airBubblers.filter((ab) => Math.hypot(ab.x - wx, ab.y - wy) > rad);
     objs.bridges = objs.bridges.filter((b) => !(wx >= b.x - 4 && wx <= b.x + b.logCount * 16 + 4 && Math.abs(wy - b.y) < 18));
+    objs.movingPlatforms = objs.movingPlatforms.filter((mp) => !(Math.abs(mp.baseX - wx) < 34 && Math.abs(mp.baseY - wy) < 14));
+    objs.conveyors = objs.conveyors.filter((cv) => !(Math.abs(cv.x - wx) < cv.width / 2 + 4 && wy >= cv.y - 12 && wy <= cv.y + 20));
+    objs.flameJets = objs.flameJets.filter((fj) => !(Math.abs(fj.x - wx) < 14 && wy >= fj.y - fj.height && wy <= fj.y + 8));
+
+    const inBox = (b: { x: number; y: number; w: number; h: number } | null) =>
+      b !== null && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;
+    if (objs.boss && inBox(selectionBounds(this.level, { type: 'boss', index: 0 }))) {
+      removeBoss(this.level);
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast('BOSS RIMOSSO');
+    }
+    if (objs.capsule && inBox(selectionBounds(this.level, { type: 'capsule', index: 0 }))) {
+      removeCapsule(this.level);
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast(objs.boss ? 'CAPSULE RIMOSSA: IL BOSS TORNA AL CARTELLO' : 'CAPSULE RIMOSSA');
+    }
+    // Erasing may shift array indices under the Inspector: drop the selection.
+    if (this.selection) this.select(null);
 
     if (this.level.loops && this.level.loops.length > 0) {
       const prevLen = this.level.loops.length;
@@ -1311,13 +1852,41 @@ export class LevelEditor {
         ctx.moveTo(cx, gy);
         ctx.lineTo(cx, gy + 5 * 16);
         ctx.stroke();
-        atlas.draw(
-          ctx,
-          this.level.biome === 'ruins' ? 'spr_platform_swing_tsz_platform' : 'spr_platform_swing_ghz_platform',
-          0,
-          cx,
-          gy + 5 * 16
-        );
+        atlas.draw(ctx, biomeStyle(this.level.biome).swingDeck, 0, cx, gy + 5 * 16);
+        break;
+      case 'conveyor': {
+        // 128px belt centred on the cursor, top edge on the tile top
+        ctx.fillStyle = '#3a2a2a';
+        ctx.fillRect(cx - 64, gy, 128, 14);
+        ctx.fillStyle = '#ffb020';
+        for (let i = 0; i < 8; i++) {
+          const ox = (i * 16 + Math.floor(tick / 2)) % 128;
+          ctx.fillRect(cx - 64 + ox, gy + 2, 6, 3);
+        }
+        ctx.strokeStyle = '#ff7a14';
+        ctx.strokeRect(cx - 64 + 0.5, gy + 0.5, 127, 13);
+        break;
+      }
+      case 'flame_jet': {
+        ctx.fillStyle = '#4a3a3a';
+        ctx.fillRect(cx - 8, floorY - 8, 16, 8);
+        const flicker = Math.sin(tick / 3) * 3;
+        ctx.fillStyle = 'rgba(255, 122, 20, 0.7)';
+        ctx.fillRect(cx - 6, floorY - 80 + flicker, 12, 72 - flicker);
+        ctx.fillStyle = 'rgba(255, 232, 120, 0.8)';
+        ctx.fillRect(cx - 3, floorY - 70 + flicker, 6, 62 - flicker);
+        break;
+      }
+      case 'lavafall':
+        ctx.fillStyle = '#d83a0a';
+        ctx.fillRect(cx - 12, floorY + 6, 24, 96);
+        ctx.fillStyle = '#ff7a14';
+        ctx.fillRect(cx - 9, floorY + 6, 18, 96);
+        ctx.fillStyle = '#ffd060';
+        ctx.fillRect(cx - 12, floorY, 24, 6);
+        break;
+      case 'foundry_stack':
+        atlas.draw(ctx, 'spr_foundry_stack', 0, cx, floorY);
         break;
       case 'speed_tube':
         ctx.fillStyle = 'rgba(56, 232, 255, 0.35)';
@@ -1345,13 +1914,7 @@ export class LevelEditor {
         atlas.draw(ctx, 'spr_bumper', 0, cx, cy);
         break;
       case 'push_block':
-        atlas.draw(
-          ctx,
-          this.level.biome === 'ruins' ? 'spr_pushable_block_tsz' : 'spr_pushable_block',
-          0,
-          cx,
-          floorY - 16
-        );
+        atlas.draw(ctx, biomeStyle(this.level.biome).pushBlock, 0, cx, floorY - 16);
         break;
       case 'spring_up':
         atlas.draw(ctx, 'spr_spring_v_red', 0, cx, floorY - 8);
@@ -1368,8 +1931,8 @@ export class LevelEditor {
       case 'breakable_wall':
         atlas.draw(
           ctx,
-          this.level.biome === 'ruins' ? 'spr_breakable_wall_tsz' : 'spr_breakable_wall_ghz',
-          this.level.biome === 'ruins' ? 0 : 1,
+          biomeStyle(this.level.biome).breakWall,
+          biomeStyle(this.level.biome).breakWallFrame,
           cx,
           floorY - 32
         );
@@ -1419,6 +1982,33 @@ export class LevelEditor {
       case 'spawn':
         atlas.draw(ctx, 'spr_sonic_idle', 0, cx, floorY - 22);
         break;
+      case 'moving_platform':
+        atlas.draw(ctx, biomeStyle(this.level.biome).movingPlatform, 0, cx, cy);
+        break;
+      case 'capsule':
+        atlas.draw(ctx, 'spr_capsule_button', 0, cx, floorY - 66);
+        atlas.draw(ctx, 'spr_capsule', 0, cx, floorY - 33);
+        atlas.draw(ctx, 'spr_capsule_gate', 0, cx, floorY - 38);
+        break;
+      case 'boss_wrecker':
+      case 'boss_giganorbi':
+      case 'boss_poseidon':
+      case 'boss_inferno': {
+        const kind = BOSS_TOOL_KIND[this.tool]!;
+        const worldCx = check.tx * TILE_SIZE + 8;
+        const maxMin = Math.max(0, this.level.terrain.pixelWidth - SCREEN_WIDTH);
+        const arenaMinX = Math.max(0, Math.min(maxMin, Math.round(worldCx - SCREEN_WIDTH / 2)));
+        const homeSx = arenaMinX + SCREEN_WIDTH / 2 - camX;
+        const homeSy = floorY - BOSS_PRESETS[kind].homeOffset;
+        ctx.fillStyle = 'rgba(255, 56, 72, 0.12)';
+        ctx.fillRect(arenaMinX - camX, homeSy - 76, SCREEN_WIDTH, floorY - (homeSy - 76));
+        ctx.strokeStyle = '#ff3848';
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(arenaMinX - camX + 0.5, homeSy - 76 + 0.5, SCREEN_WIDTH - 1, floorY - (homeSy - 76) - 1);
+        ctx.setLineDash([]);
+        this.drawBossSprite(ctx, atlas, kind, homeSx, homeSy);
+        break;
+      }
     }
 
     // Crisp validity border (gold = OK, cyan = auto-snapped to floor, red X = forbidden inside solid!)
@@ -1434,6 +2024,90 @@ export class LevelEditor {
       ctx.lineTo(gx + 2, gy + TILE_SIZE - 2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  private drawBossSprite(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas, kind: BossKind, sx: number, sy: number): void {
+    if (kind === 'giganorbi') {
+      atlas.draw(ctx, 'spr_giganorbi', 0, sx, sy);
+    } else if (kind === 'eggmobile_flame') {
+      // Same heat-tinted hull the game uses for EGGMOBILE INFERNO
+      ctx.save();
+      ctx.filter = 'sepia(0.45) saturate(1.6) hue-rotate(-18deg)';
+      atlas.draw(ctx, 'spr_eggmobile', 0, sx, sy);
+      ctx.restore();
+      ctx.fillStyle = '#ff7a14';
+      ctx.fillRect(sx - 5, sy + 10, 10, 6);
+    } else {
+      atlas.draw(ctx, 'spr_eggmobile', 0, sx, sy);
+    }
+  }
+
+  /**
+   * Bosses sleep (and stay invisible) until the player reaches the trigger line,
+   * so the editor draws them explicitly with their locked 1-screen arena,
+   * trigger line and, for the signpost ending, the drop point of the hidden signpost.
+   */
+  private renderBossOverlay(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas, camX: number, camY: number, tick: number): void {
+    const b = this.level.objects.boss;
+    if (!b) return;
+    const kind = b.kind ?? 'giganorbi';
+    const floorY = bossFloorY(b);
+    const top = b.homeY - 76;
+    const ax = Math.floor(b.arenaMinX - camX);
+    const ay = Math.floor(top - camY);
+    const ah = floorY - top;
+    if (ax > SCREEN_WIDTH || ax + SCREEN_WIDTH < 0) return;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 56, 72, 0.08)';
+    ctx.fillRect(ax, ay, SCREEN_WIDTH, ah);
+    ctx.strokeStyle = '#ff3848';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(ax + 0.5, ay + 0.5, SCREEN_WIDTH - 1, ah - 1);
+    // Trigger line: crossing it wakes the boss and locks the camera
+    const trx = Math.floor(b.triggerX - camX) + 0.5;
+    ctx.strokeStyle = '#ffd820';
+    ctx.beginPath();
+    ctx.moveTo(trx, ay);
+    ctx.lineTo(trx, ay + ah);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.globalAlpha = 0.9;
+    this.drawBossSprite(ctx, atlas, kind, Math.floor(b.homeX - camX), Math.floor(b.homeY - camY));
+    ctx.globalAlpha = 1;
+
+    ctx.font = 'bold 7px "Courier New", monospace';
+    ctx.fillStyle = '#081820';
+    ctx.fillRect(ax + 3, ay + 3, 150, 9);
+    ctx.fillStyle = '#ff8090';
+    ctx.fillText(`${b.name} • HP ${b.maxHp}`, ax + 6, ay + 10);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillText('TRIGGER', trx + 3, ay + ah - 4);
+
+    const sg = this.level.objects.signpost;
+    if (b.dropSignpostOnDefeat && sg?.hidden) {
+      ctx.globalAlpha = 0.45 + 0.2 * Math.sin(tick / 10);
+      atlas.draw(ctx, 'spr_sign_post_sonic', 0, Math.floor(sg.x - camX), Math.floor((sg.groundY ?? floorY) - 24 - camY));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffd820';
+      ctx.fillText('CARTELLO', Math.floor(sg.x - camX) - 16, Math.floor((sg.groundY ?? floorY) - 52 - camY));
+    }
+    ctx.restore();
+  }
+
+  private renderSelectionFrame(ctx: CanvasRenderingContext2D, camX: number, camY: number, tick: number): void {
+    const sel = this.liveSelection();
+    if (!sel) return;
+    const b = selectionBounds(this.level, sel);
+    if (!b) return;
+    ctx.save();
+    ctx.strokeStyle = tick % 20 < 10 ? '#ffd820' : '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(Math.floor(b.x - camX) + 0.5, Math.floor(b.y - camY) + 0.5, Math.round(b.w), Math.round(b.h));
     ctx.restore();
   }
 
@@ -1454,6 +2128,13 @@ export class LevelEditor {
       const wy = MINIMAP_Y + (this.level.waterLevelY / t.pixelHeight) * MINIMAP_H;
       ctx.fillStyle = 'rgba(32, 168, 255, 0.35)';
       ctx.fillRect(MINIMAP_X, wy, MINIMAP_W, MINIMAP_Y + MINIMAP_H - wy);
+    }
+    // Lava band on minimap
+    const lavaY = this.level.objects.lavaLevelY;
+    if (lavaY !== null) {
+      const ly = MINIMAP_Y + (lavaY / t.pixelHeight) * MINIMAP_H;
+      ctx.fillStyle = 'rgba(255, 96, 16, 0.5)';
+      ctx.fillRect(MINIMAP_X, ly, MINIMAP_W, Math.max(0, MINIMAP_Y + MINIMAP_H - ly));
     }
 
     // Sampled terrain silhouette
@@ -1533,6 +2214,10 @@ export class LevelEditor {
       ctx.fillText('S-TUBE >>', tx + 4, ty + 10);
     }
 
+    // 2b. Boss arena, trigger line and hidden signpost drop point + selection frame
+    this.renderBossOverlay(ctx, atlas, camX, camY, tick);
+    this.renderSelectionFrame(ctx, camX, camY, tick);
+
     // 3. Spawn point marker
     const spX = Math.floor(this.level.spawnX - camX);
     const spY = Math.floor(this.level.spawnY - camY);
@@ -1573,7 +2258,7 @@ export class LevelEditor {
       ctx.font = 'bold 8px "Courier New", monospace';
       ctx.fillText(`${maxX - minX + 1}x${maxY - minY + 1}`, rx + 3, ry + 10);
       ctx.restore();
-    } else if (this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
+    } else if (this.tool !== 'select' && this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
       const check = validateEditorPlacement(this.level, this.tool, this.hoverTx, this.hoverTy);
       this.renderGhostSprite(ctx, atlas, check, camX, camY, tick);
     }

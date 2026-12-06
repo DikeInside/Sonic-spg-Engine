@@ -1,6 +1,7 @@
 import { TILE_SIZE } from '../engine/constants';
 import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
+import { BiomeId, parseBiome } from './biome';
 import { LevelData, LoopPlacement } from './levelEmeraldCoast';
 import {
   BossObj,
@@ -18,9 +19,10 @@ export interface SonicLevelJSON {
   name: string;
   zoneName: string;
   actNumber: 1 | 2;
-  biome?: 'emerald' | 'ruins';
+  biome?: BiomeId;
   theme: 'morning' | 'sunset';
   waterLevelY?: number | null;
+  lavaLevelY?: number | null;
   width: number;
   height: number;
   spawnX: number;
@@ -58,6 +60,8 @@ export interface SonicLevelJSON {
   speedTubes?: Array<{ x: number; y: number; w: number; h: number; exitDir: 1 | -1; boostSpeed: number }>;
   giantRings?: Array<{ x: number; y: number }>;
   airBubblers?: Array<{ x: number; y: number }>;
+  conveyors?: Array<{ x: number; y: number; width: number; speed: number }>;
+  flameJets?: Array<{ x: number; y: number; period: number; activeFrames: number; height: number; timer: number }>;
   enemies: Array<{
     startX: number;
     startY: number;
@@ -69,7 +73,7 @@ export interface SonicLevelJSON {
   scenery: SceneryProp[];
   boss?: {
     name: string;
-    kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser';
+    kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame';
     homeX: number;
     homeY: number;
     arenaMinX: number;
@@ -122,6 +126,7 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     biome: level.biome ?? 'emerald',
     theme: level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning'),
     waterLevelY: level.waterLevelY ?? null,
+    lavaLevelY: objects.lavaLevelY,
     width: terrain.width,
     height: terrain.height,
     spawnX: level.spawnX,
@@ -163,6 +168,20 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     speedTubes: objects.speedTubes.map((tb) => ({ ...tb })),
     giantRings: objects.giantRings.map((gr) => ({ x: Math.round(gr.x), y: Math.round(gr.y) })),
     airBubblers: objects.airBubblers.map((ab) => ({ x: Math.round(ab.x), y: Math.round(ab.y) })),
+    conveyors: objects.conveyors.map((cv) => ({
+      x: Math.round(cv.x),
+      y: Math.round(cv.y),
+      width: cv.width,
+      speed: cv.speed,
+    })),
+    flameJets: objects.flameJets.map((fj) => ({
+      x: Math.round(fj.x),
+      y: Math.round(fj.y),
+      period: fj.period,
+      activeFrames: fj.activeFrames,
+      height: fj.height,
+      timer: fj.timer,
+    })),
     enemies: objects.enemies.map((e) => ({
       startX: Math.round(e.startX),
       startY: Math.round(e.startY),
@@ -249,6 +268,15 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
   for (const tb of json.speedTubes ?? []) objects.speedTubes.push({ ...tb });
   for (const gr of json.giantRings ?? []) objects.giantRings.push({ x: gr.x, y: gr.y, collected: false, flashTimer: 0 });
   for (const ab of json.airBubblers ?? []) objects.airBubblers.push({ x: ab.x, y: ab.y, timer: 0 });
+  for (const cv of json.conveyors ?? []) {
+    objects.addConveyor(cv.x, cv.y, Math.max(32, cv.width || 128), Number.isFinite(cv.speed) ? cv.speed : 2);
+  }
+  for (const fj of json.flameJets ?? []) {
+    const period = Math.max(60, Math.floor(fj.period || 150));
+    const active = Math.max(12, Math.min(period - 50, Math.floor(fj.activeFrames || 54)));
+    objects.addFlameJet(fj.x, fj.y, period, active, Math.max(32, fj.height || 80), Math.max(0, Math.floor(fj.timer || 0)) % period);
+  }
+  objects.lavaLevelY = typeof json.lavaLevelY === 'number' ? json.lavaLevelY : null;
   for (const e of json.enemies ?? []) {
     objects.enemies.push({
       x: e.startX,
@@ -329,7 +357,7 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
     name: json.name || 'CUSTOM ZONE ACT 1',
     zoneName: json.zoneName || 'CUSTOM ZONE',
     actNumber: json.actNumber === 2 ? 2 : 1,
-    biome: json.biome === 'ruins' ? 'ruins' : 'emerald',
+    biome: parseBiome(json.biome),
     theme: json.theme === 'sunset' ? 'sunset' : 'morning',
     waterLevelY: typeof json.waterLevelY === 'number' ? json.waterLevelY : undefined,
     terrain,

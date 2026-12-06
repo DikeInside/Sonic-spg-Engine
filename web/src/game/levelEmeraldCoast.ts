@@ -1,6 +1,7 @@
 import { TILE_SIZE } from '../engine/constants';
 import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
+import { BiomeId } from './biome';
 import { LevelObjects } from './objects';
 
 export interface LoopPlacement {
@@ -13,7 +14,7 @@ export interface LevelData {
   name: string;
   zoneName: string;
   actNumber: 1 | 2;
-  biome?: 'emerald' | 'ruins';
+  biome?: BiomeId;
   theme?: 'morning' | 'sunset';
   /** Optional underwater surface Y in world pixels (triggers authentic Mega Drive underwater physics!) */
   waterLevelY?: number;

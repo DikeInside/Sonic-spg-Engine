@@ -29,11 +29,25 @@ Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (32 test)
 
 ---
 
-## Milestone 3 — Level Editor v3 ("Sonic Studio") *(Prossima Fase)*
-- Piazzamento e configurazione **Boss** (Eggmobile Wrecker, Eggmobile Poseidon, Giganorbi, HP, arena bloccata) e **Animal Capsule** direttamente dall'Editor.
-- **Inspector proprietà oggetto selezionato**: direzione Dash Pad e molle, ampiezza/velocità piattaforme mobili, lunghezza ponti e **nome personalizzato del livello**.
-- **Slot multipli di salvataggio custom** in `localStorage` con anteprima miniatura (oltre al singolo slot attuale).
-- **Zone 3** (nuovo bioma, es. *Neon Casino* o *Volcano Foundry* con flipper/rampe/molle dedicate).
+## Milestone 3 — Level Editor v3 ("Sonic Studio") & Zone 3 *(Completata — 05/12/2026)*
+
+Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (66 test in totale).
+
+### Level Editor v3
+- Piazzamento e configurazione **Boss** (Eggmobile Wrecker, Giganorbi, Eggmobile Poseidon, Eggmobile Inferno: tipo, HP, nome, arena bloccata di 1 schermata, trigger) e **Animal Capsule** direttamente dall'Editor, con finale a scelta tra cartello nascosto e capsule.
+- **Inspector proprietà oggetto selezionato**: direzione Dash Pad e molle, ampiezza/velocità piattaforme mobili, lunghezza ponti, maglie del pendolo, pattuglia dei Badnik, nastri e getti di fiamma, **nome personalizzato del livello** e altezza della lava.
+- **Slot multipli di salvataggio custom** (fino a 8) in `localStorage` con anteprima miniatura.
+
+### Zone 3 — Volcano Foundry
+- Nuovo bioma `foundry` con texture e sprite pixel-art generati in codice, parallax di vulcani e acciaierie, ciminiere e colate di lava; stile per bioma centralizzato in `biomeStyle.ts`.
+- Nuovi gimmick: **lava solida che brucia**, **nastri trasportatori**, **getti di fiamma** a ritmo configurabile.
+- **Volcano Foundry Act 1** (330 tile) con 2 loop 360°, rotta alta con Giant Ring e Boss finale **EGGMOBILE INFERNO** (bombe di magma che si spaccano in palle di fuoco + lanciafiamme radente).
+- Campagna estesa: Hydro Ruins Act 2 → Volcano Foundry → Finale; card `FOUNDRY` nel Data Select (`Tab`), musica dedicata, template e strumenti nell'Editor.
+
+### Level Select & strumenti di test
+- **Level Select** (`L` da Title, Data Select e Pausa; Select del gamepad) generato dal registro `stages.ts`: tutti gli Act, Special Stage e Bonus Stage, scelta del personaggio.
+- Partenza **`ARENA BOSS`** davanti al boss di ogni Act (vale anche per respawn e `RESTART ACT`) e modalità **`SUPER TEST`** (7 smeraldi + 50 Ring, non salvata).
+- Correzione: Tails CPU non afferra più Super Sonic durante la trasformazione o in volo.
 
 ---
 

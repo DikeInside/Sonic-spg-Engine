@@ -1,0 +1,911 @@
+import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
+import { TILE } from '../engine/tiles';
+import { LevelData } from './levelEmeraldCoast';
+import { BossObj, MonitorKind } from './objects';
+
+/**
+ * Pure (DOM-free) Level Editor v3 operations: Boss & Animal Capsule placement,
+ * object selection hit-testing and the property Inspector model.
+ * Kept separate from editor.ts so every rule is unit-testable under Vitest.
+ */
+
+export type BossKind = 'eggmobile' | 'giganorbi' | 'eggmobile_laser' | 'eggmobile_flame';
+export type BossEnding = 'signpost' | 'capsule';
+
+interface BossPreset {
+  name: string;
+  hp: number;
+  /** Vertical distance from arena floor to the boss hover line (homeY = floorY - homeOffset). */
+  homeOffset: number;
+  spikeCount: number;
+  chainLinks?: number;
+}
+
+export const BOSS_PRESETS: Record<BossKind, BossPreset> = {
+  eggmobile: { name: 'EGGMOBILE WRECKER', hp: 6, homeOffset: 118, spikeCount: 0, chainLinks: 4 },
+  giganorbi: { name: 'GIGANORBI MK.II', hp: 8, homeOffset: 108, spikeCount: 3 },
+  eggmobile_laser: { name: 'EGGMOBILE POSEIDON', hp: 8, homeOffset: 112, spikeCount: 0 },
+  eggmobile_flame: { name: 'EGGMOBILE INFERNO', hp: 8, homeOffset: 112, spikeCount: 0 },
+};
+
+export const BOSS_KIND_LABELS: Record<BossKind, string> = {
+  eggmobile: 'Wrecker (palla demolitrice)',
+  giganorbi: 'Giganorbi (spine orbitanti)',
+  eggmobile_laser: 'Poseidon (laser)',
+  eggmobile_flame: 'Inferno (magma e fiamme)',
+};
+
+/** Arena is always exactly one screen wide, like the official Mega Drive boss locks. */
+export const ARENA_WIDTH = SCREEN_WIDTH;
+
+function bossKindOf(b: BossObj): BossKind {
+  return b.kind ?? 'giganorbi';
+}
+
+/** Arena floor Y derived from the boss hover line. */
+export function bossFloorY(b: BossObj): number {
+  return b.homeY + BOSS_PRESETS[bossKindOf(b)].homeOffset;
+}
+
+export function bossEnding(level: LevelData): BossEnding | null {
+  const b = level.objects.boss;
+  if (!b) return null;
+  return b.dropSignpostOnDefeat ? 'signpost' : 'capsule';
+}
+
+function clampArenaCenter(level: LevelData, centerX: number): number {
+  const maxMin = Math.max(0, level.terrain.pixelWidth - ARENA_WIDTH);
+  const arenaMinX = Math.max(0, Math.min(maxMin, Math.round(centerX - ARENA_WIDTH / 2)));
+  return arenaMinX + ARENA_WIDTH / 2;
+}
+
+function writeArena(b: BossObj, homeX: number): void {
+  b.homeX = homeX;
+  b.arenaMinX = homeX - ARENA_WIDTH / 2;
+  b.arenaMaxX = b.arenaMinX + ARENA_WIDTH;
+  b.triggerX = b.arenaMinX + 56;
+}
+
+function resetBossRuntime(b: BossObj): void {
+  const links = b.chainLinks ?? 4;
+  b.x = b.homeX;
+  b.y = b.homeY - 82;
+  b.hp = b.maxHp;
+  b.spikeOrbitAngle = 0;
+  b.ballAngle = 0;
+  b.ballX = b.homeX;
+  b.ballY = b.homeY + 20 + links * 16;
+  b.laserState = 'sweep';
+  b.laserTimer = 96;
+  b.laserX = b.homeX;
+  b.flameState = 'patrol';
+  b.flameTimer = 0;
+  b.bombCount = 0;
+  b.facing = -1;
+  b.enraged = false;
+  b.phase = 0;
+  b.state = 'sleeping';
+  b.hurtTimer = 0;
+  b.attackTimer = 0;
+  b.diveTimer = 0;
+  b.defeatTimer = 0;
+}
+
+/** Hidden signpost that falls into the arena when the boss is defeated (same spot objects.ts drops it). */
+function placeBossSignpost(level: LevelData, b: BossObj): void {
+  const floorY = bossFloorY(b);
+  level.objects.signpost = {
+    x: Math.max(b.arenaMinX + 80, Math.min(b.arenaMaxX - 80, b.homeX + 40)),
+    y: floorY - 200,
+    groundY: floorY,
+    vy: 0,
+    falling: false,
+    hidden: true,
+    triggered: false,
+    spinTimer: 0,
+  };
+}
+
+/**
+ * Place (or replace) the level's single boss, centred on the clicked ground point.
+ * The arena is clamped inside the map; the ending follows the level: an existing
+ * Animal Capsule keeps the capsule ending, otherwise the signpost drops from the sky.
+ */
+export function placeBoss(level: LevelData, kind: BossKind, centerX: number, floorY: number): BossObj {
+  const preset = BOSS_PRESETS[kind];
+  const prev = level.objects.boss;
+  const b: BossObj = {
+    name: prev && prev.kind === kind ? prev.name : preset.name,
+    kind,
+    x: 0,
+    y: 0,
+    homeX: 0,
+    homeY: floorY - preset.homeOffset,
+    arenaMinX: 0,
+    arenaMaxX: 0,
+    triggerX: 0,
+    hp: preset.hp,
+    maxHp: prev && prev.kind === kind ? prev.maxHp : preset.hp,
+    spikeCount: preset.spikeCount,
+    spikeOrbitAngle: 0,
+    chainLinks: preset.chainLinks,
+    phase: 0,
+    state: 'sleeping',
+    hurtTimer: 0,
+    attackTimer: 0,
+    diveTimer: 0,
+    defeatTimer: 0,
+    dropSignpostOnDefeat: !level.objects.capsule,
+  };
+  writeArena(b, clampArenaCenter(level, centerX));
+  resetBossRuntime(b);
+  level.objects.boss = b;
+
+  if (b.dropSignpostOnDefeat) {
+    placeBossSignpost(level, b);
+  } else if (level.objects.signpost?.hidden) {
+    level.objects.signpost = null;
+  }
+  return b;
+}
+
+/** Switch how the act ends after the boss: falling signpost or Animal Capsule inside the arena. */
+export function setBossEnding(level: LevelData, ending: BossEnding): void {
+  const b = level.objects.boss;
+  if (!b) return;
+  if (ending === 'signpost') {
+    b.dropSignpostOnDefeat = true;
+    level.objects.capsule = null;
+    placeBossSignpost(level, b);
+  } else {
+    b.dropSignpostOnDefeat = false;
+    if (level.objects.signpost?.hidden) {
+      level.objects.signpost = null;
+    }
+    if (!level.objects.capsule) {
+      level.objects.capsule = {
+        x: b.arenaMaxX - 64,
+        y: bossFloorY(b),
+        opened: false,
+        openTimer: 0,
+      };
+    }
+  }
+}
+
+/** Place the single Animal Capsule. With a boss present it becomes the boss ending. */
+export function placeCapsule(level: LevelData, x: number, floorY: number): void {
+  level.objects.capsule = { x, y: floorY, opened: false, openTimer: 0 };
+  const b = level.objects.boss;
+  if (b) {
+    b.dropSignpostOnDefeat = false;
+    if (level.objects.signpost?.hidden) level.objects.signpost = null;
+  }
+}
+
+/** Remove the boss; a signpost it was hiding becomes a normal end-of-level signpost. */
+export function removeBoss(level: LevelData): void {
+  level.objects.boss = null;
+  const sg = level.objects.signpost;
+  if (sg && sg.hidden) {
+    sg.hidden = false;
+    sg.falling = false;
+    sg.y = sg.groundY ?? sg.y;
+  }
+}
+
+/** Remove the capsule; a boss that relied on it falls back to the signpost ending. */
+export function removeCapsule(level: LevelData): void {
+  level.objects.capsule = null;
+  const b = level.objects.boss;
+  if (b && !b.dropSignpostOnDefeat) setBossEnding(level, 'signpost');
+}
+
+/** Change boss type in place, keeping arena position and floor height. */
+export function changeBossKind(level: LevelData, kind: BossKind): void {
+  const b = level.objects.boss;
+  if (!b || bossKindOf(b) === kind) return;
+  const floorY = bossFloorY(b);
+  const ending = bossEnding(level);
+  const preset = BOSS_PRESETS[kind];
+  b.kind = kind;
+  b.name = preset.name;
+  b.homeY = floorY - preset.homeOffset;
+  b.spikeCount = preset.spikeCount;
+  b.chainLinks = preset.chainLinks;
+  b.maxHp = preset.hp;
+  resetBossRuntime(b);
+  if (ending === 'signpost') placeBossSignpost(level, b);
+}
+
+/** Scan down from (x, fromY) for the first solid tile surface; null when none within the map. */
+export function findFloorY(level: LevelData, x: number, fromY: number): number | null {
+  const t = level.terrain;
+  const tx = Math.floor(x / TILE_SIZE);
+  if (tx < 0 || tx >= t.width) return null;
+  for (let ty = Math.max(0, Math.floor(fromY / TILE_SIZE)); ty < t.height; ty++) {
+    if (t.solid[ty * t.width + tx] !== TILE.EMPTY) return ty * TILE_SIZE;
+  }
+  return null;
+}
+
+// ===========================================================================
+// Selection & Inspector model
+// ===========================================================================
+
+export type SelectionType =
+  | 'boss'
+  | 'capsule'
+  | 'spring'
+  | 'dashPad'
+  | 'enemy'
+  | 'bridge'
+  | 'swing'
+  | 'moving'
+  | 'collapsing'
+  | 'speedTube'
+  | 'monitor'
+  | 'conveyor'
+  | 'flameJet';
+
+export interface Selection {
+  type: SelectionType;
+  index: number;
+}
+
+export interface Bounds {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function hit(b: Bounds, wx: number, wy: number): boolean {
+  return wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;
+}
+
+/** World-space bounding box of a selected object (for hit-testing and the highlight frame). */
+export function selectionBounds(level: LevelData, sel: Selection): Bounds | null {
+  const o = level.objects;
+  switch (sel.type) {
+    case 'boss': {
+      const b = o.boss;
+      return b ? { x: b.homeX - 40, y: b.homeY - 30, w: 80, h: 60 } : null;
+    }
+    case 'capsule': {
+      const c = o.capsule;
+      return c ? { x: c.x - 32, y: c.y - 76, w: 64, h: 76 } : null;
+    }
+    case 'spring': {
+      const s = o.springs[sel.index];
+      return s ? { x: s.x - 16, y: s.y - 28, w: 32, h: 28 } : null;
+    }
+    case 'dashPad': {
+      const d = o.dashPads[sel.index];
+      return d ? { x: d.x - 20, y: d.y - 14, w: 40, h: 16 } : null;
+    }
+    case 'enemy': {
+      const e = o.enemies[sel.index];
+      return e ? { x: e.startX - 16, y: e.startY - 16, w: 32, h: 32 } : null;
+    }
+    case 'bridge': {
+      const br = o.bridges[sel.index];
+      return br ? { x: br.x, y: br.y - 8, w: br.logCount * 16, h: 20 } : null;
+    }
+    case 'swing': {
+      const sw = o.swingingPlatforms[sel.index];
+      if (!sw) return null;
+      const len = sw.chainLinks * 16;
+      return { x: sw.pivotX - 28, y: sw.pivotY - 6, w: 56, h: len + 18 };
+    }
+    case 'moving': {
+      const mp = o.movingPlatforms[sel.index];
+      return mp ? { x: mp.baseX - 32, y: mp.baseY - 12, w: 64, h: 24 } : null;
+    }
+    case 'collapsing': {
+      const cl = o.collapsingLedges[sel.index];
+      return cl ? { x: cl.x - cl.width / 2, y: cl.y - 4, w: cl.width, h: 24 } : null;
+    }
+    case 'speedTube': {
+      const tb = o.speedTubes[sel.index];
+      return tb ? { x: tb.x - tb.w / 2, y: tb.y - tb.h / 2, w: tb.w, h: tb.h } : null;
+    }
+    case 'monitor': {
+      const m = o.monitors[sel.index];
+      return m ? { x: m.x - 15, y: m.y - 32, w: 30, h: 32 } : null;
+    }
+    case 'conveyor': {
+      const cv = o.conveyors[sel.index];
+      return cv ? { x: cv.x - cv.width / 2, y: cv.y - 4, w: cv.width, h: 20 } : null;
+    }
+    case 'flameJet': {
+      const fj = o.flameJets[sel.index];
+      return fj ? { x: fj.x - 14, y: fj.y - 24, w: 28, h: 26 } : null;
+    }
+  }
+}
+
+/** Topmost inspectable object under a world point (small objects win over large areas). */
+export function pickObjectAt(level: LevelData, wx: number, wy: number): Selection | null {
+  const o = level.objects;
+  const order: Array<[SelectionType, number]> = [
+    ['monitor', o.monitors.length],
+    ['spring', o.springs.length],
+    ['dashPad', o.dashPads.length],
+    ['enemy', o.enemies.length],
+    ['flameJet', o.flameJets.length],
+    ['capsule', o.capsule ? 1 : 0],
+    ['boss', o.boss ? 1 : 0],
+    ['moving', o.movingPlatforms.length],
+    ['collapsing', o.collapsingLedges.length],
+    ['swing', o.swingingPlatforms.length],
+    ['conveyor', o.conveyors.length],
+    ['bridge', o.bridges.length],
+    ['speedTube', o.speedTubes.length],
+  ];
+  for (const [type, count] of order) {
+    for (let i = count - 1; i >= 0; i--) {
+      const b = selectionBounds(level, { type, index: i });
+      if (b && hit(b, wx, wy)) return { type, index: i };
+    }
+  }
+  return null;
+}
+
+export interface InspectorOption {
+  value: string;
+  label: string;
+}
+
+export interface InspectorField {
+  key: string;
+  label: string;
+  kind: 'number' | 'select' | 'text';
+  value: string | number;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: InspectorOption[];
+}
+
+export interface InspectorModel {
+  title: string;
+  fields: InspectorField[];
+  deletable: boolean;
+}
+
+const ENEMY_LABELS: Record<string, string> = {
+  motobug: 'MotoBug',
+  crabmeat: 'Crabmeat',
+  buzzbomber: 'Buzz Bomber',
+  chopper: 'Chopper',
+  coconuts: 'Coconuts',
+  newtron: 'Newtron',
+  sol: 'Sol',
+  masher: 'Masher',
+};
+
+const MONITOR_OPTIONS: InspectorOption[] = [
+  { value: 'ring', label: '10 Ring' },
+  { value: 'shoes', label: 'Speed Shoes' },
+  { value: 'flame', label: 'Scudo Fuoco' },
+  { value: 'bubble', label: 'Scudo Bolla' },
+  { value: 'lightning', label: 'Scudo Fulmine' },
+  { value: 'invincibility', label: 'Invincibilità' },
+];
+
+const DIR_OPTIONS: InspectorOption[] = [
+  { value: '1', label: '→ Destra' },
+  { value: '-1', label: '← Sinistra' },
+];
+
+const round = (v: number, digits = 3) => Number(v.toFixed(digits));
+
+/** Inspector fields for the current selection; with no selection, the level's own properties. */
+export function describeSelection(level: LevelData, sel: Selection | null): InspectorModel | null {
+  const o = level.objects;
+  if (!sel) {
+    const fields: InspectorField[] = [
+      { key: 'levelName', label: 'Nome', kind: 'text', value: level.name },
+      { key: 'zoneName', label: 'Zona', kind: 'text', value: level.zoneName },
+    ];
+    if (o.lavaLevelY !== null) {
+      fields.push({
+        key: 'lavaTy',
+        label: 'Lava (TY)',
+        kind: 'number',
+        value: Math.round(o.lavaLevelY / TILE_SIZE),
+        min: 4,
+        max: level.terrain.height - 1,
+        step: 1,
+      });
+    }
+    return { title: 'LIVELLO', deletable: false, fields };
+  }
+  switch (sel.type) {
+    case 'boss': {
+      const b = o.boss;
+      if (!b) return null;
+      const kind = bossKindOf(b);
+      const fields: InspectorField[] = [
+        { key: 'bossName', label: 'Nome', kind: 'text', value: b.name },
+        {
+          key: 'bossKind',
+          label: 'Tipo',
+          kind: 'select',
+          value: kind,
+          options: (Object.keys(BOSS_KIND_LABELS) as BossKind[]).map((k) => ({ value: k, label: BOSS_KIND_LABELS[k] })),
+        },
+        { key: 'bossHp', label: 'HP', kind: 'number', value: b.maxHp, min: 1, max: 16, step: 1 },
+      ];
+      if (kind === 'eggmobile') {
+        fields.push({ key: 'bossChain', label: 'Catena', kind: 'number', value: b.chainLinks ?? 4, min: 2, max: 7, step: 1 });
+      }
+      if (kind === 'giganorbi') {
+        fields.push({ key: 'bossSpikes', label: 'Spine', kind: 'number', value: b.spikeCount, min: 0, max: 6, step: 1 });
+      }
+      fields.push({
+        key: 'bossEnding',
+        label: 'Finale',
+        kind: 'select',
+        value: bossEnding(level) ?? 'signpost',
+        options: [
+          { value: 'signpost', label: 'Cartello' },
+          { value: 'capsule', label: 'Animal Capsule' },
+        ],
+      });
+      return { title: 'BOSS', deletable: true, fields };
+    }
+    case 'capsule':
+      return o.capsule ? { title: 'ANIMAL CAPSULE', deletable: true, fields: [] } : null;
+    case 'spring': {
+      const s = o.springs[sel.index];
+      if (!s) return null;
+      return {
+        title: 'MOLLA',
+        deletable: true,
+        fields: [
+          {
+            key: 'springDir',
+            label: 'Direzione',
+            kind: 'select',
+            value: s.dir,
+            options: [
+              { value: 'up', label: '↑ Su' },
+              { value: 'up_right', label: '↗ Diagonale' },
+              { value: 'right', label: '→ Orizzontale' },
+            ],
+          },
+          {
+            key: 'springColor',
+            label: 'Forza',
+            kind: 'select',
+            value: s.color,
+            options: [
+              { value: 'red', label: 'Rossa (forte)' },
+              { value: 'yellow', label: 'Gialla (debole)' },
+            ],
+          },
+        ],
+      };
+    }
+    case 'dashPad': {
+      const d = o.dashPads[sel.index];
+      if (!d) return null;
+      return {
+        title: 'DASH PAD',
+        deletable: true,
+        fields: [{ key: 'dashDir', label: 'Direzione', kind: 'select', value: String(d.dir), options: DIR_OPTIONS }],
+      };
+    }
+    case 'enemy': {
+      const e = o.enemies[sel.index];
+      if (!e) return null;
+      const fields: InspectorField[] = [
+        { key: 'enemyPatrol', label: 'Pattuglia px', kind: 'number', value: e.patrolRange, min: 0, max: 192, step: 4 },
+      ];
+      if (e.vx !== 0) {
+        fields.push({
+          key: 'enemyDir',
+          label: 'Parte verso',
+          kind: 'select',
+          value: e.vx > 0 ? '1' : '-1',
+          options: DIR_OPTIONS,
+        });
+      }
+      return { title: `NEMICO: ${ENEMY_LABELS[e.kind] ?? e.kind}`, deletable: true, fields };
+    }
+    case 'bridge': {
+      const br = o.bridges[sel.index];
+      if (!br) return null;
+      return {
+        title: 'PONTE',
+        deletable: true,
+        fields: [{ key: 'bridgeLogs', label: 'Tronchi', kind: 'number', value: br.logCount, min: 4, max: 24, step: 1 }],
+      };
+    }
+    case 'swing': {
+      const sw = o.swingingPlatforms[sel.index];
+      if (!sw) return null;
+      return {
+        title: 'PENDOLO',
+        deletable: true,
+        fields: [
+          { key: 'swingLinks', label: 'Catena', kind: 'number', value: sw.chainLinks, min: 2, max: 9, step: 1 },
+          {
+            key: 'swingAngle',
+            label: 'Ampiezza °',
+            kind: 'number',
+            value: Math.round((sw.maxAngle * 180) / Math.PI),
+            min: 10,
+            max: 85,
+            step: 5,
+          },
+          { key: 'swingSpeed', label: 'Velocità', kind: 'number', value: round(sw.speed), min: 0.01, max: 0.08, step: 0.002 },
+        ],
+      };
+    }
+    case 'moving': {
+      const mp = o.movingPlatforms[sel.index];
+      if (!mp) return null;
+      return {
+        title: 'PIATTAFORMA MOBILE',
+        deletable: true,
+        fields: [
+          { key: 'moveAmpX', label: 'Ampiezza X', kind: 'number', value: mp.ampX, min: 0, max: 192, step: 8 },
+          { key: 'moveAmpY', label: 'Ampiezza Y', kind: 'number', value: mp.ampY, min: 0, max: 192, step: 8 },
+          { key: 'moveSpeed', label: 'Velocità', kind: 'number', value: round(mp.speed), min: 0.005, max: 0.08, step: 0.005 },
+        ],
+      };
+    }
+    case 'collapsing': {
+      const cl = o.collapsingLedges[sel.index];
+      if (!cl) return null;
+      return {
+        title: 'PIATTAFORMA CROLLANTE',
+        deletable: true,
+        fields: [{ key: 'collapseWidth', label: 'Larghezza', kind: 'number', value: cl.width, min: 32, max: 128, step: 16 }],
+      };
+    }
+    case 'speedTube': {
+      const tb = o.speedTubes[sel.index];
+      if (!tb) return null;
+      return {
+        title: 'S-TUBE',
+        deletable: true,
+        fields: [
+          { key: 'tubeWidth', label: 'Larghezza', kind: 'number', value: tb.w, min: 48, max: 480, step: 16 },
+          { key: 'tubeDir', label: 'Uscita', kind: 'select', value: String(tb.exitDir), options: DIR_OPTIONS },
+          { key: 'tubeBoost', label: 'Spinta', kind: 'number', value: tb.boostSpeed, min: 6, max: 16, step: 0.5 },
+        ],
+      };
+    }
+    case 'monitor': {
+      const m = o.monitors[sel.index];
+      if (!m) return null;
+      return {
+        title: 'MONITOR',
+        deletable: true,
+        fields: [{ key: 'monitorKind', label: 'Contenuto', kind: 'select', value: m.kind, options: MONITOR_OPTIONS }],
+      };
+    }
+    case 'conveyor': {
+      const cv = o.conveyors[sel.index];
+      if (!cv) return null;
+      return {
+        title: 'NASTRO TRASPORTATORE',
+        deletable: true,
+        fields: [
+          { key: 'conveyorWidth', label: 'Larghezza', kind: 'number', value: cv.width, min: 32, max: 512, step: 16 },
+          { key: 'conveyorDir', label: 'Verso', kind: 'select', value: cv.speed < 0 ? '-1' : '1', options: DIR_OPTIONS },
+          { key: 'conveyorSpeed', label: 'Velocità', kind: 'number', value: Math.abs(cv.speed), min: 0.5, max: 6, step: 0.5 },
+        ],
+      };
+    }
+    case 'flameJet': {
+      const fj = o.flameJets[sel.index];
+      if (!fj) return null;
+      return {
+        title: 'GETTO DI FIAMMA',
+        deletable: true,
+        fields: [
+          { key: 'jetHeight', label: 'Altezza px', kind: 'number', value: fj.height, min: 32, max: 192, step: 8 },
+          { key: 'jetPeriod', label: 'Ciclo (frame)', kind: 'number', value: fj.period, min: 90, max: 360, step: 10 },
+          { key: 'jetActive', label: 'Fuoco (frame)', kind: 'number', value: fj.activeFrames, min: 20, max: 120, step: 2 },
+          { key: 'jetOffset', label: 'Sfasamento', kind: 'number', value: fj.timer, min: 0, max: 359, step: 10 },
+        ],
+      };
+    }
+  }
+}
+
+function clampNum(raw: string | number, min: number, max: number): number | null {
+  const n = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+  if (!Number.isFinite(n)) return null;
+  return Math.max(min, Math.min(max, n));
+}
+
+function cleanName(raw: string | number, fallback: string): string {
+  const s = String(raw).toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 28);
+  return s || fallback;
+}
+
+/** Apply one Inspector edit. Returns false when the value is invalid or nothing changed. */
+export function applyInspectorField(level: LevelData, sel: Selection | null, key: string, raw: string | number): boolean {
+  const o = level.objects;
+  if (!sel) {
+    if (key === 'levelName') {
+      level.name = cleanName(raw, level.name);
+      return true;
+    }
+    if (key === 'zoneName') {
+      level.zoneName = cleanName(raw, level.zoneName);
+      return true;
+    }
+    if (key === 'lavaTy') {
+      if (o.lavaLevelY === null) return false;
+      const ty = clampNum(raw, 4, level.terrain.height - 1);
+      if (ty === null) return false;
+      o.lavaLevelY = Math.round(ty) * TILE_SIZE;
+      return true;
+    }
+    return false;
+  }
+
+  switch (sel.type) {
+    case 'boss': {
+      const b = o.boss;
+      if (!b) return false;
+      if (key === 'bossName') {
+        b.name = cleanName(raw, b.name);
+        return true;
+      }
+      if (key === 'bossKind') {
+        if (!(raw in BOSS_PRESETS)) return false;
+        changeBossKind(level, raw as BossKind);
+        return true;
+      }
+      if (key === 'bossHp') {
+        const v = clampNum(raw, 1, 16);
+        if (v === null) return false;
+        b.maxHp = Math.round(v);
+        b.hp = b.maxHp;
+        return true;
+      }
+      if (key === 'bossChain') {
+        const v = clampNum(raw, 2, 7);
+        if (v === null) return false;
+        b.chainLinks = Math.round(v);
+        resetBossRuntime(b);
+        return true;
+      }
+      if (key === 'bossSpikes') {
+        const v = clampNum(raw, 0, 6);
+        if (v === null) return false;
+        b.spikeCount = Math.round(v);
+        return true;
+      }
+      if (key === 'bossEnding') {
+        if (raw !== 'signpost' && raw !== 'capsule') return false;
+        setBossEnding(level, raw);
+        return true;
+      }
+      return false;
+    }
+    case 'spring': {
+      const s = o.springs[sel.index];
+      if (!s) return false;
+      if (key === 'springDir' && (raw === 'up' || raw === 'up_right' || raw === 'right')) {
+        s.dir = raw;
+        return true;
+      }
+      if (key === 'springColor' && (raw === 'red' || raw === 'yellow')) {
+        s.color = raw;
+        return true;
+      }
+      return false;
+    }
+    case 'dashPad': {
+      const d = o.dashPads[sel.index];
+      if (!d || key !== 'dashDir') return false;
+      d.dir = String(raw) === '-1' ? -1 : 1;
+      return true;
+    }
+    case 'enemy': {
+      const e = o.enemies[sel.index];
+      if (!e) return false;
+      if (key === 'enemyPatrol') {
+        const v = clampNum(raw, 0, 192);
+        if (v === null) return false;
+        e.patrolRange = Math.round(v);
+        return true;
+      }
+      if (key === 'enemyDir' && e.vx !== 0) {
+        const dir = String(raw) === '1' ? 1 : -1;
+        e.vx = Math.abs(e.vx) * dir;
+        return true;
+      }
+      return false;
+    }
+    case 'bridge': {
+      const br = o.bridges[sel.index];
+      if (!br || key !== 'bridgeLogs') return false;
+      const v = clampNum(raw, 4, 24);
+      if (v === null) return false;
+      br.logCount = Math.round(v);
+      br.logOffsets = new Array(br.logCount).fill(0);
+      return true;
+    }
+    case 'swing': {
+      const sw = o.swingingPlatforms[sel.index];
+      if (!sw) return false;
+      let v: number | null = null;
+      if (key === 'swingLinks') {
+        v = clampNum(raw, 2, 9);
+        if (v === null) return false;
+        sw.chainLinks = Math.round(v);
+      } else if (key === 'swingAngle') {
+        v = clampNum(raw, 10, 85);
+        if (v === null) return false;
+        sw.maxAngle = round((v * Math.PI) / 180, 4);
+      } else if (key === 'swingSpeed') {
+        v = clampNum(raw, 0.01, 0.08);
+        if (v === null) return false;
+        sw.speed = round(v, 4);
+      } else {
+        return false;
+      }
+      const len = sw.chainLinks * 16;
+      const ang = Math.sin(sw.phase) * sw.maxAngle;
+      sw.x = sw.pivotX + Math.sin(ang) * len;
+      sw.y = sw.pivotY + Math.cos(ang) * len;
+      return true;
+    }
+    case 'moving': {
+      const mp = o.movingPlatforms[sel.index];
+      if (!mp) return false;
+      if (key === 'moveAmpX' || key === 'moveAmpY') {
+        const v = clampNum(raw, 0, 192);
+        if (v === null) return false;
+        if (key === 'moveAmpX') mp.ampX = Math.round(v);
+        else mp.ampY = Math.round(v);
+        return true;
+      }
+      if (key === 'moveSpeed') {
+        const v = clampNum(raw, 0.005, 0.08);
+        if (v === null) return false;
+        mp.speed = round(v, 4);
+        return true;
+      }
+      return false;
+    }
+    case 'collapsing': {
+      const cl = o.collapsingLedges[sel.index];
+      if (!cl || key !== 'collapseWidth') return false;
+      const v = clampNum(raw, 32, 128);
+      if (v === null) return false;
+      cl.width = Math.round(v / 16) * 16;
+      return true;
+    }
+    case 'speedTube': {
+      const tb = o.speedTubes[sel.index];
+      if (!tb) return false;
+      if (key === 'tubeWidth') {
+        const v = clampNum(raw, 48, 480);
+        if (v === null) return false;
+        tb.w = Math.round(v / 16) * 16;
+        return true;
+      }
+      if (key === 'tubeDir') {
+        tb.exitDir = String(raw) === '-1' ? -1 : 1;
+        return true;
+      }
+      if (key === 'tubeBoost') {
+        const v = clampNum(raw, 6, 16);
+        if (v === null) return false;
+        tb.boostSpeed = v;
+        return true;
+      }
+      return false;
+    }
+    case 'monitor': {
+      const m = o.monitors[sel.index];
+      if (!m || key !== 'monitorKind') return false;
+      if (!MONITOR_OPTIONS.some((opt) => opt.value === raw)) return false;
+      m.kind = raw as MonitorKind;
+      return true;
+    }
+    case 'conveyor': {
+      const cv = o.conveyors[sel.index];
+      if (!cv) return false;
+      if (key === 'conveyorWidth') {
+        const v = clampNum(raw, 32, 512);
+        if (v === null) return false;
+        cv.width = Math.round(v / 16) * 16;
+        return true;
+      }
+      if (key === 'conveyorDir') {
+        const dir = String(raw) === '-1' ? -1 : 1;
+        cv.speed = Math.abs(cv.speed) * dir;
+        return true;
+      }
+      if (key === 'conveyorSpeed') {
+        const v = clampNum(raw, 0.5, 6);
+        if (v === null) return false;
+        cv.speed = (cv.speed < 0 ? -1 : 1) * round(v, 2);
+        return true;
+      }
+      return false;
+    }
+    case 'flameJet': {
+      const fj = o.flameJets[sel.index];
+      if (!fj) return false;
+      if (key === 'jetHeight') {
+        const v = clampNum(raw, 32, 192);
+        if (v === null) return false;
+        fj.height = Math.round(v);
+      } else if (key === 'jetPeriod') {
+        const v = clampNum(raw, 90, 360);
+        if (v === null) return false;
+        fj.period = Math.round(v);
+        fj.activeFrames = Math.min(fj.activeFrames, fj.period - 50);
+      } else if (key === 'jetActive') {
+        const v = clampNum(raw, 20, Math.min(120, fj.period - 50));
+        if (v === null) return false;
+        fj.activeFrames = Math.round(v);
+      } else if (key === 'jetOffset') {
+        const v = clampNum(raw, 0, 359);
+        if (v === null) return false;
+        fj.timer = Math.round(v);
+      } else {
+        return false;
+      }
+      fj.timer %= fj.period;
+      return true;
+    }
+    case 'capsule':
+      return false;
+  }
+}
+
+/** Delete the selected object, keeping boss/capsule/signpost endings consistent. */
+export function deleteSelection(level: LevelData, sel: Selection): boolean {
+  const o = level.objects;
+  const drop = <T>(arr: T[]): boolean => {
+    if (sel.index < 0 || sel.index >= arr.length) return false;
+    arr.splice(sel.index, 1);
+    return true;
+  };
+  switch (sel.type) {
+    case 'boss':
+      if (!o.boss) return false;
+      removeBoss(level);
+      return true;
+    case 'capsule':
+      if (!o.capsule) return false;
+      removeCapsule(level);
+      return true;
+    case 'spring':
+      return drop(o.springs);
+    case 'dashPad':
+      return drop(o.dashPads);
+    case 'enemy':
+      return drop(o.enemies);
+    case 'bridge':
+      return drop(o.bridges);
+    case 'swing':
+      return drop(o.swingingPlatforms);
+    case 'moving':
+      return drop(o.movingPlatforms);
+    case 'collapsing':
+      return drop(o.collapsingLedges);
+    case 'speedTube':
+      return drop(o.speedTubes);
+    case 'monitor':
+      return drop(o.monitors);
+    case 'conveyor':
+      return drop(o.conveyors);
+    case 'flameJet':
+      return drop(o.flameJets);
+  }
+}

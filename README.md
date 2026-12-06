@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D**, **Pinball Bonus Stage**, **campagna di 2 Zone (4 Act) con finale**, **4 Boss multi-fase con telecamera bloccata**, **colonna sonora 16-bit** e **32 test automatizzati di fisica SPG**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D**, **Pinball Bonus Stage**, **campagna di 3 Zone (5 Act) con finale**, **5 Boss multi-fase con telecamera bloccata**, **Level Select rapido**, **colonna sonora 16-bit** e **66 test automatizzati** (fisica SPG, editor, Zona 3, Level Select).
 
 ---
 
@@ -20,7 +20,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (32 test: fisica, boss, badnik, gimmick, editor, share link)
+npm test        # Esegue la suite completa Vitest (66 test: fisica, boss, badnik, gimmick, editor, slot, share link, Zona 3, Level Select)
 npm run build   # Verifica TypeScript (tsc) + bundle Vite in web/dist/
 ```
 
@@ -45,16 +45,17 @@ npm run build   # Verifica TypeScript (tsc) + bundle Vite in web/dist/
 - **Sonic (Solo)**: Drop Dash, Super Peel-Out, Insta-Shield, Scudi Elementali.
 - **Tails**: Volo elicottero da 8 secondi con stanchezza progressiva ed elica offensiva contro i Badnik.
 - **Knuckles**: Planata orizzontale, scivolata in atterraggio, arrampicata e wall-kick sui muri, sfondamento passivo dei muri rompibili.
-- **Super Sonic**: raccogli almeno **3 Chaos Emerald** negli Special Stage e **≥ 50 Ring**, poi premi due volte `Salto` in aria per trasformarti.
+- **Super Sonic** (solo con Sonic o con il Duo Sonic & Tails): raccogli almeno **3 Chaos Emerald** negli Special Stage e **≥ 50 Ring**, poi salta e premi di nuovo `Salto` in aria per trasformarti. La trasformazione consuma **1 Ring al secondo** e termina a 0 Ring. Tails CPU non afferra mai Super Sonic. Per provarlo subito senza smeraldi usa **`SUPER TEST`** nel Level Select.
 
 ### Zone, Livelli e Boss (con Telecamera Bloccata 1:1)
 Tutti i livelli sono progettati su **3 percorsi verticali** (Alto / Medio / Basso) con loop 360°, ponti di tronchi a fisica cedevole, piattaforme crollanti, piattaforme a pendolo, S-Tube, Dash Pad 16-bit, Pinball Bumper, Blocchi Spingibili, Badnik e **massimo 1 Giant Ring segreto per livello**:
 1. **Emerald Coast Zone — Act 1** *(Mattina)*: costa con palme, cascate con sbocco in roccia, 2 loop 360° → Boss multi-fase **EGGMOBILE WRECKER** (6 HP, palla demolitrice a catena + Fase 2 infuriata a ≤ 50% HP) → Signpost.
 2. **Emerald Coast Zone — Act 2** *(Tramonto + Laguna Subacquea)*: percorso aereo al tramonto, ponti sul canyon, laguna sommersa con Air Bubbler → Boss **GIGANORBI MK.II** (8 HP) → Animal Capsule.
 3. **Hydro Ruins Zone — Act 1** *(Zone 2 — Tempio di Giada Sommerso)*: muratura di giada scolpita con cornice dorata, colonne totem, parallax stellato con torri neon e lago riflettente, acquedotto superiore e cisterna sommersa → Boss **EGGMOBILE HYDRO-MK.II** (8 HP, catena 5 maglie) → Animal Capsule.
-4. **Hydro Ruins Zone — Act 2** *(Acquedotto allagato & Santuario di Poseidon)*: livello d'acqua aperto su tutto l'Act, 2 vasche di Water Skimming, ascensore di Bumper, balconate con Sol e Newtron, ponte del tempio con Masher, cripta segreta dietro un Blocco Spingibile, cisterna sommersa, S-Tube e 2 loop 360° in pietra → Boss finale **EGGMOBILE POSEIDON** (8 HP: raggio laser verticale con mira segnalata + onde d'urto di fuoco radenti al suolo, Fase 2 più veloce a ≤ 50% HP) → Animal Capsule → **Finale**.
+4. **Hydro Ruins Zone — Act 2** *(Acquedotto allagato & Santuario di Poseidon)*: livello d'acqua aperto su tutto l'Act, 2 vasche di Water Skimming, ascensore di Bumper, balconate con Sol e Newtron, ponte del tempio con Masher, cripta segreta dietro un Blocco Spingibile, cisterna sommersa, S-Tube e 2 loop 360° in pietra → Boss **EGGMOBILE POSEIDON** (8 HP: raggio laser verticale con mira segnalata + onde d'urto di fuoco radenti al suolo, Fase 2 più veloce a ≤ 50% HP) → Animal Capsule.
+5. **Volcano Foundry Zone — Act 1** *(Zone 3 — Acciaieria dentro un vulcano attivo)*: piastre d'acciaio con strisce di pericolo su basalto e venature di magma, parallax di vulcani e skyline industriale con braci, ciminiere fumanti e colate di lava. **Lava solida** sotto ogni fossa, **nastri trasportatori** (a favore e contro, scala di nastri sul grande lago di magma, tapis roulant booster), **getti di fiamma** a ritmo sfalsato, piattaforme mobili, pendolo, 2 loop 360° e rotta alta con Giant Ring → Boss finale **EGGMOBILE INFERNO** (8 HP: bombe di magma che si spaccano in 2 palle di fuoco + lanciafiamme radente da saltare o da superare rotolando, Fase 2 più rapida a ≤ 50% HP) → Animal Capsule → **Finale**.
 
-**Campagna continua**: dopo il conteggio di fine Act, il passaggio Act 1 → Act 2 di ogni Zona avviene senza dissolvenza al nero (stile *Sonic 3 & Knuckles / Mania*): Ring e Scudo si conservano e la Title Card appare in sovrimpressione sul gioco già in corsa. Completato Hydro Ruins Act 2 parte la **schermata finale**, con variante dedicata (musica degli Smeraldi) se si possiedono tutti e **7 i Chaos Emerald**.
+**Campagna continua**: dopo il conteggio di fine Act, il passaggio Act 1 → Act 2 di ogni Zona avviene senza dissolvenza al nero (stile *Sonic 3 & Knuckles / Mania*): Ring e Scudo si conservano e la Title Card appare in sovrimpressione sul gioco già in corsa. Da Hydro Ruins Act 2 si passa a Volcano Foundry; completata la Zona 3 parte la **schermata finale**, con variante dedicata (musica degli Smeraldi) se si possiedono tutti e **7 i Chaos Emerald**.
 
 Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 1 schermata (`424×240`)**, allineando i limiti fisici dell'arena ai bordi dello schermo come nei giochi originali Mega Drive.
 
@@ -66,6 +67,11 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Pinball Bumper** con rimbalzo radiale `7.0 px/f` e SFX dedicato.
 - **Blocchi Spingibili** con gravità (variante pietra per Hydro Ruins), usati per segreti e passaggi.
 
+### Gimmick Volcano Foundry (Zona 3)
+- **Lava**: superficie solida che brucia. Con Ring si perde tutto e si viene sbalzati fuori (`-7.5 px/f`); senza Ring si muore. **Scudo Fuoco**, Invincibilità e Super Sonic ci camminano sopra; Tails CPU non si brucia e torna in volo dal leader.
+- **Nastri trasportatori**: piattaforme solide dall'alto che trascinano chi ci sta sopra (verso e velocità configurabili).
+- **Getti di fiamma**: ciclo riposo → fumo di avviso → colonna di fuoco, con periodo, durata, altezza e sfasamento configurabili. Lo Scudo Fuoco rende immuni.
+
 ### Pinball Bonus Stage
 - Toccando uno **Starpost con ≥ 25 Ring** appare per alcuni secondi il cerchio di stelle: entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost), dove si guadagnano Ring e si può vincere uno **Scudo Elementale**.
 
@@ -75,15 +81,19 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **3 livelli di velocità progressiva (MACH 1 → 2 → 3)**, durata **38s**, obiettivo **35 Ring**, e **8 ondate coreografate** con muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)**.
 
 ### Level Editor Visuale Integrato (`F2`)
-- **4 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, S-Tube, bolle, **Bumper**, **Blocchi Spingibili**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, palme, colonne tempio, cascate, Spawn).
+- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno**, Animal Capsule, Cartello).
+- **Boss dall'Editor**: arena bloccata esatta di 1 schermata, linea di trigger, finale a scelta tra **cartello nascosto** e **Animal Capsule**, avviso se lo spawn cade nell'arena.
+- **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma); senza selezione mostra **nome del livello**, zona e **altezza della lava**.
 - **Guardia anti-interramento e smart floor-snap** con anteprima ghost sprite sotto il cursore.
-- **Template di partenza** per tutti e 4 gli Act ufficiali (incluso `RUINS 2` con Water Skimming e boss Poseidon).
-- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma (`EMERALD` / `RUINS`)**, **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**.
+- **Template di partenza** per tutti e 5 gli Act ufficiali (incluso `RUINS 2` con Water Skimming e boss Poseidon e `FOUNDRY` con lava e boss Inferno).
+- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma (`EMERALD` / `RUINS` / `FOUNDRY`)**, **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Lava ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**.
+- **Fino a 8 slot di salvataggio** in `localStorage` con miniatura del livello.
 - **Condivisione & Persistenza**: salvataggio locale, Export/Import `.sonic.json` (con compressione RLE del terreno) e pulsante **`🔗 LINK`** che comprime il livello in `#level=...` (`deflate-raw` + base64url) caricabile direttamente aprendo l'URL!
 
 ### Menu, Audio 16-bit & Extra
 - Intro cinematografica 16-bit + Title Screen con emblema alato pixel-art.
-- **Data Select a 5 slot** (`ACT 1`, `ACT 2`, `RUINS 1/2` — si alterna con `Tab`, `EDITOR/CUSTOM`, `OPTIONS`) con bacheca 7 Chaos Emerald e record migliori.
+- **Data Select a 5 slot** (`ACT 1`, `ACT 2`, `RUINS 1` / `RUINS 2` / `FOUNDRY` — si alterna con `Tab`, `EDITOR/CUSTOM`, `OPTIONS`) con bacheca 7 Chaos Emerald e record migliori.
+- **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco di tutti gli Act ufficiali con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad, Salto e Pausa traslucidi, mostrati solo sui dispositivi touch.
@@ -100,7 +110,8 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
 | Pausa / Conferma Menu | `Esc` / `P` / `Enter` | Start |
-| Alterna RUINS 1 / RUINS 2 (Data Select) | `Tab` | — |
+| Level Select (Title, Data Select, Pausa) | `L` | Select / Back |
+| Alterna RUINS 1 / RUINS 2 / FOUNDRY (Data Select) | `Tab` | — |
 | Respawn rapido | `R` | — |
 | Toggle Debug SPG (sensori, hitbox, stato) | `F1` | — |
 | Apri / Chiudi Level Editor | `F2` | — |
@@ -131,19 +142,29 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │   │   ├── levelEmeraldCoastAct2.ts  # Zone 1 Act 2 (Tramonto + Laguna)
 │   │   │   ├── levelHydroRuins.ts        # Zone 2 Act 1 Hydro Ruins (Tempio Sommerso)
 │   │   │   ├── levelHydroRuinsAct2.ts    # Zone 2 Act 2 (Water Skimming + Boss Poseidon)
+│   │   │   ├── levelVolcanoFoundry.ts    # Zone 3 Act 1 Volcano Foundry (Lava + Boss Inferno)
+│   │   │   ├── stages.ts                 # Registro degli Act (Level Select) + partenza davanti al boss
+│   │   │   ├── biome.ts                  # Elenco biomi (emerald / ruins / foundry)
 │   │   │   ├── specialStage.ts           # Special Stage pseudo-3D ("Emerald Rush")
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
 │   │   │   ├── editor.ts                 # Level Editor visuale completo
+│   │   │   ├── editorOps.ts              # Boss/Capsule, selezione e Inspector (logica pura, testata)
+│   │   │   ├── levelSlots.ts             # Slot di salvataggio multipli con miniatura
 │   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE
 │   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
 │   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch
 │   │   │   └── input.ts                  # Tastiera + Gamepad API + controlli Touch
 │   │   └── gfx/
-│   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json
-│   │       └── renderer.ts     # Renderer 16-bit pixel-art (Emerald & Hydro Ruins, HUD, Intro)
+│   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati
+│   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
+│   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry
+│   │       └── renderer.ts     # Renderer 16-bit pixel-art (3 biomi, lava, HUD, Intro)
 │   └── tests/
-│       └── physics.test.ts     # 32 test unitari e di integrazione (Vitest)
+│       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick (32 test)
+│       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
+│       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
+│       └── stages.test.ts         # Level Select, partenza dal boss, Super Sonic e Tails (8 test)
 ├── assets/
 │   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, biomi, boss, UI)
 │   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (WAV/OGG)
@@ -156,5 +177,5 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 
 ## Note sugli Asset e Licenza
 
-- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm.wav`).
+- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm.wav`). Texture e sprite di Volcano Foundry sono generati in codice (`web/src/gfx/foundryArt.ts`).
 - Questo progetto è un fan-engine / prototipo educativo non commerciale; Sonic the Hedgehog e i relativi personaggi appartengono a SEGA.
