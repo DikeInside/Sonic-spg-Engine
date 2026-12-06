@@ -6,8 +6,9 @@ import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from './levelHydroRuins';
 import { buildHydroRuinsAct2 } from './levelHydroRuinsAct2';
 import { buildVolcanoFoundryAct1 } from './levelVolcanoFoundry';
+import { buildVolcanoFoundryAct2 } from './levelVolcanoFoundryAct2';
 
-export type BuiltInStageId = 'act1' | 'act2' | 'ruins' | 'ruins2' | 'foundry';
+export type BuiltInStageId = 'act1' | 'act2' | 'ruins' | 'ruins2' | 'foundry' | 'foundry2';
 
 export interface StageInfo {
   id: BuiltInStageId;
@@ -29,7 +30,21 @@ export const STAGES: readonly StageInfo[] = [
   { id: 'ruins', zone: 'HYDRO RUINS', zoneNumber: 2, act: 1, biome: 'ruins', boss: 'EGGMOBILE HYDRO-MK.II', build: buildHydroRuinsAct1 },
   { id: 'ruins2', zone: 'HYDRO RUINS', zoneNumber: 2, act: 2, biome: 'ruins', boss: 'EGGMOBILE POSEIDON', build: buildHydroRuinsAct2 },
   { id: 'foundry', zone: 'VOLCANO FOUNDRY', zoneNumber: 3, act: 1, biome: 'foundry', boss: 'EGGMOBILE INFERNO', build: buildVolcanoFoundryAct1 },
+  { id: 'foundry2', zone: 'VOLCANO FOUNDRY', zoneNumber: 3, act: 2, biome: 'foundry', boss: 'EGGMOBILE VULCAN', build: buildVolcanoFoundryAct2 },
 ];
+
+/**
+ * Campaign flow after an act's tally: a seamless run into the zone's Act 2,
+ * a fade into the next zone, or the ending after the last act.
+ */
+export type NextStep = { kind: 'seamless' | 'fade'; stage: BuiltInStageId } | { kind: 'ending' };
+
+export function nextCampaignStep(id: BuiltInStageId): NextStep {
+  const i = STAGES.findIndex((s) => s.id === id);
+  const next = i >= 0 ? STAGES[i + 1] : undefined;
+  if (!next) return { kind: 'ending' };
+  return { kind: next.zoneNumber === STAGES[i].zoneNumber ? 'seamless' : 'fade', stage: next.id };
+}
 
 export function stageInfo(id: BuiltInStageId): StageInfo {
   return STAGES.find((s) => s.id === id) ?? STAGES[0];

@@ -31,7 +31,7 @@ Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (32 test)
 
 ## Milestone 3 — Level Editor v3 ("Sonic Studio") & Zone 3 *(Completata — 05/12/2026)*
 
-Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (66 test in totale).
+Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (66 test alla chiusura della milestone).
 
 ### Level Editor v3
 - Piazzamento e configurazione **Boss** (Eggmobile Wrecker, Giganorbi, Eggmobile Poseidon, Eggmobile Inferno: tipo, HP, nome, arena bloccata di 1 schermata, trigger) e **Animal Capsule** direttamente dall'Editor, con finale a scelta tra cartello nascosto e capsule.
@@ -48,6 +48,19 @@ Tutte le voci qui sotto sono implementate e coperte dalla suite Vitest (66 test 
 - **Level Select** (`L` da Title, Data Select e Pausa; Select del gamepad) generato dal registro `stages.ts`: tutti gli Act, Special Stage e Bonus Stage, scelta del personaggio.
 - Partenza **`ARENA BOSS`** davanti al boss di ogni Act (vale anche per respawn e `RESTART ACT`) e modalità **`SUPER TEST`** (7 smeraldi + 50 Ring, non salvata).
 - Correzione: Tails CPU non afferra più Super Sonic durante la trasformazione o in volo.
+
+---
+
+## Milestone 3.1 — Volcano Foundry Act 2 *(Completata — 06/12/2026)*
+
+Implementata e coperta dalla suite Vitest (83 test in totale, di cui 15 dedicati all'Act 2).
+
+- **Volcano Foundry Act 2** (360 tile, "il cuore della fornace"): caverna di magma con soffitto di stalattiti, ponte a nastro, corridoio di getti di fiamma, 2 loop 360°, fossa di piattaforme mobili con passerella alta, Giant Ring su una sporgenza segreta.
+- Nuovo gimmick **"LA LAVA SALE!"**: pozzo di fuga in cui la lava risale (tremore + avviso a schermo) mentre si scalano 7 sporgenze; si ferma sotto le ultime due e ridiscende quando si raggiunge l'uscita. Si azzera al respawn, si cavalca con lo Scudo Fuoco, è salvato in `SonicLevelJSON` e regolabile dall'Inspector (tetto e velocità).
+- Nuovo Boss finale **EGGMOBILE VULCAN** (8 HP): maglio a pressa con mira segnalata, schiacciamento, 2 onde d'urto di fuoco, finestra d'attacco mentre è incastrato a terra; in Fase 2 colpi più rapidi e massi dal soffitto.
+- Campagna: Volcano Foundry Act 1 → Act 2 senza dissolvenza → Finale. La sequenza ora deriva dal registro `stages.ts` (`nextCampaignStep`), quindi le Zone future si concatenano da sole.
+- Level Select, card `FOUNDRY 2` nel Data Select, template `FOUNDRY 2` e strumento `Vulcan` nell'Editor.
+- Obiettivo della campagna: **8 Zone**, ognuna con un bioma proprio (3 su 8 completate).
 
 ---
 

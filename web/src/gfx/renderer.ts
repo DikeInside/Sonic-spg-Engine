@@ -14,12 +14,16 @@ import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
 import { LEVEL_SELECT_ROWS, StageInfo } from '../game/stages';
 import {
+  BossObj,
   FLAME_JET_WARNING_FRAMES,
   INFERNO_FLAME_OFFSET_Y,
   INFERNO_FLAME_REACH,
   LevelObjects,
   MonitorKind,
   Particle,
+  VULCAN_HEAD_BOTTOM,
+  VULCAN_HEAD_TOP,
+  VULCAN_HEAD_W,
   flameJetHeight,
   flameJetPhase,
 } from '../game/objects';
@@ -96,11 +100,12 @@ export interface SelectScreenState {
     ruins?: StageRecord;
     ruins2?: StageRecord;
     foundry?: StageRecord;
+    foundry2?: StageRecord;
   };
 }
 
-export type ZonePick = 'ruins' | 'ruins2' | 'foundry';
-export const ZONE_PICK_ORDER: readonly ZonePick[] = ['ruins', 'ruins2', 'foundry'];
+export type ZonePick = 'ruins' | 'ruins2' | 'foundry' | 'foundry2';
+export const ZONE_PICK_ORDER: readonly ZonePick[] = ['ruins', 'ruins2', 'foundry', 'foundry2'];
 
 export interface LevelSelectState {
   /** Row index into LEVEL_SELECT_ROWS. */
@@ -503,13 +508,15 @@ export class PixelRenderer {
       { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820', record: state.records.act2, isStage: true },
       state.zonePick === 'foundry'
         ? { title: 'FOUNDRY', sub: 'ZONE 3 LAVA', accent: '#e85010', record: state.records.foundry, isStage: true }
-        : {
-            title: state.zonePick === 'ruins2' ? 'RUINS 2' : 'RUINS 1',
-            sub: state.zonePick === 'ruins2' ? 'SKIM+LASER' : 'ZONE 2 H2O',
-            accent: state.zonePick === 'ruins2' ? '#18a8b8' : '#8040e8',
-            record: state.zonePick === 'ruins2' ? state.records.ruins2 : state.records.ruins,
-            isStage: true,
-          },
+        : state.zonePick === 'foundry2'
+          ? { title: 'FOUNDRY 2', sub: 'LAVA RISE', accent: '#c02840', record: state.records.foundry2, isStage: true }
+          : {
+              title: state.zonePick === 'ruins2' ? 'RUINS 2' : 'RUINS 1',
+              sub: state.zonePick === 'ruins2' ? 'SKIM+LASER' : 'ZONE 2 H2O',
+              accent: state.zonePick === 'ruins2' ? '#18a8b8' : '#8040e8',
+              record: state.zonePick === 'ruins2' ? state.records.ruins2 : state.records.ruins,
+              isStage: true,
+            },
       {
         title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
         sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
@@ -621,6 +628,8 @@ export class PixelRenderer {
           ctx.fillStyle = '#ffd860';
           ctx.fillRect(winX + ((tick >> 2) % 20), winY + 44, 6, 1);
           ctx.fillRect(winX + 30 + ((tick >> 3) % 16), winY + 48, 5, 1);
+        } else if (state.zonePick === 'foundry2') {
+          this.drawLavaShaftPreview(ctx, winX, winY, winW, winH, tick);
         } else if (state.zonePick === 'ruins2') {
           ctx.fillStyle = '#0e3268';
           ctx.fillRect(winX, winY, winW, 24);
@@ -1043,6 +1052,60 @@ export class PixelRenderer {
     ctx.textAlign = 'left';
   }
 
+  /** Volcano Foundry Act 2 thumbnail: escape shaft with ledges and the lava climbing it. */
+  private drawLavaShaftPreview(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, tick: number): void {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    const cave = ctx.createLinearGradient(0, y, 0, y + h);
+    cave.addColorStop(0, '#12060a');
+    cave.addColorStop(1, '#5a140c');
+    ctx.fillStyle = cave;
+    ctx.fillRect(x, y, w, h);
+    const wallW = Math.max(8, Math.floor(w * 0.2));
+    ctx.fillStyle = '#2c1a1e';
+    ctx.fillRect(x, y, wallW, h);
+    ctx.fillRect(x + w - wallW, y + 8, wallW, h - 8);
+    ctx.fillStyle = '#8c92a4';
+    ctx.fillRect(x + w - wallW, y + 8, wallW, 2);
+    // Alternating one-way ledges
+    const innerX0 = x + wallW;
+    const innerW = w - wallW * 2;
+    for (let i = 0; i < 4; i++) {
+      const ly = y + h - 10 - i * Math.floor((h - 14) / 4);
+      const lx = i % 2 === 0 ? innerX0 + innerW - Math.floor(innerW * 0.45) : innerX0;
+      ctx.fillStyle = '#8c92a4';
+      ctx.fillRect(lx, ly, Math.floor(innerW * 0.45), 2);
+      ctx.fillStyle = '#f0b818';
+      ctx.fillRect(lx, ly + 2, Math.floor(innerW * 0.45), 1);
+    }
+    // Lava climbing and sinking back in a loop
+    const cycle = (tick % 240) / 240;
+    const rise = cycle < 0.75 ? cycle / 0.75 : 1 - (cycle - 0.75) / 0.25;
+    const lavaY = Math.round(y + h - 4 - rise * (h * 0.55));
+    ctx.fillStyle = '#e8400c';
+    ctx.fillRect(x, lavaY, w, y + h - lavaY);
+    ctx.fillStyle = '#ffc838';
+    ctx.fillRect(x, lavaY, w, 2);
+    ctx.fillStyle = '#fff0a0';
+    for (let gx = x + ((tick >> 1) % 12); gx < x + w; gx += 12) ctx.fillRect(gx, lavaY, 4, 1);
+    // Blinking "up" arrow
+    if (Math.floor(tick / 12) % 2 === 0) {
+      const ax = x + Math.floor(w / 2);
+      const ay = y + 10;
+      ctx.fillStyle = '#ffd820';
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax - 6, ay + 7);
+      ctx.lineTo(ax + 6, ay + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(ax - 2, ay + 7, 4, 6);
+    }
+    ctx.restore();
+  }
+
   private drawLevelSelectPreview(
     ctx: CanvasRenderingContext2D,
     stage: StageInfo | null,
@@ -1083,7 +1146,10 @@ export class PixelRenderer {
       return;
     }
 
-    if (stage.biome === 'foundry') {
+    if (stage.biome === 'foundry' && stage.act === 2) {
+      this.drawLavaShaftPreview(ctx, x, y, w, h, tick);
+      return;
+    } else if (stage.biome === 'foundry') {
       const sky = ctx.createLinearGradient(0, y, 0, y + 32);
       sky.addColorStop(0, '#1a060a');
       sky.addColorStop(1, '#a02a0c');
@@ -1260,6 +1326,9 @@ export class PixelRenderer {
       this.renderWater(ctx, waterLevelY, camX, camY, tick, theme, biome);
     }
 
+    // 6a2. Volcano Foundry Act 2: lava risen above its resting level floods over the terrain
+    this.renderRisenLava(ctx, objects, camX, camY, tick);
+
     // 6b. Dead Player always renders ON TOP of everything
     if (player.dead) {
       this.renderPlayer(ctx, player, anim, camX, camY, tick);
@@ -1289,6 +1358,7 @@ export class PixelRenderer {
 
     // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP)
     this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects);
+    this.renderLavaWarning(ctx, objects, tick);
 
     // 9. Sonic 3 Zone Title Card (seamless Act 1 -> Act 2 skips dark fade!)
     if (titleCardTimer > 0) {
@@ -1368,6 +1438,152 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_water', waveFrame, x, sy);
       }
     }
+    ctx.restore();
+  }
+
+  /**
+   * Rising lava drawn again in front of the terrain: submerged floors and ledges glow through it.
+   * Fades in over the first tiles so the resting lava keeps its usual look (behind the pit walls).
+   */
+  private renderRisenLava(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
+    const lr = objects.lavaRise;
+    const lavaY = objects.lavaLevelY;
+    if (!lr || lavaY === null || lavaY >= lr.baseY) return;
+    const alpha = Math.min(0.8, (lr.baseY - lavaY) / 48);
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    this.renderLava(ctx, lavaY, camX, camY, tick);
+    ctx.restore();
+  }
+
+  /** Blinking "LA LAVA SALE!" banner while the ground rumbles and the lava climbs. */
+  private renderLavaWarning(ctx: CanvasRenderingContext2D, objects: LevelObjects, tick: number): void {
+    const st = objects.lavaRise?.state;
+    if (st !== 'rumble' && st !== 'rising') return;
+    if (st === 'rising' && Math.floor(tick / 14) % 2 === 1) return;
+    const text = '! LA LAVA SALE !';
+    const cx = SCREEN_WIDTH / 2;
+    const y = 58;
+    ctx.save();
+    ctx.font = 'bold 11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    const w = Math.ceil(ctx.measureText(text).width) + 16;
+    ctx.fillStyle = 'rgba(40, 4, 4, 0.78)';
+    ctx.fillRect(cx - w / 2, y - 11, w, 16);
+    ctx.fillStyle = st === 'rumble' && tick % 8 < 4 ? '#ffd820' : '#ff5010';
+    ctx.fillRect(cx - w / 2, y - 11, w, 2);
+    ctx.fillRect(cx - w / 2, y + 3, w, 2);
+    ctx.fillStyle = '#000000';
+    ctx.fillText(text, cx + 1, y + 1);
+    ctx.fillStyle = st === 'rumble' && tick % 8 < 4 ? '#ffffff' : '#ffd860';
+    ctx.fillText(text, cx, y);
+    ctx.restore();
+  }
+
+  /**
+   * EGGMOBILE VULCAN: steel Eggmobile with a twin-piston forge hammer. While aiming, a blinking
+   * marker shows where the hammer will land; the striking face glows hot after the slam.
+   */
+  private drawVulcanBoss(
+    ctx: CanvasRenderingContext2D,
+    b: BossObj,
+    bx: number,
+    by: number,
+    camX: number,
+    camY: number,
+    tick: number
+  ): void {
+    const hState = b.hammerState ?? 'patrol';
+    const active = b.state === 'active';
+    const floorSy = Math.floor(b.homeY + 112 - camY);
+    const halfW = VULCAN_HEAD_W / 2;
+
+    // Aim telegraph: landing marker + falling arrows
+    if (active && hState === 'aim') {
+      const tx = Math.floor((b.hammerX ?? b.x) - camX);
+      const blink = tick % 6 < 3;
+      ctx.fillStyle = blink ? 'rgba(255, 56, 32, 0.55)' : 'rgba(255, 200, 56, 0.45)';
+      ctx.fillRect(tx - halfW, floorSy - 3, VULCAN_HEAD_W, 3);
+      ctx.fillStyle = blink ? '#ff3820' : '#ffd860';
+      ctx.fillRect(tx - halfW - 2, floorSy - 9, 2, 9);
+      ctx.fillRect(tx + halfW, floorSy - 9, 2, 9);
+      for (let k = 0; k < 2; k++) {
+        const ay = floorSy - 30 + k * 9 + ((tick >> 1) % 4);
+        ctx.beginPath();
+        ctx.moveTo(tx - 5, ay);
+        ctx.lineTo(tx + 5, ay);
+        ctx.lineTo(tx, ay + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Twin pistons
+    const headTop = by + VULCAN_HEAD_TOP;
+    const headBot = by + VULCAN_HEAD_BOTTOM;
+    const rodTop = by + 14;
+    ctx.fillStyle = '#3c404c';
+    ctx.fillRect(bx - 12, rodTop, 6, headTop - rodTop);
+    ctx.fillRect(bx + 6, rodTop, 6, headTop - rodTop);
+    ctx.fillStyle = '#b4bccc';
+    ctx.fillRect(bx - 11, rodTop, 2, headTop - rodTop);
+    ctx.fillRect(bx + 7, rodTop, 2, headTop - rodTop);
+
+    // Hammer head: steel block, hazard band, hot striking face
+    const hl = bx - halfW;
+    ctx.fillStyle = '#1c1e26';
+    ctx.fillRect(hl, headTop, VULCAN_HEAD_W, headBot - headTop);
+    ctx.fillStyle = '#6a7084';
+    ctx.fillRect(hl + 1, headTop + 1, VULCAN_HEAD_W - 2, 4);
+    ctx.fillStyle = '#3c404c';
+    ctx.fillRect(hl + 1, headTop + 5, VULCAN_HEAD_W - 2, 11);
+    for (let sx = 0; sx < VULCAN_HEAD_W - 2; sx += 6) {
+      ctx.fillStyle = '#f0b818';
+      ctx.fillRect(hl + 1 + sx, headTop + 16, 3, 4);
+      ctx.fillStyle = '#1c1a1e';
+      ctx.fillRect(hl + 4 + sx, headTop + 16, 3, 4);
+    }
+    ctx.fillStyle = '#c8ccd8';
+    ctx.fillRect(hl + 4, headTop + 8, 2, 2);
+    ctx.fillRect(hl + VULCAN_HEAD_W - 6, headTop + 8, 2, 2);
+    const heat =
+      active && hState === 'aim'
+        ? tick % 4 < 2
+          ? '#fff0a0'
+          : '#ff7a14'
+        : active && (hState === 'slam' || hState === 'stuck')
+          ? '#ff5010'
+          : '#7a2410';
+    ctx.fillStyle = heat;
+    ctx.fillRect(hl + 1, headBot - 5, VULCAN_HEAD_W - 2, 4);
+
+    // Steam venting while the hammer is wedged in the floor
+    if (active && hState === 'stuck') {
+      for (let k = 0; k < 3; k++) {
+        const t = ((tick + k * 9) % 27) / 27;
+        const side = k % 2 === 0 ? -1 : 1;
+        ctx.fillStyle = `rgba(220, 220, 228, ${0.6 * (1 - t)})`;
+        const r = 2 + Math.round(t * 4);
+        ctx.fillRect(bx + side * (halfW + 2 + t * 6) - r, headTop + 6 - t * 20 - r, r * 2, r * 2);
+      }
+    }
+
+    // Rear thruster
+    const flip: 1 | -1 = b.facing === 1 ? -1 : 1;
+    const flameLen = (Math.floor(tick / 3) % 2 === 0 ? 12 : 7) + (b.enraged ? 6 : 0);
+    const exhaustX = bx + flip * 38;
+    ctx.fillStyle = b.enraged ? '#ff3810' : '#ff9018';
+    ctx.fillRect(flip > 0 ? exhaustX : exhaustX - flameLen, by + 6, flameLen, 6);
+    ctx.fillStyle = '#fff080';
+    ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
+
+    const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+    const eggFrame =
+      b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : hState === 'slam' || hState === 'stuck' ? 1 : 0;
+    ctx.save();
+    ctx.filter = hitFlash ? 'brightness(3.5) contrast(0.5)' : 'grayscale(0.5) brightness(0.92)';
+    this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
     ctx.restore();
   }
 
@@ -1556,25 +1772,59 @@ export class PixelRenderer {
 
     // Zone 3: Volcano Foundry (furnace sky, erupting volcanoes, factory skyline, lava lake)
     if (biome === 'foundry') {
-      const drawBand = (spriteName: string, y: number, speed: number) => {
+      // Act 2 ("sunset" theme) is the furnace heart: a cavern under the crater instead of open sky
+      const cavern = theme === 'sunset';
+      const drawBand = (spriteName: string, y: number, speed: number, filter?: string) => {
         const spr = this.atlas.get(spriteName);
         if (!spr) return;
         const offset = ((Math.floor(camX * speed) % spr.width) + spr.width) % spr.width;
+        if (filter) {
+          ctx.save();
+          ctx.filter = filter;
+        }
         for (let x = -offset; x < SCREEN_WIDTH; x += spr.width) {
           ctx.drawImage(spr.img, x, y);
         }
+        if (filter) ctx.restore();
       };
       const sky = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
-      sky.addColorStop(0, '#0c0408');
-      sky.addColorStop(0.32, '#2a080c');
-      sky.addColorStop(0.58, theme === 'sunset' ? '#8a1c0c' : '#6a160c');
-      sky.addColorStop(0.8, '#b0300c');
+      sky.addColorStop(0, cavern ? '#06020a' : '#0c0408');
+      sky.addColorStop(0.32, cavern ? '#1a0608' : '#2a080c');
+      sky.addColorStop(0.58, cavern ? '#5a1008' : '#6a160c');
+      sky.addColorStop(0.8, cavern ? '#a02a0a' : '#b0300c');
       sky.addColorStop(1, '#3a0a08');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 
-      // Drifting ash clouds
-      for (let band = 0; band < 2; band++) {
+      if (cavern) {
+        // Jagged cave ceiling with stalactites and glowing magma veins
+        const cell = 22;
+        const shift = Math.floor(camX * 0.1);
+        const first = Math.floor(shift / cell) - 1;
+        for (let c = first; c < first + Math.ceil(SCREEN_WIDTH / cell) + 3; c++) {
+          const hash = ((c * 2654435761) >>> 0) % 1000;
+          const x = c * cell - shift;
+          const drop = 18 + (hash % 34) + startY;
+          ctx.fillStyle = '#14060a';
+          ctx.beginPath();
+          ctx.moveTo(x - 4, 0);
+          ctx.lineTo(x + cell + 4, 0);
+          ctx.lineTo(x + cell * 0.62, drop * 0.55);
+          ctx.lineTo(x + cell * 0.5, drop);
+          ctx.lineTo(x + cell * 0.36, drop * 0.6);
+          ctx.closePath();
+          ctx.fill();
+          if (hash % 3 === 0) {
+            ctx.fillStyle = Math.floor(tick / 18 + c) % 3 === 0 ? '#ff8c18' : '#c02808';
+            ctx.fillRect(Math.round(x + cell * 0.48), Math.round(drop * 0.3), 1, Math.round(drop * 0.55));
+          }
+        }
+        ctx.fillStyle = '#14060a';
+        ctx.fillRect(0, 0, SCREEN_WIDTH, 6 + startY);
+      }
+
+      // Drifting ash clouds (open crater sky only)
+      for (let band = 0; band < (cavern ? 0 : 2); band++) {
         const spacing = 170 - band * 40;
         const shift = Math.floor(camX * (0.02 + band * 0.02) + tick * (0.08 + band * 0.05));
         const off = ((shift % spacing) + spacing) % spacing;
@@ -1590,7 +1840,7 @@ export class PixelRenderer {
         }
       }
 
-      drawBand('bg_foundry_far', startY + 40, 0.05);
+      drawBand('bg_foundry_far', startY + 40, 0.05, cavern ? 'brightness(0.7) saturate(1.3)' : undefined);
 
       // Embers floating up from the furnaces
       for (let i = 0; i < 16; i++) {
@@ -2452,7 +2702,15 @@ export class PixelRenderer {
     for (const pr of objects.projectiles) {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
-      if (pr.magmaBomb) {
+      if (pr.debris) {
+        // Ceiling rock: dark basalt with a glowing crack, dust trail
+        ctx.fillStyle = 'rgba(90, 60, 56, 0.5)';
+        ctx.fillRect(sx - 2, sy - 13, 4, 4);
+        ctx.save();
+        ctx.filter = 'grayscale(0.7) brightness(0.75)';
+        this.atlas.draw(ctx, 'spr_magma_bomb', 0, sx, sy, 1, tick * 0.08);
+        ctx.restore();
+      } else if (pr.magmaBomb) {
         // Smoke trail + tumbling molten rock
         ctx.fillStyle = 'rgba(70, 40, 40, 0.5)';
         ctx.fillRect(sx - 3, sy - 14, 6, 5);
@@ -2487,7 +2745,9 @@ export class PixelRenderer {
       const bx = Math.floor(b.x - camX);
       const by = Math.floor(b.y - camY);
 
-      if (b.kind === 'eggmobile_flame') {
+      if (b.kind === 'eggmobile_hammer') {
+        this.drawVulcanBoss(ctx, b, bx, by, camX, camY, tick);
+      } else if (b.kind === 'eggmobile_flame') {
         // EGGMOBILE INFERNO: Volcano Foundry magma bomber + flamethrower
         const flip: 1 | -1 = b.facing === 1 ? -1 : 1;
         const dir = b.facing ?? -1;

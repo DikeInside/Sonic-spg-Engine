@@ -4,17 +4,26 @@ import { Player } from '../src/engine/player';
 import { TailsSidekick } from '../src/engine/sidekick';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
-import { LEVEL_SELECT_ROWS, STAGES, bossStartPoint, buildStage, moveSpawnToBoss } from '../src/game/stages';
+import { LEVEL_SELECT_ROWS, STAGES, bossStartPoint, buildStage, moveSpawnToBoss, nextCampaignStep } from '../src/game/stages';
 
 const IDLE = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
 const RIGHT = { ...IDLE, right: true };
 
 describe('Level Select — stage registry', () => {
   it('lists every built-in act once, in campaign order, followed by the extra rows', () => {
-    expect(STAGES.map((s) => s.id)).toEqual(['act1', 'act2', 'ruins', 'ruins2', 'foundry']);
+    expect(STAGES.map((s) => s.id)).toEqual(['act1', 'act2', 'ruins', 'ruins2', 'foundry', 'foundry2']);
     const stageRows = LEVEL_SELECT_ROWS.filter((r) => r.kind === 'stage');
     expect(stageRows.length).toBe(STAGES.length);
     expect(LEVEL_SELECT_ROWS.slice(STAGES.length).map((r) => r.kind)).toEqual(['special', 'bonus', 'hero', 'start', 'super']);
+  });
+
+  it('chains the campaign: seamless into each Act 2, fade into a new zone, ending after Foundry Act 2', () => {
+    expect(nextCampaignStep('act1')).toEqual({ kind: 'seamless', stage: 'act2' });
+    expect(nextCampaignStep('act2')).toEqual({ kind: 'fade', stage: 'ruins' });
+    expect(nextCampaignStep('ruins')).toEqual({ kind: 'seamless', stage: 'ruins2' });
+    expect(nextCampaignStep('ruins2')).toEqual({ kind: 'fade', stage: 'foundry' });
+    expect(nextCampaignStep('foundry')).toEqual({ kind: 'seamless', stage: 'foundry2' });
+    expect(nextCampaignStep('foundry2')).toEqual({ kind: 'ending' });
   });
 
   it('builds each stage with the zone, act and boss the menu shows', () => {

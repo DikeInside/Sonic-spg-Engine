@@ -180,7 +180,31 @@ export interface ProjectileObj {
   plasmaBolt?: boolean;
   /** Volcano Foundry: falling magma rock that splits into two bouncing fireballs on impact. */
   magmaBomb?: boolean;
+  /** Volcano Foundry Act 2: rock shaken loose from the ceiling; shatters on the floor. */
+  debris?: boolean;
 }
+
+/**
+ * Volcano Foundry Act 2 "LA LAVA SALE!": once the hero passes `triggerX` the ground rumbles,
+ * then the act's lava surface climbs towards `topY`; past `stopX` (the shaft exit) it sinks back.
+ */
+export interface LavaRiseObj {
+  triggerX: number;
+  stopX: number;
+  /** Resting lava surface (the act's normal lava level). */
+  baseY: number;
+  /** Highest surface the lava reaches. */
+  topY: number;
+  /** Rising speed in px per frame. */
+  speed: number;
+  /** Warning rumble before the lava starts moving. */
+  rumbleFrames: number;
+  state: 'idle' | 'rumble' | 'rising' | 'sinking' | 'done';
+  timer: number;
+}
+
+/** Sinking speed once the hero has escaped the shaft (px per frame). */
+export const LAVA_SINK_SPEED = 2;
 
 /** Volcano Foundry conveyor belt: one-way solid top that carries whoever stands on it. */
 export interface ConveyorObj {
@@ -222,9 +246,19 @@ export function flameJetHeight(fj: FlameJetObj): number {
 export const INFERNO_FLAME_REACH = 108;
 export const INFERNO_FLAME_OFFSET_Y = 12;
 
+/** Boss "EGGMOBILE VULCAN" forge hammer geometry (relative to the hull centre). */
+export const VULCAN_HEAD_W = 44;
+export const VULCAN_HEAD_TOP = 34;
+export const VULCAN_HEAD_BOTTOM = 60;
+/** Hull hit box half-size (wide and flat, so standing next to the wedged hammer is safe). */
+export const VULCAN_HULL_HALF_W = 30;
+export const VULCAN_HULL_HALF_H = 20;
+export const VULCAN_AIM_FRAMES = 46;
+export const VULCAN_AIM_FRAMES_ENRAGED = 30;
+
 export interface BossObj {
   name: string;
-  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame';
+  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer';
   x: number;
   y: number;
   homeX: number;
@@ -246,6 +280,11 @@ export interface BossObj {
   flameState?: 'patrol' | 'charge' | 'blast';
   flameTimer?: number;
   bombCount?: number;
+  /** EGGMOBILE VULCAN: patrol → aim (telegraph) → slam → stuck in the floor → rise. */
+  hammerState?: 'patrol' | 'aim' | 'slam' | 'stuck' | 'rise';
+  hammerTimer?: number;
+  /** X where the hammer is going to land (shown on the floor while aiming). */
+  hammerX?: number;
   facing?: 1 | -1;
   enraged?: boolean;
   phase: number;
@@ -335,7 +374,9 @@ export type ObjectEvent =
   | 'shield_flame'
   | 'shield_bubble'
   | 'shield_lightning'
-  | 'flame_jet';
+  | 'flame_jet'
+  | 'lava_rumble'
+  | 'boss_slam';
 
 const COMBO_SCORES = [100, 200, 500, 1000];
 
@@ -362,6 +403,8 @@ export class LevelObjects {
   flameJets: FlameJetObj[] = [];
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
   lavaLevelY: number | null = null;
+  /** Volcano Foundry Act 2 rising-lava escape (moves `lavaLevelY`); null = static lava. */
+  lavaRise: LavaRiseObj | null = null;
   enemies: EnemyObj[] = [];
   projectiles: ProjectileObj[] = [];
   critters: CritterObj[] = [];
@@ -388,6 +431,82 @@ export class LevelObjects {
 
   addFlameJet(x: number, floorY: number, period = 150, activeFrames = 54, height = 80, timer = 0): void {
     this.flameJets.push({ x, y: floorY, period, activeFrames, height, timer });
+  }
+
+  /** Rising lava between `triggerX` and `stopX`; the act's current lava level becomes its resting level. */
+  setLavaRise(triggerX: number, stopX: number, topY: number, speed = 0.6, rumbleFrames = 70): void {
+    if (this.lavaLevelY === null) return;
+    this.lavaRise = {
+      triggerX,
+      stopX,
+      baseY: this.lavaLevelY,
+      topY,
+      speed,
+      rumbleFrames,
+      state: 'idle',
+      timer: 0,
+    };
+  }
+
+  /** Back to resting lava (respawn / restart): the escape can be retried from the start. */
+  resetLavaRise(): void {
+    const lr = this.lavaRise;
+    if (!lr) return;
+    lr.state = 'idle';
+    lr.timer = 0;
+    if (this.lavaLevelY !== null) this.lavaLevelY = lr.baseY;
+  }
+
+  private updateLavaRise(player: Player): void {
+    const lr = this.lavaRise;
+    if (!lr || this.lavaLevelY === null) return;
+    const escaped = !player.dead && player.x >= lr.stopX;
+    switch (lr.state) {
+      case 'idle':
+        if (!player.dead && player.x >= lr.triggerX) {
+          if (escaped) {
+            lr.state = 'done';
+          } else {
+            lr.state = 'rumble';
+            lr.timer = lr.rumbleFrames;
+            this.events.push('lava_rumble');
+          }
+        }
+        break;
+      case 'rumble':
+        lr.timer--;
+        if (escaped) lr.state = 'sinking';
+        else if (lr.timer <= 0) lr.state = 'rising';
+        break;
+      case 'rising':
+        this.lavaLevelY = Math.max(lr.topY, this.lavaLevelY - lr.speed);
+        if (escaped) lr.state = 'sinking';
+        break;
+      case 'sinking':
+        this.lavaLevelY = Math.min(lr.baseY, this.lavaLevelY + LAVA_SINK_SPEED);
+        if (this.lavaLevelY >= lr.baseY) lr.state = 'done';
+        break;
+      case 'done':
+        break;
+    }
+  }
+
+  /** Rock dust where a ceiling rock shatters. */
+  private shatterDebris(x: number, floorY: number): void {
+    for (let i = 0; i < 6; i++) {
+      this.particles.push({
+        x: x + (i - 2.5) * 3,
+        y: floorY - 4,
+        vx: (i - 2.5) * 0.6,
+        vy: -1.8 - (i % 3) * 0.5,
+        gravity: 0.15,
+        life: 24,
+        color: i % 2 === 0 ? '#5a3a34' : '#ff7a14',
+        size: 3,
+        kind: 'dot',
+      });
+    }
+    this.events.push('break_ledge');
   }
 
   /** Two bouncing fireballs + blast where a magma bomb lands. */
@@ -868,6 +987,7 @@ export class LevelObjects {
     }
 
     // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
+    this.updateLavaRise(player);
     if (this.lavaLevelY !== null) {
       const lavaY = this.lavaLevelY;
       const touchLava = (actor: Player, canBurn: boolean) => {
@@ -1775,6 +1895,14 @@ export class LevelObjects {
           continue;
         }
       }
+      if (pr.debris && pr.vy > 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + 7, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 0 && hit.distance >= -16) {
+          this.projectiles.splice(i, 1);
+          this.shatterDebris(pr.x, pr.y + 7 + hit.distance);
+          continue;
+        }
+      }
       pr.life--;
       if (pr.life <= 0) {
         this.projectiles.splice(i, 1);
@@ -1826,6 +1954,7 @@ export class LevelObjects {
       const isEggmobile = b.kind === 'eggmobile';
       const isPoseidon = b.kind === 'eggmobile_laser';
       const isInferno = b.kind === 'eggmobile_flame';
+      const isVulcan = b.kind === 'eggmobile_hammer';
       const chainLen = (b.chainLinks ?? 4) * 16;
 
       if (b.state === 'sleeping') {
@@ -1847,6 +1976,12 @@ export class LevelObjects {
             b.flameState = 'patrol';
             b.flameTimer = 0;
             b.bombCount = 0;
+          } else if (isVulcan) {
+            b.hammerState = 'patrol';
+            b.hammerTimer = 0;
+            b.hammerX = b.homeX;
+            b.phase = 0;
+            b.attackTimer = 0;
           }
           this.events.push('boss_start');
         }
@@ -1888,7 +2023,9 @@ export class LevelObjects {
           if (player.gsp > 0) player.gsp = 0;
         }
 
-        if (isInferno) {
+        if (isVulcan) {
+          this.updateVulcan(b, player, state);
+        } else if (isInferno) {
           // EGGMOBILE INFERNO: Volcano Foundry magma-bomber with a low-sweeping flamethrower!
           const enraged = b.hp <= Math.ceil(b.maxHp / 2);
           b.enraged = enraged;
@@ -2455,6 +2592,152 @@ export class LevelObjects {
       if (kind === 'flame') this.events.push('shield_flame');
       else if (kind === 'bubble') this.events.push('shield_bubble');
       else if (kind === 'lightning') this.events.push('shield_lightning');
+    }
+  }
+
+  /**
+   * EGGMOBILE VULCAN (Volcano Foundry Act 2): hovers over the arena, locks onto the hero (glowing
+   * hammer + floor marker), slams its forge hammer into the floor sending two shockwave fireballs
+   * along the ground, then stays wedged low for a moment: the best time to hit the hull.
+   * Phase 2 (≤ 50% HP): shorter aim, faster waves and two ceiling rocks shaken loose by each slam.
+   */
+  private updateVulcan(b: BossObj, player: Player, state: { rings: number; score: number }): void {
+    const enraged = b.hp <= Math.ceil(b.maxHp / 2);
+    b.enraged = enraged;
+    const floorY = b.homeY + 112;
+    const slamY = floorY - VULCAN_HEAD_BOTTOM;
+    const minX = b.arenaMinX + 40;
+    const maxX = b.arenaMaxX - 40;
+    const hState = b.hammerState ?? 'patrol';
+    const prevBx = b.x;
+
+    if (hState === 'patrol') {
+      b.phase += 0.024 * (enraged ? 1.4 : 1);
+      const targetX = b.homeX + Math.sin(b.phase) * 116;
+      const targetY = b.homeY + Math.sin(b.phase * 2) * 8;
+      b.x += (targetX - b.x) * 0.07;
+      b.y += (targetY - b.y) * 0.08;
+      b.attackTimer++;
+      if (b.attackTimer >= (enraged ? 64 : 96) && !player.dead) {
+        b.attackTimer = 0;
+        b.hammerState = 'aim';
+        b.hammerTimer = enraged ? VULCAN_AIM_FRAMES_ENRAGED : VULCAN_AIM_FRAMES;
+        b.hammerX = Math.max(minX, Math.min(maxX, player.x));
+      }
+    } else if (hState === 'aim') {
+      // Telegraph: glide over the marked spot and lift slightly while the hammer glows
+      b.hammerTimer = (b.hammerTimer ?? 1) - 1;
+      const aimX = b.hammerX ?? b.x;
+      b.x += (aimX - b.x) * 0.16;
+      b.y += (b.homeY - 8 - b.y) * 0.12;
+      if (b.hammerTimer <= 0) {
+        b.x = aimX;
+        b.hammerState = 'slam';
+        b.hammerTimer = 0;
+      }
+    } else if (hState === 'slam') {
+      b.hammerTimer = (b.hammerTimer ?? 0) + 1;
+      b.y = Math.min(slamY, b.y + Math.min(10, 2 + b.hammerTimer * 1.1));
+      // The falling hammer head crushes whoever is under it
+      if (!player.dead && player.instaShieldTimer === 0) {
+        const headTop = b.y + VULCAN_HEAD_TOP;
+        const headBottom = b.y + VULCAN_HEAD_BOTTOM;
+        if (
+          Math.abs(player.x - b.x) < VULCAN_HEAD_W / 2 + player.widthRadius - 2 &&
+          player.y + player.heightRadius > headTop &&
+          player.y - player.heightRadius < headBottom
+        ) {
+          this.damagePlayer(player, b.x, state, true);
+        }
+      }
+      if (b.y >= slamY) {
+        b.y = slamY;
+        b.hammerState = 'stuck';
+        b.hammerTimer = enraged ? 44 : 64;
+        const waveSpd = enraged ? 3.0 : 2.3;
+        for (const dir of [-1, 1]) {
+          this.projectiles.push({
+            x: b.x + dir * (VULCAN_HEAD_W / 2 + 4),
+            y: floorY - 8,
+            vx: dir * waveSpd,
+            vy: -2.0,
+            gravity: 0.14,
+            life: 120,
+            fireball: true,
+            bounceFloor: true,
+          });
+        }
+        if (enraged) {
+          for (const dir of [-1, 1]) {
+            this.projectiles.push({
+              x: Math.max(b.arenaMinX + 24, Math.min(b.arenaMaxX - 24, player.x + dir * 84)),
+              y: b.homeY - 84,
+              vx: 0,
+              vy: 0.5,
+              gravity: 0.16,
+              life: 180,
+              debris: true,
+            });
+          }
+        }
+        for (let i = 0; i < 6; i++) {
+          this.particles.push({
+            x: b.x + (i - 2.5) * 8,
+            y: floorY - 3,
+            vx: (i - 2.5) * 0.7,
+            vy: -1.2 - (i % 2) * 0.6,
+            gravity: 0.1,
+            life: 22,
+            color: i % 2 === 0 ? '#c8c0b8' : '#ffb030',
+            size: 3,
+            kind: 'dot',
+          });
+        }
+        this.events.push('boss_slam');
+      }
+    } else if (hState === 'stuck') {
+      b.hammerTimer = (b.hammerTimer ?? 1) - 1;
+      if (b.hammerTimer <= 0) b.hammerState = 'rise';
+    } else {
+      b.y += (b.homeY - b.y) * 0.09;
+      if (Math.abs(b.y - b.homeY) < 2) {
+        b.y = b.homeY;
+        b.hammerState = 'patrol';
+        b.attackTimer = 0;
+        // Resume the patrol sweep from where the slam left the hull (no sudden swoop)
+        b.phase = Math.asin(Math.max(-1, Math.min(1, (b.x - b.homeX) / 116)));
+      }
+    }
+
+    if (Math.abs(b.x - prevBx) > 0.15) b.facing = b.x > prevBx ? 1 : -1;
+
+    if (player.dead) return;
+    const dx = player.x - b.x;
+    const dy = player.y - b.y;
+    const extra = player.instaShieldTimer > 0 ? 10 : 0;
+    if (
+      Math.abs(dx) < VULCAN_HULL_HALF_W + player.widthRadius + extra &&
+      Math.abs(dy) < VULCAN_HULL_HALF_H + player.heightRadius + extra
+    ) {
+      if (player.isAttacking && b.hurtTimer === 0) {
+        b.hp--;
+        b.hurtTimer = 34;
+        player.gliding = false;
+        player.glideSliding = false;
+        player.xsp = (dx < 0 ? -1 : 1) * 3.8;
+        player.ysp = dy < 10 ? -5.8 : 4.2;
+        player.grounded = false;
+        this.events.push('boss_hit');
+        if (b.hp <= 0) {
+          b.state = 'dying';
+          b.defeatTimer = 96;
+          state.score += 1000;
+          this.spawnExplosion(b.x, b.y, '1000');
+          this.events.push('boss_explode');
+        }
+      } else if (!player.isAttacking && b.hurtTimer === 0) {
+        this.damagePlayer(player, b.x, state, false);
+      }
     }
   }
 

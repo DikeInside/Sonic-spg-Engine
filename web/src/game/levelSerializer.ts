@@ -23,6 +23,8 @@ export interface SonicLevelJSON {
   theme: 'morning' | 'sunset';
   waterLevelY?: number | null;
   lavaLevelY?: number | null;
+  /** Volcano Foundry Act 2 rising lava (resting level = lavaLevelY). */
+  lavaRise?: { triggerX: number; stopX: number; topY: number; speed: number; rumbleFrames: number } | null;
   width: number;
   height: number;
   spawnX: number;
@@ -73,7 +75,7 @@ export interface SonicLevelJSON {
   scenery: SceneryProp[];
   boss?: {
     name: string;
-    kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame';
+    kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer';
     homeX: number;
     homeY: number;
     arenaMinX: number;
@@ -126,7 +128,17 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     biome: level.biome ?? 'emerald',
     theme: level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning'),
     waterLevelY: level.waterLevelY ?? null,
-    lavaLevelY: objects.lavaLevelY,
+    // A run caught mid-escape still saves the resting lava level
+    lavaLevelY: objects.lavaRise && objects.lavaLevelY !== null ? objects.lavaRise.baseY : objects.lavaLevelY,
+    lavaRise: objects.lavaRise
+      ? {
+          triggerX: objects.lavaRise.triggerX,
+          stopX: objects.lavaRise.stopX,
+          topY: objects.lavaRise.topY,
+          speed: objects.lavaRise.speed,
+          rumbleFrames: objects.lavaRise.rumbleFrames,
+        }
+      : null,
     width: terrain.width,
     height: terrain.height,
     spawnX: level.spawnX,
@@ -277,6 +289,16 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
     objects.addFlameJet(fj.x, fj.y, period, active, Math.max(32, fj.height || 80), Math.max(0, Math.floor(fj.timer || 0)) % period);
   }
   objects.lavaLevelY = typeof json.lavaLevelY === 'number' ? json.lavaLevelY : null;
+  const lr = json.lavaRise;
+  if (lr && objects.lavaLevelY !== null && [lr.triggerX, lr.stopX, lr.topY].every(Number.isFinite)) {
+    objects.setLavaRise(
+      lr.triggerX,
+      Math.max(lr.triggerX, lr.stopX),
+      Math.min(lr.topY, objects.lavaLevelY - TILE_SIZE),
+      Number.isFinite(lr.speed) ? Math.max(0.2, Math.min(2, lr.speed)) : 0.6,
+      Number.isFinite(lr.rumbleFrames) ? Math.max(0, Math.floor(lr.rumbleFrames)) : 70
+    );
+  }
   for (const e of json.enemies ?? []) {
     objects.enemies.push({
       x: e.startX,
@@ -316,6 +338,9 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       laserState: 'sweep',
       laserTimer: 96,
       laserX: json.boss.homeX,
+      hammerState: 'patrol',
+      hammerTimer: 0,
+      hammerX: json.boss.homeX,
       facing: -1,
       enraged: false,
       phase: 0,

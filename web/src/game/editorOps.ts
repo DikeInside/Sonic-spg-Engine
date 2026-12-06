@@ -9,7 +9,7 @@ import { BossObj, MonitorKind } from './objects';
  * Kept separate from editor.ts so every rule is unit-testable under Vitest.
  */
 
-export type BossKind = 'eggmobile' | 'giganorbi' | 'eggmobile_laser' | 'eggmobile_flame';
+export type BossKind = 'eggmobile' | 'giganorbi' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer';
 export type BossEnding = 'signpost' | 'capsule';
 
 interface BossPreset {
@@ -26,6 +26,7 @@ export const BOSS_PRESETS: Record<BossKind, BossPreset> = {
   giganorbi: { name: 'GIGANORBI MK.II', hp: 8, homeOffset: 108, spikeCount: 3 },
   eggmobile_laser: { name: 'EGGMOBILE POSEIDON', hp: 8, homeOffset: 112, spikeCount: 0 },
   eggmobile_flame: { name: 'EGGMOBILE INFERNO', hp: 8, homeOffset: 112, spikeCount: 0 },
+  eggmobile_hammer: { name: 'EGGMOBILE VULCAN', hp: 8, homeOffset: 112, spikeCount: 0 },
 };
 
 export const BOSS_KIND_LABELS: Record<BossKind, string> = {
@@ -33,6 +34,7 @@ export const BOSS_KIND_LABELS: Record<BossKind, string> = {
   giganorbi: 'Giganorbi (spine orbitanti)',
   eggmobile_laser: 'Poseidon (laser)',
   eggmobile_flame: 'Inferno (magma e fiamme)',
+  eggmobile_hammer: 'Vulcan (maglio pressa)',
 };
 
 /** Arena is always exactly one screen wide, like the official Mega Drive boss locks. */
@@ -81,6 +83,9 @@ function resetBossRuntime(b: BossObj): void {
   b.flameState = 'patrol';
   b.flameTimer = 0;
   b.bombCount = 0;
+  b.hammerState = 'patrol';
+  b.hammerTimer = 0;
+  b.hammerX = b.homeX;
   b.facing = -1;
   b.enraged = false;
   b.phase = 0;
@@ -419,6 +424,20 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
         max: level.terrain.height - 1,
         step: 1,
       });
+      if (o.lavaRise) {
+        fields.push(
+          {
+            key: 'lavaRiseTopTy',
+            label: 'Lava sale a (TY)',
+            kind: 'number',
+            value: Math.round(o.lavaRise.topY / TILE_SIZE),
+            min: 2,
+            max: Math.round(o.lavaRise.baseY / TILE_SIZE) - 1,
+            step: 1,
+          },
+          { key: 'lavaRiseSpeed', label: 'Salita px/f', kind: 'number', value: o.lavaRise.speed, min: 0.2, max: 2, step: 0.05 }
+        );
+      }
     }
     return { title: 'LIVELLO', deletable: false, fields };
   }
@@ -647,6 +666,22 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
       const ty = clampNum(raw, 4, level.terrain.height - 1);
       if (ty === null) return false;
       o.lavaLevelY = Math.round(ty) * TILE_SIZE;
+      if (o.lavaRise) {
+        o.lavaRise.baseY = o.lavaLevelY;
+        o.lavaRise.topY = Math.min(o.lavaRise.topY, o.lavaLevelY - TILE_SIZE);
+      }
+      return true;
+    }
+    if (key === 'lavaRiseTopTy' && o.lavaRise) {
+      const ty = clampNum(raw, 2, Math.round(o.lavaRise.baseY / TILE_SIZE) - 1);
+      if (ty === null) return false;
+      o.lavaRise.topY = Math.round(ty) * TILE_SIZE;
+      return true;
+    }
+    if (key === 'lavaRiseSpeed' && o.lavaRise) {
+      const v = clampNum(raw, 0.2, 2);
+      if (v === null) return false;
+      o.lavaRise.speed = round(v, 2);
       return true;
     }
     return false;

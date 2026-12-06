@@ -9,7 +9,14 @@ import { LevelEditor } from './game/editor';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
-import { BuiltInStageId, LEVEL_SELECT_ROWS, LevelSelectRow, buildStage, moveSpawnToBoss } from './game/stages';
+import {
+  BuiltInStageId,
+  LEVEL_SELECT_ROWS,
+  LevelSelectRow,
+  buildStage,
+  moveSpawnToBoss,
+  nextCampaignStep,
+} from './game/stages';
 import {
   cloneLevelData,
   deserializeLevel,
@@ -56,6 +63,7 @@ interface SavedRecords {
   ruins?: StageRecord;
   ruins2?: StageRecord;
   foundry?: StageRecord;
+  foundry2?: StageRecord;
 }
 
 function loadSettings(): SavedSettings {
@@ -354,7 +362,7 @@ function beginStageCommon(keepProgress: boolean): void {
  * Authentic Sonic 3 & Knuckles / Sonic Mania Seamless Act 1 -> Act 2 Transition!
  * No black fade cut: preserves score, lives, rings, and elemental shield, launches running with live Title Card!
  */
-function startAct2Seamlessly(nextStageId: 'act2' | 'ruins2'): void {
+function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   const prevShield = player.shield;
   const prevRings = gameState.rings;
   const prevNextLife = gameState.nextLifeRings;
@@ -427,6 +435,7 @@ function respawnPlayer(fullReset = false): void {
   }
   gameState.rings = superTestRun ? 50 : 0;
   pauseState.active = false;
+  level.objects.resetLavaRise();
   if (level.objects.boss && level.objects.boss.state !== 'defeated') {
     level.objects.boss.state = 'sleeping';
     level.objects.boss.hp = level.objects.boss.maxHp;
@@ -1046,6 +1055,8 @@ function stepPlaying(): void {
           ? -1
           : 0;
     level.objects.update(player, level.terrain, gameState, level.waterLevelY, sidekick?.player, pushInputDir);
+    // Volcano Foundry Act 2: the climbing lava keeps the ground trembling
+    if (level.objects.lavaRise?.state === 'rising' && tick % 30 === 0) camera.triggerShake(5);
   }
 
   for (const ev of player.events) {
@@ -1114,6 +1125,12 @@ function stepPlaying(): void {
     } else if (ev === 'laser_beam') {
       camera.triggerShake(6);
       audio.play('lightning_jump');
+    } else if (ev === 'boss_slam') {
+      camera.triggerShake(12);
+      audio.play('wall_break');
+    } else if (ev === 'lava_rumble') {
+      camera.triggerShake(50);
+      audio.play('boss_explode');
     } else if (ev === 'bumper') {
       audio.play('bumper');
     } else if (ev === 'push') {
@@ -1210,20 +1227,21 @@ function stepPlaying(): void {
       audio.play('menu_confirm');
       if (returnToEditorAfterTest && customSourceTemplate) {
         transitionTo(() => openEditorOn(customSourceTemplate!));
-      } else if (!isCustomStage && currentStageId === 'act1') {
-        startAct2Seamlessly('act2');
-      } else if (!isCustomStage && currentStageId === 'act2') {
-        transitionTo(() => startStage('ruins', true));
-      } else if (!isCustomStage && currentStageId === 'ruins') {
-        startAct2Seamlessly('ruins2');
-      } else if (!isCustomStage && currentStageId === 'ruins2') {
-        transitionTo(() => startStage('foundry', true));
-      } else if (!isCustomStage && currentStageId === 'foundry') {
-        transitionTo(() => {
-          endingTimer = 0;
-          screen = 'ending';
-          audio.playMusic(settings.emeralds >= 7 ? 'emerald' : 'act_clear', true);
-        }, 'white');
+      } else if (!isCustomStage) {
+        // Campaign order comes from the stage registry: Act 1 → Act 2 runs on seamlessly,
+        // a new zone fades in, the last act (Volcano Foundry Act 2) leads to the ending.
+        const step = nextCampaignStep(currentStageId);
+        if (step.kind === 'seamless') {
+          startAct2Seamlessly(step.stage);
+        } else if (step.kind === 'fade') {
+          transitionTo(() => startStage(step.stage, true));
+        } else {
+          transitionTo(() => {
+            endingTimer = 0;
+            screen = 'ending';
+            audio.playMusic(settings.emeralds >= 7 ? 'emerald' : 'act_clear', true);
+          }, 'white');
+        }
       } else {
         transitionTo(() => {
           selectState.hasCustomLevel = hasCustomLevelInStorage();

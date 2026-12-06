@@ -8,6 +8,7 @@ import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from './levelHydroRuins';
 import { buildHydroRuinsAct2 } from './levelHydroRuinsAct2';
 import { FOUNDRY_LAVA_TY, buildVolcanoFoundryAct1 } from './levelVolcanoFoundry';
+import { buildVolcanoFoundryAct2 } from './levelVolcanoFoundryAct2';
 import {
   SonicLevelJSON,
   cloneLevelData,
@@ -18,7 +19,7 @@ import {
   serializeLevel,
 } from './levelSerializer';
 import { applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
-import { MonitorKind } from './objects';
+import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W } from './objects';
 import {
   MAX_LEVEL_SLOTS,
   deleteLevelSlot,
@@ -49,6 +50,7 @@ export type EditorToolId =
   | 'boss_giganorbi'
   | 'boss_poseidon'
   | 'boss_inferno'
+  | 'boss_vulcan'
   | 'capsule'
   | 'moving_platform'
   | 'conveyor'
@@ -104,6 +106,7 @@ const BOSS_TOOL_KIND: Partial<Record<EditorToolId, BossKind>> = {
   boss_giganorbi: 'giganorbi',
   boss_poseidon: 'eggmobile_laser',
   boss_inferno: 'eggmobile_flame',
+  boss_vulcan: 'eggmobile_hammer',
 };
 
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
@@ -200,6 +203,7 @@ const TABS: Array<{
       { id: 'boss_giganorbi', label: 'Giganorbi', title: 'Boss Giganorbi con spine orbitanti' },
       { id: 'boss_poseidon', label: 'Poseidon', title: 'Boss Eggmobile Poseidon con laser' },
       { id: 'boss_inferno', label: 'Inferno', title: 'Boss Eggmobile Inferno: bombe di magma e lanciafiamme' },
+      { id: 'boss_vulcan', label: 'Vulcan', title: 'Boss Eggmobile Vulcan: maglio che schiaccia il suolo e onde di fuoco' },
       { id: 'capsule', label: 'Capsule', title: 'Animal Capsule di fine livello (con un boss diventa il suo finale)' },
       { id: 'signpost', label: 'Cartello', title: 'Cartello fine livello' },
     ],
@@ -228,6 +232,7 @@ const GROUND_ANCHORED_TOOLS = new Set<EditorToolId>([
   'boss_giganorbi',
   'boss_poseidon',
   'boss_inferno',
+  'boss_vulcan',
   'capsule',
   'flame_jet',
   'foundry_stack',
@@ -706,6 +711,17 @@ export class LevelEditor {
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('CARICATO TEMPLATE VOLCANO FOUNDRY (LAVA + INFERNO)!');
+      })
+    );
+    rowTop.appendChild(
+      makeBtn('FOUNDRY 2', 'ed-tpl', () => {
+        this.pushUndo();
+        this.level = buildVolcanoFoundryAct2();
+        this.camX = 0;
+        this.activeSlotId = null;
+        this.clampCamera();
+        this.syncToolbarUI();
+        this.showToast('CARICATO TEMPLATE VOLCANO FOUNDRY ACT 2 (LAVA CHE SALE + VULCAN)!');
       })
     );
     rowTop.appendChild(
@@ -1650,7 +1666,8 @@ export class LevelEditor {
       case 'boss_wrecker':
       case 'boss_giganorbi':
       case 'boss_poseidon':
-      case 'boss_inferno': {
+      case 'boss_inferno':
+      case 'boss_vulcan': {
         const kind = BOSS_TOOL_KIND[this.tool]!;
         const b = placeBoss(this.level, kind, cx, floorY);
         this.callbacks.onPlaySfx('menu_confirm');
@@ -1713,6 +1730,7 @@ export class LevelEditor {
       case 'boss_giganorbi':
       case 'boss_poseidon':
       case 'boss_inferno':
+      case 'boss_vulcan':
         return o.boss ? { type: 'boss', index: 0 } : null;
       case 'conveyor':
         return last(o.conveyors, 'conveyor');
@@ -1993,7 +2011,8 @@ export class LevelEditor {
       case 'boss_wrecker':
       case 'boss_giganorbi':
       case 'boss_poseidon':
-      case 'boss_inferno': {
+      case 'boss_inferno':
+      case 'boss_vulcan': {
         const kind = BOSS_TOOL_KIND[this.tool]!;
         const worldCx = check.tx * TILE_SIZE + 8;
         const maxMin = Math.max(0, this.level.terrain.pixelWidth - SCREEN_WIDTH);
@@ -2038,6 +2057,19 @@ export class LevelEditor {
       ctx.restore();
       ctx.fillStyle = '#ff7a14';
       ctx.fillRect(sx - 5, sy + 10, 10, 6);
+    } else if (kind === 'eggmobile_hammer') {
+      // EGGMOBILE VULCAN: steel hull + piston + forge hammer head
+      ctx.fillStyle = '#5c6274';
+      ctx.fillRect(sx - 10, sy + 16, 4, VULCAN_HEAD_TOP - 16);
+      ctx.fillRect(sx + 6, sy + 16, 4, VULCAN_HEAD_TOP - 16);
+      ctx.fillStyle = '#3c404c';
+      ctx.fillRect(sx - VULCAN_HEAD_W / 2, sy + VULCAN_HEAD_TOP, VULCAN_HEAD_W, VULCAN_HEAD_BOTTOM - VULCAN_HEAD_TOP);
+      ctx.fillStyle = '#f0b818';
+      ctx.fillRect(sx - VULCAN_HEAD_W / 2, sy + VULCAN_HEAD_BOTTOM - 5, VULCAN_HEAD_W, 3);
+      ctx.save();
+      ctx.filter = 'grayscale(0.5) brightness(0.9)';
+      atlas.draw(ctx, 'spr_eggmobile', 0, sx, sy);
+      ctx.restore();
     } else {
       atlas.draw(ctx, 'spr_eggmobile', 0, sx, sy);
     }
