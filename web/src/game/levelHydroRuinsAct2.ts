@@ -15,7 +15,7 @@ import { LevelObjects } from './objects';
  * - Campaign Climax: "EGGMOBILE POSEIDON" Plasma-Laser Boss (8 HP, exact 1-screen 424px lock!) + Animal Capsule!
  */
 export function buildHydroRuinsAct2(): LevelData {
-  const W = 360; // 5760 px wide
+  const W = 540; // 8640 px wide — expanded Hydrocity water-skimming aqueduct!
   const H = 48;  // 768 px tall
   const terrain = new TerrainMap(W, H);
   const objects = new LevelObjects();
@@ -316,9 +316,82 @@ export function buildHydroRuinsAct2(): LevelData {
   objects.addRingLine(290 * 16, 27 * 16 - 24, 8, 22, 0);
 
   // =========================================================================
+  // SECTION 3B: Poseidon's Grand Water-Skimming Speedway & Upper Colonnade (tx 308..480)
+  // =========================================================================
+  for (let tx = 308; tx <= 480; tx++) {
+    for (let ty = 0; ty < H; ty++) terrain.setTile(tx, ty, TILE.EMPTY, 'solid');
+  }
+  objects.checkpoints.push({ x: 306 * 16, y: 27 * 16, activated: false });
+  fillFlat(308, 320, 27);
+  objects.springs.push({ x: 312 * 16, y: 27 * 16, dir: 'up_right', color: 'red', animTimer: 0 });
+  objects.dashPads.push({ x: 316 * 16, y: 27 * 16, dir: 1, cooldown: 0 });
+  // 26° plunge straight onto the open water surface (waterLevelY = ty 30 -> skim at top speed!)
+  let wTx = 321;
+  for (let ty = 27; ty < 30; ty++) {
+    fillColumn(wTx++, ty, TILE.SLOPE_26_DOWN_A);
+    fillColumn(wTx++, ty, TILE.SLOPE_26_DOWN_B);
+  }
+  fillFlat(wTx, wTx + 3, 30);
+  objects.dashPads.push({ x: (wTx + 1) * 16, y: 30 * 16, dir: 1, cooldown: 0 });
+  wTx += 4;
+  // 68-tile Grand Hydrocity Open-Water Basin (tx 331..398, floor at ty=39, open water at ty=30)
+  fillFlat(331, 398, 39);
+  objects.addRingLine(334 * 16, 30 * 16 - 18, 12, 28, 0);
+  objects.airBubblers.push({ x: 348 * 16, y: 39 * 16, timer: 0 });
+  objects.airBubblers.push({ x: 376 * 16, y: 39 * 16, timer: 45 });
+  objects.monitors.push({ x: 362 * 16, y: 39 * 16, kind: 'bubble', broken: false });
+  objects.addRingLine(352 * 16, 39 * 16 - 24, 6, 22, 0);
+  objects.springs.push({ x: 394 * 16, y: 39 * 16, dir: 'up', color: 'red', animTimer: 0 });
+  objects.enemies.push({
+    x: 358 * 16,
+    y: 41 * 16,
+    startX: 358 * 16,
+    startY: 41 * 16,
+    vx: 0,
+    vy: -6.8,
+    patrolRange: 0,
+    kind: 'masher',
+    alive: true,
+    phase: 0,
+  });
+
+  // Elevated Temple Colonnade skyway above the basin (reached via red spring at tx=312!)
+  for (let tx = 320; tx <= 338; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
+  for (let tx = 346; tx <= 366; tx++) terrain.setTile(tx, 16, TILE.PLATFORM_GRASS, 'solid');
+  for (let tx = 374; tx <= 394; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
+  objects.scenery.push({ x: 328 * 16, y: 17 * 16, kind: 'ruins_pillar' });
+  objects.scenery.push({ x: 356 * 16, y: 16 * 16, kind: 'ruins_pillar' });
+  objects.addRingLine(322 * 16, 17 * 16 - 24, 6, 22, 0);
+  objects.monitors.push({ x: 356 * 16, y: 16 * 16, kind: 'lightning', broken: false });
+  objects.enemies.push({
+    x: 382 * 16,
+    y: 13 * 16,
+    startX: 382 * 16,
+    startY: 13 * 16,
+    vx: -0.9,
+    patrolRange: 44,
+    kind: 'sol',
+    alive: true,
+    phase: 0,
+  });
+
+  // 26° climb out of the basin (tx 399..422 -> back up to ty 27) + Bumper Temple Foyer
+  let rTx = 399;
+  for (let ty = 38; ty >= 27; ty--) {
+    fillColumn(rTx++, ty, TILE.SLOPE_26_UP_A);
+    fillColumn(rTx++, ty, TILE.SLOPE_26_UP_B);
+  }
+  fillFlat(rTx, W - 1, 27);
+  objects.addBumper(442 * 16, 23 * 16);
+  objects.addBumper(450 * 16, 20 * 16);
+  objects.addBumper(458 * 16, 23 * 16);
+  objects.addRingArc(450 * 16, 21 * 16, 44, -Math.PI * 0.9, -Math.PI * 0.1, 7);
+  objects.scenery.push({ x: 472 * 16, y: 27 * 16, kind: 'ruins_pillar' });
+
+  // =========================================================================
   // SECTION 4: CAMPAIGN CLIMAX — EGGMOBILE POSEIDON (exact 1-screen 424px lock!) + ANIMAL CAPSULE!
   // =========================================================================
-  const homeX = 324 * 16;
+  const homeX = 508 * 16;
   const arenaMinX = homeX - 212; // exact 424px SCREEN_WIDTH lock!
   const arenaMaxX = arenaMinX + 424;
   objects.scenery.push({ x: arenaMinX + 26, y: 27 * 16, kind: 'ruins_pillar' });
@@ -353,7 +426,7 @@ export function buildHydroRuinsAct2(): LevelData {
   };
 
   objects.capsule = {
-    x: 348 * 16,
+    x: 530 * 16,
     y: 27 * 16,
     opened: false,
     openTimer: 0,

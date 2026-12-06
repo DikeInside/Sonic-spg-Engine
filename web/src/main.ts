@@ -270,6 +270,8 @@ let actClearTally: ActClearTallyState | null = null;
 const pauseState: PauseMenuState = { active: false, selectedIndex: 0 };
 let tick = 0;
 let lastSkidSfxTick = -30;
+let hitstopFrames = 0;
+let hitstopJumpBuffer = false;
 
 const editor = new LevelEditor(canvas, {
   onPlaytest: (editedLevel) => {
@@ -994,10 +996,20 @@ function stepPlaying(): void {
   }
   if (oneUpTimer > 0) oneUpTimer--;
 
+  // Crisp 2-3 frame Sonic Mania / Celeste tactile hitstop on heavy impacts (buffers jumpPressed so no input is lost!)
+  if (hitstopFrames > 0) {
+    if (inp.jumpPressed) hitstopJumpBuffer = true;
+    hitstopFrames--;
+    camera.update(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+    return;
+  }
+
   const controlsLocked = (!seamlessTitleCard && titleCardTimer > 95) || gameState.actClear || player.dead;
+  const bufferedJump = inp.jumpPressed || hitstopJumpBuffer;
+  hitstopJumpBuffer = false;
   const effectiveInput = controlsLocked
     ? { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false }
-    : inp;
+    : { ...inp, jumpPressed: bufferedJump };
 
   // Super Sonic transformation check! (Sonic mid-air jump press with >= 3 Emeralds & >= 50 Rings)
   if (
@@ -1018,6 +1030,7 @@ function stepPlaying(): void {
   player.updateWater(level.waterLevelY, level.terrain);
   if (!wasGrounded && player.grounded && preStepYsp >= 4.2 && !player.underwater && !player.skimmingWater) {
     level.objects.spawnLandDust(player.x, player.y + player.heightRadius);
+    level.objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 5);
   }
 
   // Super Sonic ring drain (1/sec grounded, faster ~1.7/sec in active flight) + world-space star trail!
@@ -1088,6 +1101,7 @@ function stepPlaying(): void {
       audio.play('spindash_rev', 1.0 + player.spindashRev * 0.065);
     } else if (ev === 'drop_dash') {
       level.objects.spawnDropDashDust(player.x, player.y + player.heightRadius, player.facing);
+      level.objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 6);
       audio.play('drop_dash');
     } else if (ev === 'splash') {
       if (level.waterLevelY !== undefined) {
@@ -1098,6 +1112,9 @@ function stepPlaying(): void {
       level.objects.spawnLightningSparks(player.x, player.y);
       audio.play('lightning_jump');
     } else if (ev === 'skid') {
+      if (tick % 4 === 0) {
+        level.objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 2);
+      }
       if (tick - lastSkidSfxTick > 18) {
         audio.play('skid');
         lastSkidSfxTick = tick;
@@ -1132,8 +1149,12 @@ function stepPlaying(): void {
       audio.setSpeedShoesRate(false);
       audio.playMusic('boss');
     } else if (ev === 'boss_hit') {
+      hitstopFrames = 3;
       camera.triggerShake(8);
       audio.play('boss_hit');
+    } else if (ev === 'explosion') {
+      hitstopFrames = Math.max(hitstopFrames, 2);
+      audio.play('explosion');
     } else if (ev === 'boss_explode') {
       camera.triggerShake(12);
       audio.play('boss_explode');
@@ -1188,6 +1209,7 @@ function stepPlaying(): void {
         done: false,
       };
     } else if (ev === 'wall_break' || ev === 'break_ledge') {
+      if (ev === 'wall_break') hitstopFrames = Math.max(hitstopFrames, 2);
       camera.triggerShake(8);
       audio.play(ev);
     } else if (ev === 'extra_life') {

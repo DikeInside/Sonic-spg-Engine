@@ -86,15 +86,10 @@ export class SpriteAtlas {
   private sprites = new Map<string, LoadedSprite>();
   private superCache = new Map<string, HTMLCanvasElement>();
   private eggmobileCache = new Map<string, HTMLCanvasElement>();
+  private fontCache = new Map<string, HTMLCanvasElement>();
   ready = false;
 
-  // Procedural scenery props (palm trees & sunflowers) kept for Emerald Coast background
-  palmTree: HTMLCanvasElement;
-  sunflower: HTMLCanvasElement[];
-
   constructor() {
-    this.palmTree = buildPalmTree();
-    this.sunflower = buildSunflowers();
     registerFoundryArt(this);
     registerZoneArt(this);
     this.loadManifest();
@@ -276,6 +271,185 @@ export class SpriteAtlas {
     return true;
   }
 
+  /**
+   * Draws crisp 16-bit Mega Drive bitmap text using `spr_font_small` (8x7, 43 glyphs: A-Z 1-9 0 * . : ! - + _).
+   * Tints ONLY the white letter fills while keeping the 1px black pixel shadow sharp!
+   */
+  drawSmallText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    color = '#ffffff',
+    align: 'left' | 'center' | 'right' = 'left'
+  ): boolean {
+    const s = this.get('spr_font_small');
+    const clean = text
+      .toUpperCase()
+      .replace(/[ÀÁÂÄ]/g, 'A')
+      .replace(/[ÈÉÊË]/g, 'E')
+      .replace(/[ÌÍÎÏ]/g, 'I')
+      .replace(/[ÒÓÔÖ]/g, 'O')
+      .replace(/[ÙÚÛÜ]/g, 'U')
+      .replace(/[•★]/g, '*')
+      .replace(/[↓]/g, 'V');
+    if (!s) {
+      ctx.save();
+      ctx.font = 'bold 8px "Courier New", monospace';
+      ctx.textAlign = align;
+      ctx.fillStyle = '#081020';
+      ctx.fillText(clean, Math.round(x) + 1, Math.round(y) + 6);
+      ctx.fillStyle = color;
+      ctx.fillText(clean, Math.round(x), Math.round(y) + 5);
+      ctx.restore();
+      return false;
+    }
+
+    const tinted = this.getOrBuildTintedFont(s, color);
+    const step = 7;
+    let totalW = 0;
+    for (let i = 0; i < clean.length; i++) {
+      totalW += clean[i] === ' ' ? 5 : step;
+    }
+    if (clean.length > 0 && clean[clean.length - 1] !== ' ') totalW -= 1;
+    let drawX = align === 'center' ? Math.round(x - totalW / 2) : align === 'right' ? Math.round(x - totalW) : Math.round(x);
+    const drawY = Math.round(y);
+
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (ch === ' ') {
+        drawX += 5;
+        continue;
+      }
+      let frame = -1;
+      const code = ch.charCodeAt(0);
+      if (code >= 65 && code <= 90) frame = code - 65; // A..Z -> 0..25
+      else if (code >= 49 && code <= 57) frame = 26 + (code - 49); // 1..9 -> 26..34
+      else if (ch === '0') frame = 35;
+      else if (ch === '*') frame = 36;
+      else if (ch === '.' || ch === ',') frame = 37;
+      else if (ch === ':') frame = 38;
+      else if (ch === '!') frame = 39;
+      else if (ch === '-' || ch === '/') frame = 40;
+      else if (ch === '+') frame = 41;
+      else if (ch === '_') frame = 42;
+
+      if (frame >= 0) {
+        ctx.drawImage(tinted, frame * s.width, 0, s.width, s.height, drawX, drawY, s.width, s.height);
+      }
+      drawX += step;
+    }
+    return true;
+  }
+
+  /**
+   * Pixel-exact Super Tails / Super Knuckles palette-swap (used in the 7-Emerald Good Ending,
+   * replacing the old muddy CSS sepia filter!).
+   */
+  drawSuperPartner(
+    ctx: CanvasRenderingContext2D,
+    kind: 'tails' | 'knuckles',
+    name: string,
+    frame: number,
+    x: number,
+    y: number,
+    phase: 0 | 1 | 2 | 3,
+    flipX: 1 | -1 = 1
+  ): boolean {
+    const s = this.get(name);
+    if (!s) return false;
+    const img = this.getOrBuildSuperPartnerCanvas(kind, name, s, phase);
+    const f = ((Math.floor(frame) % s.frameCount) + s.frameCount) % s.frameCount;
+    const sx = f * s.width;
+    if (flipX === 1) {
+      ctx.drawImage(img, sx, 0, s.width, s.height, Math.round(x - s.xorigin), Math.round(y - s.yorigin), s.width, s.height);
+      return true;
+    }
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(flipX, 1);
+    ctx.drawImage(img, sx, 0, s.width, s.height, -s.xorigin, -s.yorigin, s.width, s.height);
+    ctx.restore();
+    return true;
+  }
+
+  private getOrBuildTintedFont(s: LoadedSprite, color: string): HTMLCanvasElement {
+    const key = `font_${color}`;
+    const existing = this.fontCache.get(key);
+    if (existing) return existing;
+    const fullW = s.width * s.frameCount;
+    const [canvas, cctx] = makeCanvas(fullW, s.height);
+    cctx.drawImage(s.img, 0, 0);
+    if (color.toLowerCase() !== '#ffffff' && /^#[0-9a-f]{6}$/i.test(color)) {
+      const tr = parseInt(color.slice(1, 3), 16);
+      const tg = parseInt(color.slice(3, 5), 16);
+      const tb = parseInt(color.slice(5, 7), 16);
+      try {
+        const imgData = cctx.getImageData(0, 0, fullW, s.height);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] > 128 && d[i] > 180 && d[i + 1] > 180 && d[i + 2] > 180) {
+            d[i] = tr;
+            d[i + 1] = tg;
+            d[i + 2] = tb;
+          }
+        }
+        cctx.putImageData(imgData, 0, 0);
+      } catch {
+        // ignore in headless stub
+      }
+    }
+    this.fontCache.set(key, canvas);
+    return canvas;
+  }
+
+  private getOrBuildSuperPartnerCanvas(
+    kind: 'tails' | 'knuckles',
+    name: string,
+    s: LoadedSprite,
+    phase: 0 | 1 | 2 | 3
+  ): HTMLCanvasElement {
+    const key = `${kind}_${name}_${phase}`;
+    const existing = this.superCache.get(key);
+    if (existing) return existing;
+    const fullW = s.width * s.frameCount;
+    const [canvas, cctx] = makeCanvas(fullW, s.height);
+    cctx.drawImage(s.img, 0, 0);
+    const boost = phase === 2 ? 0.62 : phase === 0 ? 0.22 : 0.42;
+    try {
+      const imgData = cctx.getImageData(0, 0, fullW, s.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 128) continue;
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+        if (kind === 'tails') {
+          // Tails orange/amber fur -> glowing sunlit gold-white (leave white belly & red shoes intact)
+          const isOrangeFur = r > 150 && g > 70 && b < 90 && r - b > 80;
+          if (isOrangeFur) {
+            d[i] = Math.min(255, Math.round(r + (255 - r) * (boost + 0.25)));
+            d[i + 1] = Math.min(255, Math.round(g + (248 - g) * (boost + 0.35)));
+            d[i + 2] = Math.min(255, Math.round(b + (180 - b) * boost));
+          }
+        } else {
+          // Knuckles crimson fur -> pulsing Super Pink-White (S3&K Super Knuckles!)
+          const isRedFur = r > 120 && r > g + 55 && r > b + 45;
+          if (isRedFur) {
+            d[i] = Math.min(255, Math.round(r + (255 - r) * (boost + 0.2)));
+            d[i + 1] = Math.min(255, Math.round(g + (210 - g) * (boost + 0.25)));
+            d[i + 2] = Math.min(255, Math.round(b + (235 - b) * (boost + 0.3)));
+          }
+        }
+      }
+      cctx.putImageData(imgData, 0, 0);
+    } catch {
+      // ignore
+    }
+    this.superCache.set(key, canvas);
+    return canvas;
+  }
+
   private getOrBuildSuperCanvas(name: string, s: LoadedSprite, phase: SuperPaletteMode): HTMLCanvasElement {
     const key = `${name}__super_${phase}`;
     const existing = this.superCache.get(key);
@@ -455,57 +629,6 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   return [c, ctx];
-}
-
-function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
-}
-
-function buildPalmTree(): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(64, 96);
-  for (let i = 0; i < 10; i++) {
-    const ty = 90 - i * 7;
-    const tx = 28 + Math.round(Math.sin(i * 0.35) * 4);
-    px(ctx, tx, ty, 10, 7, '#683010');
-    px(ctx, tx + 1, ty + 1, 8, 5, '#a85820');
-    px(ctx, tx + 2, ty + 1, 4, 2, '#d07c38');
-  }
-  const fronds = [
-    [-26, -4, 28, 8],
-    [2, -4, 28, 8],
-    [-22, -14, 24, 7],
-    [2, -14, 24, 7],
-    [-12, -20, 24, 6],
-  ];
-  for (const [fx, fy, fw, fh] of fronds) {
-    px(ctx, 32 + fx, 22 + fy, fw, fh, '#005818');
-    px(ctx, 32 + fx + 2, 22 + fy + 1, fw - 4, fh - 2, '#18a828');
-    px(ctx, 32 + fx + 4, 22 + fy + 1, fw - 8, 2, '#68e838');
-  }
-  px(ctx, 29, 22, 5, 5, '#582808');
-  px(ctx, 34, 23, 5, 5, '#582808');
-  return c;
-}
-
-function buildSunflowers(): HTMLCanvasElement[] {
-  const frames: HTMLCanvasElement[] = [];
-  for (let f = 0; f < 2; f++) {
-    const [c, ctx] = makeCanvas(24, 36);
-    px(ctx, 11, 16, 2, 20, '#007818');
-    px(ctx, 6, 24, 5, 3, '#18b828');
-    px(ctx, 13, 27, 5, 3, '#18b828');
-    const p1 = f === 0 ? '#ffd820' : '#ff9810';
-    const p2 = f === 0 ? '#ff9810' : '#ffd820';
-    px(ctx, 4, 4, 16, 16, p1);
-    px(ctx, 2, 7, 20, 10, p2);
-    px(ctx, 7, 2, 10, 20, p2);
-    px(ctx, 8, 8, 8, 8, '#582408');
-    px(ctx, 9, 9, 6, 6, '#904010');
-    px(ctx, 10, 10, 2, 2, '#ffd820');
-    frames.push(c);
-  }
-  return frames;
 }
 
 export function createSpriteAtlas(): SpriteAtlas {

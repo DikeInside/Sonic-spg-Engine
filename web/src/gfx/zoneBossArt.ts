@@ -154,92 +154,129 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
   const dir = (b.facing ?? -1) as 1 | -1;
   switch (kind) {
     case 'eggmobile_frost': {
+      // Dark-outlined faceted glacier crown + armored cryo-cannon
       for (const [ox, h] of [
-        [-10, 9],
-        [0, 13],
-        [10, 9],
+        [-11, 10],
+        [0, 14],
+        [11, 10],
       ] as Array<[number, number]>) {
         for (let i = 0; i < h; i++) {
-          const w = Math.max(1, Math.round(6 * (i / h)));
-          px(ctx, i < 2 ? '#ffffff' : '#a8e0ff', bx + ox - w / 2, by - 20 - h + i, w, 1);
+          const w = Math.max(2, Math.round(7 * (i / h)));
+          px(ctx, '#0c1038', bx + ox - w / 2 - 1, by - 21 - h + i, w + 2, 1);
+          px(ctx, i < 3 ? '#ffffff' : '#80ecff', bx + ox - w / 2, by - 21 - h + i, Math.max(1, Math.floor(w / 2)), 1);
+          px(ctx, '#3888d8', bx + ox, by - 21 - h + i, Math.max(1, Math.ceil(w / 2)), 1);
         }
       }
-      px(ctx, '#3a6a90', bx - 8, by + 16, 16, 8);
-      px(ctx, active && st === 'aim' && tick % 4 < 2 ? '#ffffff' : '#88d8ff', bx - 4, by + 22, 8, 3);
+      px(ctx, '#0c1038', bx - 10, by + 15, 20, 11);
+      px(ctx, '#386898', bx - 9, by + 16, 18, 9);
+      px(ctx, '#98d8f8', bx - 8, by + 16, 16, 2);
+      px(ctx, active && st === 'aim' && tick % 4 < 2 ? '#ffffff' : '#60e8ff', bx - 5, by + 22, 10, 3);
       break;
     }
     case 'eggmobile_blizzard': {
-      const mx = bx + dir * 26;
-      px(ctx, '#5a6a80', dir > 0 ? bx + 10 : bx - 26, by + 10, 16, 9);
-      px(ctx, '#e8f8ff', dir > 0 ? mx : mx - 4, by + 11, 4, 7);
+      // Heavy dark-outlined cryo mortar barrel + pixel snow vortex
+      const bx0 = dir > 0 ? bx + 9 : bx - 27;
+      const mx = dir > 0 ? bx + 27 : bx - 27;
+      px(ctx, '#0c1038', bx0 - 1, by + 9, 20, 12);
+      px(ctx, '#4c607c', bx0, by + 10, 18, 10);
+      px(ctx, '#b8d8f0', bx0, by + 10, 18, 3);
+      px(ctx, '#0c1038', mx - (dir > 0 ? 1 : 5), by + 8, 6, 14);
+      px(ctx, '#e8fbff', mx - (dir > 0 ? 0 : 4), by + 9, 4, 12);
       if (active && st === 'charge') {
-        for (let k = 0; k < 5; k++) {
-          const a = tick * 0.35 + (k * Math.PI * 2) / 5;
-          const r = 6 + ((tick + k * 3) % 6);
-          px(ctx, '#ffffff', mx + dir * 8 + Math.cos(a) * r, by + 14 + Math.sin(a) * r, 2, 2);
+        for (let k = 0; k < 6; k++) {
+          const a = tick * 0.35 + (k * Math.PI * 2) / 6;
+          const r = 6 + ((tick + k * 3) % 7);
+          px(ctx, k % 2 === 0 ? '#ffffff' : '#80ecff', mx + dir * 8 + Math.cos(a) * r, by + 14 + Math.sin(a) * r, 2, 2);
         }
       }
       break;
     }
     case 'eggmobile_thorn': {
-      px(ctx, '#5a3818', bx - 7, by + 16, 14, 10);
-      px(ctx, '#8a5a28', bx - 6, by + 16, 10, 3);
-      px(ctx, '#3f8a26', bx - 12, by + 14, 6, 3);
-      px(ctx, '#3f8a26', bx + 6, by + 14, 6, 3);
-      for (const ox of [-14, -4, 6]) px(ctx, '#58b030', bx + ox, by - 22, 8, 4);
+      // Armored wooden-vine seed launcher & leafy thorny crest with dark outline
+      px(ctx, '#140814', bx - 9, by + 15, 18, 12);
+      px(ctx, '#6c3c1c', bx - 8, by + 16, 16, 10);
+      px(ctx, '#b47438', bx - 7, by + 16, 10, 3);
+      px(ctx, '#0c2818', bx - 15, by + 13, 8, 5);
+      px(ctx, '#0c2818', bx + 7, by + 13, 8, 5);
+      px(ctx, '#28b030', bx - 14, by + 14, 6, 3);
+      px(ctx, '#28b030', bx + 8, by + 14, 6, 3);
+      for (const ox of [-15, -4, 7]) {
+        px(ctx, '#0c2818', bx + ox - 1, by - 24, 10, 6);
+        px(ctx, '#28b030', bx + ox, by - 23, 8, 4);
+        px(ctx, '#9cf438', bx + ox + 1, by - 23, 4, 2);
+      }
       if (active && st === 'dive' && (b.zTimer ?? 0) > 64 && tick % 6 < 4) {
-        px(ctx, '#ff3020', bx - 2, by - 40, 4, 10);
+        px(ctx, '#140814', bx - 3, by - 42, 6, 13);
+        px(ctx, '#ff3020', bx - 2, by - 41, 4, 11);
         px(ctx, '#ff3020', bx - 2, by - 27, 4, 3);
       }
       break;
     }
     case 'eggmobile_mantis': {
+      // Twin dark-outlined serrated energy scythes
       const glint = active && st === 'aim' && tick % 4 < 2;
       for (const side of [-1, 1] as const) {
         const baseX = bx + side * 18;
-        px(ctx, '#3f6a20', baseX - 2, by + 6, 4, 14);
-        // Crescent blade sweeping forward
+        px(ctx, '#0c2818', baseX - 3, by + 5, 6, 16);
+        px(ctx, '#288028', baseX - 2, by + 6, 4, 14);
         for (let i = 0; i < 16; i++) {
           const t = i / 15;
-          const x = baseX + dir * (t * 22);
+          const x = baseX + dir * (t * 23);
           const y = by + 20 + Math.sin(t * Math.PI) * 6;
-          px(ctx, glint ? '#ffffff' : i % 3 === 0 ? '#e8ffb0' : '#a8e040', x, y, 3, 3);
+          px(ctx, '#0c2818', x - 1, y - 1, 5, 5);
+          px(ctx, glint ? '#ffffff' : i % 3 === 0 ? '#e8ff98' : '#78e838', x, y, 3, 3);
         }
       }
       break;
     }
     case 'eggmobile_drill': {
+      // Heavy riveted drill collar + dark-outlined spinning auger cone
+      px(ctx, '#140c18', bx - 14, by + 14, 28, 6);
+      px(ctx, '#7a8498', bx - 13, by + 15, 26, 4);
+      px(ctx, '#d8e4f0', bx - 12, by + 15, 24, 1);
       const spin = (tick >> 1) % 4;
       for (let i = 0; i < 22; i++) {
         const w = Math.max(2, Math.round(24 * (1 - i / 22)));
         const stripe = ((i + spin) >> 1) % 2 === 0;
-        px(ctx, stripe ? '#c8ccd8' : '#7a8094', bx - w / 2, by + 18 + i, w, 1);
+        px(ctx, '#140c18', bx - w / 2 - 1, by + 20 + i, w + 2, 1);
+        px(ctx, stripe ? '#e4ecf4' : '#7a8498', bx - w / 2, by + 20 + i, w, 1);
       }
       break;
     }
     case 'eggmobile_pharaoh': {
-      // Nemes headdress
-      for (let i = 0; i < 6; i++) {
-        px(ctx, i % 2 === 0 ? '#f0c030' : '#2050c0', bx - 20 + i * 2, by - 22 + i, 40 - i * 4, 2);
+      // Sculpted gold-and-lapis Nemes headdress with dark 1px contour & glowing ruby eyes
+      for (let i = 0; i < 7; i++) {
+        const ww = 42 - i * 4;
+        px(ctx, '#381424', bx - ww / 2 - 1, by - 24 + i, ww + 2, 2);
+        px(ctx, i % 2 === 0 ? '#ffe048' : '#1868c8', bx - ww / 2, by - 24 + i, ww, 2);
       }
-      px(ctx, '#f0c030', bx - 4, by - 30, 8, 8);
-      px(ctx, '#2050c0', bx - 2, by - 28, 4, 4);
-      const eyes = active && st === 'cast' && tick % 4 < 2 ? '#ff3030' : '#ffd860';
+      px(ctx, '#381424', bx - 5, by - 32, 10, 10);
+      px(ctx, '#ffe048', bx - 4, by - 31, 8, 8);
+      px(ctx, '#20d0d0', bx - 2, by - 29, 4, 4);
+      const eyes = active && st === 'cast' && tick % 4 < 2 ? '#ff3030' : '#ffe860';
+      px(ctx, '#381424', bx - 9, by - 15, 6, 4);
+      px(ctx, '#381424', bx + 3, by - 15, 6, 4);
       px(ctx, eyes, bx - 8, by - 14, 4, 2);
       px(ctx, eyes, bx + 4, by - 14, 4, 2);
       break;
     }
     case 'eggmobile_disco': {
+      // Crisp pixel-art raster disco sphere (zero anti-aliased ctx.arc!) with dark outline & mirror tiles
       const cy = by + 30;
-      ctx.fillStyle = '#c8ccd8';
-      ctx.beginPath();
-      ctx.arc(bx, cy, 10, 0, Math.PI * 2);
-      ctx.fill();
+      px(ctx, '#060410', bx - 2, by + 16, 4, 5);
+      px(ctx, '#8878c8', bx - 1, by + 16, 2, 5);
+      for (let dy = -11; dy <= 11; dy++) {
+        const hw = Math.round(Math.sqrt(11 * 11 - dy * dy));
+        px(ctx, '#060410', bx - hw - 1, cy + dy, hw * 2 + 2, 1);
+      }
+      for (let dy = -10; dy <= 10; dy++) {
+        const hw = Math.round(Math.sqrt(10 * 10 - dy * dy));
+        px(ctx, dy < -3 ? '#e4ecf8' : dy < 4 ? '#98a4c8' : '#4c5478', bx - hw, cy + dy, hw * 2, 1);
+      }
       for (let k = 0; k < 9; k++) {
         const on = (k + (tick >> 2)) % 3 === 0;
-        px(ctx, on ? '#ffffff' : k % 2 === 0 ? '#ff4ad8' : '#3cf0ff', bx - 7 + (k % 3) * 5, cy - 7 + Math.floor(k / 3) * 5, 4, 4);
+        px(ctx, on ? '#ffffff' : k % 2 === 0 ? '#ff24a4' : '#24f4ff', bx - 7 + (k % 3) * 5, cy - 7 + Math.floor(k / 3) * 5, 4, 4);
       }
-      px(ctx, '#3a3448', bx - 1, by + 16, 2, 4);
       if (active && st === 'flash' && tick % 4 < 2) {
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2 + tick * 0.1;
@@ -249,28 +286,33 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       break;
     }
     case 'eggmobile_pinball': {
-      const lights = 8;
-      for (let i = 0; i < lights; i++) {
-        const a = (i / lights) * Math.PI * 2;
+      // Pixel-snapped energy bumper ring (zero blurry ctx.ellipse!) + chasing neon lights
+      const ringCol = st === 'charge' && tick % 4 < 2 ? '#ff4058' : '#24f4ff';
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const rx = bx + Math.cos(a) * 30;
+        const ry = by + Math.sin(a) * 26;
+        px(ctx, '#060410', rx - 2, ry - 2, 4, 4);
+        px(ctx, ringCol, rx - 1, ry - 1, 2, 2);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
         if (Math.sin(a) <= 0) continue;
         const on = (Math.floor(tick / (st === 'charge' ? 2 : 6)) + i) % 2 === 0;
-        px(ctx, on ? (st === 'charge' ? '#ff4040' : '#3cf0ff') : '#205060', bx + Math.cos(a) * 30 - 2, by + Math.sin(a) * 26 - 2, 4, 4);
+        px(ctx, '#060410', bx + Math.cos(a) * 30 - 3, by + Math.sin(a) * 26 - 3, 6, 6);
+        px(ctx, on ? (st === 'charge' ? '#ffe030' : '#ff24a4') : '#1c3858', bx + Math.cos(a) * 30 - 2, by + Math.sin(a) * 26 - 2, 4, 4);
       }
-      ctx.save();
-      ctx.strokeStyle = st === 'charge' && tick % 4 < 2 ? '#ff6060' : '#80f8ff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(bx, by, 30, 26, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
       break;
     }
     case 'eggmobile_guardian': {
-      px(ctx, '#2a2e3a', bx - 10, by + 14, 20, 10);
-      px(ctx, '#6a7088', bx - 9, by + 14, 18, 3);
+      // Dark-outlined orbital plasma turret & energy barrel
+      px(ctx, '#080c18', bx - 12, by + 13, 24, 12);
+      px(ctx, '#38465c', bx - 11, by + 14, 22, 10);
+      px(ctx, '#98aec8', bx - 10, by + 14, 20, 3);
       const flash = active && st === 'volley' && (b.zTimer ?? 0) % 12 < 3;
-      px(ctx, '#3a3e4c', dir > 0 ? bx + 6 : bx - 20, by + 18, 14, 5);
-      px(ctx, flash ? '#ffffff' : '#9aa0ff', dir > 0 ? bx + 18 : bx - 22, by + 18, 4, 5);
+      px(ctx, '#080c18', dir > 0 ? bx + 5 : bx - 22, by + 16, 17, 9);
+      px(ctx, '#5c6c88', dir > 0 ? bx + 6 : bx - 21, by + 17, 15, 7);
+      px(ctx, flash ? '#ffffff' : '#38ecff', dir > 0 ? bx + 18 : bx - 23, by + 18, 5, 5);
       break;
     }
     case 'eggmobile_omega': {

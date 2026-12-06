@@ -76,17 +76,18 @@ function rivet(ctx: Ctx, x: number, y: number): void {
   px(ctx, x + 1, y + 1, 1, 1, PAL.ironDark);
 }
 
-/** Basalt block (w x h incl. 1px mortar on the top/left) with bevels and dithered grain. */
-function basaltBlock(ctx: Ctx, x: number, y: number, w: number, h: number, r: () => number): void {
+/** Basalt block (w x h incl. 1px mortar on the top/left) with 2px bevels and ordered Bayer dithering (zero random speckle). */
+function basaltBlock(ctx: Ctx, x: number, y: number, w: number, h: number, _r: () => number): void {
   px(ctx, x + 1, y + 1, w - 1, h - 1, PAL.basalt);
-  for (let yy = 2; yy < h - 1; yy++) {
-    for (let xx = 2; xx < w - 1; xx++) {
-      const n = r();
-      if (n < 0.1) px(ctx, x + xx, y + yy, 1, 1, PAL.basaltNoiseA);
-      else if (n < 0.2) px(ctx, x + xx, y + yy, 1, 1, PAL.basaltNoiseB);
+  // Ordered 2x2 Mega Drive Bayer dither shade across bottom third
+  for (let yy = Math.max(2, h - 5); yy < h - 1; yy++) {
+    for (let xx = 2 + (yy & 1); xx < w - 1; xx += 2) {
+      px(ctx, x + xx, y + yy, 1, 1, PAL.basaltLo);
     }
   }
+  // Upper-left warm specular sheen + 2px crisp bevel
   px(ctx, x + 1, y + 1, w - 1, 1, PAL.basaltHi);
+  px(ctx, x + 2, y + 2, w - 3, 1, PAL.basaltNoiseA);
   px(ctx, x + 1, y + 2, 1, h - 2, PAL.basaltLeft);
   px(ctx, x + 1, y + h - 1, w - 1, 1, PAL.basaltLo);
   px(ctx, x + w - 1, y + 2, 1, h - 3, PAL.basaltRight);
@@ -418,6 +419,33 @@ function buildFactorySkyline(): HTMLCanvasElement {
   return c;
 }
 
+/** Near parallax: heavy steel pipes, furnace grates & molten catwalk trusses (320x56, seamless). */
+function buildNearTruss(): HTMLCanvasElement {
+  const w = 320;
+  const h = 56;
+  const [c, ctx] = makeCanvas(w, h);
+  // Thick overhead molten-iron conduit pipe & rivets
+  px(ctx, 0, 24, w, 10, '#14060a');
+  px(ctx, 0, 25, w, 3, '#3c181a');
+  px(ctx, 0, 28, w, 4, '#240c10');
+  for (let x = 8; x < w; x += 32) {
+    px(ctx, x, 22, 6, 14, '#14060a');
+    px(ctx, x + 1, 23, 4, 12, '#5a221c');
+    px(ctx, x + 2, 24, 2, 3, '#ff8c18');
+  }
+  // Vertical furnace support pillars with glowing slag grates
+  for (let x = 20; x < w; x += 80) {
+    px(ctx, x, 0, 14, h, '#12060a');
+    px(ctx, x + 2, 0, 4, h, '#301216');
+    px(ctx, x + 4, 10, 6, 8, PAL.magmaRed);
+    px(ctx, x + 5, 11, 4, 6, PAL.magmaOrange);
+    px(ctx, x + 6, 12, 2, 3, PAL.magmaYellow);
+  }
+  px(ctx, 0, 42, w, 14, '#160608');
+  px(ctx, 0, 42, w, 2, '#5a2018');
+  return c;
+}
+
 export function registerFoundryArt(atlas: CanvasSpriteSink): void {
   if (typeof document === 'undefined') return;
   atlas.registerCanvas('foundry_stone_128', buildStoneTexture(), 0, 0);
@@ -430,4 +458,5 @@ export function registerFoundryArt(atlas: CanvasSpriteSink): void {
   atlas.registerCanvas('spr_magma_bomb', buildMagmaBomb(), 8, 8, 2);
   atlas.registerCanvas('bg_foundry_far', buildFarVolcanoes(), 0, 0);
   atlas.registerCanvas('bg_foundry_mid', buildFactorySkyline(), 0, 0);
+  atlas.registerCanvas('bg_foundry_near', buildNearTruss(), 0, 0);
 }

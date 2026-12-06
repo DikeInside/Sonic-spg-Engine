@@ -33,6 +33,7 @@ import { isZoneBossKind } from '../game/zoneBosses';
 import { biomeStyle } from './biomeStyle';
 import { drawZoneBoss } from './zoneBossArt';
 import {
+  drawBiomeBumper,
   drawGravityZone,
   drawIceSheet,
   drawLaserGate,
@@ -453,19 +454,11 @@ export class PixelRenderer {
     ctx.strokeStyle = '#ffd820';
     ctx.lineWidth = 1;
     ctx.strokeRect(cx - 114, ey + 64, 228, 14);
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff068';
-    ctx.fillText('8 ZONE • 16 BOSS • PEEL-OUT', cx, ey + 74);
+    this.atlas.drawSmallText(ctx, '8 ZONE * 16 BOSS * SUPER FLIGHT', cx, ey + 68, '#fff068', 'center');
 
-    // 4. High-contrast Blinking PRESS START Prompt with crisp arcade black outline!
+    // 4. High-contrast Blinking PRESS START Prompt with crisp 16-bit bitmap lettering!
     if (postIntro > 14 && Math.floor(tick / 22) % 2 === 0) {
-      ctx.font = 'bold 13px "Courier New", monospace';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#061028';
-      ctx.strokeText('PRESS START', cx, 198);
-      ctx.fillStyle = '#ffe848';
-      ctx.fillText('PRESS START', cx, 198);
+      this.drawGenesisLargeText(ctx, 'PRESS START', cx, 194, 0.62);
     }
 
     // Sleek Genesis dark ribbon behind bottom prompt
@@ -1512,18 +1505,13 @@ export class PixelRenderer {
     const cx = SCREEN_WIDTH / 2;
     const y = 58;
     ctx.save();
-    ctx.font = 'bold 11px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    const w = Math.ceil(ctx.measureText(text).width) + 16;
-    ctx.fillStyle = 'rgba(40, 4, 4, 0.78)';
+    const w = text.length * 7 + 16;
+    ctx.fillStyle = 'rgba(40, 4, 4, 0.84)';
     ctx.fillRect(cx - w / 2, y - 11, w, 16);
     ctx.fillStyle = st === 'rumble' && tick % 8 < 4 ? '#ffd820' : '#ff5010';
     ctx.fillRect(cx - w / 2, y - 11, w, 2);
     ctx.fillRect(cx - w / 2, y + 3, w, 2);
-    ctx.fillStyle = '#000000';
-    ctx.fillText(text, cx + 1, y + 1);
-    ctx.fillStyle = st === 'rumble' && tick % 8 < 4 ? '#ffffff' : '#ffd860';
-    ctx.fillText(text, cx, y);
+    this.atlas.drawSmallText(ctx, text, cx, y - 6, st === 'rumble' && tick % 8 < 4 ? '#ffffff' : '#ffd860', 'center');
     ctx.restore();
   }
 
@@ -1919,6 +1907,8 @@ export class PixelRenderer {
           ctx.fillRect(gx, ry, len, 1);
         }
       }
+      // Foreground furnace pipework & trusses passing IN FRONT of the distant lava lake!
+      drawBand('bg_foundry_near', startY + 184, 0.26);
       return;
     }
 
@@ -2571,13 +2561,15 @@ export class PixelRenderer {
       this.atlas.draw(ctx, 'spr_dash_pad', Math.floor(tick / 4) % 4, sx, sy, dp.dir);
     }
 
-    // 0g2. Pinball Bumpers (spr_bumper)
+    // 0g2. Pinball / Biome-Themed Bumpers (crystal in Glacier, golden scarab in Desert, cyber in Neon, plasma in Fortress!)
     for (const bp of objects.bumpers) {
       const sx = Math.floor(bp.x - camX);
       const sy = Math.floor(bp.y - camY);
       if (sx < -36 || sx > SCREEN_WIDTH + 36) continue;
-      const frame = bp.hitTimer > 0 ? Math.min(3, 1 + Math.floor((16 - bp.hitTimer) / 4)) : 0;
-      this.atlas.draw(ctx, 'spr_bumper', frame, sx, sy);
+      if (!drawBiomeBumper(ctx, biome, sx, sy, bp.hitTimer, tick)) {
+        const frame = bp.hitTimer > 0 ? Math.min(3, 1 + Math.floor((16 - bp.hitTimer) / 4)) : 0;
+        this.atlas.draw(ctx, 'spr_bumper', frame, sx, sy);
+      }
     }
 
     // 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz)
@@ -3326,11 +3318,7 @@ export class PixelRenderer {
         ctx.fillStyle = '#f8c058';
         ctx.fillRect(sx - p.size / 2, sy - p.size / 2, p.size, 2);
       } else if (p.kind === 'score') {
-        ctx.fillStyle = '#000000';
-        ctx.font = 'bold 9px monospace';
-        ctx.fillText(p.text ?? '100', sx + 1, sy + 1);
-        ctx.fillStyle = '#fff068';
-        ctx.fillText(p.text ?? '100', sx, sy);
+        this.atlas.drawSmallText(ctx, p.text ?? '100', sx, sy - 4, '#fff068', 'center');
       } else {
         ctx.fillStyle = p.color;
         ctx.fillRect(sx - p.size / 2, sy - p.size / 2, p.size, p.size);
@@ -3446,21 +3434,13 @@ export class PixelRenderer {
     this.drawGenesisDigits(ctx, lives.toString(), 62, SCREEN_HEIGHT - 12);
 
     if (oneUpTimer > 0 && Math.floor(tick / 4) % 2 === 0) {
-      ctx.font = 'bold 12px "Courier New", monospace';
-      ctx.fillStyle = '#000000';
-      ctx.fillText('1UP!', 78, SCREEN_HEIGHT - 11);
-      ctx.fillStyle = '#68ff78';
-      ctx.fillText('1UP!', 77, SCREEN_HEIGHT - 12);
+      this.atlas.drawSmallText(ctx, '1UP!', 77, SCREEN_HEIGHT - 18, '#68ff78', 'left');
     }
 
-    let badgeY = 18;
+    let badgeY = 10;
     const drawBadge = (label: string, col: string) => {
-      ctx.font = 'bold 10px "Courier New", monospace';
-      ctx.fillStyle = '#081020';
-      ctx.fillText(label, SCREEN_WIDTH - 122 + 1, badgeY + 1);
-      ctx.fillStyle = col;
-      ctx.fillText(label, SCREEN_WIDTH - 122, badgeY);
-      badgeY += 13;
+      this.atlas.drawSmallText(ctx, label, SCREEN_WIDTH - 10, badgeY, col, 'right');
+      badgeY += 11;
     };
     if (player.isSuper) {
       drawBadge(
@@ -3468,12 +3448,12 @@ export class PixelRenderer {
         Math.floor(tick / 6) % 2 === 0 ? '#ffe848' : '#ffffff'
       );
       if (player.superFlying) {
-        drawBadge('SALTA: DASH  ↓+S: SCENDI', '#fff0a0');
+        drawBadge('SALTA:DASH GIU+S:GIU', '#fff0a0');
       } else if (!player.grounded) {
         drawBadge('SALTA: VOLA!', '#fff0a0');
       }
     } else if (player.character === 'sonic' && emeralds >= 3 && rings >= 50) {
-      drawBadge('SUPER: SALTAx2!', '#ffe848');
+      drawBadge('SUPER: SALTA X2!', '#ffe848');
     }
     if (player.shield !== 'none') {
       const label =
@@ -3509,11 +3489,14 @@ export class PixelRenderer {
       ctx.lineWidth = 1;
       ctx.strokeRect(bx - 4, 6, barW + 8, 22);
 
-      ctx.font = 'bold 8px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = b.enraged ? '#ff7868' : '#ffd820';
-      ctx.fillText(b.enraged ? `${b.name} ★` : b.name, SCREEN_WIDTH / 2, 15);
-      ctx.textAlign = 'left';
+      this.atlas.drawSmallText(
+        ctx,
+        b.enraged ? `${b.name} *` : b.name,
+        SCREEN_WIDTH / 2,
+        9,
+        b.enraged ? '#ff7868' : '#ffd820',
+        'center'
+      );
 
       const segW = Math.floor((barW - 4) / b.maxHp);
       for (let i = 0; i < b.maxHp; i++) {
@@ -3551,11 +3534,7 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_ring', ringFrame, cx - 80, y - 3);
         this.atlas.draw(ctx, 'spr_ring', ringFrame, cx + 80, y - 3);
       }
-      ctx.font = 'bold 10px "Courier New", monospace';
-      ctx.fillStyle = '#000000';
-      ctx.fillText(label, cx + 1, y + 1);
-      ctx.fillStyle = active ? '#ffd820' : '#c8d8f0';
-      ctx.fillText(label, cx, y);
+      this.atlas.drawSmallText(ctx, label, cx, y - 6, active ? '#ffd820' : '#c8d8f0', 'center');
     });
     ctx.textAlign = 'left';
   }
@@ -3686,23 +3665,15 @@ export class PixelRenderer {
         }
       }
 
-      // Radiant Golden Super Hero soaring (pixel-exact CRAM golden Super Sonic!)
+      // Radiant Super Hero soaring (pixel-exact CRAM palette swap for Sonic, Tails & Knuckles — zero sepia!)
+      const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
       if (character === 'sonic') {
-        const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
         this.atlas.drawSuper(ctx, 'spr_sonic_dash_super', Math.floor(tick / 3) % 2, cx, heroY, superPhase, 1);
       } else if (character === 'tails') {
-        ctx.save();
-        const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.4 : 1.2;
-        ctx.filter = `sepia(1) saturate(4.2) hue-rotate(12deg) brightness(${pulse})`;
-        this.atlas.draw(ctx, 'spr_tails_tail_fly', Math.floor(tick / 2) % 2, cx, heroY, 1);
-        this.atlas.draw(ctx, 'spr_tails_fly', Math.floor(tick / 3) % 2, cx, heroY, 1);
-        ctx.restore();
+        this.atlas.drawSuperPartner(ctx, 'tails', 'spr_tails_tail_fly', Math.floor(tick / 2) % 2, cx, heroY, superPhase, 1);
+        this.atlas.drawSuperPartner(ctx, 'tails', 'spr_tails_fly', Math.floor(tick / 3) % 2, cx, heroY, superPhase, 1);
       } else {
-        ctx.save();
-        const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.4 : 1.2;
-        ctx.filter = `sepia(1) saturate(4.2) hue-rotate(12deg) brightness(${pulse})`;
-        this.atlas.draw(ctx, 'spr_knuckles_glide', Math.floor(tick / 4) % 4, cx, heroY, 1);
-        ctx.restore();
+        this.atlas.drawSuperPartner(ctx, 'knuckles', 'spr_knuckles_glide', Math.floor(tick / 4) % 4, cx, heroY, superPhase, 1);
       }
       this.atlas.draw(ctx, 'spr_super_star', Math.floor(tick / 3) % 6, cx, heroY);
 

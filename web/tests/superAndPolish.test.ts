@@ -6,6 +6,10 @@ import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from '../src/game/levelEmeraldCoastAct2';
+import { buildHydroRuinsAct1 } from '../src/game/levelHydroRuins';
+import { buildHydroRuinsAct2 } from '../src/game/levelHydroRuinsAct2';
+import { buildVolcanoFoundryAct1 } from '../src/game/levelVolcanoFoundry';
+import { buildVolcanoFoundryAct2 } from '../src/game/levelVolcanoFoundryAct2';
 import { KIT_FLOOR, buildCourseWithReport } from '../src/game/levelKit';
 import { ZONE_COURSES, ZoneCourseId } from '../src/game/levelZones';
 import { LevelObjects } from '../src/game/objects';
@@ -147,9 +151,13 @@ describe('Flame Shield Projectile Fix', () => {
 });
 
 describe('Expanded Stage Scale & Structural Variety', () => {
-  it('expands Emerald Coast Act 1 & 2 and all Zone 4-8 acts to true long-form Sonic scale with vertical elevation', () => {
+  it('expands ALL 16 official acts (Zones 1-8) to true long-form Sonic scale with vertical elevation', () => {
     expect(buildEmeraldCoastAct1().terrain.width).toBeGreaterThanOrEqual(500);
     expect(buildEmeraldCoastAct2().terrain.width).toBeGreaterThanOrEqual(520);
+    expect(buildHydroRuinsAct1().terrain.width).toBeGreaterThanOrEqual(500);
+    expect(buildHydroRuinsAct2().terrain.width).toBeGreaterThanOrEqual(520);
+    expect(buildVolcanoFoundryAct1().terrain.width).toBeGreaterThanOrEqual(500);
+    expect(buildVolcanoFoundryAct2().terrain.width).toBeGreaterThanOrEqual(520);
 
     const signatures = new Set<string>();
     for (const id of Object.keys(ZONE_COURSES) as ZoneCourseId[]) {

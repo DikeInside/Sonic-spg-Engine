@@ -307,6 +307,70 @@ export function isZoneScenery(kind: string): kind is ZoneSceneryKind {
   return ZONE_SCENERY.has(kind);
 }
 
+/**
+ * Biome-themed 16-bit pixel-art bumpers (crystal star in Glacier, golden lapis sun in Desert,
+ * cyber neon bumper in Neon, plasma core node in Fortress). Returns true if drawn.
+ */
+export function drawBiomeBumper(
+  ctx: Ctx,
+  biome: string,
+  sx: number,
+  sy: number,
+  hitTimer: number,
+  tick: number
+): boolean {
+  if (biome !== 'ice' && biome !== 'desert' && biome !== 'neon' && biome !== 'fortress') {
+    return false;
+  }
+  const hit = hitTimer > 0;
+  const r = hit ? 14 : 12;
+  const drawOct = (rad: number, col: string) => {
+    for (let dy = -rad; dy <= rad; dy++) {
+      const hw = Math.round(Math.sqrt(rad * rad - dy * dy));
+      px(ctx, col, sx - hw, sy + dy, hw * 2, 1);
+    }
+  };
+
+  if (biome === 'ice') {
+    // Faceted Glacial Crystal Bumper (diamond silhouette, indigo contour, bright cyan-white star)
+    drawOct(r + 1, '#0c1038');
+    drawOct(r, hit ? '#ffffff' : '#3080d8');
+    drawOct(r - 2, hit ? '#ffe868' : '#78dcff');
+    px(ctx, '#ffffff', sx - 2, sy - (r - 1), 4, (r - 1) * 2);
+    px(ctx, '#ffffff', sx - (r - 1), sy - 2, (r - 1) * 2, 4);
+    px(ctx, hit ? '#fff8b8' : '#d8ffff', sx - 4, sy - 4, 8, 8);
+    return true;
+  }
+  if (biome === 'desert') {
+    // Sculpted Golden Sun & Lapis Medallion Bumper
+    drawOct(r + 1, '#381424');
+    drawOct(r, hit ? '#ffffff' : '#f0a828');
+    drawOct(r - 2, hit ? '#fff8a0' : '#ffe478');
+    drawOct(r - 5, '#106078');
+    drawOct(r - 6, hit ? '#ffffff' : '#24d8d8');
+    px(ctx, '#ffffff', sx - 2, sy - 3, 3, 2);
+    return true;
+  }
+  if (biome === 'neon') {
+    // Cyber Arcade Neon Bumper (pulsing magenta/cyan ring + bright gold core)
+    const swap = (tick >> 3) % 2 === 0;
+    drawOct(r + 1, '#060410');
+    drawOct(r, hit ? '#ffffff' : swap ? '#ff24a4' : '#24f4ff');
+    drawOct(r - 3, '#140c30');
+    drawOct(r - 5, hit ? '#ffe848' : swap ? '#24f4ff' : '#ff24a4');
+    px(ctx, '#ffffff', sx - 2, sy - 2, 4, 4);
+    return true;
+  }
+  // Fortress: Armored Titanium Plasma Core Node
+  drawOct(r + 1, '#080c18');
+  drawOct(r, '#44546c');
+  drawOct(r - 2, '#98aec8');
+  drawOct(r - 4, '#121828');
+  drawOct(r - 5, hit ? '#ffffff' : tick % 12 < 6 ? '#ff3038' : '#38ecff');
+  px(ctx, '#ffffff', sx - 2, sy - 2, 4, 4);
+  return true;
+}
+
 export function drawZoneScenery(ctx: Ctx, kind: ZoneSceneryKind, sx: number, sy: number, tick: number): void {
   switch (kind) {
     case 'ice_crystal': {

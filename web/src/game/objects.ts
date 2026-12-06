@@ -874,6 +874,36 @@ export class LevelObjects {
     }
   }
 
+  /** Biome-themed landing / skid kick-up particles (snow, sand, magma embers, neon sparks, leaves!). */
+  spawnBiomeBurst(x: number, feetY: number, biome: string | undefined, count = 5): void {
+    const palettes: Record<string, [string, string]> = {
+      ice: ['#ffffff', '#80ecff'],
+      desert: ['#ffe484', '#dc8c2c'],
+      foundry: ['#ff8c18', '#ffd860'],
+      neon: ['#ff24a4', '#24f4ff'],
+      fortress: ['#d8e8f8', '#38ecff'],
+      jungle: ['#9cf438', '#28b030'],
+      ruins: ['#88f0ff', '#e8c060'],
+      emerald: ['#9cf438', '#f0f8d0'],
+    };
+    const [colA, colB] = palettes[biome ?? 'emerald'] ?? palettes.emerald;
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 10,
+        y: feetY - 2,
+        vx: side * (0.6 + Math.random() * 1.4),
+        vy: -(0.8 + Math.random() * 1.6),
+        gravity: 0.11,
+        life: 16 + Math.floor(Math.random() * 8),
+        maxLife: 24,
+        color: i % 2 === 0 ? colA : colB,
+        size: i % 3 === 0 ? 3 : 2,
+        kind: 'dot',
+      });
+    }
+  }
+
   spawnLandDust(x: number, feetY: number): void {
     // Frames 0..2 of spr_explosion_dust are an orange badnik blast flash; pure white dust dissipates across frames 3..18!
     this.particles.push({

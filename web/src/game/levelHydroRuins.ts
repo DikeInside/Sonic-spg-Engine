@@ -15,7 +15,7 @@ import { LevelObjects } from './objects';
  * - Climax: Multi-Phase "EGGMOBILE HYDRO-MK.II" Wrecking-Ball Boss (8 HP, 5-link chain) -> Falling Signpost -> Seamless Act 2!
  */
 export function buildHydroRuinsAct1(): LevelData {
-  const W = 340; // 5440 px wide
+  const W = 520; // 8320 px wide — expanded flooded jade temple!
   const H = 46;  // 736 px tall
   const terrain = new TerrainMap(W, H);
   const objects = new LevelObjects();
@@ -260,7 +260,7 @@ export function buildHydroRuinsAct1(): LevelData {
     curTx++;
     curTy++;
   }
-  fillFlat(curTx, 339, 27);
+  fillFlat(curTx, 305, 27);
   objects.dashPads.push({ x: (curTx + 3) * 16, y: 27 * 16, dir: 1, cooldown: 0 });
 
   const loop2Tx = 272;
@@ -270,9 +270,89 @@ export function buildHydroRuinsAct1(): LevelData {
   objects.addRingLine(284 * 16, 27 * 16 - 24, 6, 22, 0);
 
   // =========================================================================
-  // SECTION 5: Zone 2 Finale — EGGMOBILE HYDRO-MK.II (exact 1-screen 424px lock!) + Animal Capsule!
+  // SECTION 4B: Submerged Jade Aqueduct, Push-Block Crypt & Temple Waves (tx 306..468)
   // =========================================================================
-  const homeX = 312 * 16;
+  objects.checkpoints.push({ x: 298 * 16, y: 27 * 16, activated: false });
+  objects.springs.push({ x: 302 * 16, y: 27 * 16, dir: 'up_right', color: 'red', animTimer: 0 });
+  // Flooded lower aqueduct floor (waterLevelY = 31*16 -> submerged at ty=37 with Air Bubblers & Bubble Shield)
+  fillFlat(306, 378, 37);
+  objects.airBubblers.push({ x: 322 * 16, y: 37 * 16, timer: 0 });
+  objects.airBubblers.push({ x: 356 * 16, y: 37 * 16, timer: 45 });
+  objects.monitors.push({ x: 336 * 16, y: 37 * 16, kind: 'bubble', broken: false });
+  objects.addRingLine(326 * 16, 37 * 16 - 24, 6, 22, 0);
+  objects.springs.push({ x: 374 * 16, y: 37 * 16, dir: 'up', color: 'red', animTimer: 0 });
+
+  // Mid temple bridge & swinging chandeliers across the flooded hall (ty=27)
+  objects.addBridge(306 * 16, 27 * 16, 14);
+  for (let tx = 320; tx <= 338; tx++) terrain.setTile(tx, 27, TILE.PLATFORM_GRASS, 'solid');
+  objects.scenery.push({ x: 324 * 16, y: 27 * 16, kind: 'ruins_pillar' });
+  objects.addPushBlock(328 * 16, 27 * 16);
+  objects.monitors.push({ x: 334 * 16, y: 27 * 16, kind: 'ring', broken: false });
+  objects.addSwingingPlatform(348 * 16, 18 * 16, 5, 0.9, 0.032, 0);
+  objects.addSwingingPlatform(362 * 16, 18 * 16, 5, 0.9, 0.032, Math.PI);
+  objects.enemies.push({
+    x: 313 * 16,
+    y: 35 * 16,
+    startX: 313 * 16,
+    startY: 35 * 16,
+    vx: 0,
+    vy: -6.8,
+    patrolRange: 0,
+    kind: 'masher',
+    alive: true,
+    phase: 0,
+  });
+
+  // High aqueduct skyway (reached via the opening red spring at tx=302!)
+  for (let tx = 310; tx <= 326; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
+  for (let tx = 334; tx <= 352; tx++) terrain.setTile(tx, 16, TILE.PLATFORM_GRASS, 'solid');
+  objects.addRingLine(312 * 16, 17 * 16 - 24, 6, 20, 0);
+  objects.monitors.push({ x: 344 * 16, y: 16 * 16, kind: 'shoes', broken: false });
+  objects.scenery.push({ x: 340 * 16, y: 17 * 16, kind: 'waterfall' });
+
+  // Sweeping 26° climb out of the flooded hall (tx 379..398 -> ty 27) + 14° temple wave crest!
+  let hTx = 379;
+  for (let ty = 36; ty >= 27; ty--) {
+    fillColumn(hTx++, ty, TILE.SLOPE_26_UP_A);
+    fillColumn(hTx++, ty, TILE.SLOPE_26_UP_B);
+  }
+  fillFlat(hTx, hTx + 8, 27);
+  objects.dashPads.push({ x: (hTx + 2) * 16, y: 27 * 16, dir: 1, cooldown: 0 });
+  hTx += 9;
+  // 14° jade temple speed hill (tx 408..444)
+  for (let ty = 26; ty >= 23; ty--) {
+    fillColumn(hTx++, ty, TILE.SLOPE_14_UP_1);
+    fillColumn(hTx++, ty, TILE.SLOPE_14_UP_2);
+    fillColumn(hTx++, ty, TILE.SLOPE_14_UP_3);
+    fillColumn(hTx++, ty, TILE.SLOPE_14_UP_4);
+  }
+  fillFlat(hTx, hTx + 6, 23);
+  objects.scenery.push({ x: (hTx + 3) * 16, y: 23 * 16, kind: 'ruins_pillar' });
+  objects.addRingArc((hTx + 3) * 16, 23 * 16 - 26, 36, -Math.PI * 0.85, -Math.PI * 0.15, 5);
+  hTx += 7;
+  for (let ty = 23; ty < 27; ty++) {
+    fillColumn(hTx++, ty, TILE.SLOPE_14_DOWN_1);
+    fillColumn(hTx++, ty, TILE.SLOPE_14_DOWN_2);
+    fillColumn(hTx++, ty, TILE.SLOPE_14_DOWN_3);
+    fillColumn(hTx++, ty, TILE.SLOPE_14_DOWN_4);
+  }
+  fillFlat(hTx, W - 1, 27);
+  objects.enemies.push({
+    x: 458 * 16,
+    y: 27 * 16 - 15,
+    startX: 458 * 16,
+    startY: 27 * 16 - 15,
+    vx: -0.7,
+    patrolRange: 36,
+    kind: 'crabmeat',
+    alive: true,
+    phase: 0,
+  });
+
+  // =========================================================================
+  // SECTION 5: Zone 2 Finale — EGGMOBILE HYDRO-MK.II (exact 1-screen 424px lock!) + Signpost!
+  // =========================================================================
+  const homeX = 492 * 16;
   const arenaMinX = homeX - 212; // exact 424px SCREEN_WIDTH lock!
   const arenaMaxX = arenaMinX + 424;
   objects.scenery.push({ x: arenaMinX + 26, y: 27 * 16, kind: 'ruins_pillar' });
@@ -294,7 +374,7 @@ export function buildHydroRuinsAct1(): LevelData {
     spikeOrbitAngle: 0,
     chainLinks: 5,
     ballAngle: 0,
-    ballX: 314 * 16,
+    ballX: homeX + 32,
     ballY: 27 * 16 - 28,
     facing: -1,
     enraged: false,

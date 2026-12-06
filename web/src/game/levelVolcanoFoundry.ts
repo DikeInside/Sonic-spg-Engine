@@ -17,7 +17,7 @@ export const FOUNDRY_LAVA_TY = 34;
  *   exact 1-screen 424px arena lock, then the Animal Capsule
  */
 export function buildVolcanoFoundryAct1(): LevelData {
-  const W = 330; // 5280 px wide
+  const W = 520; // 8320 px wide — expanded molten steelworks!
   const H = 44; // 704 px tall
   const terrain = new TerrainMap(W, H);
   const objects = new LevelObjects();
@@ -190,9 +190,71 @@ export function buildVolcanoFoundryAct1(): LevelData {
   objects.addRingLine(270 * T, 27 * T - 24, 6, 22, 0);
 
   // =========================================================================
+  // SECTION 10B: Molten Conveyor Gauntlet & Twin Slag Foundry (tx 286..466)
+  // =========================================================================
+  for (let tx = 286; tx <= 466; tx++) {
+    for (let ty = 0; ty < H; ty++) terrain.setTile(tx, ty, TILE.EMPTY, 'solid');
+  }
+  fillFlat(286, 300, 27);
+  stack(290, 27);
+  objects.springs.push({ x: 298 * T + 8, y: 27 * T, dir: 'up', color: 'yellow', animTimer: 0 });
+  // Wide molten slag pit (tx 301..348) crossed by opposing conveyors + moving steel deck!
+  objects.addConveyor(309 * T, 27 * T, 144, 2.0);
+  objects.scenery.push({ x: 316 * T, y: 12 * T, kind: 'lavafall' });
+  objects.addConveyor(325 * T, 25 * T, 144, -1.8);
+  objects.movingPlatforms.push({
+    x: 340 * T,
+    y: 27 * T,
+    baseX: 340 * T,
+    baseY: 27 * T,
+    ampX: 48,
+    ampY: 0,
+    speed: 0.035,
+    phase: 0,
+  });
+  objects.addRingArc(316 * T, 25 * T - 26, 40, -Math.PI * 0.85, -Math.PI * 0.15, 5);
+  // Overhead steel gantry walkway (reached via yellow spring at tx=298!)
+  for (let tx = 304; tx <= 318; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
+  for (let tx = 326; tx <= 344; tx++) terrain.setTile(tx, 16, TILE.PLATFORM_GRASS, 'solid');
+  objects.addRingLine(306 * T, 17 * T - 24, 5, 22, 0);
+  monitor(336, 16, 'shoes');
+
+  // Sweeping 14° steel-plate foundry hills & rhythmic flame-jet corridor (tx 349..466)
+  fillFlat(349, 376, 27);
+  stack(352, 27);
+  objects.addFlameJet(357 * T + 8, 27 * T, 140, 48, 84, 0);
+  objects.addFlameJet(364 * T + 8, 27 * T, 140, 48, 84, 46);
+  objects.addFlameJet(371 * T + 8, 27 * T, 140, 48, 84, 92);
+  objects.addRingLine(356 * T, 27 * T - 48, 6, 24, 0);
+  objects.dashPads.push({ x: 374 * T, y: 27 * T, dir: 1, cooldown: 0 });
+
+  let fTx = 377;
+  for (let ty = 26; ty >= 23; ty--) {
+    fillColumn(fTx++, ty, TILE.SLOPE_14_UP_1);
+    fillColumn(fTx++, ty, TILE.SLOPE_14_UP_2);
+    fillColumn(fTx++, ty, TILE.SLOPE_14_UP_3);
+    fillColumn(fTx++, ty, TILE.SLOPE_14_UP_4);
+  }
+  fillFlat(fTx, fTx + 8, 23);
+  objects.breakableWalls.push({ x: (fTx + 3) * T, y: 23 * T, broken: false });
+  monitor(fTx + 6, 23, 'flame');
+  fTx += 9;
+  for (let ty = 23; ty < 27; ty++) {
+    fillColumn(fTx++, ty, TILE.SLOPE_14_DOWN_1);
+    fillColumn(fTx++, ty, TILE.SLOPE_14_DOWN_2);
+    fillColumn(fTx++, ty, TILE.SLOPE_14_DOWN_3);
+    fillColumn(fTx++, ty, TILE.SLOPE_14_DOWN_4);
+  }
+  fillFlat(fTx, W - 1, 27);
+  objects.checkpoints.push({ x: 454 * T, y: 27 * T, activated: false });
+  stack(458, 27);
+  monitor(462, 27, 'ring');
+  enemy('motobug', 446 * T, 27 * T - 14, -1.0, 40);
+
+  // =========================================================================
   // SECTION 11: FINALE — EGGMOBILE INFERNO (exact 1-screen 424px lock) + ANIMAL CAPSULE
   // =========================================================================
-  const homeX = 300 * T;
+  const homeX = 490 * T;
   const arenaMinX = homeX - 212;
   const arenaMaxX = arenaMinX + 424;
   const arenaFloorY = 27 * T;
@@ -228,7 +290,7 @@ export function buildVolcanoFoundryAct1(): LevelData {
   };
 
   objects.capsule = {
-    x: 320 * T,
+    x: 510 * T,
     y: arenaFloorY,
     opened: false,
     openTimer: 0,

@@ -43,7 +43,7 @@ export const FOUNDRY2_SHAFT = {
  *   ceiling rocks in phase 2 — 1-screen 424px arena lock, then the Animal Capsule
  */
 export function buildVolcanoFoundryAct2(): LevelData {
-  const W = 360; // 5760 px wide
+  const W = 540; // 8640 px wide — expanded furnace heart!
   const H = 60; // 960 px tall
   const terrain = new TerrainMap(W, H);
   const objects = new LevelObjects();
@@ -223,20 +223,69 @@ export function buildVolcanoFoundryAct2(): LevelData {
   tx = slopeDown45(tx + 28, 30, FLOOR); // tx 277..290
 
   // =========================================================================
-  // SECTION 10: Pre-boss stretch (tx 291..) — last Starpost and shields
+  // SECTION 10: Pre-boss Magma Chasm, Conveyor Furnace & Express Tunnel (tx 291..486)
   // =========================================================================
-  fillFlat(tx, W - 1, FLOOR);
+  fillFlat(tx, 324, FLOOR);
   enemy('crabmeat', 296 * T, FLOOR * T - 15, -0.7, 36);
   objects.addFlameJet(300 * T + 8, FLOOR * T, 150, 54, 80, 0);
   objects.checkpoints.push({ x: 306 * T, y: FLOOR * T, activated: false });
   monitor(309, FLOOR, 'ring');
   monitor(311, FLOOR, 'flame');
   objects.addRingLine(302 * T, FLOOR * T - 24, 5, 22, 0);
+  objects.springs.push({ x: 321 * T + 8, y: FLOOR * T, dir: 'up', color: 'yellow', animTimer: 0 });
+
+  // Magma Chasm crossed by twin high-speed conveyors + swinging forge deck (tx 325..378)
+  // Lower solid basalt valley beneath the chasm (so falling enters a thrilling lower furnace route, never an open pit!)
+  fillFlat(325, 368, FLOOR + 5);
+  let chTx = 369;
+  for (let ty = FLOOR + 4; ty >= FLOOR; ty--) {
+    fillColumn(chTx++, ty, TILE.SLOPE_26_UP_A);
+    fillColumn(chTx++, ty, TILE.SLOPE_26_UP_B);
+  }
+  objects.addRingLine(332 * T, (FLOOR + 5) * T - 24, 7, 22, 0);
+  objects.addFlameJet(346 * T + 8, (FLOOR + 5) * T, 140, 48, 72, 30);
+  objects.addConveyor(334 * T, FLOOR * T, 160, 2.2);
+  objects.scenery.push({ x: 344 * T, y: 24 * T, kind: 'lavafall' });
+  objects.addSwingingPlatform(352 * T, (FLOOR - 7) * T, 4, 0.85, 0.032, 0);
+  objects.addConveyor(364 * T, FLOOR * T, 144, -1.6);
+  objects.addRingArc(352 * T, (FLOOR - 3) * T, 42, -Math.PI * 0.85, -Math.PI * 0.15, 5);
+  // Overhead emergency furnace catwalk (reached via yellow spring at tx=321!)
+  ledge(326, 344, FLOOR - 9);
+  ledge(352, 370, FLOOR - 9);
+  objects.addRingLine(328 * T, (FLOOR - 9) * T - 24, 6, 22, 0);
+  monitor(360, FLOOR - 9, 'invincibility');
+
+  // Sweeping 14° volcanic speed ridge & breakable basalt barricade (tx 379..486)
+  fillFlat(379, 392, FLOOR);
+  objects.dashPads.push({ x: 378 * T, y: FLOOR * T, dir: 1, cooldown: 0 });
+  let vTx = 393;
+  for (let ty = FLOOR - 1; ty >= FLOOR - 4; ty--) {
+    fillColumn(vTx++, ty, TILE.SLOPE_14_UP_1);
+    fillColumn(vTx++, ty, TILE.SLOPE_14_UP_2);
+    fillColumn(vTx++, ty, TILE.SLOPE_14_UP_3);
+    fillColumn(vTx++, ty, TILE.SLOPE_14_UP_4);
+  }
+  fillFlat(vTx, vTx + 10, FLOOR - 4);
+  objects.breakableWalls.push({ x: (vTx + 4) * T, y: (FLOOR - 4) * T, broken: false });
+  monitor(vTx + 7, FLOOR - 4, 'flame');
+  vTx += 11;
+  for (let ty = FLOOR - 4; ty < FLOOR; ty++) {
+    fillColumn(vTx++, ty, TILE.SLOPE_14_DOWN_1);
+    fillColumn(vTx++, ty, TILE.SLOPE_14_DOWN_2);
+    fillColumn(vTx++, ty, TILE.SLOPE_14_DOWN_3);
+    fillColumn(vTx++, ty, TILE.SLOPE_14_DOWN_4);
+  }
+  fillFlat(vTx, W - 1, FLOOR);
+  objects.addFlameJet(456 * T + 8, FLOOR * T, 140, 50, 84, 0);
+  objects.addFlameJet(464 * T + 8, FLOOR * T, 140, 50, 84, 70);
+  objects.checkpoints.push({ x: 472 * T, y: FLOOR * T, activated: false });
+  monitor(476, FLOOR, 'ring');
+  monitor(479, FLOOR, 'flame');
 
   // =========================================================================
   // SECTION 11: FINALE — EGGMOBILE VULCAN (exact 1-screen 424px lock) + ANIMAL CAPSULE
   // =========================================================================
-  const homeX = 330 * T;
+  const homeX = 510 * T;
   const arenaMinX = homeX - 212;
   const arenaMaxX = arenaMinX + 424;
   const arenaFloorY = FLOOR * T;
@@ -272,7 +321,7 @@ export function buildVolcanoFoundryAct2(): LevelData {
   };
 
   objects.capsule = {
-    x: 352 * T,
+    x: 532 * T,
     y: arenaFloorY,
     opened: false,
     openTimer: 0,
