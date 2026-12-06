@@ -1,6 +1,6 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
 import { Camera } from './engine/camera';
-import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
+import { FIXED_DT, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
 import { Player } from './engine/player';
 import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
@@ -1020,17 +1020,35 @@ function stepPlaying(): void {
     level.objects.spawnLandDust(player.x, player.y + player.heightRadius);
   }
 
-  // Super Sonic 1-ring-per-second drain
+  // Super Sonic ring drain (1/sec grounded, faster ~1.7/sec in active flight) + world-space star trail!
   if (player.isSuper && !player.dead && !gameState.actClear) {
     player.superRingTick--;
     if (player.superRingTick <= 0) {
-      player.superRingTick = 60;
+      player.superRingTick = player.superFlying ? PHYS.SUPER_FLY_RING_TICKS : 60;
       if (gameState.rings > 0) {
         gameState.rings--;
       }
       if (gameState.rings <= 0) {
         player.isSuper = false;
+        player.superFlying = false;
+        player.superDashTimer = 0;
       }
+    }
+    // Keep flying Super Sonic inside the locked boss arena viewport ceiling
+    if (player.superFlying && camera.arenaLocked) {
+      const minY = camera.y + 24;
+      if (player.y < minY) {
+        player.y = minY;
+        if (player.ysp < 0) player.ysp = 0;
+      }
+    }
+    // Authentic S3&K world-space trailing golden sparkles
+    const sparkleStep = player.superFlying ? (player.superDashTimer > 0 ? 2 : 5) : 9;
+    if (player.superTransformTimer === 0 && tick % sparkleStep === 0) {
+      level.objects.spawnSuperSparkle(
+        player.x + (Math.random() - 0.5) * 16,
+        player.y + (Math.random() - 0.5) * 16
+      );
     }
   }
 
@@ -1084,6 +1102,21 @@ function stepPlaying(): void {
         audio.play('skid');
         lastSkidSfxTick = tick;
       }
+    } else if (ev === 'super_fly') {
+      level.objects.spawnSuperDashBurst(player.x, player.y);
+      audio.play('dash_pad', 1.18);
+    } else if (ev === 'super_dash') {
+      if (gameState.rings > PHYS.SUPER_DASH_RING_COST) {
+        gameState.rings -= PHYS.SUPER_DASH_RING_COST;
+      } else {
+        gameState.rings = 0;
+        player.isSuper = false;
+        player.superFlying = false;
+        player.superDashTimer = 0;
+      }
+      level.objects.spawnSuperDashBurst(player.x, player.y);
+      camera.triggerShake(6);
+      audio.play('dash_pad', 1.38);
     } else if (ev === 'water_trail') {
       audio.play('water_trail');
     } else {
@@ -1270,9 +1303,13 @@ function stepPlaying(): void {
 
   currentAnim = animator.update(player, gameState.actClear);
 
-  if ((player.speedShoesTimer > 0 || player.flameDashTimer > 0 || player.isSuper) && tick % 2 === 0) {
+  if ((player.speedShoesTimer > 0 || player.flameDashTimer > 0 || (player.isSuper && player.superTransformTimer === 0)) && tick % 2 === 0) {
     const isBall = player.rolling || player.jumping || player.spindashing;
-    const ang = !isBall && player.visualAngle > 8 && player.visualAngle < 248 ? -byteAngleToRad(player.visualAngle) : 0;
+    const ang = player.superFlying
+      ? Math.max(-0.34, Math.min(0.34, player.ysp * 0.055)) * player.facing
+      : !isBall && player.visualAngle > 8 && player.visualAngle < 248
+        ? -byteAngleToRad(player.visualAngle)
+        : 0;
     player.afterimages.push({
       x: player.x,
       y: player.y,

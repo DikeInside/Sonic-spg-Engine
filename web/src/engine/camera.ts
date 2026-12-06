@@ -112,13 +112,13 @@ export class Camera {
     // Extended Camera Look-Ahead (Sonic 3 A.I.R. / Sonic Mania signature polish!)
     const speed = player.grounded ? Math.abs(player.gsp) : Math.abs(player.xsp);
     let desiredAhead = 0;
-    if (speed >= 5.2 || player.spindashing || player.flameDashTimer > 0) {
-      desiredAhead = player.facing * 44;
+    if (speed >= 5.2 || player.spindashing || player.flameDashTimer > 0 || player.superFlying) {
+      desiredAhead = player.facing * (player.superFlying ? 36 : 44);
     }
     if (this.lookAhead < desiredAhead) {
-      this.lookAhead = Math.min(desiredAhead, this.lookAhead + (desiredAhead !== 0 ? 2 : 1.5));
+      this.lookAhead = Math.min(desiredAhead, this.lookAhead + (desiredAhead !== 0 ? 1.8 : 1.5));
     } else if (this.lookAhead > desiredAhead) {
-      this.lookAhead = Math.max(desiredAhead, this.lookAhead - (desiredAhead !== 0 ? 2 : 1.5));
+      this.lookAhead = Math.max(desiredAhead, this.lookAhead - (desiredAhead !== 0 ? 1.8 : 1.5));
     }
 
     // Horizontal camera box (16px wide deadzone shifted by lookAhead)
@@ -131,12 +131,14 @@ export class Camera {
       this.x += Math.min(16, shiftedTargetX - rightBound);
     }
 
-    // Look Up / Crouch vertical offset
+    // Look Up / Crouch vertical offset (+ subtle downward lookahead when plunging fast!)
     let desiredLook = 0;
     if (player.lookingUp && player.lookTimer >= PHYS.LOOK_DELAY_FRAMES) {
       desiredLook = -88;
     } else if (player.crouching && !player.spindashing && player.lookTimer >= PHYS.LOOK_DELAY_FRAMES) {
       desiredLook = 72;
+    } else if (!player.grounded && !player.superFlying && player.ysp > 6.5) {
+      desiredLook = 26;
     }
     if (this.lookOffset < desiredLook) {
       this.lookOffset = Math.min(desiredLook, this.lookOffset + 2);

@@ -7,11 +7,11 @@ import {
   pharaohWind,
   zoneBossFloorY,
 } from '../game/zoneBosses';
-import type { SpriteAtlas } from './pixelAtlas';
+import type { EggmobileTint, SpriteAtlas } from './pixelAtlas';
 
 /**
- * Zone 4–8 bosses: an Eggmobile hull tinted per zone, plus a procedural weapon,
- * and every telegraph (floor markers, sightlines, warnings) the attacks rely on.
+ * Zone 4–8 bosses: Eggmobile with selective metallic-hull palette swap (keeping Robotnik's face,
+ * nose and mustache authentic!), dark-outlined pixel-art weapons, and crisp telegraphs.
  */
 
 type Ctx = CanvasRenderingContext2D;
@@ -21,17 +21,17 @@ const px = (ctx: Ctx, color: string, x: number, y: number, w: number, h: number)
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
 
-const TINT: Record<ZoneBossKind, string> = {
-  eggmobile_frost: 'hue-rotate(170deg) saturate(0.8) brightness(1.15)',
-  eggmobile_blizzard: 'saturate(0.25) brightness(1.35)',
-  eggmobile_thorn: 'hue-rotate(80deg) saturate(1.2)',
-  eggmobile_mantis: 'hue-rotate(60deg) saturate(1.6) brightness(1.05)',
-  eggmobile_drill: 'sepia(0.6) saturate(1.5) hue-rotate(-10deg)',
-  eggmobile_pharaoh: 'sepia(0.8) saturate(2.2) brightness(1.1)',
-  eggmobile_disco: 'hue-rotate(270deg) saturate(1.8)',
-  eggmobile_pinball: 'hue-rotate(200deg) saturate(1.6)',
-  eggmobile_guardian: 'grayscale(0.7) brightness(0.95)',
-  eggmobile_omega: 'hue-rotate(-30deg) saturate(1.8) brightness(0.8)',
+const HULL_TINT: Record<ZoneBossKind, EggmobileTint> = {
+  eggmobile_frost: 'frost',
+  eggmobile_blizzard: 'blizzard',
+  eggmobile_thorn: 'thorn',
+  eggmobile_mantis: 'mantis',
+  eggmobile_drill: 'drill',
+  eggmobile_pharaoh: 'pharaoh',
+  eggmobile_disco: 'disco',
+  eggmobile_pinball: 'pinball',
+  eggmobile_guardian: 'guardian',
+  eggmobile_omega: 'omega',
 };
 
 const EXHAUST: Record<ZoneBossKind, [string, string]> = {
@@ -274,17 +274,32 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       break;
     }
     case 'eggmobile_omega': {
-      // Armour plates and twin cannons
-      px(ctx, '#3a1010', bx - 26, by - 24, 52, 6);
-      px(ctx, '#7a2020', bx - 24, by - 24, 48, 2);
-      for (const ox of [-20, -8, 4, 16]) {
-        px(ctx, '#c8ccd8', ox + bx, by - 30, 4, 6);
+      // Imposing Final Boss dreadnought armor crown, winged reactor stabilizers, glowing core & twin laser pods
+      // Twin armored wing pauldrons
+      for (const s of [-1, 1] as const) {
+        const wx = s < 0 ? bx - 44 : bx + 24;
+        px(ctx, '#0a0810', wx, by - 14, 20, 22);
+        px(ctx, '#5c141c', wx + 1, by - 13, 18, 20);
+        px(ctx, '#a8242c', wx + 2, by - 12, 16, 4);
+        px(ctx, '#f8c020', wx + 4, by - 4, 12, 3);
+        px(ctx, tick % 12 < 6 ? '#ff4030' : '#ff9848', wx + 6, by + 2, 8, 4);
       }
-      px(ctx, '#2a2e3a', bx - 24, by + 14, 12, 8);
-      px(ctx, '#2a2e3a', bx + 12, by + 14, 12, 8);
+      // Crown armor crest & dorsal spikes
+      px(ctx, '#0a0810', bx - 28, by - 26, 56, 8);
+      px(ctx, '#6c1820', bx - 27, by - 25, 54, 6);
+      px(ctx, '#c8343c', bx - 25, by - 25, 50, 2);
+      for (const ox of [-20, -8, 4, 16]) {
+        px(ctx, '#0a0810', ox + bx - 1, by - 33, 6, 8);
+        px(ctx, '#d8e4f0', ox + bx, by - 32, 4, 6);
+      }
+      // Twin heavy under-wing plasma cannons
+      px(ctx, '#0a0810', bx - 26, by + 13, 14, 11);
+      px(ctx, '#3a4254', bx - 25, by + 14, 12, 9);
+      px(ctx, '#0a0810', bx + 12, by + 13, 14, 11);
+      px(ctx, '#3a4254', bx + 13, by + 14, 12, 9);
       const charge = active && st === 'laser_aim';
-      px(ctx, charge && tick % 4 < 2 ? '#ffffff' : '#ff3020', bx - 20, by + 20, 4, 3);
-      px(ctx, charge && tick % 4 < 2 ? '#ffffff' : '#ff3020', bx + 16, by + 20, 4, 3);
+      px(ctx, charge && tick % 4 < 2 ? '#ffffff' : '#ff3020', bx - 22, by + 21, 6, 4);
+      px(ctx, charge && tick % 4 < 2 ? '#ffffff' : '#ff3020', bx + 16, by + 21, 6, 4);
       break;
     }
   }
@@ -309,10 +324,7 @@ function drawBuriedDrill(ctx: Ctx, b: BossObj, bx: number, floorSy: number, tick
 export function drawZoneBossPreview(ctx: Ctx, atlas: SpriteAtlas, kind: ZoneBossKind, sx: number, sy: number, tick: number): void {
   const b = { kind, x: sx, y: sy, homeY: sy, facing: -1, state: 'sleeping', hurtTimer: 0, enraged: false } as unknown as BossObj;
   if (kind === 'eggmobile_pinball') drawBack(ctx, b, kind, sx, sy, sy + 112, 0, tick);
-  ctx.save();
-  ctx.filter = TINT[kind];
-  atlas.draw(ctx, 'spr_eggmobile', 0, sx, sy);
-  ctx.restore();
+  atlas.drawEggmobileTinted(ctx, 0, sx, sy, HULL_TINT[kind], 1, false);
   drawFront(ctx, b, kind, sx, sy, tick);
 }
 
@@ -349,10 +361,7 @@ export function drawZoneBoss(ctx: Ctx, atlas: SpriteAtlas, b: BossObj, camX: num
   const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
   const attacking = b.state === 'active' && b.zState !== undefined && !['patrol', 'move', 'fly', 'hover', 'float', 'groove', 'bounce'].includes(b.zState);
   const eggFrame = dying || b.hurtTimer > 0 || b.enraged ? 2 : attacking ? 1 : 0;
-  ctx.save();
-  ctx.filter = hitFlash ? 'brightness(3.5) contrast(0.5)' : TINT[kind];
-  atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
-  ctx.restore();
+  atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, HULL_TINT[kind], flip, hitFlash);
 
   if (!dying) drawFront(ctx, b, kind, bx, by, tick);
   ctx.restore();

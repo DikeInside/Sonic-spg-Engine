@@ -39,9 +39,19 @@ const BASE_SPECS: Record<string, AnimSpec> = {
   glide_fall: { frames: 2, loopStart: 1, baseDuration: 6 },
   slide: { frames: 2, loopStart: 1, baseDuration: 6 },
   climb: { frames: 6, loopStart: 0, baseDuration: 6 },
-  // Sonic Mania Drop Dash & Super Sonic Transform
+  // Sonic Mania Drop Dash & Super Sonic Transform / Flight
   dropdash: { frames: 16, loopStart: 0, baseDuration: 1 },
   transform: { frames: 13, loopStart: 10, baseDuration: 3 },
+  super_fly: { frames: 2, loopStart: 0, baseDuration: 2 },
+};
+
+const SUPER_SPEC_OVERRIDES: Partial<Record<string, AnimSpec>> = {
+  idle: { frames: 4, loopStart: 0, baseDuration: 6 },
+  wait: { frames: 4, loopStart: 0, baseDuration: 6 },
+  balance: { frames: 8, loopStart: 0, baseDuration: 6 },
+  balance_panic: { frames: 8, loopStart: 0, baseDuration: 4 },
+  run: { frames: 2, loopStart: 0, baseDuration: 3 },
+  dash: { frames: 2, loopStart: 0, baseDuration: 2 },
 };
 
 /**
@@ -63,7 +73,7 @@ export class SonicAnimator {
     if (char === 'sonic' && isSuper) {
       if (key === 'idle' || key === 'wait') return 'spr_sonic_idle_super';
       if (key === 'walk') return 'spr_sonic_walk_super';
-      if (key === 'run' || key === 'dash') return 'spr_sonic_dash_super';
+      if (key === 'run' || key === 'dash' || key === 'super_fly') return 'spr_sonic_dash_super';
       if (key === 'duck') return 'spr_sonic_duck_super';
       if (key === 'push') return 'spr_sonic_push_super';
       if (key === 'balance' || key === 'balance_panic') return 'spr_sonic_balance_super';
@@ -76,13 +86,21 @@ export class SonicAnimator {
     return `spr_${char}_${key}`;
   }
 
+  private getSpec(player: Player, key: string): AnimSpec {
+    if (player.character === 'sonic' && player.isSuper) {
+      const ov = SUPER_SPEC_OVERRIDES[key];
+      if (ov) return ov;
+    }
+    return BASE_SPECS[key] ?? BASE_SPECS.idle;
+  }
+
   update(player: Player, actClear: boolean): { sprite: string; frame: number } {
     const targetKey = this.pickKey(player, actClear);
 
     if (targetKey !== this.currentKey || player.character !== this.currentChar) {
       const isLoco = (k: string) => k === 'walk' || k === 'run' || k === 'dash';
       if (isLoco(targetKey) && isLoco(this.currentKey) && player.character === this.currentChar) {
-        this.frame = this.frame % (BASE_SPECS[targetKey]?.frames ?? 4);
+        this.frame = this.frame % this.getSpec(player, targetKey).frames;
       } else {
         this.frame = 0;
       }
@@ -91,7 +109,7 @@ export class SonicAnimator {
       this.timer = 0;
     }
 
-    const spec = BASE_SPECS[this.currentKey] ?? BASE_SPECS.idle;
+    const spec = this.getSpec(player, this.currentKey);
     const duration = this.getFrameDuration(player, this.currentKey, spec);
 
     if (this.currentKey === 'climb' && !player.climbMoving) {
@@ -115,6 +133,7 @@ export class SonicAnimator {
     if (player.superTransformTimer > 0) return 'transform';
     if (player.hurt) return 'hurt';
     if (player.breatheTimer > 0) return 'breathe';
+    if (player.superFlying) return 'super_fly';
     if (player.climbing) return 'climb';
     if (player.flying) {
       if (player.carryingPartner) {

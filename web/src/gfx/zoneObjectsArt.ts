@@ -310,117 +310,222 @@ export function isZoneScenery(kind: string): kind is ZoneSceneryKind {
 export function drawZoneScenery(ctx: Ctx, kind: ZoneSceneryKind, sx: number, sy: number, tick: number): void {
   switch (kind) {
     case 'ice_crystal': {
+      // Faceted crystalline ice cluster with deep indigo 1px outline, cyan-cobalt facets & animated glint
       const shards: Array<[number, number, number]> = [
-        [-12, 18, 6],
-        [-4, 30, 8],
-        [6, 22, 7],
-        [13, 12, 5],
+        [-13, 20, 7],
+        [-3, 34, 10],
+        [7, 25, 8],
+        [14, 15, 6],
       ];
       for (const [ox, h, w] of shards) {
         for (let i = 0; i < h; i++) {
-          const ww = Math.max(1, Math.round(w * Math.min(1, (h - i) / (h * 0.35))));
-          px(ctx, i % 5 === 0 ? '#e8f8ff' : '#88c8f0', sx + ox - ww / 2, sy - h + i, ww, 1);
+          const ww = Math.max(2, Math.round(w * Math.min(1, (i + 2) / (h * 0.35))));
+          const half = Math.floor(ww / 2);
+          const x0 = sx + ox - half;
+          const y0 = sy - h + i;
+          px(ctx, '#0c1038', x0 - 1, y0, ww + 2, 1);
+          px(ctx, i < 5 ? '#ffffff' : '#80ecff', x0, y0, Math.max(1, half), 1);
+          px(ctx, i < 5 ? '#b8f4ff' : '#3080d8', x0 + Math.max(1, half), y0, ww - Math.max(1, half), 1);
         }
-        px(ctx, '#ffffff', sx + ox - 1, sy - h + 3, 1, Math.floor(h * 0.6));
+        px(ctx, '#0c1038', sx + ox - 1, sy - h - 1, 2, 1);
+        px(ctx, '#ffffff', sx + ox - 1, sy - h + 3, 1, Math.floor(h * 0.55));
       }
-      if (tick % 90 < 6) px(ctx, '#ffffff', sx - 4, sy - 32, 2, 2);
+      // Snow bank base
+      px(ctx, '#0c1038', sx - 18, sy - 4, 36, 4);
+      px(ctx, '#d8fbff', sx - 17, sy - 3, 34, 2);
+      px(ctx, '#ffffff', sx - 14, sy - 3, 20, 1);
+      if (tick % 70 < 10) {
+        const sp = Math.floor((tick % 70) / 3);
+        px(ctx, '#ffffff', sx - 4 - sp, sy - 35, 1 + sp * 2, 1);
+        px(ctx, '#ffffff', sx - 4, sy - 35 - sp, 1, 1 + sp * 2);
+      }
       break;
     }
     case 'pine_snow': {
-      px(ctx, '#5a3818', sx - 3, sy - 14, 6, 14);
-      const tiers: Array<[number, number]> = [
-        [60, 30],
-        [44, 24],
-        [28, 18],
+      // Shaded snow-laden alpine pine with crisp dark contour & tiered frosted boughs
+      px(ctx, '#140c18', sx - 5, sy - 16, 10, 16);
+      px(ctx, '#6c3c1c', sx - 4, sy - 16, 5, 16);
+      px(ctx, '#401e18', sx + 1, sy - 16, 3, 16);
+      const tiers: Array<[number, number, number]> = [
+        [66, 28, 22],
+        [48, 23, 20],
+        [30, 17, 18],
       ];
-      for (const [base, half] of tiers) {
-        for (let i = 0; i < 20; i++) {
-          const w = Math.round(half * (i / 20));
-          px(ctx, i % 6 === 0 ? '#1c4a30' : '#2a6440', sx - w, sy - base + i, w * 2, 1);
+      for (const [base, half, th] of tiers) {
+        for (let i = 0; i < th; i++) {
+          const w = Math.max(2, Math.round(half * ((i + 2) / th)));
+          px(ctx, '#081c24', sx - w - 1, sy - base + i, w * 2 + 2, 1);
+          px(ctx, '#288058', sx - w, sy - base + i, w, 1);
+          px(ctx, '#124c3c', sx, sy - base + i, w, 1);
+          if (i < 5) {
+            px(ctx, '#ffffff', sx - w, sy - base + i, Math.max(2, w + 1), 1);
+            px(ctx, '#a8e4ff', sx + 1, sy - base + i, Math.max(1, w - 1), 1);
+          }
         }
-        px(ctx, '#f4fbff', sx - Math.round(half * 0.5), sy - base + 9, Math.round(half), 2);
-        px(ctx, '#f4fbff', sx - 3, sy - base + 1, 6, 3);
+        // Draped snow lip along bough rim
+        px(ctx, '#b8ecff', sx - Math.round(half * 0.72), sy - base + th - 4, Math.round(half * 1.44), 3);
+        px(ctx, '#ffffff', sx - Math.round(half * 0.65), sy - base + th - 4, Math.round(half * 0.9), 2);
       }
       break;
     }
     case 'jungle_fern': {
+      // Swaying tropical fern + vibrant pink hibiscus bloom, dark outlined!
       for (let k = -3; k <= 3; k++) {
-        const len = 22 - Math.abs(k) * 3;
-        const sway = Math.sin(tick * 0.05 + k) * 1.5;
+        const len = 24 - Math.abs(k) * 3;
+        const sway = Math.sin(tick * 0.055 + k * 0.8) * 1.8;
         for (let i = 0; i < len; i++) {
           const t = i / len;
-          const x = sx + k * 3 + (k * t * 9 + sway * t);
-          const y = sy - Math.sin(t * Math.PI * 0.8) * (len * 0.9) - 2;
-          px(ctx, i % 3 === 0 ? '#86d048' : '#3f8a26', x, y, 2, 2);
+          const x = sx + k * 3 + (k * t * 10 + sway * t);
+          const y = sy - Math.sin(t * Math.PI * 0.82) * (len * 0.95) - 2;
+          px(ctx, '#0c2818', x - 1, y - 1, 4, 4);
+          px(ctx, i % 3 === 0 ? '#9cf438' : '#28b030', x, y, 2, 2);
         }
       }
+      // Central tropical blossom
+      const bob = Math.round(Math.sin(tick * 0.06) * 1);
+      px(ctx, '#140814', sx - 5, sy - 16 + bob, 10, 8);
+      px(ctx, '#ff3898', sx - 4, sy - 15 + bob, 8, 6);
+      px(ctx, '#ff90c8', sx - 3, sy - 15 + bob, 4, 3);
+      px(ctx, '#ffe438', sx - 1, sy - 13 + bob, 2, 2);
       break;
     }
     case 'jungle_totem': {
+      // Carved Mayan emerald-and-gold tiki totem with dark outline, sculpted faces & glowing eyes
+      px(ctx, '#140814', sx - 13, sy - 76, 26, 76);
       for (let b = 0; b < 3; b++) {
-        const y = sy - 22 - b * 22;
-        px(ctx, '#5a3818', sx - 11, y, 22, 22);
-        px(ctx, '#8a5a28', sx - 10, y + 1, 20, 3);
-        px(ctx, b === 1 ? '#e8c030' : '#f0f0e0', sx - 7, y + 7, 4, 4);
-        px(ctx, b === 1 ? '#e8c030' : '#f0f0e0', sx + 3, y + 7, 4, 4);
-        px(ctx, '#1c1008', sx - 5, y + 9, 2, 2);
-        px(ctx, '#1c1008', sx + 5, y + 9, 2, 2);
-        px(ctx, '#c03020', sx - 5, y + 15, 10, 3);
+        const y = sy - 24 - b * 24;
+        px(ctx, '#401e18', sx - 12, y, 24, 23);
+        px(ctx, '#7c4824', sx - 11, y + 1, 16, 21);
+        px(ctx, '#b47438', sx - 11, y + 1, 4, 21);
+        px(ctx, '#140814', sx - 12, y + 22, 24, 2);
+        // Glowing eyes (pulse slightly on middle mask!)
+        const eyeCol = b === 1 ? (tick % 60 < 30 ? '#38ff90' : '#a0ff60') : '#ffe448';
+        px(ctx, '#140814', sx - 9, y + 6, 7, 6);
+        px(ctx, '#140814', sx + 2, y + 6, 7, 6);
+        px(ctx, eyeCol, sx - 8, y + 7, 5, 4);
+        px(ctx, eyeCol, sx + 3, y + 7, 5, 4);
+        px(ctx, '#140814', sx - 6, y + 8, 2, 2);
+        px(ctx, '#140814', sx + 5, y + 8, 2, 2);
+        // Sculpted crimson/gold mouth with teeth
+        px(ctx, '#140814', sx - 8, y + 14, 16, 6);
+        px(ctx, '#d82828', sx - 7, y + 15, 14, 4);
+        for (let tx = -5; tx <= 3; tx += 4) px(ctx, '#fff8d8', sx + tx, y + 15, 2, 2);
       }
-      px(ctx, '#3f8a26', sx - 16, sy - 70, 32, 4);
-      px(ctx, '#58b030', sx - 12, sy - 74, 24, 4);
+      // Feathered emerald crown
+      px(ctx, '#0c2818', sx - 18, sy - 78, 36, 8);
+      px(ctx, '#28b030', sx - 17, sy - 77, 34, 5);
+      px(ctx, '#9cf438', sx - 14, sy - 77, 20, 2);
+      px(ctx, '#ffe438', sx - 4, sy - 76, 8, 4);
       break;
     }
     case 'cactus': {
-      px(ctx, '#2f7a38', sx - 5, sy - 56, 10, 56);
-      px(ctx, '#4aa050', sx - 3, sy - 56, 3, 56);
-      px(ctx, '#2f7a38', sx - 16, sy - 36, 11, 6);
-      px(ctx, '#2f7a38', sx - 16, sy - 50, 6, 16);
-      px(ctx, '#2f7a38', sx + 5, sy - 28, 10, 6);
-      px(ctx, '#2f7a38', sx + 10, sy - 44, 6, 18);
-      for (let y = sy - 52; y < sy - 4; y += 7) px(ctx, '#d8f0a0', sx + 4, y, 1, 1);
-      if (tick % 240 < 120) px(ctx, '#ff60a0', sx - 2, sy - 60, 4, 4);
+      // Shaded ribbed saguaro cactus with 1px dark contour, highlights, spines & blooming desert flower
+      px(ctx, '#0c2818', sx - 7, sy - 60, 14, 60);
+      px(ctx, '#146834', sx - 6, sy - 59, 12, 59);
+      px(ctx, '#2cb044', sx - 5, sy - 59, 6, 59);
+      px(ctx, '#88ec58', sx - 4, sy - 58, 2, 57);
+      // Left arm
+      px(ctx, '#0c2818', sx - 18, sy - 52, 9, 20);
+      px(ctx, '#0c2818', sx - 18, sy - 38, 12, 9);
+      px(ctx, '#2cb044', sx - 17, sy - 51, 5, 18);
+      px(ctx, '#146834', sx - 12, sy - 51, 2, 18);
+      px(ctx, '#2cb044', sx - 17, sy - 37, 11, 6);
+      px(ctx, '#88ec58', sx - 16, sy - 50, 2, 14);
+      // Right arm
+      px(ctx, '#0c2818', sx + 6, sy - 30, 12, 9);
+      px(ctx, '#0c2818', sx + 10, sy - 46, 9, 22);
+      px(ctx, '#2cb044', sx + 6, sy - 29, 10, 6);
+      px(ctx, '#2cb044', sx + 11, sy - 45, 5, 20);
+      px(ctx, '#146834', sx + 16, sy - 45, 2, 20);
+      px(ctx, '#88ec58', sx + 12, sy - 44, 2, 14);
+      // Spines & bright desert flower on crown
+      for (let y = sy - 54; y < sy - 6; y += 8) {
+        px(ctx, '#fff8b8', sx - 7, y, 2, 1);
+        px(ctx, '#fff8b8', sx + 6, y + 3, 2, 1);
+      }
+      px(ctx, '#381424', sx - 4, sy - 65, 8, 6);
+      px(ctx, '#ff4090', sx - 3, sy - 64, 6, 4);
+      px(ctx, '#ffe848', sx - 1, sy - 63, 2, 2);
       break;
     }
     case 'obelisk': {
-      for (let i = 0; i < 90; i++) {
-        const w = Math.round(9 - (i / 90) * 4);
-        px(ctx, i < 6 ? '#f0c030' : i % 2 === 0 ? '#d8b070' : '#c8a060', sx - w, sy - 90 + i, w * 2, 1);
+      // Sculpted Egyptian sandstone obelisk with gilded capstone, turquoise lapis inlay & dark outline
+      for (let i = 0; i < 92; i++) {
+        const w = Math.max(2, Math.round(10 - (i / 92) * 4));
+        const y0 = sy - 92 + i;
+        px(ctx, '#381424', sx - w - 1, y0, w * 2 + 2, 1);
+        if (i < 12) {
+          px(ctx, '#fff8b8', sx - w, y0, w, 1);
+          px(ctx, '#f0a828', sx, y0, w, 1);
+        } else {
+          px(ctx, '#ffe084', sx - w, y0, 3, 1);
+          px(ctx, '#e09838', sx - w + 3, y0, w - 2, 1);
+          px(ctx, '#9c481c', sx + 1, y0, w - 1, 1);
+        }
       }
-      for (let y = sy - 74; y < sy - 10; y += 12) {
-        px(ctx, '#8a6a38', sx - 3, y, 6, 2);
-        px(ctx, '#8a6a38', sx - 1, y + 4, 2, 4);
+      // Glowing turquoise hieroglyphs
+      for (let y = sy - 74; y < sy - 14; y += 14) {
+        px(ctx, '#106078', sx - 4, y, 8, 7);
+        px(ctx, '#20d0d0', sx - 3, y + 1, 6, 2);
+        px(ctx, '#80fff0', sx - 1, y + 3, 2, 3);
       }
-      px(ctx, '#a88850', sx - 13, sy - 6, 26, 6);
+      px(ctx, '#381424', sx - 15, sy - 8, 30, 8);
+      px(ctx, '#e09838', sx - 14, sy - 7, 28, 6);
+      px(ctx, '#ffe898', sx - 14, sy - 7, 28, 2);
       break;
     }
     case 'neon_sign': {
-      px(ctx, '#3a3448', sx - 2, sy - 50, 4, 50);
-      px(ctx, '#1c1030', sx - 22, sy - 86, 44, 36);
-      const on = (tick >> 4) % 4 !== 3;
-      const c1 = on ? '#ff4ad8' : '#5a2050';
-      const c2 = on ? '#3cf0ff' : '#1a4a50';
-      px(ctx, c1, sx - 20, sy - 84, 40, 2);
-      px(ctx, c1, sx - 20, sy - 54, 40, 2);
-      px(ctx, c1, sx - 20, sy - 84, 2, 32);
-      px(ctx, c1, sx + 18, sy - 84, 2, 32);
-      // A lightning-bolt tube
-      px(ctx, c2, sx + 2, sy - 78, 4, 8);
-      px(ctx, c2, sx - 2, sy - 71, 8, 3);
-      px(ctx, c2, sx - 4, sy - 68, 4, 10);
+      // Animated Studiopolis/Casino Night neon billboard with chrome frame & pulsing bolt
+      px(ctx, '#060410', sx - 4, sy - 52, 8, 52);
+      px(ctx, '#362a6c', sx - 3, sy - 52, 5, 52);
+      px(ctx, '#8878c8', sx - 2, sy - 52, 2, 52);
+      // Outer housing
+      px(ctx, '#060410', sx - 25, sy - 90, 50, 40);
+      px(ctx, '#201844', sx - 24, sy - 89, 48, 38);
+      px(ctx, '#100824', sx - 22, sy - 87, 44, 34);
+      const on = (tick >> 4) % 5 !== 4;
+      const c1 = on ? '#ff24a4' : '#5c1848';
+      const c2 = on ? '#24f4ff' : '#14485c';
+      px(ctx, c1, sx - 22, sy - 87, 44, 2);
+      px(ctx, c1, sx - 22, sy - 55, 44, 2);
+      px(ctx, c1, sx - 22, sy - 87, 2, 34);
+      px(ctx, c1, sx + 20, sy - 87, 2, 34);
+      if (on) {
+        px(ctx, '#ffd0f0', sx - 20, sy - 86, 40, 1);
+        // Animated corner chase bulbs
+        const bulb = (tick >> 3) % 2 === 0;
+        px(ctx, bulb ? '#ffe030' : '#ffffff', sx - 20, sy - 85, 3, 3);
+        px(ctx, bulb ? '#ffffff' : '#ffe030', sx + 17, sy - 85, 3, 3);
+        px(ctx, bulb ? '#ffffff' : '#ffe030', sx - 20, sy - 58, 3, 3);
+        px(ctx, bulb ? '#ffe030' : '#ffffff', sx + 17, sy - 58, 3, 3);
+      }
+      // Glowing cyan lightning bolt with white inner core
+      px(ctx, c2, sx + 1, sy - 81, 6, 9);
+      px(ctx, c2, sx - 4, sy - 73, 12, 4);
+      px(ctx, c2, sx - 6, sy - 70, 6, 11);
+      if (on) {
+        px(ctx, '#ffffff', sx + 3, sy - 80, 2, 7);
+        px(ctx, '#ffffff', sx - 2, sy - 72, 8, 2);
+        px(ctx, '#ffffff', sx - 4, sy - 69, 2, 9);
+      }
       break;
     }
     case 'neon_lamp': {
-      px(ctx, '#3a3448', sx - 2, sy - 70, 4, 70);
-      px(ctx, '#3a3448', sx - 2, sy - 72, 16, 4);
-      px(ctx, '#ff4ad8', sx + 9, sy - 68, 8, 3);
+      // Shaded cyber streetlamp with glowing dual-tone dome & atmospheric light cone
+      px(ctx, '#060410', sx - 4, sy - 74, 8, 74);
+      px(ctx, '#362a6c', sx - 3, sy - 73, 5, 73);
+      px(ctx, '#8878c8', sx - 2, sy - 73, 2, 73);
+      px(ctx, '#060410', sx - 4, sy - 76, 22, 6);
+      px(ctx, '#6858a8', sx - 3, sy - 75, 20, 4);
+      px(ctx, '#ff24a4', sx + 8, sy - 71, 10, 4);
+      px(ctx, '#ffffff', sx + 10, sy - 70, 6, 2);
       ctx.save();
-      ctx.globalAlpha = 0.12 + (tick % 120 < 4 ? 0.1 : 0);
-      ctx.fillStyle = '#ff9af0';
+      ctx.globalAlpha = 0.14 + (tick % 96 < 4 ? 0.09 : 0);
+      ctx.fillStyle = '#ff80dc';
       ctx.beginPath();
-      ctx.moveTo(sx + 9, sy - 66);
-      ctx.lineTo(sx + 17, sy - 66);
-      ctx.lineTo(sx + 32, sy);
+      ctx.moveTo(sx + 8, sy - 67);
+      ctx.lineTo(sx + 18, sy - 67);
+      ctx.lineTo(sx + 34, sy);
       ctx.lineTo(sx - 6, sy);
       ctx.closePath();
       ctx.fill();
@@ -428,31 +533,48 @@ export function drawZoneScenery(ctx: Ctx, kind: ZoneSceneryKind, sx: number, sy:
       break;
     }
     case 'fortress_pylon': {
-      px(ctx, '#3a3e4c', sx - 8, sy - 92, 16, 92);
-      px(ctx, '#6a7088', sx - 7, sy - 92, 3, 92);
-      for (let y = sy - 84; y < sy - 4; y += 16) {
-        px(ctx, '#f0b818', sx - 8, y, 16, 3);
-        px(ctx, '#1c1a1e', sx - 4, y, 4, 3);
+      // Death Egg heavy armored reactor pylon with dark outline, beveled steel, hazard stripes & energy core
+      px(ctx, '#080c18', sx - 10, sy - 96, 20, 96);
+      px(ctx, '#44546c', sx - 9, sy - 95, 18, 95);
+      px(ctx, '#98aec8', sx - 8, sy - 95, 4, 95);
+      px(ctx, '#243044', sx + 4, sy - 95, 5, 95);
+      for (let y = sy - 86; y < sy - 6; y += 18) {
+        px(ctx, '#080c18', sx - 9, y - 1, 18, 6);
+        for (let xx = -8; xx < 8; xx += 4) {
+          px(ctx, ((xx + 8) & 4) === 0 ? '#f8c020' : '#141824', sx + xx, y, 4, 4);
+        }
       }
-      px(ctx, '#2a2e3a', sx - 12, sy - 96, 24, 6);
-      px(ctx, tick % 40 < 20 ? '#ff3030' : '#601010', sx - 2, sy - 100, 4, 4);
+      // Top beacon cap
+      px(ctx, '#080c18', sx - 14, sy - 100, 28, 9);
+      px(ctx, '#6c809c', sx - 13, sy - 99, 26, 7);
+      px(ctx, '#d8e8f8', sx - 13, sy - 99, 26, 2);
+      const alert = tick % 36 < 18;
+      px(ctx, '#080c18', sx - 4, sy - 106, 8, 7);
+      px(ctx, alert ? '#ff3038' : '#681018', sx - 3, sy - 105, 6, 5);
+      if (alert) px(ctx, '#ffd8c0', sx - 2, sy - 104, 2, 2);
       break;
     }
     case 'fortress_antenna': {
-      px(ctx, '#3a3e4c', sx - 3, sy - 40, 6, 40);
-      px(ctx, '#2a2e3a', sx - 10, sy - 6, 20, 6);
-      const a = Math.sin(tick * 0.02) * 0.6;
+      // Rotating orbital radar dish with dark outline, metallic pedestal & cyan pulse emitter
+      px(ctx, '#080c18', sx - 12, sy - 8, 24, 8);
+      px(ctx, '#44546c', sx - 11, sy - 7, 22, 6);
+      px(ctx, '#b4c8e0', sx - 11, sy - 7, 22, 2);
+      px(ctx, '#080c18', sx - 4, sy - 42, 8, 35);
+      px(ctx, '#6c809c', sx - 3, sy - 41, 5, 34);
+      px(ctx, '#b4c8e0', sx - 2, sy - 41, 2, 34);
+      const a = Math.sin(tick * 0.025) * 0.55;
       ctx.save();
-      ctx.translate(sx, sy - 42);
+      ctx.translate(sx, sy - 44);
       ctx.rotate(a);
-      ctx.fillStyle = '#9aa0b4';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 18, 8, 0, Math.PI, 0);
-      ctx.fill();
-      ctx.fillStyle = '#c8ccd8';
-      ctx.fillRect(-1, -14, 2, 14);
-      ctx.fillStyle = tick % 30 < 15 ? '#40f0ff' : '#1a5a60';
-      ctx.fillRect(-2, -17, 4, 4);
+      px(ctx, '#080c18', -20, -2, 40, 6);
+      px(ctx, '#44546c', -18, -1, 36, 4);
+      px(ctx, '#d8e8f8', -16, -1, 24, 2);
+      px(ctx, '#080c18', -2, -16, 4, 15);
+      px(ctx, '#b4c8e0', -1, -15, 2, 14);
+      const ping = tick % 30 < 15;
+      px(ctx, '#080c18', -3, -20, 6, 6);
+      px(ctx, ping ? '#38ecff' : '#14586c', -2, -19, 4, 4);
+      if (ping) px(ctx, '#ffffff', -1, -18, 2, 2);
       ctx.restore();
       break;
     }

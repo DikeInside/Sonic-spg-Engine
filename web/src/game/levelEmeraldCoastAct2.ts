@@ -13,7 +13,7 @@ import { LevelObjects } from './objects';
  * - Rollercoaster hills + Grand 360° Loop #2 -> Giganorbi Mk.II Boss -> Animal Capsule!
  */
 export function buildEmeraldCoastAct2(): LevelData {
-  const W = 360; // 5760 px wide
+  const W = 540; // 8640 px wide — expanded sunset lagoon & cliffside finale!
   const H = 46;  // 736 px tall
   const terrain = new TerrainMap(W, H);
   const objects = new LevelObjects();
@@ -298,12 +298,68 @@ export function buildEmeraldCoastAct2(): LevelData {
     phase: 1,
   });
   objects.scenery.push({ x: 300 * 16, y: 26 * 16, kind: 'palm' });
-  objects.scenery.push({ x: 336 * 16, y: 26 * 16, kind: 'palm' });
+
+  // =========================================================================
+  // SECTION 3B: Sunset Water-Skimming Grand Lagoon & Bumper Cliffs (tx 308..488)
+  // =========================================================================
+  for (let tx = 308; tx <= 488; tx++) {
+    for (let ty = 0; ty < H; ty++) terrain.setTile(tx, ty, TILE.EMPTY, 'solid');
+  }
+  objects.checkpoints.push({ x: 306 * 16, y: 26 * 16, activated: false });
+  fillFlat(308, 320, 26);
+  objects.dashPads.push({ x: 312 * 16, y: 26 * 16, dir: 1, cooldown: 0 });
+  // Sweeping 26° descent straight onto the open sunset lagoon (waterLevelY = ty 33 -> skim at full speed!)
+  let lTx = 321;
+  for (let ty = 26; ty < 33; ty++) {
+    fillColumn(lTx++, ty, TILE.SLOPE_26_DOWN_A);
+    fillColumn(lTx++, ty, TILE.SLOPE_26_DOWN_B);
+  }
+  // Open water-skimming lagoon (tx 335..410): floor deep underwater at ty=39 with Air Bubblers & underwater rings,
+  // while high-speed runners skim right across the water surface at ty=33!
+  fillFlat(335, 410, 39);
+  objects.airBubblers.push({ x: 355 * 16, y: 39 * 16, timer: 0 });
+  objects.airBubblers.push({ x: 382 * 16, y: 39 * 16, timer: 40 });
+  objects.addRingLine(342 * 16, 33 * 16 - 18, 10, 28, 0);
+  objects.addRingLine(356 * 16, 39 * 16 - 24, 6, 24, 0);
+  objects.monitors.push({ x: 374 * 16, y: 39 * 16, kind: 'bubble', broken: false });
+  // Overhead sunset sky-bridges for upper-route runners (reached via red spring on the cliff edge!)
+  objects.springs.push({ x: 332 * 16, y: 31 * 16, dir: 'up_right', color: 'red', animTimer: 0 });
+  for (let tx = 342; tx <= 356; tx++) terrain.setTile(tx, 22, TILE.PLATFORM_GRASS, 'solid');
+  objects.addSwingingPlatform(366 * 16, 14 * 16, 4, 0.9, 0.032, 0);
+  for (let tx = 376; tx <= 394; tx++) terrain.setTile(tx, 21, TILE.PLATFORM_GRASS, 'solid');
+  objects.monitors.push({ x: 386 * 16, y: 21 * 16, kind: 'shoes', broken: false });
+  // Masher jumping out of the sunset lagoon
+  objects.enemies.push({
+    x: 364 * 16,
+    y: 41 * 16,
+    startX: 364 * 16,
+    startY: 41 * 16,
+    vx: 0,
+    vy: -6.8,
+    patrolRange: 0,
+    kind: 'masher',
+    alive: true,
+    phase: 0,
+  });
+  // Climbing ramp out of the lagoon (tx 411..436 -> back up to ty 26)
+  let cTx = 411;
+  for (let ty = 38; ty >= 26; ty--) {
+    fillColumn(cTx++, ty, TILE.SLOPE_26_UP_A);
+    fillColumn(cTx++, ty, TILE.SLOPE_26_UP_B);
+  }
+  fillFlat(cTx, W - 1, 26);
+  // Sunset Pinball Cliff Plaza before Boss Arena
+  objects.addBumper(448 * 16, 22 * 16);
+  objects.addBumper(454 * 16, 19 * 16);
+  objects.addBumper(460 * 16, 22 * 16);
+  objects.addRingArc(454 * 16, 20 * 16, 44, -Math.PI * 0.9, -Math.PI * 0.1, 7);
+  objects.scenery.push({ x: 474 * 16, y: 26 * 16, kind: 'palm' });
+  objects.scenery.push({ x: 528 * 16, y: 26 * 16, kind: 'palm' });
 
   // =========================================================================
   // SECTION 4: Act 2 Boss Arena ("GIGANORBI MK.II", exact 1-screen 424px lock!) + ANIMAL CAPSULE!
   // =========================================================================
-  const homeX = 316 * 16;
+  const homeX = 496 * 16;
   const arenaMinX = homeX - 212; // exact 424px SCREEN_WIDTH lock!
   const arenaMaxX = arenaMinX + 424;
   objects.boss = {
@@ -329,7 +385,7 @@ export function buildEmeraldCoastAct2(): LevelData {
   };
 
   objects.capsule = {
-    x: 344 * 16,
+    x: 524 * 16,
     y: 26 * 16,
     opened: false,
     openTimer: 0,

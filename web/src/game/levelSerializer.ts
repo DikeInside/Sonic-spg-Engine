@@ -262,8 +262,8 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
 }
 
 export function deserializeLevel(json: SonicLevelJSON): LevelData {
-  const width = Math.max(40, Math.min(512, Math.floor(json.width || 180)));
-  const height = Math.max(20, Math.min(80, Math.floor(json.height || 44)));
+  const width = Math.max(40, Math.min(1024, Math.floor(json.width || 180)));
+  const height = Math.max(20, Math.min(128, Math.floor(json.height || 44)));
   const terrain = new TerrainMap(width, height);
   decodeSolidRLE(json.solidRuns ?? [], terrain.solid);
 

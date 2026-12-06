@@ -195,18 +195,31 @@ export class SoundManager {
     return this.currentTrack;
   }
 
+  private isStageTrack(track: MusicTrack): boolean {
+    return (
+      track === 'stage' ||
+      track === 'stage2' ||
+      track === 'ruins' ||
+      track === 'ruins2' ||
+      track === 'foundry' ||
+      track === 'glacier' ||
+      track === 'glacier2' ||
+      track === 'jungle' ||
+      track === 'jungle2' ||
+      track === 'desert' ||
+      track === 'desert2' ||
+      track === 'neon' ||
+      track === 'neon2' ||
+      track === 'fortress' ||
+      track === 'fortress2'
+    );
+  }
+
   setSpeedShoesRate(fast: boolean): void {
     const desired = fast ? 1.24 : 1.0;
     if (this.playbackRate === desired) return;
     this.playbackRate = desired;
-    if (
-      this.bgmSource &&
-      this.ctx &&
-      (this.currentTrack === 'stage' ||
-        this.currentTrack === 'stage2' ||
-        this.currentTrack === 'ruins' ||
-        this.currentTrack === 'ruins2')
-    ) {
+    if (this.bgmSource && this.ctx && this.isStageTrack(this.currentTrack)) {
       this.bgmSource.playbackRate.setValueAtTime(desired, this.ctx.currentTime);
     }
   }
@@ -243,7 +256,7 @@ export class SoundManager {
       track !== 'drowning' &&
       track !== 'game_over' &&
       track !== 'emerald';
-    if (track === 'stage' || track === 'stage2' || track === 'ruins' || track === 'ruins2') {
+    if (this.isStageTrack(track)) {
       src.playbackRate.value = this.playbackRate;
     }
     if (!src.loop) {

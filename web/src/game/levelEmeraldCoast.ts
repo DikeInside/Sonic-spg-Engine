@@ -35,7 +35,7 @@ export interface LevelData {
  * - 2 Hidden Giant Rings for Special Stage Chaos Emeralds -> Giganorbi Mini-Boss + Signpost!
  */
 export function buildEmeraldCoastAct1(): LevelData {
-  const W = 340; // 5440 px wide
+  const W = 520; // 8320 px wide — full Sonic 3&K scale coastal stage!
   const H = 44;  // 704 px tall
   const terrain = new TerrainMap(W, H);
   const objects = new LevelObjects();
@@ -391,9 +391,86 @@ export function buildEmeraldCoastAct1(): LevelData {
   objects.scenery.push({ x: 312 * 16, y: 26 * 16, kind: 'purple_flower' });
 
   // =========================================================================
+  // SECTION 5B: Coastal 14° Rollercoaster Hills & Waterfall Gorge (tx 315..475)
+  // =========================================================================
+  // Clear default flat fill from tx 315..475 and sculpt rolling Green Hill waves + cliff gorge!
+  for (let tx = 315; tx <= 475; tx++) {
+    for (let ty = 0; ty < H; ty++) terrain.setTile(tx, ty, TILE.EMPTY, 'solid');
+  }
+  objects.checkpoints.push({ x: 312 * 16, y: 26 * 16, activated: false });
+  objects.dashPads.push({ x: 316 * 16, y: 26 * 16, dir: 1, cooldown: 0 });
+  fillFlat(315, 322, 26);
+
+  // Sweeping 14° twin coastal waves (tx 323..386)
+  let rTx = 323;
+  for (let wave = 0; wave < 2; wave++) {
+    for (let ty = 25; ty >= 22; ty--) {
+      fillColumn(rTx++, ty, TILE.SLOPE_14_UP_1);
+      fillColumn(rTx++, ty, TILE.SLOPE_14_UP_2);
+      fillColumn(rTx++, ty, TILE.SLOPE_14_UP_3);
+      fillColumn(rTx++, ty, TILE.SLOPE_14_UP_4);
+    }
+    fillFlat(rTx, rTx + 3, 22);
+    objects.scenery.push({ x: (rTx + 1) * 16, y: 22 * 16, kind: wave === 0 ? 'palm' : 'sunflower_ghz' });
+    objects.addRingArc((rTx + 2) * 16, 22 * 16 - 28, 38, -Math.PI * 0.85, -Math.PI * 0.15, 5);
+    rTx += 4;
+    for (let ty = 22; ty < 26; ty++) {
+      fillColumn(rTx++, ty, TILE.SLOPE_14_DOWN_1);
+      fillColumn(rTx++, ty, TILE.SLOPE_14_DOWN_2);
+      fillColumn(rTx++, ty, TILE.SLOPE_14_DOWN_3);
+      fillColumn(rTx++, ty, TILE.SLOPE_14_DOWN_4);
+    }
+    fillFlat(rTx, rTx + 3, 26);
+    objects.enemies.push({
+      x: (rTx + 2) * 16,
+      y: 26 * 16 - 14,
+      startX: (rTx + 2) * 16,
+      startY: 26 * 16 - 14,
+      vx: -0.9,
+      patrolRange: 36,
+      kind: wave === 0 ? 'motobug' : 'crabmeat',
+      alive: true,
+      phase: 0,
+    });
+    rTx += 4;
+  }
+
+  // Overhead canopy express platform linking the two wave crests!
+  for (let tx = 342; tx <= 358; tx++) terrain.setTile(tx, 14, TILE.PLATFORM_GRASS, 'solid');
+  objects.addRingLine(344 * 16, 14 * 16 - 24, 6, 20, 0);
+  objects.monitors.push({ x: 354 * 16, y: 14 * 16, kind: 'ring', broken: false });
+
+  // Scenic Waterfall Gorge with sagging log bridge, upper cliff shortcut & lower spring climb-out (tx 403..475)
+  fillFlat(rTx, 412, 26);
+  objects.scenery.push({ x: 408 * 16, y: 26 * 16, kind: 'palm' });
+  objects.springs.push({ x: 410 * 16, y: 26 * 16, dir: 'up', color: 'yellow', animTimer: 0 });
+  // Lower gorge floor (safe landing!)
+  fillFlat(413, 449, 34);
+  objects.addRingLine(418 * 16, 34 * 16 - 24, 7, 22, 0);
+  objects.scenery.push({ x: 428 * 16, y: 18 * 16, kind: 'waterfall' });
+  // 26° climb out of gorge (tx 450..465 -> ty 26)
+  let gTx = 450;
+  for (let ty = 33; ty >= 26; ty--) {
+    fillColumn(gTx++, ty, TILE.SLOPE_26_UP_A);
+    fillColumn(gTx++, ty, TILE.SLOPE_26_UP_B);
+  }
+  fillFlat(gTx, W - 1, 26);
+  // Mid sagging bridge + swinging pendulum across gorge
+  objects.addBridge(413 * 16, 26 * 16, 12);
+  for (let tx = 425; tx <= 433; tx++) terrain.setTile(tx, 26, TILE.PLATFORM_GRASS, 'solid');
+  objects.addCollapsingLedge(438 * 16, 26 * 16, 64);
+  // High cliff canopy expressway
+  for (let tx = 416; tx <= 426; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
+  for (let tx = 432; tx <= 444; tx++) terrain.setTile(tx, 17, TILE.PLATFORM_GRASS, 'solid');
+  objects.addRingLine(418 * 16, 17 * 16 - 24, 4, 20, 0);
+  objects.monitors.push({ x: 438 * 16, y: 17 * 16, kind: 'lightning', broken: false });
+  objects.scenery.push({ x: 472 * 16, y: 26 * 16, kind: 'palm' });
+  objects.scenery.push({ x: 480 * 16, y: 26 * 16, kind: 'sunflower_ghz' });
+
+  // =========================================================================
   // SECTION 6: Act 1 Eggmobile Wrecking-Ball Boss (exact 1-screen 424px locked arena!)
   // =========================================================================
-  const homeX = 320 * 16;
+  const homeX = 496 * 16;
   const arenaMinX = homeX - 212; // exact 424px SCREEN_WIDTH lock!
   const arenaMaxX = arenaMinX + 424;
   objects.boss = {
@@ -412,7 +489,7 @@ export function buildEmeraldCoastAct1(): LevelData {
     spikeOrbitAngle: 0,
     chainLinks: 4,
     ballAngle: 0,
-    ballX: 324 * 16,
+    ballX: homeX + 64,
     ballY: 26 * 16 - 34,
     facing: -1,
     enraged: false,
@@ -426,7 +503,7 @@ export function buildEmeraldCoastAct1(): LevelData {
   };
 
   objects.signpost = {
-    x: 323 * 16,
+    x: homeX + 48,
     y: 26 * 16 - 200,
     groundY: 26 * 16,
     vy: 0,

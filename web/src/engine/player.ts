@@ -41,6 +41,8 @@ export type PlayerEventType =
   | 'drown'
   | 'drown_alert'
   | 'transform'
+  | 'super_fly'
+  | 'super_dash'
   | 'hurt'
   | 'death'
   | 'spring';
@@ -141,10 +143,14 @@ export class Player {
   /** Set on the CPU sidekick when it lands in a hazard it cannot climb out of (e.g. lava): fly back to the leader. */
   rescueRequested = false;
 
-  // Super Sonic state
+  // Super Sonic state (+ Free 8-Way Flight & Super Dash)
   isSuper = false;
   superTransformTimer = 0;
   superRingTick = 0;
+  superFlying = false;
+  superDashTimer = 0;
+  superDashCooldown = 0;
+  superHoverTick = 0;
 
   // Underwater & Water Skimming state
   underwater = false;
@@ -234,6 +240,10 @@ export class Player {
     this.carriedByTails = false;
     this.superTransformTimer = 0;
     this.superRingTick = 0;
+    this.superFlying = false;
+    this.superDashTimer = 0;
+    this.superDashCooldown = 0;
+    this.superHoverTick = 0;
     this.underwater = false;
     this.skimmingWater = false;
     this.waterTrailSfxTick = 0;
@@ -253,6 +263,9 @@ export class Player {
       this.invincibilityTimer = 0;
       this.speedShoesTimer = 0;
       this.isSuper = false;
+      this.superFlying = false;
+      this.superDashTimer = 0;
+      this.superDashCooldown = 0;
     }
   }
 
@@ -326,6 +339,7 @@ export class Player {
       !this.hurt &&
       !this.carriedByTails &&
       !this.flying &&
+      !this.superFlying &&
       !this.climbing &&
       horizSpeed >= minSkimSpeed &&
       this.ysp >= -0.5 &&
@@ -405,6 +419,8 @@ export class Player {
     this.peelOutCharging = false;
     this.peelOutCharge = 0;
     this.flying = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.gliding = false;
     this.glideFalling = false;
     this.bubbleDropping = false;
@@ -460,6 +476,8 @@ export class Player {
     this.gsp = 0;
     this.hurt = false;
     this.flying = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.gliding = false;
     this.glideFalling = false;
     this.climbing = false;
@@ -506,6 +524,8 @@ export class Player {
     this.springing = false;
     this.flying = false;
     this.flyTired = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.glideFalling = false;
     if (this.gliding) {
       this.gliding = false;
@@ -580,6 +600,8 @@ export class Player {
     this.vineHold = null;
     this.springing = false;
     this.flying = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.gliding = false;
     this.glideFalling = false;
     this.glideSliding = false;
@@ -614,6 +636,8 @@ export class Player {
     this.carriedByTails = false;
     this.breatheTimer = 0;
     this.flying = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.gliding = false;
     this.glideFalling = false;
     this.glideSliding = false;
@@ -639,6 +663,8 @@ export class Player {
     this.peelOutCharging = false;
     this.peelOutCharge = 0;
     this.flying = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.gliding = false;
     this.glideFalling = false;
     this.glideSliding = false;
@@ -710,6 +736,12 @@ export class Player {
     if (this.iceTimer > 0) this.iceTimer--;
     if (this.quicksandTimer > 0) this.quicksandTimer--;
     if (this.vineCooldown > 0) this.vineCooldown--;
+    if (this.superDashTimer > 0) this.superDashTimer--;
+    if (this.superDashCooldown > 0) this.superDashCooldown--;
+    if (!this.isSuper && this.superFlying) {
+      this.superFlying = false;
+      this.superDashTimer = 0;
+    }
     this.pushing = false;
 
     const prevX = this.x;
@@ -885,6 +917,8 @@ export class Player {
     this.springing = false;
     this.flying = false;
     this.flyTired = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
     this.gliding = false;
     this.glideFalling = false;
     this.bubbleDropping = false;
@@ -1329,7 +1363,48 @@ export class Player {
     }
 
     // 2. Character-specific mid-air abilities!
-    if (this.jumping && input.jumpPressed && !this.hurt) {
+    if (this.isSuper && this.character === 'sonic' && !this.hurt) {
+      if (this.superFlying) {
+        if (input.jumpPressed) {
+          if (input.down) {
+            // Down + Jump exits Super Flight cleanly
+            this.superFlying = false;
+            this.superDashTimer = 0;
+            this.ysp = Math.max(this.ysp, 0.5);
+          } else if (this.superDashCooldown <= 0) {
+            // Super Dash boost in held 8-way direction!
+            let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+            let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+            if (dx === 0 && dy === 0) dx = this.facing;
+            const len = Math.hypot(dx, dy) || 1;
+            this.xsp = (dx / len) * PHYS.SUPER_DASH_SPEED;
+            this.ysp = (dy / len) * PHYS.SUPER_DASH_SPEED;
+            if (dx !== 0) this.facing = dx > 0 ? 1 : -1;
+            this.superDashTimer = PHYS.SUPER_DASH_FRAMES;
+            this.superDashCooldown = PHYS.SUPER_DASH_COOLDOWN;
+            this.cameraLagTimer = 10;
+            this.events.push('super_dash');
+          }
+        }
+      } else if (input.jumpPressed && !input.down) {
+        // SUPER SONIC FREE 8-WAY FLIGHT! (Press Jump in mid-air while Super; Down+Jump charges Drop Dash!)
+        this.superFlying = true;
+        this.jumping = false;
+        this.rolling = false;
+        this.springing = false;
+        this.dropDashCharge = 0;
+        this.dropDashReady = false;
+        this.shieldUsed = true;
+        this.setStandingHitbox(this.hasCeilingClearance(terrain));
+        if (this.ysp > 0) this.ysp *= 0.25;
+        this.superHoverTick = 0;
+        this.events.push('super_fly');
+      } else if (this.jumping && input.jumpPressed && input.down && this.dropDashEnabled && !this.shieldUsed) {
+        // Holding Down + Jump mid-air while Super lets you charge a supersonic Drop Dash!
+        this.shieldUsed = true;
+        this.dropDashCharge = 1;
+      }
+    } else if (this.jumping && input.jumpPressed && !this.hurt) {
       if (this.character === 'tails' && !this.flying) {
         // TAILS HELICOPTER FLIGHT (1:1 Sonic 3 & Knuckles!)
         this.flying = true;
@@ -1373,6 +1448,34 @@ export class Player {
           this.events.push('insta_shield');
           if (this.dropDashEnabled) {
             this.dropDashCharge = 1;
+          }
+        }
+      }
+    }
+
+    // 2a-sup. Active Super Sonic 8-way flight steering
+    if (this.superFlying) {
+      this.superHoverTick++;
+      if (this.superDashTimer === 0) {
+        const acc = PHYS.SUPER_FLY_ACC;
+        if (input.left && !input.right) {
+          this.facing = -1;
+          this.xsp = Math.max(-PHYS.SUPER_FLY_MAX_X, this.xsp - acc);
+        } else if (input.right && !input.left) {
+          this.facing = 1;
+          this.xsp = Math.min(PHYS.SUPER_FLY_MAX_X, this.xsp + acc);
+        } else {
+          this.xsp *= PHYS.SUPER_FLY_DRAG;
+          if (Math.abs(this.xsp) < 0.08) this.xsp = 0;
+        }
+        if (input.up && !input.down) {
+          this.ysp = Math.max(-PHYS.SUPER_FLY_MAX_Y, this.ysp - acc);
+        } else if (input.down && !input.up) {
+          this.ysp = Math.min(PHYS.SUPER_FLY_MAX_Y, this.ysp + acc);
+        } else {
+          this.ysp *= 0.86;
+          if (Math.abs(this.ysp) < 0.08) {
+            this.ysp = Math.sin(this.superHoverTick * 0.1) * 0.12;
           }
         }
       }
@@ -1436,7 +1539,7 @@ export class Player {
     }
 
     // 3. Horizontal air control
-    if (!this.hurt && !this.bubbleDropping && !this.gliding) {
+    if (!this.hurt && !this.bubbleDropping && !this.gliding && !this.superFlying) {
       if (input.left) {
         this.facing = -1;
         if (this.xsp > -top) {
@@ -1453,16 +1556,22 @@ export class Player {
     }
 
     // 4. Air drag
-    if (!this.flying && !this.gliding && this.ysp < 0 && this.ysp > -4 && Math.abs(this.xsp) >= 0.125) {
+    if (!this.flying && !this.gliding && !this.superFlying && this.ysp < 0 && this.ysp > -4 && Math.abs(this.xsp) >= 0.125) {
       this.xsp -= Math.trunc(this.xsp / 0.125) / 256;
     }
 
     // 5. Move
     this.x += this.xsp;
     this.y += this.ysp;
+    if (this.superFlying && this.y < 24) {
+      this.y = 24;
+      if (this.ysp < 0) this.ysp = 0;
+    }
 
     // 6. Gravity
-    if (this.flying) {
+    if (this.superFlying) {
+      // Zero gravity during Super Sonic free flight!
+    } else if (this.flying) {
       this.ysp += this.flyTired ? 0.09375 : this.ysp < 0 ? 0.046875 : 0.055;
       if (this.ysp > 2.0) this.ysp = 2.0;
     } else if (!this.gliding) {
@@ -1514,7 +1623,7 @@ export class Player {
       if (winCeil && winCeil.distance < 0) {
         this.y -= winCeil.distance;
         const a = winCeil.angle & 0xff;
-        if (!this.hurt && !this.flying && ((a >= 64 && a <= 96) || (a >= 160 && a <= 192))) {
+        if (!this.hurt && !this.flying && !this.superFlying && ((a >= 64 && a <= 96) || (a >= 160 && a <= 192))) {
           this.grounded = true;
           this.jumping = false;
           this.springing = false;
@@ -1586,6 +1695,8 @@ export class Player {
         this.springing = false;
         this.flying = false;
         this.flyTired = false;
+        this.superFlying = false;
+        this.superDashTimer = 0;
         this.glideFalling = false;
         this.flameDashTimer = 0;
         this.angle = winFloor.angle;

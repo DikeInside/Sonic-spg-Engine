@@ -2,11 +2,18 @@ import { LevelData } from './levelEmeraldCoast';
 import { CourseSpec, buildCourse } from './levelKit';
 
 /**
- * Zones 4–8 of the campaign, two acts each, built with the course kit (levelKit.ts).
- * Every act keeps the High / Mid / Low routes, two 360° loops, at most one Giant Ring
- * (on the high route of a split) and ends in a one-screen boss arena:
- * Act 1 drops the signpost, Act 2 opens the Animal Capsule.
+ * Zones 4–8 of the campaign, two distinct long-form acts each (~560–680 tiles, 9.000–11.000 px).
+ * Every Zone & Act has its own elevation arc, pacing, terrain rhythm, and set-pieces:
+ * - Glacier: Ice Cap downhill rollercoasters (Act 1) vs sub-glacial crystal tunnels & alpine climbs (Act 2)
+ * - Jungle:  Canopy bridges & vine canyons (Act 1) vs stormy terraced temple climb & root tunnels (Act 2)
+ * - Desert:  Sweeping 14° sand dunes & canyon oases (Act 1) vs sunken pyramid tunnels & treasure vaults (Act 2)
+ * - Neon:    Pinball highway & bumper halls (Act 1) vs rain-swept skyscraper rooftop run & sky loops (Act 2)
+ * - Fortress:Low-G hull climbs & orbital bridges (Act 1) vs crimson reactor core gauntlet & Omega Finale (Act 2)
  */
+
+// ---------------------------------------------------------------------------
+// ZONE 4: FROST GLACIER
+// ---------------------------------------------------------------------------
 
 export const GLACIER_ACT1: CourseSpec = {
   name: 'FROST GLACIER ACT 1',
@@ -18,18 +25,22 @@ export const GLACIER_ACT1: CourseSpec = {
   boss: 'eggmobile_frost',
   segments: [
     { k: 'start', len: 24 },
-    { k: 'run', len: 28, enemies: 2, monitor: 'ring' },
+    { k: 'run', len: 20, enemies: 2, monitor: 'ring' },
     { k: 'piece', piece: 'ice_runway' },
-    { k: 'checkpoint' },
+    // Ice Cap-style soaring alpine climb -> high-altitude loop -> exhilarating icy plunge!
+    { k: 'climb', rise: 10, monitor: 'shoes' },
     { k: 'loop' },
-    { k: 'split', len: 68, giantRing: true, valley: 'ice_runway' },
-    { k: 'run', len: 22, enemies: 1, monitor: 'bubble' },
+    { k: 'plunge', drop: 10, icy: true },
+    { k: 'checkpoint' },
+    { k: 'rollercoaster', waves: 2, amp: 3, icy: true },
+    { k: 'split', len: 70, giantRing: true, valley: 'ice_runway', style: 'bridges' },
+    { k: 'bridge_canyon', len: 52, pendulums: false, monitor: 'bubble' },
+    { k: 'checkpoint' },
     { k: 'piece', piece: 'ice_steps' },
-    { k: 'checkpoint' },
-    { k: 'hill', len: 30 },
+    { k: 'mountain', height: 9, tunnel: false, monitor: 'ring' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'ring' },
+    { k: 'run', len: 22, enemies: 2, dash: true },
     { k: 'boss' },
   ],
 };
@@ -45,20 +56,27 @@ export const GLACIER_ACT2: CourseSpec = {
   segments: [
     { k: 'start', len: 20 },
     { k: 'piece', piece: 'ice_steps' },
-    { k: 'run', len: 24, enemies: 2, monitor: 'lightning' },
+    { k: 'mountain', height: 10, tunnel: true, monitor: 'lightning' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'split', len: 64, giantRing: true, valley: 'ice_runway' },
+    { k: 'bridge_canyon', len: 54, pendulums: true, monitor: 'ring' },
+    { k: 'split', len: 68, giantRing: true, valley: 'ice_runway', style: 'canopy' },
     { k: 'piece', piece: 'ice_runway' },
     { k: 'checkpoint' },
-    { k: 'hill', len: 28 },
-    { k: 'split', len: 56, valley: 'ice_runway' },
+    { k: 'climb', rise: 12, monitor: 'invincibility' },
+    { k: 'rollercoaster', waves: 2, amp: 3, icy: true },
+    { k: 'plunge', drop: 12, icy: true },
+    { k: 'bumper_hall', len: 38, monitor: 'bubble' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'ring' },
+    { k: 'run', len: 20, enemies: 2, monitor: 'ring' },
     { k: 'boss' },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// ZONE 5: VERDANT JUNGLE
+// ---------------------------------------------------------------------------
 
 export const JUNGLE_ACT1: CourseSpec = {
   name: 'VERDANT JUNGLE ACT 1',
@@ -70,18 +88,21 @@ export const JUNGLE_ACT1: CourseSpec = {
   boss: 'eggmobile_thorn',
   segments: [
     { k: 'start', len: 24 },
-    { k: 'run', len: 26, enemies: 2, monitor: 'ring' },
+    { k: 'rollercoaster', waves: 2, amp: 3 },
     { k: 'piece', piece: 'vine_gap' },
     { k: 'checkpoint' },
+    { k: 'bridge_canyon', len: 56, pendulums: true, monitor: 'shoes' },
     { k: 'loop' },
-    { k: 'split', len: 66, giantRing: true },
+    { k: 'split', len: 72, giantRing: true, style: 'canopy' },
+    { k: 'mountain', height: 10, tunnel: true, monitor: 'ring' },
+    { k: 'checkpoint' },
     { k: 'piece', piece: 'vine_chain' },
-    { k: 'checkpoint' },
-    { k: 'hill', len: 30 },
-    { k: 'run', len: 22, enemies: 2, monitor: 'shoes' },
+    { k: 'climb', rise: 10 },
+    { k: 'run', len: 26, enemies: 2, monitor: 'flame', dash: true },
     { k: 'loop' },
+    { k: 'plunge', drop: 10 },
     { k: 'checkpoint' },
-    { k: 'run', len: 16, enemies: 1, monitor: 'ring' },
+    { k: 'run', len: 20, enemies: 1, monitor: 'ring' },
     { k: 'boss' },
   ],
 };
@@ -97,20 +118,27 @@ export const JUNGLE_ACT2: CourseSpec = {
   segments: [
     { k: 'start', len: 20 },
     { k: 'piece', piece: 'vine_chain' },
-    { k: 'run', len: 24, enemies: 2, monitor: 'bubble' },
+    { k: 'climb', rise: 12, monitor: 'bubble' },
+    { k: 'bridge_canyon', len: 52, pendulums: true },
+    { k: 'plunge', drop: 12 },
     { k: 'loop' },
     { k: 'checkpoint' },
     { k: 'piece', piece: 'vine_gap' },
-    { k: 'split', len: 70, giantRing: true },
+    { k: 'mountain', height: 11, tunnel: true, monitor: 'shoes' },
+    { k: 'split', len: 72, giantRing: true, style: 'pendulum' },
     { k: 'checkpoint' },
-    { k: 'hill', len: 32 },
+    { k: 'rollercoaster', waves: 3, amp: 3 },
     { k: 'piece', piece: 'vine_gap' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'ring' },
+    { k: 'run', len: 22, enemies: 2, monitor: 'ring', dash: true },
     { k: 'boss' },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// ZONE 6: MIRAGE DESERT
+// ---------------------------------------------------------------------------
 
 export const DESERT_ACT1: CourseSpec = {
   name: 'MIRAGE DESERT ACT 1',
@@ -123,16 +151,20 @@ export const DESERT_ACT1: CourseSpec = {
   segments: [
     { k: 'start', len: 24 },
     { k: 'piece', piece: 'sand_pit' },
-    { k: 'run', len: 26, enemies: 2, monitor: 'ring' },
+    // Sweeping golden dunes rollercoaster (14° continuous desert waves!)
+    { k: 'rollercoaster', waves: 3, amp: 3 },
     { k: 'checkpoint' },
     { k: 'loop' },
-    { k: 'split', len: 66, giantRing: true, valley: 'sand_pit' },
+    { k: 'mountain', height: 10, tunnel: true, monitor: 'flame' },
+    { k: 'split', len: 70, giantRing: true, valley: 'sand_pit', style: 'bridges' },
     { k: 'piece', piece: 'sand_steps' },
     { k: 'checkpoint' },
-    { k: 'hill', len: 30 },
+    { k: 'climb', rise: 10, monitor: 'ring' },
+    { k: 'bridge_canyon', len: 50, pendulums: false },
+    { k: 'plunge', drop: 10 },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'flame' },
+    { k: 'run', len: 22, enemies: 2, monitor: 'flame', dash: true },
     { k: 'boss' },
   ],
 };
@@ -148,20 +180,27 @@ export const DESERT_ACT2: CourseSpec = {
   segments: [
     { k: 'start', len: 20 },
     { k: 'piece', piece: 'sand_steps' },
-    { k: 'run', len: 24, enemies: 2, monitor: 'lightning' },
+    { k: 'mountain', height: 12, tunnel: true, monitor: 'lightning' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'split', len: 70, giantRing: true, valley: 'sand_pit' },
+    { k: 'bumper_hall', len: 42, monitor: 'ring' },
+    { k: 'split', len: 72, giantRing: true, valley: 'sand_pit', style: 'pendulum' },
     { k: 'piece', piece: 'sand_pit' },
-    { k: 'hill', len: 30 },
     { k: 'checkpoint' },
+    { k: 'climb', rise: 12 },
+    { k: 'rollercoaster', waves: 2, amp: 3 },
+    { k: 'plunge', drop: 12 },
     { k: 'piece', piece: 'sand_steps' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'ring' },
+    { k: 'run', len: 20, enemies: 2, monitor: 'ring' },
     { k: 'boss' },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// ZONE 7: NEON METROPOLIS
+// ---------------------------------------------------------------------------
 
 export const NEON_ACT1: CourseSpec = {
   name: 'NEON METROPOLIS ACT 1',
@@ -173,17 +212,21 @@ export const NEON_ACT1: CourseSpec = {
   boss: 'eggmobile_disco',
   segments: [
     { k: 'start', len: 24 },
-    { k: 'run', len: 26, enemies: 2, monitor: 'ring' },
+    { k: 'bumper_hall', len: 44, monitor: 'ring' },
     { k: 'piece', piece: 'neon_bridge' },
     { k: 'checkpoint' },
+    { k: 'climb', rise: 12, monitor: 'shoes' },
     { k: 'loop' },
-    { k: 'split', len: 66, giantRing: true },
+    { k: 'rollercoaster', waves: 2, amp: 3 },
+    { k: 'plunge', drop: 12 },
+    { k: 'split', len: 72, giantRing: true, style: 'canopy' },
     { k: 'piece', piece: 'neon_tower' },
     { k: 'checkpoint' },
-    { k: 'hill', len: 30 },
+    { k: 'mountain', height: 10, tunnel: true, monitor: 'bubble' },
+    { k: 'bumper_hall', len: 40, monitor: 'lightning' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'bubble' },
+    { k: 'run', len: 20, enemies: 2, dash: true },
     { k: 'boss' },
   ],
 };
@@ -200,18 +243,26 @@ export const NEON_ACT2: CourseSpec = {
     { k: 'start', len: 20 },
     { k: 'piece', piece: 'neon_tower' },
     { k: 'piece', piece: 'neon_bridge' },
+    { k: 'bumper_hall', len: 44, monitor: 'shoes' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'split', len: 70, giantRing: true },
+    { k: 'climb', rise: 14 },
+    { k: 'bridge_canyon', len: 54, pendulums: true, monitor: 'lightning' },
+    { k: 'plunge', drop: 14 },
+    { k: 'split', len: 72, giantRing: true, style: 'pendulum' },
     { k: 'piece', piece: 'neon_bridge' },
-    { k: 'hill', len: 30 },
     { k: 'checkpoint' },
+    { k: 'rollercoaster', waves: 3, amp: 3 },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'lightning' },
+    { k: 'run', len: 22, enemies: 2, monitor: 'lightning', dash: true },
     { k: 'boss' },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// ZONE 8: ORBITAL FORTRESS
+// ---------------------------------------------------------------------------
 
 export const FORTRESS_ACT1: CourseSpec = {
   name: 'ORBITAL FORTRESS ACT 1',
@@ -223,17 +274,21 @@ export const FORTRESS_ACT1: CourseSpec = {
   boss: 'eggmobile_guardian',
   segments: [
     { k: 'start', len: 24 },
-    { k: 'run', len: 24, enemies: 2, monitor: 'ring' },
+    { k: 'run', len: 22, enemies: 2, monitor: 'ring', dash: true },
     { k: 'piece', piece: 'grav_wall' },
     { k: 'checkpoint' },
+    { k: 'climb', rise: 12, monitor: 'lightning' },
+    { k: 'bridge_canyon', len: 54, pendulums: true },
     { k: 'loop' },
-    { k: 'split', len: 66, giantRing: true },
+    { k: 'plunge', drop: 12 },
+    { k: 'split', len: 72, giantRing: true, style: 'bridges' },
     { k: 'piece', piece: 'laser_hall' },
     { k: 'checkpoint' },
+    { k: 'mountain', height: 11, tunnel: true, monitor: 'shoes' },
     { k: 'piece', piece: 'grav_gap' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'lightning' },
+    { k: 'run', len: 22, enemies: 2, monitor: 'lightning', dash: true },
     { k: 'boss' },
   ],
 };
@@ -250,16 +305,20 @@ export const FORTRESS_ACT2: CourseSpec = {
     { k: 'start', len: 20 },
     { k: 'piece', piece: 'laser_hall' },
     { k: 'piece', piece: 'grav_gap' },
+    { k: 'climb', rise: 14, monitor: 'bubble' },
     { k: 'loop' },
+    { k: 'rollercoaster', waves: 2, amp: 3 },
+    { k: 'plunge', drop: 14 },
     { k: 'checkpoint' },
-    { k: 'split', len: 70, giantRing: true },
+    { k: 'split', len: 74, giantRing: true, style: 'canopy' },
     { k: 'piece', piece: 'grav_wall' },
+    { k: 'bumper_hall', len: 42, monitor: 'invincibility' },
     { k: 'checkpoint' },
     { k: 'piece', piece: 'laser_hall' },
-    { k: 'hill', len: 30 },
+    { k: 'mountain', height: 12, tunnel: true, monitor: 'lightning' },
     { k: 'loop' },
     { k: 'checkpoint' },
-    { k: 'run', len: 18, enemies: 1, monitor: 'invincibility' },
+    { k: 'run', len: 24, enemies: 2, monitor: 'invincibility', dash: true },
     { k: 'boss' },
   ],
 };

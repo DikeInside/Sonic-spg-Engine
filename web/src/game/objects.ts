@@ -839,6 +839,41 @@ export class LevelObjects {
     this.events.push('projectile');
   }
 
+  /** World-space trailing Super Sonic sparkle star (S3&K iconic trail!) */
+  spawnSuperSparkle(x: number, y: number): void {
+    this.particles.push({
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: (Math.random() - 0.5) * 0.4 - 0.15,
+      life: 18,
+      maxLife: 18,
+      color: '#ffe848',
+      size: 24,
+      kind: 'sprite',
+      sprite: 'spr_super_star',
+    });
+  }
+
+  /** Radial burst of golden stars when entering Super Flight or Super Dash! */
+  spawnSuperDashBurst(x: number, y: number): void {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * 2.6,
+        vy: Math.sin(a) * 2.6,
+        life: 16,
+        maxLife: 16,
+        color: '#fff890',
+        size: 24,
+        kind: 'sprite',
+        sprite: 'spr_super_star',
+      });
+    }
+  }
+
   spawnLandDust(x: number, feetY: number): void {
     // Frames 0..2 of spr_explosion_dust are an orange badnik blast flash; pure white dust dissipates across frames 3..18!
     this.particles.push({
@@ -1263,13 +1298,23 @@ export class LevelObjects {
       }
     }
 
-    // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider)
+    // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider with wall check)
     for (const cv of this.conveyors) {
       cv.scroll = (cv.scroll + cv.speed) % 1024;
       const halfW = cv.width / 2;
       if (this.isStandingOnSolidTop(player, cv.x, cv.y, halfW)) {
         player.landOnSolidObject(cv.y);
-        player.x += cv.speed;
+        const dir = cv.speed >= 0 ? SensorDir.RIGHT : SensorDir.LEFT;
+        const wallHit = terrain.castSensor(
+          player.x + (cv.speed >= 0 ? PHYS.PUSH_RADIUS : -PHYS.PUSH_RADIUS) + cv.speed,
+          player.y,
+          dir,
+          player.layer,
+          true
+        );
+        if (!wallHit.found || wallHit.distance >= 0) {
+          player.x += cv.speed;
+        }
       }
       if (sidekick && this.isStandingOnSolidTop(sidekick, cv.x, cv.y, halfW)) {
         sidekick.landOnSolidObject(cv.y);
@@ -2254,11 +2299,12 @@ export class LevelObjects {
         Math.abs(player.x - pr.x) < player.widthRadius + pr_r &&
         Math.abs(player.y - pr.y) < player.heightRadius + pr_r
       ) {
+        const isFireProj = Boolean(pr.fireball || pr.magmaBomb);
         if (
           player.isSuper ||
           player.instaShieldTimer > 0 ||
           player.invincibilityTimer > 0 ||
-          player.shield === 'flame'
+          (player.shield === 'flame' && isFireProj)
         ) {
           this.projectiles.splice(i, 1);
         } else {

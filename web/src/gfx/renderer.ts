@@ -1627,10 +1627,7 @@ export class PixelRenderer {
     const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
     const eggFrame =
       b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : hState === 'slam' || hState === 'stuck' ? 1 : 0;
-    ctx.save();
-    ctx.filter = hitFlash ? 'brightness(3.5) contrast(0.5)' : 'grayscale(0.5) brightness(0.92)';
-    this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
-    ctx.restore();
+    this.atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, 'vulcan', flip, hitFlash);
   }
 
   /** Volcano Foundry molten lava: opaque glowing body with a rolling crest and popping bubbles. */
@@ -2373,6 +2370,35 @@ export class PixelRenderer {
             }
           } else {
             ctx.drawImage(this.getTileCanvas(terrain.registry.get(solidId), tx, ty, false, biome), dx, dy);
+            // Auto-tiling exposed-edge 16-bit volume (cliffs, walls, tunnel ceilings pop in 3D!)
+            if (solidId === TILE.DIRT_FULL || solidId === TILE.GRASS_FLAT) {
+              const isOpen = (ntx: number, nty: number): boolean => {
+                if (!terrain.inBounds(ntx, nty)) return false;
+                const nid = terrain.solid[nty * terrain.width + ntx];
+                return nid === TILE.EMPTY || nid === TILE.PLATFORM_GRASS;
+              };
+              const leftEmpty = isOpen(tx - 1, ty);
+              const rightEmpty = isOpen(tx + 1, ty);
+              const botEmpty = isOpen(tx, ty + 1);
+              if (leftEmpty) {
+                ctx.fillStyle = style.edgeDark;
+                ctx.fillRect(dx, dy, 1, TILE_SIZE);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+                ctx.fillRect(dx + 1, dy, 2, TILE_SIZE);
+              }
+              if (rightEmpty) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+                ctx.fillRect(dx + TILE_SIZE - 3, dy, 2, TILE_SIZE);
+                ctx.fillStyle = style.edgeDark;
+                ctx.fillRect(dx + TILE_SIZE - 1, dy, 1, TILE_SIZE);
+              }
+              if (botEmpty) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+                ctx.fillRect(dx, dy + TILE_SIZE - 3, TILE_SIZE, 2);
+                ctx.fillStyle = style.edgeDark;
+                ctx.fillRect(dx, dy + TILE_SIZE - 1, TILE_SIZE, 1);
+              }
+            }
           }
         }
         if (activeLayer === 0) {
@@ -2900,10 +2926,7 @@ export class PixelRenderer {
 
         const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
         const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : fState === 'blast' ? 1 : 0;
-        ctx.save();
-        ctx.filter = hitFlash ? 'brightness(3.5) contrast(0.5)' : 'sepia(0.45) saturate(1.6) hue-rotate(-18deg)';
-        this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
-        ctx.restore();
+        this.atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, 'inferno', flip, hitFlash);
       } else if (b.kind === 'eggmobile_laser') {
         // EGGMOBILE POSEIDON: Hydro Ruins Act 2 Plasma-Laser Boss!
         const floorSy = Math.floor(b.homeY + 112 - camY);
@@ -3116,14 +3139,18 @@ export class PixelRenderer {
     camY: number,
     tick: number
   ): void {
-    // Speed Shoes / Flame Dash / Super Sonic translucent afterimages
+    // Speed Shoes / Flame Dash / Super Sonic translucent afterimages (CRAM palette-swapped, zero sepia blur!)
     if (!player.dead && player.afterimages.length > 0) {
       ctx.save();
+      const ghostPhase = (((tick >> 2) + 2) % 4) as 0 | 1 | 2 | 3;
       for (let i = 0; i < player.afterimages.length; i++) {
         const g = player.afterimages[i];
-        ctx.globalAlpha = 0.16 + (i / player.afterimages.length) * 0.28;
-        if (player.isSuper) ctx.filter = 'sepia(1) saturate(5) hue-rotate(8deg) brightness(1.3)';
-        this.atlas.draw(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, g.facing, g.angle);
+        ctx.globalAlpha = 0.14 + (i / player.afterimages.length) * 0.28;
+        if (player.isSuper && player.character === 'sonic') {
+          this.atlas.drawSuper(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, ghostPhase, g.facing, g.angle);
+        } else {
+          this.atlas.draw(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, g.facing, g.angle);
+        }
       }
       ctx.restore();
     }
@@ -3137,7 +3164,9 @@ export class PixelRenderer {
 
     const isBall = player.rolling || player.jumping || player.spindashing;
     let rotRad = 0;
-    if (!player.dead && !isBall && !player.hurt && !player.flying && !player.gliding && !player.climbing && player.visualAngle !== 0) {
+    if (!player.dead && player.superFlying) {
+      rotRad = Math.max(-0.34, Math.min(0.34, player.ysp * 0.055)) * player.facing;
+    } else if (!player.dead && !isBall && !player.hurt && !player.flying && !player.gliding && !player.climbing && player.visualAngle !== 0) {
       if (player.visualAngle > 8 && player.visualAngle < 248) {
         rotRad = -byteAngleToRad(player.visualAngle);
       }
@@ -3188,14 +3217,38 @@ export class PixelRenderer {
       }
     }
 
-    // Super Sonic Golden Palette Glow + Aura Sparkles!
-    if (player.isSuper && !player.dead) {
-      ctx.save();
-      const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.45 : 1.25;
-      ctx.filter = `sepia(1) saturate(4.5) hue-rotate(12deg) brightness(${pulse})`;
-      this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
-      ctx.restore();
-      this.atlas.draw(ctx, 'spr_super_star', Math.floor(tick / 3) % 6, sx, sy);
+    // Super Sonic: Pixel-Exact Mega Drive CRAM Golden Palette Swap (skin/shoes/gloves intact, ruby eyes!)
+    if (player.isSuper && !player.dead && player.character === 'sonic') {
+      // Crisp pixel-snapped golden aura sparks during Super Flight / Super Dash!
+      if (player.superFlying || player.superDashTimer > 0) {
+        const auraR = player.superDashTimer > 0 ? 22 + (tick % 3) * 2 : 18 + (tick % 4 < 2 ? 1 : 0);
+        const count = player.superDashTimer > 0 ? 12 : 8;
+        for (let k = 0; k < count; k++) {
+          const a = tick * 0.22 + (k * Math.PI * 2) / count;
+          const ax = Math.round(sx + Math.cos(a) * auraR);
+          const ay = Math.round(sy + Math.sin(a) * auraR);
+          ctx.fillStyle = (k + (tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
+          ctx.fillRect(ax - 1, ay - 1, player.superDashTimer > 0 ? 3 : 2, player.superDashTimer > 0 ? 3 : 2);
+        }
+      }
+      // During transform: frames 0..3 stay classic blue, frame 4 pure white burst, frames 5+ golden CRAM!
+      if (player.superTransformTimer > 0 && anim.sprite === 'spr_sonic_transform') {
+        if (anim.frame <= 3) {
+          this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
+        } else if (anim.frame === 4) {
+          this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, 'flash', player.facing, rotRad);
+        } else {
+          const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
+          this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, superPhase, player.facing, rotRad);
+        }
+      } else {
+        const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
+        const drawn = this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, superPhase, player.facing, rotRad);
+        if (!drawn) {
+          ctx.fillStyle = '#ffdb24';
+          ctx.fillRect(sx - 10, sy - 16, 20, 32);
+        }
+      }
     } else {
       const drawn = this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
       if (!drawn) {
@@ -3410,7 +3463,15 @@ export class PixelRenderer {
       badgeY += 13;
     };
     if (player.isSuper) {
-      drawBadge('SUPER SONIC', Math.floor(tick / 6) % 2 === 0 ? '#ffe848' : '#ffffff');
+      drawBadge(
+        player.superFlying ? 'SUPER FLIGHT!' : 'SUPER SONIC',
+        Math.floor(tick / 6) % 2 === 0 ? '#ffe848' : '#ffffff'
+      );
+      if (player.superFlying) {
+        drawBadge('SALTA: DASH  ↓+S: SCENDI', '#fff0a0');
+      } else if (!player.grounded) {
+        drawBadge('SALTA: VOLA!', '#fff0a0');
+      }
     } else if (player.character === 'sonic' && emeralds >= 3 && rings >= 50) {
       drawBadge('SUPER: SALTAx2!', '#ffe848');
     }
@@ -3625,9 +3686,10 @@ export class PixelRenderer {
         }
       }
 
-      // Radiant Golden Super Hero soaring (uses official spr_sonic_dash_super & spr_tails_tail_fly!)
+      // Radiant Golden Super Hero soaring (pixel-exact CRAM golden Super Sonic!)
       if (character === 'sonic') {
-        this.atlas.draw(ctx, 'spr_sonic_dash_super', Math.floor(tick / 3) % 2, cx, heroY, 1);
+        const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
+        this.atlas.drawSuper(ctx, 'spr_sonic_dash_super', Math.floor(tick / 3) % 2, cx, heroY, superPhase, 1);
       } else if (character === 'tails') {
         ctx.save();
         const pulse = Math.floor(tick / 4) % 2 === 0 ? 1.4 : 1.2;

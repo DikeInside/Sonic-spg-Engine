@@ -60,11 +60,20 @@ export const PHYS = {
   PEEL_OUT_CHARGE_FRAMES: 30,
   PEEL_OUT_SPEED: 12.0,
 
-  // Super Sonic (S3&K)
+  // Super Sonic (S3&K + Free 8-Way Flight & Super Dash)
   TOP_SUPER: 10.0,
   ACC_SUPER: 0.1875,
-  AIR_ACC_SUPER: 0.375,
+  AIR_ACC_SUPER: 0.1875,
   JMP_SUPER: 8.0,
+  SUPER_FLY_ACC: 0.34,
+  SUPER_FLY_MAX_X: 8.0,
+  SUPER_FLY_MAX_Y: 5.8,
+  SUPER_FLY_DRAG: 0.92,
+  SUPER_DASH_SPEED: 13.0,
+  SUPER_DASH_FRAMES: 16,
+  SUPER_DASH_COOLDOWN: 40,
+  SUPER_DASH_RING_COST: 3,
+  SUPER_FLY_RING_TICKS: 35,
 
   // Authentic Mega Drive Underwater Physics (S3&K)
   UNDERWATER_GRV: 0.0625,         // 16 / 256
