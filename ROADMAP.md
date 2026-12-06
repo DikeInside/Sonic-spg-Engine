@@ -60,11 +60,41 @@ Implementata e coperta dalla suite Vitest (83 test in totale, di cui 15 dedicati
 - Nuovo Boss finale **EGGMOBILE VULCAN** (8 HP): maglio a pressa con mira segnalata, schiacciamento, 2 onde d'urto di fuoco, finestra d'attacco mentre è incastrato a terra; in Fase 2 colpi più rapidi e massi dal soffitto.
 - Campagna: Volcano Foundry Act 1 → Act 2 senza dissolvenza → Finale. La sequenza ora deriva dal registro `stages.ts` (`nextCampaignStep`), quindi le Zone future si concatenano da sole.
 - Level Select, card `FOUNDRY 2` nel Data Select, template `FOUNDRY 2` e strumento `Vulcan` nell'Editor.
-- Obiettivo della campagna: **8 Zone**, ognuna con un bioma proprio (3 su 8 completate).
+- Obiettivo della campagna: **8 Zone**, ognuna con un bioma proprio — raggiunto con la Milestone 4.
 
 ---
 
-## Milestone 4 — Framework Modulare & Pubblicazione Web *(Pianificato — Fase Finale)*
+## Milestone 4 — Campagna completa a 8 Zone *(Completata — 06/12/2026)*
+
+La campagna passa da 3 a **8 Zone (16 Act)**, ognuna con un **bioma proprio**, e si chiude con il Finale dopo l'Act 2 della Zona 8. Suite Vitest: **234 test** in totale, di cui 141 dedicati alle Zone 4–8 (`tests/zones.test.ts`).
+
+### Zone realizzate
+| Zona | Nome | Bioma | Gimmick nuovo | Boss Act 1 | Boss Act 2 |
+| --- | --- | --- | --- | --- | --- |
+| 4 | Frost Glacier | ghiaccio | Lastre di ghiaccio (aderenza ridotta, frenata lunga) | Eggmobile Frost (ghiaccioli segnalati, 3 in Fase 2) | Eggmobile Blizzard (palle di neve giganti e picchiata radente) |
+| 5 | Verdant Jungle | giungla | Liane oscillanti (si afferrano in volo, si salta via con lo slancio) | Eggmobile Thorn (baccelli che esplodono in spine) | Eggmobile Mantis (cariche a falce da saltare, doppia in Fase 2) |
+| 6 | Mirage Desert | deserto | Sabbie mobili (chi sta fermo affonda, chi cammina resta a galla) | Eggmobile Drill (scava sotto la sabbia ed erutta; immune quando è sepolto) | Eggmobile Pharaoh (scarabei a ricerca, geyser di sabbia; tempesta in Fase 2) |
+| 7 | Neon Metropolis | città al neon | Piattaforme neon a tempo (accese → lampeggio → spente) | Eggmobile Disco (ventaglio di raggi neon) | Eggmobile Pinball (rimbalza nell'arena e carica il giocatore) |
+| 8 | Orbital Fortress | fortezza in orbita | Campi anti-gravità e barriere laser (lo Scudo Fuoco non protegge) | Eggmobile Guardian (raffiche di plasma e mine) | **Eggmobile Omega**, boss finale (laser verticali, missili a ricerca, schianto) |
+
+### Cosa è stato fatto
+- **5 biomi nuovi** (`ice`, `jungle`, `desert`, `neon`, `fortress`) con texture, parallax, scenografie e musica dedicati.
+- **Kit dei percorsi** (`levelKit.ts`): ogni Act ha i 3 percorsi (Alto con molle e sporgenze, Medio, Basso nelle valli sotto le passerelle), 2 loop 360°, 3 Starpost, un solo Giant Ring sul percorso alto e un'arena boss di 1 schermata. Le 10 ricette stanno in `levelZones.ts`.
+- **6 gimmick nuovi** configurabili dall'Inspector e salvati in `SonicLevelJSON`: ghiaccio, liana, sabbie mobili, piattaforma neon, campo anti-gravità, barriera laser (variante del getto di fiamma).
+- **10 boss nuovi** (`zoneBosses.ts`), ciascuno con una propria macchina a stati, mira segnalata, Fase 2 a ≤ 50% HP e uno strumento nella scheda BOSS dell'Editor.
+- **Registro `stages.ts`**: 16 Act in ordine di campagna. Act 1 → Act 2 senza dissolvenza, fade verso la Zona successiva, **Finale dopo Orbital Fortress Act 2**.
+- **Level Select a scorrimento** (8 righe visibili, frecce ▲ ▼) e **Data Select con scelta Zona + Act** (`Tab` cambia Zona, `▲ ▼` cambia Act).
+- **Editor**: menu a tendina con i 16 template ufficiali, strumenti dei nuovi gimmick e boss, decorazioni per bioma; il cambio bioma passa per tutti e 8 i biomi.
+- **Test per ogni Zona**: registrazione, struttura (loop, Giant Ring, Starpost, gimmick), assenza di fosse senza fondo, arena del boss, serializzazione, **attraversamento completo di ogni Act con Sonic e Knuckles**, fisica di ogni gimmick, Fase 2 e sconfitta di ogni boss, Inspector.
+
+### Correzioni emerse dai test
+- Atterrando su un oggetto solido (piattaforme, rocce, monitor) la velocità a terra ora riparte da quella in aria, invece di riprendere quella di prima del salto.
+- Le lastre di ghiaccio più lunghe di 512 px non vengono più accorciate al salvataggio. Il limite nell'Inspector sale a 1024 px.
+- Salvando un boss senza catena non viene più aggiunta una catena di 4 maglie al caricamento.
+
+---
+
+## Milestone 5 — Framework Modulare & Pubblicazione Web *(Pianificato — Fase Finale)*
 - Separazione netta del core `engine/` (zero dipendenze DOM, 100% deterministico e riusabile come libreria) dai contenuti `game/`.
 - Plugin API pulita per registrare nuovi Biomi, Badnik e Gimmick in file autonomi + specifica documentata `SonicLevelJSON`.
 - Deploy web pubblico (GitHub Pages / Cloudflare / Netlify) per condividere livelli giocabili istantaneamente tramite URL `#level=...`.

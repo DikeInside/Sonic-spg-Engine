@@ -2,6 +2,7 @@ import { TILE_SIZE } from '../engine/constants';
 import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
 import { BiomeId, parseBiome } from './biome';
+import { isZoneBossKind, resetZoneBoss } from './zoneBosses';
 import { LevelData, LoopPlacement } from './levelEmeraldCoast';
 import {
   BossObj,
@@ -63,7 +64,17 @@ export interface SonicLevelJSON {
   giantRings?: Array<{ x: number; y: number }>;
   airBubblers?: Array<{ x: number; y: number }>;
   conveyors?: Array<{ x: number; y: number; width: number; speed: number }>;
-  flameJets?: Array<{ x: number; y: number; period: number; activeFrames: number; height: number; timer: number }>;
+  flameJets?: Array<{ x: number; y: number; period: number; activeFrames: number; height: number; timer: number; laser?: boolean }>;
+  /** Zone 4 Glacier ice sheets. */
+  iceSheets?: Array<{ x: number; y: number; width: number }>;
+  /** Zone 5 Jungle vines. */
+  vines?: Array<{ pivotX: number; pivotY: number; length: number; maxAngle: number; speed: number; phase: number }>;
+  /** Zone 6 Desert quicksand pools. */
+  quicksands?: Array<{ x: number; y: number; width: number }>;
+  /** Zone 7 Neon blinking platforms. */
+  neonPlatforms?: Array<{ x: number; y: number; width: number; period: number; onFrames: number; timer: number }>;
+  /** Zone 8 Fortress anti-gravity columns. */
+  gravityZones?: Array<{ x: number; width: number; scale: number }>;
   enemies: Array<{
     startX: number;
     startY: number;
@@ -75,7 +86,7 @@ export interface SonicLevelJSON {
   scenery: SceneryProp[];
   boss?: {
     name: string;
-    kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer';
+    kind?: BossObj['kind'];
     homeX: number;
     homeY: number;
     arenaMinX: number;
@@ -193,7 +204,27 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
       activeFrames: fj.activeFrames,
       height: fj.height,
       timer: fj.timer,
+      ...(fj.laser ? { laser: true } : {}),
     })),
+    iceSheets: objects.iceSheets.map((ice) => ({ x: Math.round(ice.x), y: Math.round(ice.y), width: ice.width })),
+    vines: objects.vines.map((v) => ({
+      pivotX: Math.round(v.pivotX),
+      pivotY: Math.round(v.pivotY),
+      length: v.length,
+      maxAngle: v.maxAngle,
+      speed: v.speed,
+      phase: v.phase,
+    })),
+    quicksands: objects.quicksands.map((qs) => ({ x: Math.round(qs.x), y: Math.round(qs.y), width: qs.width })),
+    neonPlatforms: objects.neonPlatforms.map((np) => ({
+      x: Math.round(np.x),
+      y: Math.round(np.y),
+      width: np.width,
+      period: np.period,
+      onFrames: np.onFrames,
+      timer: np.timer,
+    })),
+    gravityZones: objects.gravityZones.map((gz) => ({ x: Math.round(gz.x), width: gz.width, scale: gz.scale })),
     enemies: objects.enemies.map((e) => ({
       startX: Math.round(e.startX),
       startY: Math.round(e.startY),
@@ -287,7 +318,21 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
     const period = Math.max(60, Math.floor(fj.period || 150));
     const active = Math.max(12, Math.min(period - 50, Math.floor(fj.activeFrames || 54)));
     objects.addFlameJet(fj.x, fj.y, period, active, Math.max(32, fj.height || 80), Math.max(0, Math.floor(fj.timer || 0)) % period);
+    if (fj.laser) objects.flameJets[objects.flameJets.length - 1].laser = true;
   }
+  const num = (v: unknown, fallback: number, min: number, max: number): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+  for (const ice of json.iceSheets ?? []) objects.addIceSheet(ice.x, ice.y, num(ice.width, 160, 32, 1024));
+  for (const v of json.vines ?? []) {
+    objects.addVine(v.pivotX, v.pivotY, num(v.length, 96, 48, 176), num(v.maxAngle, 0.85, 0.17, 1.31), num(v.speed, 0.035, 0.015, 0.07), num(v.phase, 0, -1e6, 1e6));
+  }
+  for (const qs of json.quicksands ?? []) objects.addQuicksand(qs.x, qs.y, num(qs.width, 128, 48, 320));
+  for (const np of json.neonPlatforms ?? []) {
+    const period = Math.floor(num(np.period, 150, 60, 300));
+    const on = Math.floor(num(np.onFrames, 100, 40, period - 20));
+    objects.addNeonPlatform(np.x, np.y, num(np.width, 64, 32, 128), period, on, Math.floor(num(np.timer, 0, 0, period - 1)));
+  }
+  for (const gz of json.gravityZones ?? []) objects.addGravityZone(gz.x, num(gz.width, 128, 48, 512), num(gz.scale, 0.45, 0.3, 0.9));
   objects.lavaLevelY = typeof json.lavaLevelY === 'number' ? json.lavaLevelY : null;
   const lr = json.lavaRise;
   if (lr && objects.lavaLevelY !== null && [lr.triggerX, lr.stopX, lr.topY].every(Number.isFinite)) {
@@ -316,7 +361,7 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
   for (const sc of json.scenery ?? []) objects.scenery.push({ ...sc });
 
   if (json.boss) {
-    const chainLinks = json.boss.chainLinks ?? 4;
+    const chainLinks = json.boss.chainLinks;
     const b: BossObj = {
       name: json.boss.name,
       kind: json.boss.kind ?? 'giganorbi',
@@ -334,7 +379,7 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       chainLinks,
       ballAngle: 0,
       ballX: json.boss.homeX,
-      ballY: json.boss.homeY + 20 + chainLinks * 16,
+      ballY: json.boss.homeY + 20 + (chainLinks ?? 4) * 16,
       laserState: 'sweep',
       laserTimer: 96,
       laserX: json.boss.homeX,
@@ -351,6 +396,7 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       defeatTimer: 0,
       dropSignpostOnDefeat: json.boss.dropSignpostOnDefeat,
     };
+    if (isZoneBossKind(b.kind)) resetZoneBoss(b);
     objects.boss = b;
   }
 

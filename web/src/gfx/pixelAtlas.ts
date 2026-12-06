@@ -1,5 +1,6 @@
 // Authentic 1:1 Sonic 3 & Knuckles Sprite Atlas powered by Orbinaut Framework sprite strips
 import { registerFoundryArt } from './foundryArt';
+import { registerZoneArt } from './zoneArt';
 
 export interface SpriteMeta {
   file: string;
@@ -27,6 +28,7 @@ export class SpriteAtlas {
     this.palmTree = buildPalmTree();
     this.sunflower = buildSunflowers();
     registerFoundryArt(this);
+    registerZoneArt(this);
     this.loadManifest();
   }
 

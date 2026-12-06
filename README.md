@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D**, **Pinball Bonus Stage**, **campagna di 3 Zone (6 Act) con finale**, **6 Boss multi-fase con telecamera bloccata**, **Level Select rapido**, **colonna sonora 16-bit** e **83 test automatizzati** (fisica SPG, editor, Zona 3, Level Select).
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D**, **Pinball Bonus Stage**, **campagna di 8 Zone (16 Act) con finale**, **16 Boss multi-fase con telecamera bloccata**, **Level Select rapido**, **colonna sonora 16-bit** e **234 test automatizzati** (fisica SPG, editor, Zone 3–8, Level Select).
 
 ---
 
@@ -20,7 +20,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (83 test: fisica, boss, badnik, gimmick, editor, slot, share link, Zona 3 Act 1 e 2, Level Select)
+npm test        # Esegue la suite completa Vitest (234 test: fisica, boss, badnik, gimmick, editor, slot, share link, Zone 3–8, Level Select)
 npm run build   # Verifica TypeScript (tsc) + bundle Vite in web/dist/
 ```
 
@@ -54,9 +54,16 @@ Tutti i livelli sono progettati su **3 percorsi verticali** (Alto / Medio / Bass
 3. **Hydro Ruins Zone — Act 1** *(Zone 2 — Tempio di Giada Sommerso)*: muratura di giada scolpita con cornice dorata, colonne totem, parallax stellato con torri neon e lago riflettente, acquedotto superiore e cisterna sommersa → Boss **EGGMOBILE HYDRO-MK.II** (8 HP, catena 5 maglie) → Animal Capsule.
 4. **Hydro Ruins Zone — Act 2** *(Acquedotto allagato & Santuario di Poseidon)*: livello d'acqua aperto su tutto l'Act, 2 vasche di Water Skimming, ascensore di Bumper, balconate con Sol e Newtron, ponte del tempio con Masher, cripta segreta dietro un Blocco Spingibile, cisterna sommersa, S-Tube e 2 loop 360° in pietra → Boss **EGGMOBILE POSEIDON** (8 HP: raggio laser verticale con mira segnalata + onde d'urto di fuoco radenti al suolo, Fase 2 più veloce a ≤ 50% HP) → Animal Capsule.
 5. **Volcano Foundry Zone — Act 1** *(Zone 3 — Acciaieria dentro un vulcano attivo)*: piastre d'acciaio con strisce di pericolo su basalto e venature di magma, parallax di vulcani e skyline industriale con braci, ciminiere fumanti e colate di lava. **Lava solida** sotto ogni fossa, **nastri trasportatori** (a favore e contro, scala di nastri sul grande lago di magma, tapis roulant booster), **getti di fiamma** a ritmo sfalsato, piattaforme mobili, pendolo, 2 loop 360° e rotta alta con Giant Ring → Boss **EGGMOBILE INFERNO** (8 HP: bombe di magma che si spaccano in 2 palle di fuoco + lanciafiamme radente da saltare o da superare rotolando, Fase 2 più rapida a ≤ 50% HP) → Animal Capsule.
-6. **Volcano Foundry Zone — Act 2** *(Il cuore della fornace)*: caverna di magma con soffitto di stalattiti, ponte a nastro sulla prima fossa, corridoio di getti di fiamma, loop 360°, fossa di piattaforme d'acciaio mobili con passerella alta, poi il tunnel che porta al **pozzo di fuga "LA LAVA SALE!"**: la terra trema e la lava risale il pozzo mentre si scala una scala di 7 sporgenze fino all'altopiano d'uscita (getti di fiamma, molla segreta verso il Giant Ring, tapis roulant), quindi una lunga discesa veloce con il secondo loop → Boss finale **EGGMOBILE VULCAN** (8 HP: maglio a pressa che segnala il punto d'impatto, schiaccia chi sta sotto e lancia 2 onde d'urto di fuoco radenti; resta incastrato a terra qualche istante ed è lì che si colpisce lo scafo; in Fase 2 a ≤ 50% HP colpi più rapidi e 2 massi che si staccano dal soffitto) → Animal Capsule → **Finale**.
+6. **Volcano Foundry Zone — Act 2** *(Il cuore della fornace)*: caverna di magma con soffitto di stalattiti, ponte a nastro sulla prima fossa, corridoio di getti di fiamma, loop 360°, fossa di piattaforme d'acciaio mobili con passerella alta, poi il tunnel che porta al **pozzo di fuga "LA LAVA SALE!"**: la terra trema e la lava risale il pozzo mentre si scala una scala di 7 sporgenze fino all'altopiano d'uscita (getti di fiamma, molla segreta verso il Giant Ring, tapis roulant), quindi una lunga discesa veloce con il secondo loop → Boss finale **EGGMOBILE VULCAN** (8 HP: maglio a pressa che segnala il punto d'impatto, schiaccia chi sta sotto e lancia 2 onde d'urto di fuoco radenti; resta incastrato a terra qualche istante ed è lì che si colpisce lo scafo; in Fase 2 a ≤ 50% HP colpi più rapidi e 2 massi che si staccano dal soffitto) → Animal Capsule.
+7. **Frost Glacier Zone — Act 1 e 2** *(Zona 4 — ghiaccio)*: **lastre di ghiaccio** su cui si scivola e si frena a fatica, una scalinata di gradini ghiacciati e una pista nella valle del percorso basso → Boss **EGGMOBILE FROST** (8 HP: ghiaccioli con punto d'impatto segnalato, 3 alla volta in Fase 2) e **EGGMOBILE BLIZZARD** (8 HP: palle di neve giganti che rotolano e picchiata radente).
+8. **Verdant Jungle Zone — Act 1 e 2** *(Zona 5 — giungla)*: **liane oscillanti** sopra i burroni: si afferrano in volo e si salta via con lo slancio; chi cade finisce nella valle e risale → Boss **EGGMOBILE THORN** (8 HP: baccelli che esplodono in spine) e **EGGMOBILE MANTIS** (10 HP: cariche a falce radenti da saltare, doppia carica in Fase 2).
+9. **Mirage Desert Zone — Act 1 e 2** *(Zona 6 — deserto)*: **sabbie mobili**: chi sta fermo affonda e viene inghiottito, chi cammina resta a galla, il salto è indebolito → Boss **EGGMOBILE DRILL** (8 HP: scava sotto la sabbia, insegue il giocatore ed erutta; immune quando è sepolto) e **EGGMOBILE PHARAOH** (10 HP: scarabei a ricerca, geyser di sabbia; in Fase 2 una tempesta spinge il giocatore).
+10. **Neon Metropolis Zone — Act 1 e 2** *(Zona 7 — città al neon)*: **piattaforme neon a tempo** (accese, poi lampeggiano, poi si spengono) su un ponte sospeso e una torre → Boss **EGGMOBILE DISCO** (8 HP: ventaglio di raggi neon) e **EGGMOBILE PINBALL** (10 HP: rimbalza per l'arena e si scaglia sul giocatore).
+11. **Orbital Fortress Zone — Act 1 e 2** *(Zona 8 — fortezza in orbita)*: **campi anti-gravità** per superare muri alti e fosse lunghe, e **sale delle barriere laser** da attraversare a tempo (lo Scudo Fuoco non protegge) → Boss **EGGMOBILE GUARDIAN** (10 HP: raffiche di plasma e mine) e il boss finale **EGGMOBILE OMEGA** (12 HP: laser verticali, 2 in Fase 2, missili a ricerca e schianto a terra) → Animal Capsule → **Finale**.
 
-**Campagna continua**: dopo il conteggio di fine Act, il passaggio Act 1 → Act 2 di ogni Zona avviene senza dissolvenza al nero (stile *Sonic 3 & Knuckles / Mania*): Ring e Scudo si conservano e la Title Card appare in sovrimpressione sul gioco già in corsa. Da Hydro Ruins Act 2 si passa a Volcano Foundry; completato Volcano Foundry Act 2 parte la **schermata finale**, con variante dedicata (musica degli Smeraldi) se si possiedono tutti e **7 i Chaos Emerald**.
+Ogni Act delle Zone 4–8 ha i 3 percorsi (Alto, Medio, Basso), 2 loop 360°, 3 Starpost e un solo Giant Ring sul percorso alto.
+
+**Campagna continua**: dopo il conteggio di fine Act, il passaggio Act 1 → Act 2 di ogni Zona avviene senza dissolvenza al nero (stile *Sonic 3 & Knuckles / Mania*): Ring e Scudo si conservano e la Title Card appare in sovrimpressione sul gioco già in corsa. Alla fine dell'Act 2 si passa con una dissolvenza alla Zona successiva; completato Orbital Fortress Act 2 parte la **schermata finale**, con variante dedicata (musica degli Smeraldi) se si possiedono tutti e **7 i Chaos Emerald**.
 
 Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 1 schermata (`424×240`)**, allineando i limiti fisici dell'arena ai bordi dello schermo come nei giochi originali Mega Drive.
 
@@ -74,6 +81,14 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Getti di fiamma**: ciclo riposo → fumo di avviso → colonna di fuoco, con periodo, durata, altezza e sfasamento configurabili. Lo Scudo Fuoco rende immuni.
 - **Lava che sale** (Act 2): superata la linea d'innesco lo schermo trema, compare l'avviso **"! LA LAVA SALE !"** e il livello della lava risale fino a un tetto prestabilito; raggiunta l'uscita la lava ridiscende. Ripartendo da uno Starpost il pozzo torna al livello di riposo. Con lo Scudo Fuoco si cavalca la lava che sale. Linea d'innesco, uscita, tetto e velocità sono salvati nel file del livello.
 
+### Gimmick delle Zone 4–8
+- **Ghiaccio** (Zona 4): accelerazione dimezzata, attrito e frenata molto ridotti finché i piedi sono sulla lastra. Larghezza regolabile.
+- **Liana** (Zona 5): oscilla attorno al perno; si afferra in volo, porta l'eroe con sé e si lascia con un salto che conserva lo slancio. Lunghezza, ampiezza e velocità regolabili.
+- **Sabbie mobili** (Zona 6): superficie che cede sotto chi sta fermo (morte a 40 px di profondità); camminando si resta a 6 px e si risale sulla riva; velocità massima 2.4 e salto ridotto. Invincibilità e Super Sonic affondano al massimo di 8 px. Larghezza regolabile.
+- **Piattaforma neon** (Zona 7): solida mentre è accesa e mentre lampeggia, si attraversa quando è spenta. Larghezza, ciclo, durata e sfasamento regolabili.
+- **Campo anti-gravità** (Zona 8): colonna a tutta altezza in cui la gravità è ridotta (30–90%). Larghezza e gravità regolabili.
+- **Barriera laser** (Zona 8): ha il ritmo dei getti di fiamma ma lo Scudo Fuoco non protegge. Nell'Inspector si passa da fiamma a laser.
+
 ### Pinball Bonus Stage
 - Toccando uno **Starpost con ≥ 25 Ring** appare per alcuni secondi il cerchio di stelle: entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost), dove si guadagnano Ring e si può vincere uno **Scudo Elementale**.
 
@@ -83,19 +98,19 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **3 livelli di velocità progressiva (MACH 1 → 2 → 3)**, durata **38s**, obiettivo **35 Ring**, e **8 ondate coreografate** con muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)**.
 
 ### Level Editor Visuale Integrato (`F2`)
-- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan**, Animal Capsule, Cartello).
+- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
 - **Boss dall'Editor**: arena bloccata esatta di 1 schermata, linea di trigger, finale a scelta tra **cartello nascosto** e **Animal Capsule**, avviso se lo spawn cade nell'arena.
-- **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma); senza selezione mostra **nome del livello**, zona, **altezza della lava** e, se il livello ha la lava che sale, **tetto e velocità della salita**.
+- **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma e tipo fiamma/laser, parametri di ghiaccio, liane, sabbie mobili, piattaforme neon e campi anti-gravità); senza selezione mostra **nome del livello**, zona, **altezza della lava** e, se il livello ha la lava che sale, **tetto e velocità della salita**.
 - **Guardia anti-interramento e smart floor-snap** con anteprima ghost sprite sotto il cursore.
-- **Template di partenza** per tutti e 6 gli Act ufficiali (incluso `RUINS 2` con Water Skimming e boss Poseidon, `FOUNDRY` con lava e boss Inferno e `FOUNDRY 2` con lava che sale e boss Vulcan).
-- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma (`EMERALD` / `RUINS` / `FOUNDRY`)**, **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Lava ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**.
+- **Template di partenza** per tutti e 16 gli Act ufficiali, da un menu a tendina (dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress).
+- **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma** tra gli 8 biomi (`EMERALD`, `RUINS`, `FOUNDRY`, `GLACIER`, `JUNGLE`, `DESERT`, `NEON`, `FORTRESS`), **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Lava ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**.
 - **Fino a 8 slot di salvataggio** in `localStorage` con miniatura del livello.
 - **Condivisione & Persistenza**: salvataggio locale, Export/Import `.sonic.json` (con compressione RLE del terreno) e pulsante **`🔗 LINK`** che comprime il livello in `#level=...` (`deflate-raw` + base64url) caricabile direttamente aprendo l'URL!
 
 ### Menu, Audio 16-bit & Extra
 - Intro cinematografica 16-bit + Title Screen con emblema alato pixel-art.
-- **Data Select a 5 slot** (`ACT 1`, `ACT 2`, `RUINS 1` / `RUINS 2` / `FOUNDRY` / `FOUNDRY 2` — si alterna con `Tab`, `EDITOR/CUSTOM`, `OPTIONS`) con bacheca 7 Chaos Emerald e record migliori.
-- **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco di tutti gli Act ufficiali con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
+- **Data Select a 5 slot** (`ACT 1`, `ACT 2`, la card di Zona — `Tab` passa alla Zona successiva dalla 2 alla 8, `▲ ▼` sceglie Act 1 o Act 2 —, `EDITOR/CUSTOM`, `OPTIONS`) con bacheca 7 Chaos Emerald e record migliori.
+- **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad, Salto e Pausa traslucidi, mostrati solo sui dispositivi touch.
@@ -146,8 +161,11 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │   │   ├── levelHydroRuinsAct2.ts    # Zone 2 Act 2 (Water Skimming + Boss Poseidon)
 │   │   │   ├── levelVolcanoFoundry.ts    # Zone 3 Act 1 Volcano Foundry (Lava + Boss Inferno)
 │   │   │   ├── levelVolcanoFoundryAct2.ts # Zone 3 Act 2 (Lava che sale + Boss Vulcan)
+│   │   │   ├── levelKit.ts               # Kit dei percorsi delle Zone 4–8 (3 percorsi, loop, set piece, arena)
+│   │   │   ├── levelZones.ts             # Le 10 ricette degli Act delle Zone 4–8
+│   │   │   ├── zoneBosses.ts             # I 10 boss delle Zone 4–8 (macchine a stati, Fase 2)
 │   │   │   ├── stages.ts                 # Registro degli Act (Level Select, ordine della campagna) + partenza davanti al boss
-│   │   │   ├── biome.ts                  # Elenco biomi (emerald / ruins / foundry)
+│   │   │   ├── biome.ts                  # Gli 8 biomi (emerald, ruins, foundry, ice, jungle, desert, neon, fortress)
 │   │   │   ├── specialStage.ts           # Special Stage pseudo-3D ("Emerald Rush")
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
 │   │   │   ├── editor.ts                 # Level Editor visuale completo
@@ -162,13 +180,18 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati
 │   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
 │   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry
-│   │       └── renderer.ts     # Renderer 16-bit pixel-art (3 biomi, lava, HUD, Intro)
+│   │       ├── zoneArt.ts      # Texture di terreno e piattaforme delle Zone 4–8
+│   │       ├── zoneBackdrop.ts # Parallax delle Zone 4–8
+│   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
+│   │       ├── zoneBossArt.ts  # Sprite e segnali d'attacco dei 10 boss nuovi
+│   │       └── renderer.ts     # Renderer 16-bit pixel-art (8 biomi, lava, HUD, Intro)
 │   └── tests/
 │       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick (32 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
-│       └── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (10 test)
+│       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
+│       └── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 ├── assets/
 │   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, biomi, boss, UI)
 │   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (WAV/OGG)

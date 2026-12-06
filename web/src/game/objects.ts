@@ -1,6 +1,8 @@
 import { PHYS, SensorDir } from '../engine/constants';
 import { Player, ShieldType } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
+import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
+import type { ZoneBossKind } from './zoneBosses';
 
 export interface RingObj {
   x: number;
@@ -182,7 +184,29 @@ export interface ProjectileObj {
   magmaBomb?: boolean;
   /** Volcano Foundry Act 2: rock shaken loose from the ceiling; shatters on the floor. */
   debris?: boolean;
+  /** Zone 4–8 boss shots: look of the projectile. */
+  skin?: ProjectileSkin;
+  /** Rolls along the floor (giant snowballs) instead of falling through it. */
+  rollFloor?: boolean;
+  /** Breaks on the floor: 'shatter' = debris only, 'seed' = 3 thorns, 'mine' = blast + 2 fireballs. */
+  burst?: 'shatter' | 'seed' | 'mine';
+  /** Steers towards the hero (scarabs, missiles): acceleration in px/f². */
+  homing?: number;
+  /** Hit radius (default 6). */
+  radius?: number;
 }
+
+export type ProjectileSkin =
+  | 'icicle'
+  | 'snowball'
+  | 'seed'
+  | 'thorn'
+  | 'sand'
+  | 'scarab'
+  | 'neon'
+  | 'spark'
+  | 'mine'
+  | 'missile';
 
 /**
  * Volcano Foundry Act 2 "LA LAVA SALE!": once the hero passes `triggerX` the ground rumbles,
@@ -223,6 +247,73 @@ export interface FlameJetObj {
   activeFrames: number; // frames the fire column is lethal
   height: number; // fire column height in px
   timer: number;
+  /** Fortress Zone laser gate: same rhythm, but the Flame Shield does not protect from it. */
+  laser?: boolean;
+}
+
+/** Glacier Zone: slippery ice sheet laid on a flat floor (low traction, long skids). */
+export interface IceSheetObj {
+  x: number; // center X
+  y: number; // floor surface Y
+  width: number;
+}
+
+/** Jungle Zone: swinging liana; grab its handle in mid-air, jump off with the swing momentum. */
+export interface VineObj {
+  pivotX: number;
+  pivotY: number;
+  length: number; // px from pivot to handle
+  maxAngle: number; // radians
+  speed: number;
+  phase: number;
+  x: number; // handle X
+  y: number; // handle Y
+}
+
+/** The hero hangs this far below the vine handle (hands on the handle). */
+export const VINE_HANG_OFFSET = 16;
+
+/** Desert Zone: quicksand pool. Standing in it slows the hero and swallows him: jump out in time! */
+export interface QuicksandObj {
+  x: number; // center X
+  y: number; // sand surface Y
+  width: number;
+  /** Runtime: how deep the hero has sunk (px). */
+  sink: number;
+}
+
+/** Depth at which the quicksand swallows the hero. */
+export const QUICKSAND_DEATH_DEPTH = 40;
+
+/** A hero who keeps walking floats this deep: shallow enough to step back onto the bank. */
+export const QUICKSAND_WALK_DEPTH = 6;
+
+/** Quicksand pools sit on a pit this deep (deeper than the death depth plus the floor sensors). */
+export const QUICKSAND_PIT_DEPTH = 64;
+
+/** Neon Zone: neon sign platform that switches on and off on a rhythm (solid only while lit). */
+export interface NeonPlatformObj {
+  x: number; // center X
+  y: number; // top surface Y
+  width: number;
+  period: number; // frames per full cycle
+  onFrames: number; // frames lit (solid)
+  timer: number;
+}
+
+export const NEON_WARNING_FRAMES = 30;
+
+/** Neon platform cycle phase (shared by gameplay, renderer and editor preview). */
+export function neonPlatformState(np: NeonPlatformObj): 'on' | 'warning' | 'off' {
+  if (np.timer >= np.onFrames) return 'off';
+  return np.timer >= np.onFrames - NEON_WARNING_FRAMES ? 'warning' : 'on';
+}
+
+/** Fortress Zone: anti-gravity field, a full-height column where gravity is scaled (floaty jumps). */
+export interface GravityZoneObj {
+  x: number; // center X
+  width: number;
+  scale: number; // gravity multiplier (0.3 .. 1)
 }
 
 export const FLAME_JET_WARNING_FRAMES = 36;
@@ -258,7 +349,7 @@ export const VULCAN_AIM_FRAMES_ENRAGED = 30;
 
 export interface BossObj {
   name: string;
-  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer';
+  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer' | ZoneBossKind;
   x: number;
   y: number;
   homeX: number;
@@ -285,6 +376,16 @@ export interface BossObj {
   hammerTimer?: number;
   /** X where the hammer is going to land (shown on the floor while aiming). */
   hammerX?: number;
+  /** Zone 4–8 bosses: attack state machine (see zoneBosses.ts). */
+  zState?: string;
+  zTimer?: number;
+  zCount?: number;
+  /** Zone 4–8 bosses: telegraphed target X (and a mirrored second one in phase 2). */
+  aimX?: number;
+  aimX2?: number;
+  /** Zone 4–8 bosses: free-flight velocity (pinball bounce, eruption). */
+  vx?: number;
+  vy?: number;
   facing?: 1 | -1;
   enraged?: boolean;
   phase: number;
@@ -326,8 +427,11 @@ export interface SignpostObj {
 export interface SceneryProp {
   x: number;
   y: number;
-  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack';
+  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack' | ZoneSceneryKind;
 }
+
+/** Zone 4–8 background props (drawn behind the terrain edge like the others). */
+export type ZoneSceneryKind = 'ice_crystal' | 'pine_snow' | 'jungle_fern' | 'jungle_totem' | 'cactus' | 'obelisk' | 'neon_sign' | 'neon_lamp' | 'fortress_pylon' | 'fortress_antenna';
 
 export interface Particle {
   x: number;
@@ -401,6 +505,18 @@ export class LevelObjects {
   waterBubbles: WaterBubbleObj[] = [];
   conveyors: ConveyorObj[] = [];
   flameJets: FlameJetObj[] = [];
+  /** Zone 4 Glacier: slippery ice sheets. */
+  iceSheets: IceSheetObj[] = [];
+  /** Zone 5 Jungle: swinging lianas. */
+  vines: VineObj[] = [];
+  /** Zone 6 Desert: quicksand pools. */
+  quicksands: QuicksandObj[] = [];
+  /** Zone 7 Neon: blinking neon platforms. */
+  neonPlatforms: NeonPlatformObj[] = [];
+  /** Zone 8 Fortress: anti-gravity columns. */
+  gravityZones: GravityZoneObj[] = [];
+  /** Vine the hero is hanging from (null = none). */
+  private heldVine: VineObj | null = null;
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
   lavaLevelY: number | null = null;
   /** Volcano Foundry Act 2 rising-lava escape (moves `lavaLevelY`); null = static lava. */
@@ -433,6 +549,40 @@ export class LevelObjects {
     this.flameJets.push({ x, y: floorY, period, activeFrames, height, timer });
   }
 
+  addIceSheet(centerX: number, floorY: number, width = 160): void {
+    this.iceSheets.push({ x: centerX, y: floorY, width });
+  }
+
+  addVine(pivotX: number, pivotY: number, length = 96, maxAngle = 0.85, speed = 0.035, phase = 0): void {
+    const v: VineObj = { pivotX, pivotY, length, maxAngle, speed, phase, x: pivotX, y: pivotY + length };
+    LevelObjects.placeVine(v);
+    this.vines.push(v);
+  }
+
+  /** Recomputes the vine handle from its current phase. */
+  static placeVine(v: VineObj): void {
+    const ang = Math.sin(v.phase) * v.maxAngle;
+    v.x = v.pivotX + Math.sin(ang) * v.length;
+    v.y = v.pivotY + Math.cos(ang) * v.length;
+  }
+
+  addQuicksand(centerX: number, surfaceY: number, width = 128): void {
+    this.quicksands.push({ x: centerX, y: surfaceY, width, sink: 0 });
+  }
+
+  addNeonPlatform(centerX: number, topY: number, width = 64, period = 150, onFrames = 100, timer = 0): void {
+    this.neonPlatforms.push({ x: centerX, y: topY, width, period, onFrames, timer: timer % Math.max(1, period) });
+  }
+
+  addGravityZone(centerX: number, width = 128, scale = 0.45): void {
+    this.gravityZones.push({ x: centerX, width, scale });
+  }
+
+  /** Fortress laser gate: a flame-jet rhythm that ignores the Flame Shield. */
+  addLaserGate(x: number, floorY: number, period = 150, activeFrames = 54, height = 96, timer = 0): void {
+    this.flameJets.push({ x, y: floorY, period, activeFrames, height, timer, laser: true });
+  }
+
   /** Rising lava between `triggerX` and `stopX`; the act's current lava level becomes its resting level. */
   setLavaRise(triggerX: number, stopX: number, topY: number, speed = 0.6, rumbleFrames = 70): void {
     if (this.lavaLevelY === null) return;
@@ -449,6 +599,12 @@ export class LevelObjects {
   }
 
   /** Back to resting lava (respawn / restart): the escape can be retried from the start. */
+  /** Respawn: empty the quicksand pools and let go of any vine. */
+  resetZoneGimmicks(): void {
+    for (const qs of this.quicksands) qs.sink = 0;
+    this.heldVine = null;
+  }
+
   resetLavaRise(): void {
     const lr = this.lavaRise;
     if (!lr) return;
@@ -492,6 +648,162 @@ export class LevelObjects {
   }
 
   /** Rock dust where a ceiling rock shatters. */
+  /** Zone 4–8 gimmicks (ice sheets, vines, quicksand, neon platforms, anti-gravity fields). */
+  private updateZoneGimmicks(player: Player, sidekick?: Player): void {
+    const actors: Player[] = sidekick ? [player, sidekick] : [player];
+
+    // Glacier ice sheets: low traction while the feet are on the sheet
+    for (const ice of this.iceSheets) {
+      const halfW = ice.width / 2;
+      for (const a of actors) {
+        if (a.dead || !a.grounded) continue;
+        const feetY = a.y + a.heightRadius;
+        if (Math.abs(a.x - ice.x) <= halfW && feetY >= ice.y - 6 && feetY <= ice.y + 6) a.iceTimer = 2;
+      }
+    }
+
+    // Jungle vines: swing; grab in mid-air; the hero rides the handle until he jumps
+    for (const v of this.vines) {
+      const prevX = v.x;
+      const prevY = v.y;
+      v.phase += v.speed;
+      LevelObjects.placeVine(v);
+      if (this.heldVine === v && player.vineHold) {
+        player.vineHold.vx = v.x - prevX;
+        player.vineHold.vy = v.y - prevY;
+        player.x = v.x;
+        player.y = v.y + VINE_HANG_OFFSET;
+      }
+    }
+    if (this.heldVine && !player.vineHold) this.heldVine = null;
+    if (!this.heldVine && !player.vineHold && !player.dead && !player.grounded && !player.hurt && player.vineCooldown === 0) {
+      for (const v of this.vines) {
+        if (Math.abs(player.x - v.x) < 16 && Math.abs(player.y - VINE_HANG_OFFSET - v.y) < 18) {
+          this.heldVine = v;
+          player.attachToVine(0, 0);
+          player.x = v.x;
+          player.y = v.y + VINE_HANG_OFFSET;
+          this.events.push('push');
+          break;
+        }
+      }
+    }
+
+    // Desert quicksand: a sinking surface; slow, weak jumps, swallowed at QUICKSAND_DEATH_DEPTH
+    for (const qs of this.quicksands) {
+      const halfW = qs.width / 2;
+      const top = qs.y + qs.sink;
+      if (this.isStandingOnSolidTop(player, qs.x, top, halfW - 4, 6)) {
+        player.landOnSolidObject(top);
+        player.quicksandTimer = 2;
+        // Standing still sinks; walking keeps the hero afloat near the surface (and slowly lifts him back up)
+        const moving = Math.abs(player.gsp) > 1.2;
+        const maxSink = player.isSuper || player.invincibilityTimer > 0 ? 8 : QUICKSAND_DEATH_DEPTH;
+        if (moving) {
+          qs.sink =
+            qs.sink > QUICKSAND_WALK_DEPTH
+              ? Math.max(QUICKSAND_WALK_DEPTH, qs.sink - 0.25)
+              : Math.min(QUICKSAND_WALK_DEPTH, qs.sink + 0.12);
+        } else {
+          qs.sink = Math.min(maxSink, qs.sink + 0.3);
+        }
+        if (Math.floor(qs.sink * 4) % 6 === 0 && this.particles.length < 260) {
+          this.particles.push({
+            x: player.x + (Math.floor(qs.sink * 7) % 3 - 1) * 6,
+            y: qs.y - 2,
+            vx: (Math.floor(qs.sink * 13) % 3 - 1) * 0.4,
+            vy: -0.9,
+            gravity: 0.08,
+            life: 18,
+            color: '#e8c070',
+            size: 2,
+            kind: 'dot',
+          });
+        }
+        if (qs.sink >= QUICKSAND_DEATH_DEPTH && !player.dead) {
+          player.die();
+        }
+      } else {
+        qs.sink = Math.max(0, qs.sink - 1.2);
+      }
+      if (sidekick && this.isStandingOnSolidTop(sidekick, qs.x, qs.y, halfW - 4)) {
+        sidekick.landOnSolidObject(qs.y);
+        sidekick.quicksandTimer = 2;
+      }
+    }
+
+    // Neon platforms: solid top only while lit
+    for (const np of this.neonPlatforms) {
+      np.timer = (np.timer + 1) % Math.max(1, np.period);
+      if (neonPlatformState(np) === 'off') continue;
+      const halfW = np.width / 2;
+      for (const a of actors) {
+        if (this.isStandingOnSolidTop(a, np.x, np.y, halfW)) a.landOnSolidObject(np.y);
+      }
+    }
+
+    // Fortress anti-gravity fields
+    for (const a of actors) {
+      let scale = 1;
+      for (const gz of this.gravityZones) {
+        if (Math.abs(a.x - gz.x) <= gz.width / 2) scale = Math.min(scale, gz.scale);
+      }
+      a.gravityScale = scale;
+    }
+  }
+
+/** Zone 4–8 boss shots breaking on the floor. */
+  private burstProjectile(pr: ProjectileObj, floorY: number): void {
+    if (pr.burst === 'seed') {
+      // Seed pod: three thorns spring out of the ground
+      for (const k of [-1, 0, 1]) {
+        this.projectiles.push({
+          x: pr.x + k * 4,
+          y: floorY - 6,
+          vx: k * 1.6,
+          vy: k === 0 ? -4.4 : -3.4,
+          gravity: 0.18,
+          life: 70,
+          skin: 'thorn',
+          radius: 5,
+        });
+      }
+      this.events.push('projectile');
+    } else if (pr.burst === 'mine') {
+      this.spawnExplosion(pr.x, floorY - 10);
+      for (const dir of [-1, 1]) {
+        this.projectiles.push({
+          x: pr.x + dir * 6,
+          y: floorY - 6,
+          vx: dir * 2.2,
+          vy: -2.6,
+          gravity: 0.16,
+          life: 90,
+          fireball: true,
+          bounceFloor: true,
+        });
+      }
+      this.events.push('explosion');
+      return;
+    }
+    const icy = pr.skin === 'icicle' || pr.skin === 'snowball';
+    const colors = icy ? ['#e8f8ff', '#88c8f0'] : pr.skin === 'sand' ? ['#e8c070', '#a87838'] : ['#ffe860', '#ff60d0'];
+    for (let k = 0; k < 6; k++) {
+      this.particles.push({
+        x: pr.x + (k - 2.5) * 3,
+        y: floorY - 4,
+        vx: (k - 2.5) * 0.6,
+        vy: -1.8 - (k % 3) * 0.5,
+        gravity: 0.15,
+        life: 24,
+        color: colors[k % 2],
+        size: 3,
+        kind: 'dot',
+      });
+    }
+    this.events.push('break_ledge');
+  }
+
   private shatterDebris(x: number, floorY: number): void {
     for (let i = 0; i < 6; i++) {
       this.particles.push({
@@ -774,7 +1086,7 @@ export class LevelObjects {
   }
 
   /** Fire hazards (lava, flame jets, Inferno flamethrower) cannot hurt these heroes. */
-  private isFireproof(p: Player): boolean {
+  isFireproof(p: Player): boolean {
     return p.shield === 'flame' || p.isSuper || p.invincibilityTimer > 0;
   }
 
@@ -971,7 +1283,7 @@ export class LevelObjects {
       fj.timer = (fj.timer + 1) % Math.max(1, fj.period);
       const ph = flameJetPhase(fj);
       if (ph === 'active' && prevPhase !== 'active' && Math.abs(player.x - fj.x) < 260) {
-        this.events.push('flame_jet');
+        this.events.push(fj.laser ? 'laser_beam' : 'flame_jet');
       }
       if (ph !== 'active' || player.dead) continue;
       const colH = flameJetHeight(fj);
@@ -979,12 +1291,15 @@ export class LevelObjects {
         Math.abs(player.x - fj.x) < player.widthRadius + 9 &&
         player.y + player.heightRadius > fj.y - colH &&
         player.y - player.heightRadius < fj.y &&
-        !this.isFireproof(player) &&
+        (fj.laser || !this.isFireproof(player)) &&
         player.instaShieldTimer === 0
       ) {
         this.damagePlayer(player, fj.x, state, false);
       }
     }
+
+    // 0e3b. Zone 4–8 gimmicks: ice, vines, quicksand, neon platforms, anti-gravity
+    this.updateZoneGimmicks(player, sidekick);
 
     // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
     this.updateLavaRise(player);
@@ -1875,9 +2190,35 @@ export class LevelObjects {
     // 6b. Enemy & Boss Projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
+      if (pr.homing && !player.dead) {
+        const ang = Math.atan2(player.y - pr.y, player.x - pr.x);
+        pr.vx += Math.cos(ang) * pr.homing;
+        pr.vy += Math.sin(ang) * pr.homing;
+        const spd = Math.hypot(pr.vx, pr.vy);
+        if (spd > 3.2) {
+          pr.vx *= 3.2 / spd;
+          pr.vy *= 3.2 / spd;
+        }
+      }
       pr.x += pr.vx;
       pr.y += pr.vy;
       if (pr.gravity) pr.vy += pr.gravity;
+      const pr_r = pr.radius ?? 6;
+      if (pr.rollFloor && pr.vy >= 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + pr_r, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 2 && hit.distance >= -16) {
+          pr.y += hit.distance;
+          pr.vy = 0;
+        }
+      }
+      if (pr.burst && pr.vy > 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + pr_r, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 0 && hit.distance >= -16) {
+          this.projectiles.splice(i, 1);
+          this.burstProjectile(pr, pr.y + pr_r + hit.distance);
+          continue;
+        }
+      }
       if (pr.bounceFloor && pr.vy > 0) {
         const hit = terrain.castSensor(pr.x, pr.y + 6, SensorDir.DOWN, 0, false);
         if (hit.found && hit.distance <= 0 && hit.distance >= -14) {
@@ -1910,8 +2251,8 @@ export class LevelObjects {
       }
       if (
         !player.dead &&
-        Math.abs(player.x - pr.x) < player.widthRadius + 6 &&
-        Math.abs(player.y - pr.y) < player.heightRadius + 6
+        Math.abs(player.x - pr.x) < player.widthRadius + pr_r &&
+        Math.abs(player.y - pr.y) < player.heightRadius + pr_r
       ) {
         if (
           player.isSuper ||
@@ -1982,6 +2323,8 @@ export class LevelObjects {
             b.hammerX = b.homeX;
             b.phase = 0;
             b.attackTimer = 0;
+          } else if (isZoneBossKind(b.kind)) {
+            resetZoneBoss(b);
           }
           this.events.push('boss_start');
         }
@@ -2023,7 +2366,9 @@ export class LevelObjects {
           if (player.gsp > 0) player.gsp = 0;
         }
 
-        if (isVulcan) {
+        if (isZoneBossKind(b.kind)) {
+          updateZoneBoss(this, b, player, state);
+        } else if (isVulcan) {
           this.updateVulcan(b, player, state);
         } else if (isInferno) {
           // EGGMOBILE INFERNO: Volcano Foundry magma-bomber with a low-sweeping flamethrower!
@@ -2741,7 +3086,7 @@ export class LevelObjects {
     }
   }
 
-  private damagePlayer(
+  damagePlayer(
     player: Player,
     sourceX: number,
     state: { rings: number },

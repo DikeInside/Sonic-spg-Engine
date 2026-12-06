@@ -1,7 +1,8 @@
 import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
-import { BossObj, MonitorKind } from './objects';
+import { BossObj, LevelObjects, MonitorKind } from './objects';
+import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind, resetZoneBoss } from './zoneBosses';
 
 /**
  * Pure (DOM-free) Level Editor v3 operations: Boss & Animal Capsule placement,
@@ -9,7 +10,7 @@ import { BossObj, MonitorKind } from './objects';
  * Kept separate from editor.ts so every rule is unit-testable under Vitest.
  */
 
-export type BossKind = 'eggmobile' | 'giganorbi' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer';
+export type BossKind = 'eggmobile' | 'giganorbi' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer' | ZoneBossKind;
 export type BossEnding = 'signpost' | 'capsule';
 
 interface BossPreset {
@@ -27,6 +28,9 @@ export const BOSS_PRESETS: Record<BossKind, BossPreset> = {
   eggmobile_laser: { name: 'EGGMOBILE POSEIDON', hp: 8, homeOffset: 112, spikeCount: 0 },
   eggmobile_flame: { name: 'EGGMOBILE INFERNO', hp: 8, homeOffset: 112, spikeCount: 0 },
   eggmobile_hammer: { name: 'EGGMOBILE VULCAN', hp: 8, homeOffset: 112, spikeCount: 0 },
+  ...(Object.fromEntries(
+    ZONE_BOSS_KINDS.map((k) => [k, { name: ZONE_BOSS_INFO[k].name, hp: ZONE_BOSS_INFO[k].hp, homeOffset: ZONE_BOSS_FLOOR_OFFSET, spikeCount: 0 }])
+  ) as Record<ZoneBossKind, BossPreset>),
 };
 
 export const BOSS_KIND_LABELS: Record<BossKind, string> = {
@@ -35,6 +39,7 @@ export const BOSS_KIND_LABELS: Record<BossKind, string> = {
   eggmobile_laser: 'Poseidon (laser)',
   eggmobile_flame: 'Inferno (magma e fiamme)',
   eggmobile_hammer: 'Vulcan (maglio pressa)',
+  ...(Object.fromEntries(ZONE_BOSS_KINDS.map((k) => [k, ZONE_BOSS_INFO[k].label])) as Record<ZoneBossKind, string>),
 };
 
 /** Arena is always exactly one screen wide, like the official Mega Drive boss locks. */
@@ -94,6 +99,7 @@ function resetBossRuntime(b: BossObj): void {
   b.attackTimer = 0;
   b.diveTimer = 0;
   b.defeatTimer = 0;
+  if (isZoneBossKind(b.kind)) resetZoneBoss(b);
 }
 
 /** Hidden signpost that falls into the arena when the boss is defeated (same spot objects.ts drops it). */
@@ -251,7 +257,12 @@ export type SelectionType =
   | 'speedTube'
   | 'monitor'
   | 'conveyor'
-  | 'flameJet';
+  | 'flameJet'
+  | 'iceSheet'
+  | 'vine'
+  | 'quicksand'
+  | 'neon'
+  | 'gravity';
 
 export interface Selection {
   type: SelectionType;
@@ -327,6 +338,26 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
       const fj = o.flameJets[sel.index];
       return fj ? { x: fj.x - 14, y: fj.y - 24, w: 28, h: 26 } : null;
     }
+    case 'iceSheet': {
+      const ice = o.iceSheets[sel.index];
+      return ice ? { x: ice.x - ice.width / 2, y: ice.y - 6, w: ice.width, h: 12 } : null;
+    }
+    case 'vine': {
+      const v = o.vines[sel.index];
+      return v ? { x: v.pivotX - 20, y: v.pivotY - 4, w: 40, h: v.length + 16 } : null;
+    }
+    case 'quicksand': {
+      const qs = o.quicksands[sel.index];
+      return qs ? { x: qs.x - qs.width / 2, y: qs.y - 6, w: qs.width, h: 24 } : null;
+    }
+    case 'neon': {
+      const np = o.neonPlatforms[sel.index];
+      return np ? { x: np.x - np.width / 2, y: np.y - 4, w: np.width, h: 16 } : null;
+    }
+    case 'gravity': {
+      const gz = o.gravityZones[sel.index];
+      return gz ? { x: gz.x - gz.width / 2, y: 0, w: gz.width, h: level.terrain.height * TILE_SIZE } : null;
+    }
   }
 }
 
@@ -346,7 +377,12 @@ export function pickObjectAt(level: LevelData, wx: number, wy: number): Selectio
     ['swing', o.swingingPlatforms.length],
     ['conveyor', o.conveyors.length],
     ['bridge', o.bridges.length],
+    ['neon', o.neonPlatforms.length],
+    ['vine', o.vines.length],
+    ['quicksand', o.quicksands.length],
+    ['iceSheet', o.iceSheets.length],
     ['speedTube', o.speedTubes.length],
+    ['gravity', o.gravityZones.length],
   ];
   for (const [type, count] of order) {
     for (let i = count - 1; i >= 0; i--) {
@@ -625,13 +661,80 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
       const fj = o.flameJets[sel.index];
       if (!fj) return null;
       return {
-        title: 'GETTO DI FIAMMA',
+        title: fj.laser ? 'BARRIERA LASER' : 'GETTO DI FIAMMA',
         deletable: true,
         fields: [
+          {
+            key: 'jetKind',
+            label: 'Tipo',
+            kind: 'select',
+            value: fj.laser ? 'laser' : 'fire',
+            options: [
+              { value: 'fire', label: 'Fiamma (lo Scudo Fuoco protegge)' },
+              { value: 'laser', label: 'Laser (nessuno scudo protegge)' },
+            ],
+          },
           { key: 'jetHeight', label: 'Altezza px', kind: 'number', value: fj.height, min: 32, max: 192, step: 8 },
           { key: 'jetPeriod', label: 'Ciclo (frame)', kind: 'number', value: fj.period, min: 90, max: 360, step: 10 },
           { key: 'jetActive', label: 'Fuoco (frame)', kind: 'number', value: fj.activeFrames, min: 20, max: 120, step: 2 },
           { key: 'jetOffset', label: 'Sfasamento', kind: 'number', value: fj.timer, min: 0, max: 359, step: 10 },
+        ],
+      };
+    }
+    case 'iceSheet': {
+      const ice = o.iceSheets[sel.index];
+      if (!ice) return null;
+      return {
+        title: 'LASTRA DI GHIACCIO',
+        deletable: true,
+        fields: [{ key: 'iceWidth', label: 'Larghezza', kind: 'number', value: ice.width, min: 32, max: 1024, step: 16 }],
+      };
+    }
+    case 'vine': {
+      const v = o.vines[sel.index];
+      if (!v) return null;
+      return {
+        title: 'LIANA',
+        deletable: true,
+        fields: [
+          { key: 'vineLength', label: 'Lunghezza', kind: 'number', value: v.length, min: 48, max: 176, step: 8 },
+          { key: 'vineAngle', label: 'Ampiezza °', kind: 'number', value: Math.round((v.maxAngle * 180) / Math.PI), min: 10, max: 75, step: 5 },
+          { key: 'vineSpeed', label: 'Velocità', kind: 'number', value: round(v.speed), min: 0.015, max: 0.07, step: 0.005 },
+        ],
+      };
+    }
+    case 'quicksand': {
+      const qs = o.quicksands[sel.index];
+      if (!qs) return null;
+      return {
+        title: 'SABBIE MOBILI',
+        deletable: true,
+        fields: [{ key: 'sandWidth', label: 'Larghezza', kind: 'number', value: qs.width, min: 48, max: 320, step: 16 }],
+      };
+    }
+    case 'neon': {
+      const np = o.neonPlatforms[sel.index];
+      if (!np) return null;
+      return {
+        title: 'PIATTAFORMA NEON',
+        deletable: true,
+        fields: [
+          { key: 'neonWidth', label: 'Larghezza', kind: 'number', value: np.width, min: 32, max: 128, step: 16 },
+          { key: 'neonPeriod', label: 'Ciclo (frame)', kind: 'number', value: np.period, min: 60, max: 300, step: 10 },
+          { key: 'neonOn', label: 'Accesa (frame)', kind: 'number', value: np.onFrames, min: 40, max: np.period - 20, step: 5 },
+          { key: 'neonOffset', label: 'Sfasamento', kind: 'number', value: np.timer, min: 0, max: np.period - 1, step: 10 },
+        ],
+      };
+    }
+    case 'gravity': {
+      const gz = o.gravityZones[sel.index];
+      if (!gz) return null;
+      return {
+        title: 'CAMPO ANTI-GRAVITÀ',
+        deletable: true,
+        fields: [
+          { key: 'gravWidth', label: 'Larghezza', kind: 'number', value: gz.width, min: 48, max: 512, step: 16 },
+          { key: 'gravScale', label: 'Gravità %', kind: 'number', value: Math.round(gz.scale * 100), min: 30, max: 90, step: 5 },
         ],
       };
     }
@@ -875,6 +978,12 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
     case 'flameJet': {
       const fj = o.flameJets[sel.index];
       if (!fj) return false;
+      if (key === 'jetKind') {
+        if (raw !== 'fire' && raw !== 'laser') return false;
+        if (raw === 'laser') fj.laser = true;
+        else delete fj.laser;
+        return true;
+      }
       if (key === 'jetHeight') {
         const v = clampNum(raw, 32, 192);
         if (v === null) return false;
@@ -897,6 +1006,86 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
       }
       fj.timer %= fj.period;
       return true;
+    }
+    case 'iceSheet': {
+      const ice = o.iceSheets[sel.index];
+      if (!ice || key !== 'iceWidth') return false;
+      const v = clampNum(raw, 32, 1024);
+      if (v === null) return false;
+      ice.width = Math.round(v / 16) * 16;
+      return true;
+    }
+    case 'vine': {
+      const vn = o.vines[sel.index];
+      if (!vn) return false;
+      if (key === 'vineLength') {
+        const v = clampNum(raw, 48, 176);
+        if (v === null) return false;
+        vn.length = Math.round(v);
+      } else if (key === 'vineAngle') {
+        const v = clampNum(raw, 10, 75);
+        if (v === null) return false;
+        vn.maxAngle = round((v * Math.PI) / 180, 4);
+      } else if (key === 'vineSpeed') {
+        const v = clampNum(raw, 0.015, 0.07);
+        if (v === null) return false;
+        vn.speed = round(v, 4);
+      } else {
+        return false;
+      }
+      LevelObjects.placeVine(vn);
+      return true;
+    }
+    case 'quicksand': {
+      const qs = o.quicksands[sel.index];
+      if (!qs || key !== 'sandWidth') return false;
+      const v = clampNum(raw, 48, 320);
+      if (v === null) return false;
+      qs.width = Math.round(v / 16) * 16;
+      return true;
+    }
+    case 'neon': {
+      const np = o.neonPlatforms[sel.index];
+      if (!np) return false;
+      if (key === 'neonWidth') {
+        const v = clampNum(raw, 32, 128);
+        if (v === null) return false;
+        np.width = Math.round(v / 16) * 16;
+      } else if (key === 'neonPeriod') {
+        const v = clampNum(raw, 60, 300);
+        if (v === null) return false;
+        np.period = Math.round(v);
+        np.onFrames = Math.min(np.onFrames, np.period - 20);
+      } else if (key === 'neonOn') {
+        const v = clampNum(raw, 40, np.period - 20);
+        if (v === null) return false;
+        np.onFrames = Math.round(v);
+      } else if (key === 'neonOffset') {
+        const v = clampNum(raw, 0, np.period - 1);
+        if (v === null) return false;
+        np.timer = Math.round(v);
+      } else {
+        return false;
+      }
+      np.timer %= np.period;
+      return true;
+    }
+    case 'gravity': {
+      const gz = o.gravityZones[sel.index];
+      if (!gz) return false;
+      if (key === 'gravWidth') {
+        const v = clampNum(raw, 48, 512);
+        if (v === null) return false;
+        gz.width = Math.round(v / 16) * 16;
+        return true;
+      }
+      if (key === 'gravScale') {
+        const v = clampNum(raw, 30, 90);
+        if (v === null) return false;
+        gz.scale = round(v / 100, 2);
+        return true;
+      }
+      return false;
     }
     case 'capsule':
       return false;
@@ -942,5 +1131,15 @@ export function deleteSelection(level: LevelData, sel: Selection): boolean {
       return drop(o.conveyors);
     case 'flameJet':
       return drop(o.flameJets);
+    case 'iceSheet':
+      return drop(o.iceSheets);
+    case 'vine':
+      return drop(o.vines);
+    case 'quicksand':
+      return drop(o.quicksands);
+    case 'neon':
+      return drop(o.neonPlatforms);
+    case 'gravity':
+      return drop(o.gravityZones);
   }
 }

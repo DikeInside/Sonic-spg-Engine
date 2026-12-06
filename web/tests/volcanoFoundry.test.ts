@@ -92,7 +92,8 @@ describe('Zone 3 — Volcano Foundry Act 1 layout', () => {
     expect(parseBiome('foundry')).toBe('foundry');
     expect(nextBiome('emerald')).toBe('ruins');
     expect(nextBiome('ruins')).toBe('foundry');
-    expect(nextBiome('foundry')).toBe('emerald');
+    expect(nextBiome('foundry')).toBe('ice');
+    expect(nextBiome('fortress')).toBe('emerald');
 
     const blank = createBlankCustomLevel();
     const rt = deserializeLevel(serializeLevel(blank));

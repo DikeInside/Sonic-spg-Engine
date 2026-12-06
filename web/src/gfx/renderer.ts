@@ -12,7 +12,7 @@ import { TILE, TileDef } from '../engine/tiles';
 import { BiomeId } from '../game/biome';
 import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
-import { LEVEL_SELECT_ROWS, StageInfo } from '../game/stages';
+import { BuiltInStageId, LEVEL_SELECT_ROWS, StageInfo, stageInfo } from '../game/stages';
 import {
   BossObj,
   FLAME_JET_WARNING_FRAMES,
@@ -26,8 +26,27 @@ import {
   VULCAN_HEAD_W,
   flameJetHeight,
   flameJetPhase,
+  neonPlatformState,
+  QUICKSAND_PIT_DEPTH,
 } from '../game/objects';
+import { isZoneBossKind } from '../game/zoneBosses';
 import { biomeStyle } from './biomeStyle';
+import { drawZoneBoss } from './zoneBossArt';
+import {
+  drawGravityZone,
+  drawIceSheet,
+  drawLaserGate,
+  drawNeonPlatform,
+  drawQuicksand,
+  drawSkinProjectile,
+  drawVine,
+  drawZoneScenery,
+  isZoneScenery,
+} from './zoneObjectsArt';
+import { ZONE_BIOMES, ZoneBiome } from './zoneArt';
+import { drawZoneBackdrop, drawZoneThumb } from './zoneBackdrop';
+
+const isZoneBiome = (b: BiomeId | undefined): b is ZoneBiome => (ZONE_BIOMES as readonly string[]).includes(b ?? '');
 import { SpriteAtlas } from './pixelAtlas';
 
 export type HeroChoice = 'sonic_tails' | 'sonic' | 'tails' | 'knuckles';
@@ -94,18 +113,11 @@ export interface SelectScreenState {
   hasCustomLevel: boolean;
   emeralds: number; // 0..7
   timeAttackGhost: boolean;
-  records: {
-    act1?: StageRecord;
-    act2?: StageRecord;
-    ruins?: StageRecord;
-    ruins2?: StageRecord;
-    foundry?: StageRecord;
-    foundry2?: StageRecord;
-  };
+  records: Partial<Record<BuiltInStageId, StageRecord>>;
 }
 
-export type ZonePick = 'ruins' | 'ruins2' | 'foundry' | 'foundry2';
-export const ZONE_PICK_ORDER: readonly ZonePick[] = ['ruins', 'ruins2', 'foundry', 'foundry2'];
+/** Stage shown on the Data Select zone card (any act from Zone 2 on). */
+export type ZonePick = BuiltInStageId;
 
 export interface LevelSelectState {
   /** Row index into LEVEL_SELECT_ROWS. */
@@ -115,15 +127,36 @@ export interface LevelSelectState {
   superTest: boolean;
   emeralds: number;
   records: SelectScreenState['records'];
+  /** First visible row of the scrolling stage list. */
+  scroll: number;
 }
 
-/** Baseline Y of a Level Select row: stage rows first, then a small gap before the run options. */
-export function levelSelectRowY(i: number): number {
-  const n = LEVEL_SELECT_ROWS.length;
-  const firstOption = LEVEL_SELECT_ROWS.findIndex((r) => r.kind === 'hero');
-  const gap = 8;
-  const step = Math.min(15, Math.floor((154 - gap) / Math.max(1, n - 1)));
-  return 52 + i * step + (firstOption >= 0 && i >= firstOption ? gap : 0);
+/** Rows of the scrolling part of the Level Select (stages + Special/Bonus) visible at once. */
+export const LEVEL_SELECT_VISIBLE = 8;
+const LEVEL_SELECT_STEP = 13;
+const LEVEL_SELECT_FIRST_OPTION = Math.max(0, LEVEL_SELECT_ROWS.findIndex((r) => r.kind === 'hero'));
+
+/**
+ * Baseline Y of a Level Select row, or null when it is scrolled out of view.
+ * Stage rows scroll in a window of LEVEL_SELECT_VISIBLE rows; the run options stay fixed below.
+ */
+export function levelSelectRowY(i: number, scroll = 0): number | null {
+  if (i >= LEVEL_SELECT_FIRST_OPTION) {
+    return 52 + LEVEL_SELECT_VISIBLE * LEVEL_SELECT_STEP + 10 + (i - LEVEL_SELECT_FIRST_OPTION) * 14;
+  }
+  if (i < scroll || i >= scroll + LEVEL_SELECT_VISIBLE) return null;
+  return 52 + (i - scroll) * LEVEL_SELECT_STEP;
+}
+
+/** Scroll offset that keeps the highlighted row visible. */
+export function fitLevelSelectScroll(index: number, scroll: number): number {
+  const maxScroll = Math.max(0, LEVEL_SELECT_FIRST_OPTION - LEVEL_SELECT_VISIBLE);
+  let s = scroll;
+  if (index < LEVEL_SELECT_FIRST_OPTION) {
+    if (index < s) s = index;
+    if (index >= s + LEVEL_SELECT_VISIBLE) s = index - LEVEL_SELECT_VISIBLE + 1;
+  }
+  return Math.max(0, Math.min(maxScroll, s));
 }
 
 export const HERO_LABELS: Record<HeroChoice, string> = {
@@ -423,7 +456,7 @@ export class PixelRenderer {
     ctx.font = 'bold 8px "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fff068';
-    ctx.fillText('3 ZONE • EGGMOBILE BOSS • PEEL-OUT', cx, ey + 74);
+    ctx.fillText('8 ZONE • 16 BOSS • PEEL-OUT', cx, ey + 74);
 
     // 4. High-contrast Blinking PRESS START Prompt with crisp arcade black outline!
     if (postIntro > 14 && Math.floor(tick / 22) % 2 === 0) {
@@ -506,17 +539,7 @@ export class PixelRenderer {
     const slots = [
       { title: 'ACT 1', sub: 'EMERALD', accent: '#2088ff', record: state.records.act1, isStage: true },
       { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820', record: state.records.act2, isStage: true },
-      state.zonePick === 'foundry'
-        ? { title: 'FOUNDRY', sub: 'ZONE 3 LAVA', accent: '#e85010', record: state.records.foundry, isStage: true }
-        : state.zonePick === 'foundry2'
-          ? { title: 'FOUNDRY 2', sub: 'LAVA RISE', accent: '#c02840', record: state.records.foundry2, isStage: true }
-          : {
-              title: state.zonePick === 'ruins2' ? 'RUINS 2' : 'RUINS 1',
-              sub: state.zonePick === 'ruins2' ? 'SKIM+LASER' : 'ZONE 2 H2O',
-              accent: state.zonePick === 'ruins2' ? '#18a8b8' : '#8040e8',
-              record: state.zonePick === 'ruins2' ? state.records.ruins2 : state.records.ruins,
-              isStage: true,
-            },
+      { ...stageInfo(state.zonePick).card, record: state.records[state.zonePick], isStage: true },
       {
         title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
         sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
@@ -592,8 +615,11 @@ export class PixelRenderer {
         ctx.fillStyle = '#1878b8';
         ctx.fillRect(winX, winY + 38, winW, 16);
       } else if (i === 2) {
-        // Zone 2 Hydro Ruins (Act 1 Twilight / Act 2 Sunlit Aqueduct) or Zone 3 Volcano Foundry preview
-        if (state.zonePick === 'foundry') {
+        // Zone card preview: Hydro Ruins, Volcano Foundry or one of the procedural Zones 4-8
+        const pick = stageInfo(state.zonePick);
+        if (isZoneBiome(pick.biome)) {
+          drawZoneThumb(ctx, pick.biome, pick.act, winX, winY, winW, winH, tick);
+        } else if (state.zonePick === 'foundry') {
           const sky = ctx.createLinearGradient(0, winY, 0, winY + 30);
           sky.addColorStop(0, '#1a060a');
           sky.addColorStop(1, '#a02a0c');
@@ -735,7 +761,7 @@ export class PixelRenderer {
         if (active) {
           ctx.fillStyle = '#68e8ff';
           ctx.font = 'bold 7px "Courier New", monospace';
-          ctx.fillText(i === 2 ? 'TAB: ZONA' : '▲▼ EROE', cx, y + 116);
+          ctx.fillText(i === 2 ? 'TAB ZONA ▲▼ ACT' : '▲▼ EROE', cx, y + 116);
         }
 
         ctx.font = 'bold 7px "Courier New", monospace';
@@ -922,8 +948,21 @@ export class PixelRenderer {
 
     const ringFrame = Math.floor(tick / 6) % 4;
     let prevZone = '';
+    const listScroll = fitLevelSelectScroll(state.index, state.scroll);
+    if (Math.floor(tick / 14) % 2 === 0) {
+      ctx.fillStyle = '#ffd820';
+      ctx.font = 'bold 8px "Courier New", monospace';
+      ctx.textAlign = 'right';
+      if (listScroll > 0) ctx.fillText('▲', listX + listW - 8, 48);
+      if (listScroll + LEVEL_SELECT_VISIBLE < LEVEL_SELECT_FIRST_OPTION) {
+        ctx.fillText('▼', listX + listW - 8, 52 + (LEVEL_SELECT_VISIBLE - 1) * LEVEL_SELECT_STEP + 8);
+      }
+      ctx.textAlign = 'left';
+    }
     LEVEL_SELECT_ROWS.forEach((row, i) => {
-      const y = levelSelectRowY(i);
+      const yy = levelSelectRowY(i, listScroll);
+      if (yy === null) return;
+      const y = yy;
       const active = i === state.index;
       if (row.kind === 'hero') {
         ctx.fillStyle = '#3858a8';
@@ -1146,6 +1185,10 @@ export class PixelRenderer {
       return;
     }
 
+    if (isZoneBiome(stage.biome)) {
+      drawZoneThumb(ctx, stage.biome, stage.act, x, y, w, h, tick);
+      return;
+    }
     if (stage.biome === 'foundry' && stage.act === 2) {
       this.drawLavaShaftPreview(ctx, x, y, w, h, tick);
       return;
@@ -1317,6 +1360,9 @@ export class PixelRenderer {
     if (!player.dead) {
       this.renderPlayer(ctx, player, anim, camX, camY, tick);
     }
+
+    // 5b. Quicksand in front of the hero: a sinking hero disappears into the sand
+    if (objects.quicksands.length > 0) this.renderQuicksands(ctx, objects, camX, camY, tick);
 
     // 6. Foreground loop arch overlay
     this.renderTerrain(ctx, terrain, camX, camY, player.layer, true, biome);
@@ -1768,6 +1814,11 @@ export class PixelRenderer {
     theme: 'morning' | 'sunset' = 'morning',
     biome: BiomeId = 'emerald'
   ): void {
+    // Zones 4-8: procedural biomes (day sky in Act 1, night / interior variant in Act 2)
+    if (isZoneBiome(biome)) {
+      drawZoneBackdrop(ctx, this.atlas, biome, theme === 'sunset', camX, camY, tick);
+      return;
+    }
     const startY = -Math.min(16, Math.max(0, Math.floor(camY * 0.04)));
 
     // Zone 3: Volcano Foundry (furnace sky, erupting volcanoes, factory skyline, lava lake)
@@ -2143,6 +2194,10 @@ export class PixelRenderer {
       const sy = Math.floor(prop.y - camY);
       if (sx < -80 || sx > SCREEN_WIDTH + 80) continue;
       if (prop.kind !== 'waterfall' && prop.kind !== 'lavafall' && (sy < -180 || sy > SCREEN_HEIGHT + 180)) continue;
+      if (isZoneScenery(prop.kind)) {
+        drawZoneScenery(ctx, prop.kind, sx, sy, tick);
+        continue;
+      }
       if (prop.kind === 'lavafall') {
         this.renderLavafall(ctx, prop.x, prop.y, camX, camY, tick, terrain, objects.lavaLevelY);
         continue;
@@ -2390,6 +2445,15 @@ export class PixelRenderer {
     }
   }
 
+  /** Desert quicksand pools (pit body under the surface). */
+  private renderQuicksands(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
+    for (const qs of objects.quicksands) {
+      const left = Math.floor(qs.x - qs.width / 2 - camX);
+      if (left > SCREEN_WIDTH || left + qs.width < 0) continue;
+      drawQuicksand(ctx, left, Math.floor(qs.y - camY), qs.width, QUICKSAND_PIT_DEPTH, tick);
+    }
+  }
+
   private renderObjects(
     ctx: CanvasRenderingContext2D,
     objects: LevelObjects,
@@ -2526,7 +2590,32 @@ export class PixelRenderer {
       const sx = Math.floor(fj.x - camX);
       const sy = Math.floor(fj.y - camY);
       if (sx < -32 || sx > SCREEN_WIDTH + 32) continue;
-      this.renderFlameJet(ctx, sx, sy, flameJetPhase(fj), flameJetHeight(fj), fj, tick);
+      if (fj.laser) drawLaserGate(ctx, sx, sy, flameJetPhase(fj), flameJetHeight(fj), fj, tick);
+      else this.renderFlameJet(ctx, sx, sy, flameJetPhase(fj), flameJetHeight(fj), fj, tick);
+    }
+
+    // 0k. Zone 4–8 gimmicks: anti-gravity fields, ice sheets, vines, quicksand, neon platforms
+    for (const gz of objects.gravityZones) {
+      const left = Math.floor(gz.x - gz.width / 2 - camX);
+      if (left > SCREEN_WIDTH || left + gz.width < 0) continue;
+      drawGravityZone(ctx, left, gz.width, tick);
+    }
+    for (const ice of objects.iceSheets) {
+      const left = Math.floor(ice.x - ice.width / 2 - camX);
+      if (left > SCREEN_WIDTH || left + ice.width < 0) continue;
+      drawIceSheet(ctx, left, Math.floor(ice.y - camY), ice.width, tick);
+    }
+    for (const v of objects.vines) {
+      const pxv = Math.floor(v.pivotX - camX);
+      if (pxv < -200 || pxv > SCREEN_WIDTH + 200) continue;
+      drawVine(ctx, pxv, Math.floor(v.pivotY - camY), Math.floor(v.x - camX), Math.floor(v.y - camY), tick);
+    }
+    this.renderQuicksands(ctx, objects, camX, camY, tick);
+    for (const np of objects.neonPlatforms) {
+      const left = Math.floor(np.x - np.width / 2 - camX);
+      if (left > SCREEN_WIDTH || left + np.width < 0) continue;
+      const hue = Math.floor(np.x / 64) % 2 === 0 ? 'pink' : 'cyan';
+      drawNeonPlatform(ctx, left, Math.floor(np.y - camY), np.width, neonPlatformState(np), tick, hue);
     }
 
     // 1. Authentic Genesis Rings
@@ -2702,7 +2791,9 @@ export class PixelRenderer {
     for (const pr of objects.projectiles) {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
-      if (pr.debris) {
+      if (pr.skin) {
+        drawSkinProjectile(ctx, pr, sx, sy, tick);
+      } else if (pr.debris) {
         // Ceiling rock: dark basalt with a glowing crack, dust trail
         ctx.fillStyle = 'rgba(90, 60, 56, 0.5)';
         ctx.fillRect(sx - 2, sy - 13, 4, 4);
@@ -2745,7 +2836,9 @@ export class PixelRenderer {
       const bx = Math.floor(b.x - camX);
       const by = Math.floor(b.y - camY);
 
-      if (b.kind === 'eggmobile_hammer') {
+      if (isZoneBossKind(b.kind)) {
+        drawZoneBoss(ctx, this.atlas, b, camX, camY, tick);
+      } else if (b.kind === 'eggmobile_hammer') {
         this.drawVulcanBoss(ctx, b, bx, by, camX, camY, tick);
       } else if (b.kind === 'eggmobile_flame') {
         // EGGMOBILE INFERNO: Volcano Foundry magma bomber + flamethrower
@@ -3606,7 +3699,7 @@ export class PixelRenderer {
     ctx.font = 'bold 8px "Courier New", monospace';
     ctx.fillStyle = isGoodEnding ? '#ffe848' : '#88e8ff';
     ctx.fillText(
-      isGoodEnding ? 'ALL 7 CHAOS EMERALDS MASTERED!' : 'VOLCANO FOUNDRY SHUT DOWN! ALL 3 ZONES SAVED!',
+      isGoodEnding ? 'ALL 7 CHAOS EMERALDS MASTERED!' : 'ORBITAL FORTRESS SHUT DOWN! ALL 8 ZONES SAVED!',
       cx,
       46
     );

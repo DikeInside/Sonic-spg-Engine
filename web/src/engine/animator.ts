@@ -131,7 +131,7 @@ export class SonicAnimator {
     }
     if (player.spindashing) return 'spin_dash';
     if (player.peelOutCharging) return player.peelOutCharge >= 16 ? 'dash' : 'run';
-    if (player.carriedByTails) return 'grab';
+    if (player.carriedByTails || player.vineHold) return 'grab';
     if (player.dropDashReady && !player.grounded) return 'dropdash';
     if (player.rolling || player.jumping) return 'spin';
     if (player.springing && player.ysp < 0) return 'bounce';

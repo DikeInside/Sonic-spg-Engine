@@ -2,13 +2,14 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { biomeStyle } from '../gfx/biomeStyle';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
-import { BIOME_LABELS, nextBiome } from './biome';
-import { LevelData, buildEmeraldCoastAct1 } from './levelEmeraldCoast';
-import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
-import { buildHydroRuinsAct1 } from './levelHydroRuins';
-import { buildHydroRuinsAct2 } from './levelHydroRuinsAct2';
-import { FOUNDRY_LAVA_TY, buildVolcanoFoundryAct1 } from './levelVolcanoFoundry';
-import { buildVolcanoFoundryAct2 } from './levelVolcanoFoundryAct2';
+import { BIOME_HINTS, BIOME_LABELS, BIOME_ZONE_NAMES, nextBiome } from './biome';
+import { BiomeId } from './biome';
+import { LevelData } from './levelEmeraldCoast';
+import { FOUNDRY_LAVA_TY } from './levelVolcanoFoundry';
+import { BuiltInStageId, STAGES, buildStage, stageInfo } from './stages';
+import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind } from './zoneBosses';
+import { drawZoneBossPreview } from '../gfx/zoneBossArt';
+import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVine, drawZoneScenery } from '../gfx/zoneObjectsArt';
 import {
   SonicLevelJSON,
   cloneLevelData,
@@ -19,7 +20,7 @@ import {
   serializeLevel,
 } from './levelSerializer';
 import { applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
-import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W } from './objects';
+import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import {
   MAX_LEVEL_SLOTS,
   deleteLevelSlot,
@@ -55,6 +56,14 @@ export type EditorToolId =
   | 'moving_platform'
   | 'conveyor'
   | 'flame_jet'
+  | 'ice_sheet'
+  | 'vine'
+  | 'quicksand'
+  | 'neon_platform'
+  | 'gravity_zone'
+  | 'laser_gate'
+  | 'zone_prop'
+  | ZoneBossToolId
   | 'lavafall'
   | 'foundry_stack'
   | 'grass'
@@ -101,13 +110,44 @@ export type EditorToolId =
 
 export type EditorTabId = 'terreno' | 'gimmick' | 'nemici' | 'oggetti' | 'boss';
 
+/** Zone 4–8 boss tools: `zb_<kind>`. */
+type ZoneBossToolId = `zb_${ZoneBossKind}`;
+
+const zoneBossTool = (k: ZoneBossKind): ZoneBossToolId => `zb_${k}`;
+
+/** Scenery props offered by the "Decoro" tool for each biome (click again to cycle). */
+const ZONE_PROPS: Partial<Record<BiomeId, ZoneSceneryKind[]>> = {
+  ice: ['ice_crystal', 'pine_snow'],
+  jungle: ['jungle_fern', 'jungle_totem'],
+  desert: ['cactus', 'obelisk'],
+  neon: ['neon_sign', 'neon_lamp'],
+  fortress: ['fortress_pylon', 'fortress_antenna'],
+};
+const ALL_ZONE_PROPS: ZoneSceneryKind[] = Object.values(ZONE_PROPS).flat() as ZoneSceneryKind[];
+
+const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
+  ice_crystal: 'Cristalli',
+  pine_snow: 'Pino',
+  jungle_fern: 'Felce',
+  jungle_totem: 'Totem',
+  cactus: 'Cactus',
+  obelisk: 'Obelisco',
+  neon_sign: 'Insegna',
+  neon_lamp: 'Lampione',
+  fortress_pylon: 'Pilone',
+  fortress_antenna: 'Antenna',
+};
+
 const BOSS_TOOL_KIND: Partial<Record<EditorToolId, BossKind>> = {
   boss_wrecker: 'eggmobile',
   boss_giganorbi: 'giganorbi',
   boss_poseidon: 'eggmobile_laser',
   boss_inferno: 'eggmobile_flame',
   boss_vulcan: 'eggmobile_hammer',
+  ...(Object.fromEntries(ZONE_BOSS_KINDS.map((k) => [zoneBossTool(k), k])) as Record<ZoneBossToolId, ZoneBossKind>),
 };
+
+const isZoneBossTool = (t: EditorToolId): t is ZoneBossToolId => t.startsWith('zb_');
 
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
 
@@ -158,6 +198,12 @@ const TABS: Array<{
       { id: 'air_bubbler', label: 'Bolle', title: 'Soffiatore bolle d\'aria subacquee' },
       { id: 'conveyor', label: 'Nastro', title: 'Nastro trasportatore (verso e velocità nell\'Inspector)' },
       { id: 'flame_jet', label: 'Fiamma', title: 'Getto di fiamma dal pavimento (ritmo e altezza nell\'Inspector)' },
+      { id: 'ice_sheet', label: 'Ghiaccio', title: 'Glacier: lastra di ghiaccio scivolosa sul pavimento (larghezza nell\'Inspector)' },
+      { id: 'vine', label: 'Liana', title: 'Jungle: liana che oscilla, si afferra al volo e si lascia col salto' },
+      { id: 'quicksand', label: 'Sabbie', title: 'Desert: sabbie mobili sopra una fossa (rallentano e inghiottono: salta via!)' },
+      { id: 'neon_platform', label: 'Neon', title: 'Neon: piattaforma che si accende e si spegne a ritmo (solida solo se accesa)' },
+      { id: 'gravity_zone', label: 'Anti-G', title: 'Fortress: colonna anti-gravità per salti lunghissimi (gravità % nell\'Inspector)' },
+      { id: 'laser_gate', label: 'Laser', title: 'Fortress: barriera laser a ritmo (nessuno scudo protegge)' },
     ],
   },
   {
@@ -192,6 +238,7 @@ const TABS: Array<{
       { id: 'waterfall', label: 'Cascata', title: 'Cascata animata di sfondo' },
       { id: 'foundry_stack', label: 'Ciminiera', title: 'Ciminiera fumante Volcano Foundry' },
       { id: 'lavafall', label: 'Colata', title: 'Colata di lava animata di sfondo' },
+      { id: 'zone_prop', label: 'Decoro', title: 'Decoro del bioma (Zone 4–8): clicca ancora per cambiarlo' },
       { id: 'spawn', label: 'Spawn', title: 'Punto di partenza eroe' },
     ],
   },
@@ -204,6 +251,7 @@ const TABS: Array<{
       { id: 'boss_poseidon', label: 'Poseidon', title: 'Boss Eggmobile Poseidon con laser' },
       { id: 'boss_inferno', label: 'Inferno', title: 'Boss Eggmobile Inferno: bombe di magma e lanciafiamme' },
       { id: 'boss_vulcan', label: 'Vulcan', title: 'Boss Eggmobile Vulcan: maglio che schiaccia il suolo e onde di fuoco' },
+      ...ZONE_BOSS_KINDS.map((k) => ({ id: zoneBossTool(k) as EditorToolId, label: ZONE_BOSS_INFO[k].tool, title: ZONE_BOSS_INFO[k].title })),
       { id: 'capsule', label: 'Capsule', title: 'Animal Capsule di fine livello (con un boss diventa il suo finale)' },
       { id: 'signpost', label: 'Cartello', title: 'Cartello fine livello' },
     ],
@@ -236,6 +284,10 @@ const GROUND_ANCHORED_TOOLS = new Set<EditorToolId>([
   'capsule',
   'flame_jet',
   'foundry_stack',
+  'ice_sheet',
+  'laser_gate',
+  'zone_prop',
+  ...ZONE_BOSS_KINDS.map(zoneBossTool),
 ]);
 
 const AIR_ONLY_TOOLS = new Set<EditorToolId>([
@@ -253,6 +305,8 @@ const AIR_ONLY_TOOLS = new Set<EditorToolId>([
   'swing',
   'bridge',
   'moving_platform',
+  'vine',
+  'neon_platform',
 ]);
 
 function formatSlotDate(ms: number): string {
@@ -378,6 +432,8 @@ export class LevelEditor {
   activeTab: EditorTabId = 'terreno';
   tool: EditorToolId = 'grass';
   monitorKind: MonitorKind = 'ring';
+  /** "Decoro" tool: index into the biome's prop list. */
+  zonePropIndex = 0;
   showGrid = true;
 
   hoverTx = -1;
@@ -658,72 +714,27 @@ export class LevelEditor {
         'Genera e copia un link condivisibile (#level=...) del tuo livello!'
       )
     );
-    rowTop.appendChild(
-      makeBtn('ACT 1', 'ed-tpl', () => {
-        this.pushUndo();
-        this.level = buildEmeraldCoastAct1();
-        this.camX = 0;
-        this.activeSlotId = null;
-        this.clampCamera();
-        this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE ACT 1');
-      })
-    );
-    rowTop.appendChild(
-      makeBtn('ACT 2', 'ed-tpl', () => {
-        this.pushUndo();
-        this.level = buildEmeraldCoastAct2();
-        this.camX = 0;
-        this.activeSlotId = null;
-        this.clampCamera();
-        this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE ACT 2 (TRAMONTO + ACQUA)');
-      })
-    );
-    rowTop.appendChild(
-      makeBtn('RUINS 1', 'ed-tpl', () => {
-        this.pushUndo();
-        this.level = buildHydroRuinsAct1();
-        this.camX = 0;
-        this.activeSlotId = null;
-        this.clampCamera();
-        this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE HYDRO RUINS ACT 1!');
-      })
-    );
-    rowTop.appendChild(
-      makeBtn('RUINS 2', 'ed-tpl', () => {
-        this.pushUndo();
-        this.level = buildHydroRuinsAct2();
-        this.camX = 0;
-        this.activeSlotId = null;
-        this.clampCamera();
-        this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE HYDRO RUINS ACT 2 (WATER SKIM + POSEIDON)!');
-      })
-    );
-    rowTop.appendChild(
-      makeBtn('FOUNDRY', 'ed-tpl', () => {
-        this.pushUndo();
-        this.level = buildVolcanoFoundryAct1();
-        this.camX = 0;
-        this.activeSlotId = null;
-        this.clampCamera();
-        this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE VOLCANO FOUNDRY (LAVA + INFERNO)!');
-      })
-    );
-    rowTop.appendChild(
-      makeBtn('FOUNDRY 2', 'ed-tpl', () => {
-        this.pushUndo();
-        this.level = buildVolcanoFoundryAct2();
-        this.camX = 0;
-        this.activeSlotId = null;
-        this.clampCamera();
-        this.syncToolbarUI();
-        this.showToast('CARICATO TEMPLATE VOLCANO FOUNDRY ACT 2 (LAVA CHE SALE + VULCAN)!');
-      })
-    );
+    const tplSelect = document.createElement('select');
+    tplSelect.className = 'ed-btn ed-tpl';
+    tplSelect.title = 'Carica un Act della campagna come template';
+    tplSelect.appendChild(new Option('TEMPLATE ▾', ''));
+    for (const st of STAGES) {
+      tplSelect.appendChild(new Option(`Z${st.zoneNumber} ${st.zone} ACT ${st.act}`, st.id));
+    }
+    tplSelect.addEventListener('change', () => {
+      const id = tplSelect.value as BuiltInStageId;
+      tplSelect.value = '';
+      if (!id) return;
+      const info = stageInfo(id);
+      this.pushUndo();
+      this.level = buildStage(id);
+      this.camX = 0;
+      this.activeSlotId = null;
+      this.clampCamera();
+      this.syncToolbarUI();
+      this.showToast(`CARICATO TEMPLATE ${info.zone} ACT ${info.act} (BOSS ${info.boss})`);
+    });
+    rowTop.appendChild(tplSelect);
     rowTop.appendChild(
       makeBtn('NUOVO', 'ed-tpl', () => {
         this.pushUndo();
@@ -740,17 +751,11 @@ export class LevelEditor {
       this.pushUndo();
       const biome = nextBiome(this.level.biome);
       this.level.biome = biome;
-      this.level.zoneName = biome === 'ruins' ? 'HYDRO RUINS' : biome === 'foundry' ? 'VOLCANO FOUNDRY' : 'CUSTOM COAST';
+      this.level.zoneName = BIOME_ZONE_NAMES[biome];
       this.syncToolbarUI();
       this.callbacks.onPlaySfx('menu_move');
-      this.showToast(
-        biome === 'ruins'
-          ? 'BIOMA: HYDRO RUINS (TEMPIO)'
-          : biome === 'foundry'
-            ? 'BIOMA: VOLCANO FOUNDRY (ATTIVA LA LAVA COL PULSANTE 🔥)'
-            : 'BIOMA: EMERALD COAST'
-      );
-    }, 'Cambia bioma grafico (Emerald Coast / Hydro Ruins / Volcano Foundry)');
+      this.showToast(BIOME_HINTS[biome]);
+    }, 'Cambia bioma grafico (8 biomi: dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress)');
     rowTop.appendChild(this.biomeBtn);
 
     this.themeBtn = makeBtn('☀ MATTINA', 'ed-tpl', () => {
@@ -1100,6 +1105,7 @@ export class LevelEditor {
       btn.textContent = t.label;
       btn.title = t.title;
       btn.addEventListener('click', () => {
+        if (t.id === 'zone_prop' && this.tool === 'zone_prop') this.zonePropIndex++;
         if (t.id === 'monitor' && this.tool === 'monitor') {
           const nextIdx = (MONITOR_CYCLE.indexOf(this.monitorKind) + 1) % MONITOR_CYCLE.length;
           this.monitorKind = MONITOR_CYCLE[nextIdx];
@@ -1122,6 +1128,9 @@ export class LevelEditor {
       btn.classList.toggle('active', id === this.tool);
       if (id === 'monitor') {
         btn.textContent = `TV:${this.monitorKind.slice(0, 4).toUpperCase()}`;
+      }
+      if (id === 'zone_prop') {
+        btn.textContent = `Decoro: ${ZONE_PROP_LABELS[this.currentZoneProp()]}`;
       }
     }
     if (this.biomeBtn) {
@@ -1667,21 +1676,9 @@ export class LevelEditor {
       case 'boss_giganorbi':
       case 'boss_poseidon':
       case 'boss_inferno':
-      case 'boss_vulcan': {
-        const kind = BOSS_TOOL_KIND[this.tool]!;
-        const b = placeBoss(this.level, kind, cx, floorY);
-        this.callbacks.onPlaySfx('menu_confirm');
-        if (this.level.spawnX >= b.triggerX - 24 && this.level.spawnX <= b.arenaMaxX) {
-          this.showToast('ATTENZIONE: LO SPAWN È NELL\'ARENA, IL BOSS PARTE SUBITO');
-        } else {
-          this.showToast(
-            `BOSS ${b.name}: ARENA ${Math.round(b.arenaMinX / TILE_SIZE)}-${Math.round(b.arenaMaxX / TILE_SIZE)} TX, FINALE ${
-              b.dropSignpostOnDefeat ? 'CARTELLO' : 'CAPSULE'
-            }`
-          );
-        }
+      case 'boss_vulcan':
+        this.placeBossFromTool(this.tool, cx, floorY);
         break;
-      }
       case 'capsule':
         placeCapsule(this.level, cx, floorY);
         this.callbacks.onPlaySfx('menu_confirm');
@@ -1706,10 +1703,40 @@ export class LevelEditor {
       case 'foundry_stack':
         objs.scenery.push({ x: cx, y: floorY, kind: 'foundry_stack' });
         break;
+      case 'zone_prop':
+        objs.scenery.push({ x: cx, y: floorY, kind: this.currentZoneProp() });
+        break;
+      case 'ice_sheet':
+        objs.addIceSheet(cx, floorY, 160);
+        this.showToast('LASTRA DI GHIACCIO POSIZIONATA (LARGHEZZA NELL\'INSPECTOR)');
+        break;
+      case 'vine':
+        objs.addVine(cx, ty * TILE_SIZE, 96, 0.85, 0.035, 0);
+        this.showToast('LIANA POSIZIONATA: SI AFFERRA AL VOLO');
+        break;
+      case 'quicksand':
+        objs.addQuicksand(cx, ty * TILE_SIZE, 128);
+        this.showToast('SABBIE MOBILI: METTILE SOPRA UNA FOSSA PROFONDA 3 TILE');
+        break;
+      case 'neon_platform':
+        objs.addNeonPlatform(cx, ty * TILE_SIZE, 64, 150, 100, 0);
+        this.showToast('PIATTAFORMA NEON POSIZIONATA (RITMO NELL\'INSPECTOR)');
+        break;
+      case 'gravity_zone':
+        objs.addGravityZone(cx, 128, 0.45);
+        this.showToast('CAMPO ANTI-GRAVITÀ POSIZIONATO');
+        break;
+      case 'laser_gate':
+        objs.addLaserGate(cx, floorY);
+        this.showToast('BARRIERA LASER POSIZIONATA (RITMO NELL\'INSPECTOR)');
+        break;
       case 'spawn':
         this.level.spawnX = cx;
         this.level.spawnY = floorY - 22;
         this.showToast('PUNTO DI PARTENZA SPOSTATO');
+        break;
+      default:
+        if (isZoneBossTool(this.tool)) this.placeBossFromTool(this.tool, cx, floorY);
         break;
     }
 
@@ -1719,6 +1746,28 @@ export class LevelEditor {
       this.select(placed);
     }
     this.syncToolbarUI();
+  }
+
+  private placeBossFromTool(tool: EditorToolId, cx: number, floorY: number): void {
+    const kind = BOSS_TOOL_KIND[tool];
+    if (!kind) return;
+    const b = placeBoss(this.level, kind, cx, floorY);
+    this.callbacks.onPlaySfx('menu_confirm');
+    if (this.level.spawnX >= b.triggerX - 24 && this.level.spawnX <= b.arenaMaxX) {
+      this.showToast('ATTENZIONE: LO SPAWN È NELL\'ARENA, IL BOSS PARTE SUBITO');
+    } else {
+      this.showToast(
+        `BOSS ${b.name}: ARENA ${Math.round(b.arenaMinX / TILE_SIZE)}-${Math.round(b.arenaMaxX / TILE_SIZE)} TX, FINALE ${
+          b.dropSignpostOnDefeat ? 'CARTELLO' : 'CAPSULE'
+        }`
+      );
+    }
+  }
+
+  /** Prop placed by the "Decoro" tool: the level biome's props (all of them elsewhere). */
+  private currentZoneProp(): ZoneSceneryKind {
+    const list = ZONE_PROPS[this.level.biome ?? 'emerald'] ?? ALL_ZONE_PROPS;
+    return list[this.zonePropIndex % list.length];
   }
 
   private placedSelection(tool: EditorToolId): Selection | null {
@@ -1735,7 +1784,18 @@ export class LevelEditor {
       case 'conveyor':
         return last(o.conveyors, 'conveyor');
       case 'flame_jet':
+      case 'laser_gate':
         return last(o.flameJets, 'flameJet');
+      case 'ice_sheet':
+        return last(o.iceSheets, 'iceSheet');
+      case 'vine':
+        return last(o.vines, 'vine');
+      case 'quicksand':
+        return last(o.quicksands, 'quicksand');
+      case 'neon_platform':
+        return last(o.neonPlatforms, 'neon');
+      case 'gravity_zone':
+        return last(o.gravityZones, 'gravity');
       case 'capsule':
         return o.capsule ? { type: 'capsule', index: 0 } : null;
       case 'spring_up':
@@ -1765,7 +1825,7 @@ export class LevelEditor {
       case 'masher':
         return last(o.enemies, 'enemy');
       default:
-        return null;
+        return isZoneBossTool(tool) && o.boss ? { type: 'boss', index: 0 } : null;
     }
   }
 
@@ -1800,6 +1860,11 @@ export class LevelEditor {
     objs.movingPlatforms = objs.movingPlatforms.filter((mp) => !(Math.abs(mp.baseX - wx) < 34 && Math.abs(mp.baseY - wy) < 14));
     objs.conveyors = objs.conveyors.filter((cv) => !(Math.abs(cv.x - wx) < cv.width / 2 + 4 && wy >= cv.y - 12 && wy <= cv.y + 20));
     objs.flameJets = objs.flameJets.filter((fj) => !(Math.abs(fj.x - wx) < 14 && wy >= fj.y - fj.height && wy <= fj.y + 8));
+    objs.iceSheets = objs.iceSheets.filter((ice) => !(Math.abs(ice.x - wx) < ice.width / 2 && Math.abs(ice.y - wy) < 10));
+    objs.vines = objs.vines.filter((v) => Math.hypot(v.pivotX - wx, v.pivotY - wy) > 18 && Math.hypot(v.x - wx, v.y - wy) > 18);
+    objs.quicksands = objs.quicksands.filter((qs) => !(Math.abs(qs.x - wx) < qs.width / 2 && wy >= qs.y - 8 && wy <= qs.y + 48));
+    objs.neonPlatforms = objs.neonPlatforms.filter((np) => !(Math.abs(np.x - wx) < np.width / 2 + 4 && Math.abs(np.y + 4 - wy) < 12));
+    objs.gravityZones = objs.gravityZones.filter((gz) => Math.abs(gz.x - wx) > 12);
 
     const inBox = (b: { x: number; y: number; w: number; h: number } | null) =>
       b !== null && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;
@@ -1905,6 +1970,32 @@ export class LevelEditor {
         break;
       case 'foundry_stack':
         atlas.draw(ctx, 'spr_foundry_stack', 0, cx, floorY);
+        break;
+      case 'zone_prop':
+        drawZoneScenery(ctx, this.currentZoneProp(), cx, floorY, tick);
+        break;
+      case 'ice_sheet':
+        drawIceSheet(ctx, cx - 80, floorY, 160, tick);
+        break;
+      case 'vine': {
+        const ang = Math.sin(tick * 0.035) * 0.85;
+        drawVine(ctx, cx, gy, cx + Math.sin(ang) * 96, gy + Math.cos(ang) * 96, tick);
+        break;
+      }
+      case 'quicksand':
+        drawQuicksand(ctx, cx - 64, gy, 128, 48, tick);
+        break;
+      case 'neon_platform':
+        drawNeonPlatform(ctx, cx - 32, gy, 64, 'on', tick, 'pink');
+        break;
+      case 'gravity_zone':
+        drawGravityZone(ctx, cx - 64, 128, tick);
+        break;
+      case 'laser_gate':
+        ctx.fillStyle = '#2a2e3a';
+        ctx.fillRect(cx - 8, floorY - 6, 16, 6);
+        ctx.fillStyle = 'rgba(255, 60, 60, 0.75)';
+        ctx.fillRect(cx - 2, floorY - 96, 4, 90);
         break;
       case 'speed_tube':
         ctx.fillStyle = 'rgba(56, 232, 255, 0.35)';
@@ -2012,8 +2103,10 @@ export class LevelEditor {
       case 'boss_giganorbi':
       case 'boss_poseidon':
       case 'boss_inferno':
-      case 'boss_vulcan': {
-        const kind = BOSS_TOOL_KIND[this.tool]!;
+      case 'boss_vulcan':
+      default: {
+        const kind = BOSS_TOOL_KIND[this.tool];
+        if (!kind) break;
         const worldCx = check.tx * TILE_SIZE + 8;
         const maxMin = Math.max(0, this.level.terrain.pixelWidth - SCREEN_WIDTH);
         const arenaMinX = Math.max(0, Math.min(maxMin, Math.round(worldCx - SCREEN_WIDTH / 2)));
@@ -2047,7 +2140,9 @@ export class LevelEditor {
   }
 
   private drawBossSprite(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas, kind: BossKind, sx: number, sy: number): void {
-    if (kind === 'giganorbi') {
+    if (isZoneBossKind(kind)) {
+      drawZoneBossPreview(ctx, atlas, kind, sx, sy, 0);
+    } else if (kind === 'giganorbi') {
       atlas.draw(ctx, 'spr_giganorbi', 0, sx, sy);
     } else if (kind === 'eggmobile_flame') {
       // Same heat-tinted hull the game uses for EGGMOBILE INFERNO

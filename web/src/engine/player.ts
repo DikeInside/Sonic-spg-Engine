@@ -131,6 +131,13 @@ export class Player {
 
   // Tails Co-op Flight Carry (Sonic & Tails duo)
   carriedByTails = false;
+  /** Zone gimmicks set these every frame (objects.ts): slippery ice, quicksand drag, low gravity. */
+  iceTimer = 0;
+  quicksandTimer = 0;
+  gravityScale = 1;
+  /** Hanging from a jungle vine: the vine drives the position; jump lets go with its swing speed. */
+  vineHold: { vx: number; vy: number } | null = null;
+  vineCooldown = 0;
   /** Set on the CPU sidekick when it lands in a hazard it cannot climb out of (e.g. lava): fly back to the leader. */
   rescueRequested = false;
 
@@ -183,6 +190,11 @@ export class Player {
     this.mode = CollisionMode.FLOOR;
     this.layer = 0;
     this.setStandingHitbox(false);
+    this.vineHold = null;
+    this.vineCooldown = 0;
+    this.iceTimer = 0;
+    this.quicksandTimer = 0;
+    this.gravityScale = 1;
     this.grounded = false;
     this.standingOnObject = false;
     this.rolling = false;
@@ -438,6 +450,36 @@ export class Player {
     this.setStandingHitbox(false);
   }
 
+  /** Jungle vine: grab the handle (the vine moves the hero until he jumps off). */
+  attachToVine(vx: number, vy: number): void {
+    this.attachToTailsCarry();
+    this.carriedByTails = false;
+    this.vineHold = { vx, vy };
+    this.xsp = 0;
+    this.ysp = 0;
+    this.gsp = 0;
+    this.hurt = false;
+    this.flying = false;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.climbing = false;
+  }
+
+  /** Lets go of the vine with its swing momentum plus a jump. */
+  releaseVine(): void {
+    const v = this.vineHold;
+    if (!v) return;
+    this.vineHold = null;
+    this.vineCooldown = 24;
+    this.xsp = v.vx * 1.4;
+    this.ysp = Math.min(-5.2, v.vy * 1.2 - 4.6);
+    this.grounded = false;
+    this.jumping = true;
+    this.rolling = true;
+    this.setRollingHitbox(true);
+    this.events.push('jump');
+  }
+
   /** Called by TailsSidekick when Sonic drops off or lands from Carry */
   releaseFromTailsCarry(jumpOff = false): void {
     this.carriedByTails = false;
@@ -470,6 +512,9 @@ export class Player {
       this.glideSliding = true;
       this.gsp = this.xsp;
       this.events.push('slide');
+    } else if (wasAirborne) {
+      // Landing on a flat object top: the ground speed is the air speed (not the stale one from before the jump)
+      this.gsp = this.xsp;
     }
     if (this.hurt) {
       this.hurt = false;
@@ -532,6 +577,7 @@ export class Player {
     this.peelOutCharging = false;
     this.peelOutCharge = 0;
     this.carriedByTails = false;
+    this.vineHold = null;
     this.springing = false;
     this.flying = false;
     this.gliding = false;
@@ -556,6 +602,8 @@ export class Player {
     if (this.dead || this.isSuper || this.invulnTimer > 0 || this.invincibilityTimer > 0 || this.hurt) return false;
 
     this.hurt = true;
+    this.vineHold = null;
+    this.vineCooldown = 30;
     this.grounded = false;
     this.standingOnObject = false;
     this.rolling = false;
@@ -659,9 +707,24 @@ export class Player {
     if (this.bubbleBounceTimer > 0) this.bubbleBounceTimer--;
     if (this.cameraLagTimer > 0) this.cameraLagTimer--;
     if (this.tubeTimer > 0) this.tubeTimer--;
+    if (this.iceTimer > 0) this.iceTimer--;
+    if (this.quicksandTimer > 0) this.quicksandTimer--;
+    if (this.vineCooldown > 0) this.vineCooldown--;
     this.pushing = false;
 
     const prevX = this.x;
+
+    if (this.vineHold) {
+      if (input.jumpPressed) {
+        this.releaseVine();
+      } else {
+        if (input.left) this.facing = -1;
+        else if (input.right) this.facing = 1;
+        this.visualAngle = 0;
+        this.idleTimer = 0;
+      }
+      return;
+    }
 
     if (this.carriedByTails) {
       // Position and velocities are driven by TailsSidekick while carrying Sonic!
@@ -810,9 +873,13 @@ export class Player {
   private stepGrounded(input: InputState, terrain: TerrainMap): void {
     const hasShoes = this.speedShoesTimer > 0;
     const waterMul = this.underwater ? 0.5 : 1.0;
-    const acc = (this.isSuper ? PHYS.ACC_SUPER : hasShoes ? PHYS.ACC_SHOES : PHYS.ACC) * waterMul;
-    const frc = (hasShoes ? PHYS.FRC_SHOES : PHYS.FRC) * waterMul;
-    const top = (this.isSuper ? PHYS.TOP_SUPER : hasShoes ? PHYS.TOP_SHOES : PHYS.TOP) * waterMul;
+    const onIce = this.iceTimer > 0;
+    const inSand = this.quicksandTimer > 0;
+    const acc = (this.isSuper ? PHYS.ACC_SUPER : hasShoes ? PHYS.ACC_SHOES : PHYS.ACC) * waterMul * (onIce ? 0.5 : 1);
+    const frc = (hasShoes ? PHYS.FRC_SHOES : PHYS.FRC) * waterMul * (onIce ? 0.12 : 1);
+    const dec = PHYS.DEC * (onIce ? 0.25 : 1);
+    const topBase = (this.isSuper ? PHYS.TOP_SUPER : hasShoes ? PHYS.TOP_SHOES : PHYS.TOP) * waterMul;
+    const top = inSand ? Math.min(topBase, 2.4) : topBase;
 
     this.skidding = false;
     this.springing = false;
@@ -965,7 +1032,7 @@ export class Player {
     // 4. Jump check (Knuckles uses 6.0, Sonic/Tails 6.5, Super Sonic 8.0, Underwater 3.5 / 3.0!)
     if (input.jumpPressed && !this.crouching && !this.peelOutCharging && this.tubeTimer === 0) {
       if (this.hasCeilingClearance(terrain)) {
-        const jmp = this.underwater
+        const jmp0 = this.underwater
           ? this.character === 'knuckles'
             ? PHYS.UNDERWATER_JMP_KNUCKLES
             : PHYS.UNDERWATER_JMP
@@ -974,6 +1041,7 @@ export class Player {
             : this.character === 'knuckles'
               ? 6.0
               : PHYS.JMP;
+        const jmp = (this.quicksandTimer > 0 ? 0.82 : 1) * jmp0;
         this.xsp = this.gsp * cosA - jmp * sinA;
         this.ysp = this.gsp * -sinA - jmp * cosA;
         this.grounded = false;
@@ -1006,7 +1074,7 @@ export class Player {
       } else {
         if (input.left) {
           if (this.gsp > 0) {
-            this.gsp -= PHYS.DEC;
+            this.gsp -= dec;
             if (this.gsp >= 4.0) {
               this.skidding = true;
               this.events.push('skid');
@@ -1019,7 +1087,7 @@ export class Player {
           this.facing = -1;
         } else if (input.right) {
           if (this.gsp < 0) {
-            this.gsp += PHYS.DEC;
+            this.gsp += dec;
             if (this.gsp <= -4.0) {
               this.skidding = true;
               this.events.push('skid');
@@ -1398,7 +1466,7 @@ export class Player {
       this.ysp += this.flyTired ? 0.09375 : this.ysp < 0 ? 0.046875 : 0.055;
       if (this.ysp > 2.0) this.ysp = 2.0;
     } else if (!this.gliding) {
-      const grv = this.underwater ? PHYS.UNDERWATER_GRV : this.hurt ? PHYS.HURT_GRV : PHYS.GRV;
+      const grv = (this.underwater ? PHYS.UNDERWATER_GRV : this.hurt ? PHYS.HURT_GRV : PHYS.GRV) * this.gravityScale;
       this.ysp += grv;
       if (this.ysp > PHYS.MAX_SPEED) this.ysp = PHYS.MAX_SPEED;
     }

@@ -11,6 +11,16 @@ export type MusicTrack =
   | 'ruins'
   | 'ruins2'
   | 'foundry'
+  | 'glacier'
+  | 'glacier2'
+  | 'jungle'
+  | 'jungle2'
+  | 'desert'
+  | 'desert2'
+  | 'neon'
+  | 'neon2'
+  | 'fortress'
+  | 'fortress2'
   | 'boss'
   | 'special'
   | 'bonus'
@@ -101,6 +111,16 @@ export class SoundManager {
     ruins: '/orbinaut_audio/snd_bgm_tsz.ogg',
     ruins2: '/music/marble_ruins_fm.wav',
     foundry: '/music/magma_foundry.ogg',
+    glacier: '/music/sky_sanctuary.ogg',
+    glacier2: '/music/hydro_cavern.ogg',
+    jungle: '/music/green_coast.ogg',
+    jungle2: '/music/marble_ruins.ogg',
+    desert: '/orbinaut_audio/snd_bgm_high_speed.ogg',
+    desert2: '/music/mania_title.ogg',
+    neon: '/music/neon_metro.ogg',
+    neon2: '/music/casino_carnival.ogg',
+    fortress: '/music/industrial_light.ogg',
+    fortress2: '/music/cyber_fortress.ogg',
     boss: '/orbinaut_audio/snd_bgm_boss.ogg',
     special: '/orbinaut_audio/snd_bgm_special_stage.ogg',
     bonus: '/orbinaut_audio/snd_bgm_bonus_stage.ogg',

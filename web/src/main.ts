@@ -15,7 +15,10 @@ import {
   LevelSelectRow,
   buildStage,
   moveSpawnToBoss,
+  musicForBiome,
   nextCampaignStep,
+  nextZonePick,
+  otherActPick,
 } from './game/stages';
 import {
   cloneLevelData,
@@ -36,8 +39,8 @@ import {
   PixelRenderer,
   SelectScreenState,
   StageRecord,
-  ZONE_PICK_ORDER,
   heroChoiceToChar,
+  fitLevelSelectScroll,
   levelSelectRowY,
 } from './gfx/renderer';
 
@@ -57,14 +60,7 @@ interface SavedSettings {
   emeralds: number;
 }
 
-interface SavedRecords {
-  act1?: StageRecord;
-  act2?: StageRecord;
-  ruins?: StageRecord;
-  ruins2?: StageRecord;
-  foundry?: StageRecord;
-  foundry2?: StageRecord;
-}
+type SavedRecords = Partial<Record<BuiltInStageId, StageRecord>>;
 
 function loadSettings(): SavedSettings {
   try {
@@ -197,6 +193,7 @@ const levelSelectState: LevelSelectState = {
   superTest: false,
   emeralds: settings.emeralds,
   records,
+  scroll: 0,
 };
 let levelSelectReturn: 'title' | 'select' = 'select';
 /** Super Sonic test picked in the Level Select: 7 emeralds + 50 rings for this run only (never saved). */
@@ -242,9 +239,7 @@ let customSourceTemplate: LevelData | null = null;
 let returnToEditorAfterTest = false;
 
 function stageTrackFor(lvl: LevelData): MusicTrack {
-  if (lvl.biome === 'ruins') return lvl.actNumber === 2 ? 'ruins2' : 'ruins';
-  if (lvl.biome === 'foundry') return 'foundry';
-  return lvl.theme === 'sunset' || lvl.actNumber === 2 ? 'stage2' : 'stage';
+  return musicForBiome(lvl.biome, lvl.actNumber, lvl.theme);
 }
 
 let level: LevelData = buildStage('act1');
@@ -436,6 +431,7 @@ function respawnPlayer(fullReset = false): void {
   gameState.rings = superTestRun ? 50 : 0;
   pauseState.active = false;
   level.objects.resetLavaRise();
+  level.objects.resetZoneGimmicks();
   if (level.objects.boss && level.objects.boss.state !== 'defeated') {
     level.objects.boss.state = 'sleeping';
     level.objects.boss.hp = level.objects.boss.maxHp;
@@ -524,7 +520,10 @@ canvas.addEventListener('click', (e) => {
     const cx = ((e.clientX - rect.left) / rect.width) * SCREEN_WIDTH;
     const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
     if (cx < 10 || cx > 268) return;
-    const rowIdx = LEVEL_SELECT_ROWS.findIndex((_, i) => cy >= levelSelectRowY(i) - 10 && cy <= levelSelectRowY(i) + 4);
+    const rowIdx = LEVEL_SELECT_ROWS.findIndex((_, i) => {
+      const ry = levelSelectRowY(i, levelSelectState.scroll);
+      return ry !== null && cy >= ry - 10 && cy <= ry + 4;
+    });
     if (rowIdx < 0) return;
     if (rowIdx === levelSelectState.index) {
       confirmLevelSelectRow();
@@ -545,8 +544,7 @@ canvas.addEventListener('click', (e) => {
 });
 
 function cycleZonePick(): void {
-  const i = ZONE_PICK_ORDER.indexOf(selectState.zonePick);
-  selectState.zonePick = ZONE_PICK_ORDER[(i + 1) % ZONE_PICK_ORDER.length];
+  selectState.zonePick = nextZonePick(selectState.zonePick);
   audio.play('menu_move');
 }
 
@@ -634,7 +632,11 @@ function stepSelect(): void {
 
   if (inp.upPressed || inp.downPressed) {
     const dir: 1 | -1 = inp.downPressed ? 1 : -1;
-    if (selectState.selectedSlot <= 2) {
+    if (selectState.selectedSlot === 2) {
+      // Zone card: Up/Down picks Act 1 or Act 2 of the shown zone
+      selectState.zonePick = otherActPick(selectState.zonePick);
+      audio.play('menu_move');
+    } else if (selectState.selectedSlot < 2) {
       cycleHero(dir);
     } else if (selectState.selectedSlot === 3 && selectState.hasCustomLevel) {
       selectState.customSubMode = selectState.customSubMode === 'editor' ? 'play' : 'editor';
@@ -742,6 +744,7 @@ function stepLevelSelect(): void {
     levelSelectState.index = (levelSelectState.index + 1) % n;
     audio.play('menu_move');
   }
+  levelSelectState.scroll = fitLevelSelectScroll(levelSelectState.index, levelSelectState.scroll);
   const row = LEVEL_SELECT_ROWS[levelSelectState.index];
   if (inp.leftPressed) changeLevelSelectRow(row, -1);
   else if (inp.rightPressed) changeLevelSelectRow(row, 1);
