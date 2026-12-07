@@ -46,6 +46,7 @@ import {
 } from './zoneObjectsArt';
 import { ZONE_BIOMES, ZoneBiome } from './zoneArt';
 import { drawZoneBackdrop, drawZoneThumb } from './zoneBackdrop';
+import { TitlePortraitBank } from './titlePortraits';
 
 const isZoneBiome = (b: BiomeId | undefined): b is ZoneBiome => (ZONE_BIOMES as readonly string[]).includes(b ?? '');
 import { SpriteAtlas } from './pixelAtlas';
@@ -186,6 +187,7 @@ export class PixelRenderer {
   private tileCache = new Map<string, HTMLCanvasElement>();
   /** Raw RGBA pixels of each biome's 128x128 ground texture, read once when the texture is ready. */
   private texPixels = new Map<string, Uint8ClampedArray>();
+  private titlePortraits = new TitlePortraitBank();
 
   constructor(private atlas: SpriteAtlas) {}
 
@@ -412,23 +414,30 @@ export class PixelRenderer {
     // 1. Authentic 16-bit Pixel-Art Winged Golden Emblem (spr_title_emblem)!
     this.atlas.draw(ctx, 'spr_title_emblem', 0, cx, ey);
 
-    // 2. Hero(es) posed right inside the golden ring above the crimson banner!
-    const heroY = ey - 10;
-    if (heroChoice === 'sonic_tails') {
-      // Classic Sonic 2 / Sonic 3 Duo Pose!
-      this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx - 18, heroY + 6);
-      this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx - 18, heroY + 6);
-      const sSpr = tick % 200 > 95 ? 'spr_sonic_wait' : 'spr_sonic_idle';
-      this.atlas.draw(ctx, sSpr, sSpr === 'spr_sonic_wait' ? Math.floor(tick / 6) % 12 : 0, cx + 12, heroY + 2);
-    } else if (heroChoice === 'tails') {
-      this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx, heroY + 5);
-      this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx, heroY + 5);
-    } else if (heroChoice === 'knuckles') {
-      const kSpr = tick % 200 > 95 ? 'spr_knuckles_wait' : 'spr_knuckles_idle';
-      this.atlas.draw(ctx, kSpr, kSpr === 'spr_knuckles_wait' ? Math.floor(tick / 5) % 40 : 0, cx, heroY + 1);
-    } else {
-      const sSpr = tick % 200 > 95 ? 'spr_sonic_wait' : 'spr_sonic_idle';
-      this.atlas.draw(ctx, sSpr, sSpr === 'spr_sonic_wait' ? Math.floor(tick / 6) % 12 : 0, cx, heroY + 2);
+    // 2. Iconic Mega Drive LARGE Hero Bust rising out of the golden ring!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, SCREEN_WIDTH, Math.round(ey + 25));
+    ctx.clip();
+    this.titlePortraits.draw(ctx, heroChoice, cx, ey - 20, tick);
+    ctx.restore();
+
+    // Redraw lower crimson ribbon & lower ring rim OVER the bust base so the hero emerges from INSIDE the ring!
+    const emblem = this.atlas.get('spr_title_emblem');
+    if (emblem) {
+      const ribbonSrcY = Math.round(emblem.height * 0.6);
+      const ribbonH = emblem.height - ribbonSrcY;
+      ctx.drawImage(
+        emblem.img,
+        0,
+        ribbonSrcY,
+        emblem.width,
+        ribbonH,
+        Math.round(cx - emblem.xorigin),
+        Math.round(ey - emblem.yorigin + ribbonSrcY),
+        emblem.width,
+        ribbonH
+      );
     }
 
     // 3. Crisp Genesis Pixel-Art Lettering inside the crimson arched ribbon!
@@ -467,6 +476,7 @@ export class PixelRenderer {
     ctx.strokeStyle = '#3870d8';
     ctx.lineWidth = 1;
     ctx.strokeRect(cx - 144, 207, 288, 14);
+    ctx.textAlign = 'center';
     ctx.font = 'bold 8px "Courier New", monospace';
     ctx.fillStyle = '#ffffff';
     ctx.fillText('◄ ► EROE  •  ENTER  •  L LEVEL SELECT  •  F2 EDITOR', cx, 217);
@@ -529,18 +539,26 @@ export class PixelRenderer {
     const startX = Math.floor((SCREEN_WIDTH - (cardW * 5 + gap * 4)) / 2);
     const cardY = 42;
 
+    const pickInfo = stageInfo(state.zonePick);
     const slots = [
-      { title: 'ACT 1', sub: 'EMERALD', accent: '#2088ff', record: state.records.act1, isStage: true },
-      { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820', record: state.records.act2, isStage: true },
-      { ...stageInfo(state.zonePick).card, record: state.records[state.zonePick], isStage: true },
+      { title: 'CAMPAIGN', sub: 'ZONE 1-8', accent: '#2088ff', record: state.records.act1, isStage: true, isAllStages: false },
+      { title: 'ALL STAGES', sub: '8 ZONE / 16', accent: '#f06820', record: undefined, isStage: false, isAllStages: true },
+      {
+        ...pickInfo.card,
+        sub: `Z${pickInfo.zoneNumber} ACT ${pickInfo.act}`,
+        record: state.records[state.zonePick],
+        isStage: true,
+        isAllStages: false,
+      },
       {
         title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
         sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
         accent: '#28c870',
         record: undefined,
         isStage: state.customSubMode === 'play' && state.hasCustomLevel,
+        isAllStages: false,
       },
-      { title: 'OPTIONS', sub: 'CRT/MANIA', accent: '#c048f0', record: undefined, isStage: false },
+      { title: 'OPTIONS', sub: 'CRT/MANIA', accent: '#c048f0', record: undefined, isStage: false, isAllStages: false },
     ];
 
     const heroLabel =
@@ -595,22 +613,61 @@ export class PixelRenderer {
         ctx.fillStyle = '#984810';
         ctx.fillRect(winX, winY + 38, winW, 16);
       } else if (i === 1) {
-        ctx.fillStyle = '#a02850';
-        ctx.fillRect(winX, winY, winW, 14);
-        ctx.fillStyle = '#f07828';
-        ctx.fillRect(winX, winY + 14, winW, 16);
-        ctx.fillStyle = '#ffe068';
-        ctx.beginPath();
-        ctx.arc(cx, winY + 26, 8, Math.PI, 0);
-        ctx.fill();
-        ctx.fillStyle = '#289020';
-        ctx.fillRect(winX, winY + 30, winW, 8);
-        ctx.fillStyle = '#1878b8';
-        ctx.fillRect(winX, winY + 38, winW, 16);
+        // 4-Biome pixel mosaic preview for direct ALL STAGES Level Select access!
+        const halfW = Math.floor(winW / 2);
+        const halfH = Math.floor(winH / 2);
+        // Top-left: Emerald Coast
+        ctx.fillStyle = '#0058f0';
+        ctx.fillRect(winX, winY, halfW, halfH);
+        ctx.fillStyle = '#20a820';
+        ctx.fillRect(winX, winY + halfH - 8, halfW, 4);
+        ctx.fillStyle = '#984810';
+        ctx.fillRect(winX, winY + halfH - 4, halfW, 4);
+        // Top-right: Frost Glacier
+        ctx.fillStyle = '#1850a0';
+        ctx.fillRect(winX + halfW, winY, winW - halfW, halfH);
+        ctx.fillStyle = '#88e8ff';
+        ctx.fillRect(winX + halfW, winY + halfH - 7, winW - halfW, 7);
+        // Bottom-left: Volcano Foundry
+        ctx.fillStyle = '#501014';
+        ctx.fillRect(winX, winY + halfH, halfW, winH - halfH);
+        ctx.fillStyle = '#ff6814';
+        ctx.fillRect(winX, winY + winH - 8, halfW, 8);
+        // Bottom-right: Neon Metropolis
+        ctx.fillStyle = '#140834';
+        ctx.fillRect(winX + halfW, winY + halfH, winW - halfW, winH - halfH);
+        ctx.fillStyle = Math.floor(tick / 12) % 2 === 0 ? '#ff48d8' : '#38f0ff';
+        ctx.fillRect(winX + halfW + 4, winY + halfH + 8, winW - halfW - 8, 3);
+        ctx.fillStyle = '#302068';
+        ctx.fillRect(winX + halfW, winY + winH - 7, winW - halfW, 7);
+        // Crisp mosaic divider cross
+        ctx.fillStyle = '#ffd820';
+        ctx.fillRect(winX + halfW - 1, winY, 2, winH);
+        ctx.fillRect(winX, winY + halfH - 1, winW, 2);
       } else if (i === 2) {
-        // Zone card preview: Hydro Ruins, Volcano Foundry or one of the procedural Zones 4-8
+        // Quick Stage Pick preview: supports ALL 16 stages across all 8 Zones!
         const pick = stageInfo(state.zonePick);
-        if (isZoneBiome(pick.biome)) {
+        if (state.zonePick === 'act1') {
+          ctx.fillStyle = '#0048e8';
+          ctx.fillRect(winX, winY, winW, 30);
+          ctx.fillStyle = '#20a820';
+          ctx.fillRect(winX, winY + 30, winW, 8);
+          ctx.fillStyle = '#984810';
+          ctx.fillRect(winX, winY + 38, winW, 16);
+        } else if (state.zonePick === 'act2') {
+          ctx.fillStyle = '#a02850';
+          ctx.fillRect(winX, winY, winW, 14);
+          ctx.fillStyle = '#f07828';
+          ctx.fillRect(winX, winY + 14, winW, 16);
+          ctx.fillStyle = '#ffe068';
+          ctx.beginPath();
+          ctx.arc(cx, winY + 26, 8, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#289020';
+          ctx.fillRect(winX, winY + 30, winW, 8);
+          ctx.fillStyle = '#1878b8';
+          ctx.fillRect(winX, winY + 38, winW, 16);
+        } else if (isZoneBiome(pick.biome)) {
           drawZoneThumb(ctx, pick.biome, pick.act, winX, winY, winW, winH, tick);
         } else if (state.zonePick === 'foundry') {
           const sky = ctx.createLinearGradient(0, winY, 0, winY + 30);
@@ -729,7 +786,7 @@ export class PixelRenderer {
         }
       }
 
-      if (sl.isStage) {
+      if (sl.isStage || sl.isAllStages) {
         const iconY = y + 100;
         const spinF = active ? Math.floor(tick / 8) % 3 : 0;
         if (state.heroChoice === 'sonic_tails') {
@@ -754,11 +811,16 @@ export class PixelRenderer {
         if (active) {
           ctx.fillStyle = '#68e8ff';
           ctx.font = 'bold 7px "Courier New", monospace';
-          ctx.fillText(i === 2 ? 'TAB ZONA ▲▼ ACT' : '▲▼ EROE', cx, y + 116);
+          ctx.fillText(i === 2 ? '▲▼ ACT  TAB ZONA' : '▲▼ EROE', cx, y + 116);
         }
 
         ctx.font = 'bold 7px "Courier New", monospace';
-        if (sl.record) {
+        if (sl.isAllStages) {
+          ctx.fillStyle = '#ffd820';
+          ctx.fillText('TUTTI I 16', cx, y + 131);
+          ctx.fillStyle = '#90f8a0';
+          ctx.fillText('BOSS + SUPER', cx, y + 142);
+        } else if (sl.record) {
           const secs = Math.floor(sl.record.bestTimeFrames / 60);
           const mm = Math.floor(secs / 60);
           const ss = (secs % 60).toString().padStart(2, '0');
@@ -809,7 +871,7 @@ export class PixelRenderer {
     ctx.fillStyle = '#ffd820';
     ctx.fillText(abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 17);
     ctx.fillStyle = '#a8c8f8';
-    ctx.fillText('◄ ► SLOT  ▲ ▼ EROE  TAB ZONA  L LIVELLI  ENTER START  ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
+    ctx.fillText('◄ ► SLOT  ▲ ▼ EROE/STAGE  TAB ZONA  ENTER AVVIA  ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
     ctx.textAlign = 'left';
   }
 
@@ -2775,11 +2837,14 @@ export class PixelRenderer {
           const elapsed = 24 - (e.aiTimer ?? 0);
           nFrame = elapsed < 8 ? 0 : elapsed < 16 ? 1 : 2;
         }
+        // Use sleek Blue Newtron sprites in cool/tech biomes (ice, ruins, neon, fortress) & Green in organic zones!
+        const useBlue = biome === 'ice' || biome === 'ruins' || biome === 'neon' || biome === 'fortress';
+        const newtronSpr = useBlue ? 'spr_newtron_fire_blue' : 'spr_newtron_fire_green';
         ctx.save();
         if (e.aiState !== 'fire' && e.aiState !== 'hover') {
           ctx.globalAlpha = 0.65;
         }
-        this.atlas.draw(ctx, 'spr_newtron_fire_green', nFrame, sx, sy, nFlip);
+        this.atlas.draw(ctx, newtronSpr, nFrame, sx, sy, nFlip);
         ctx.restore();
       } else if (e.kind === 'sol') {
         const sFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
@@ -3591,10 +3656,14 @@ export class PixelRenderer {
     character: CharacterId,
     tick: number
   ): void {
-    const slide = Math.min(1, tally.timer / 28);
+    // Classic Mega Drive celebration pause (~1.6s) so signpost/capsule & victory pose shine before the overlay slides in!
+    const ACT_CLEAR_INTRO_DELAY = 95;
+    if (tally.timer < ACT_CLEAR_INTRO_DELAY) return;
+    const overlayT = tally.timer - ACT_CLEAR_INTRO_DELAY;
+    const slide = Math.min(1, overlayT / 26);
     const cx = Math.floor(SCREEN_WIDTH / 2);
 
-    ctx.fillStyle = 'rgba(0, 8, 28, 0.65)';
+    ctx.fillStyle = `rgba(0, 8, 28, ${(0.68 * slide).toFixed(2)})`;
     ctx.fillRect(0, 44, SCREEN_WIDTH, 152);
     ctx.fillStyle = actNumber === 2 ? '#1850c8' : '#d81020';
     ctx.fillRect(0, 44, SCREEN_WIDTH, 3);
@@ -3611,6 +3680,8 @@ export class PixelRenderer {
     const leftBadgeX = 114;
     const rightValX = 310;
 
+    ctx.save();
+    ctx.globalAlpha = slide;
     this.atlas.draw(ctx, 'spr_gui_results_time', 0, leftBadgeX + 41, 122);
     this.drawGenesisDigits(ctx, tally.timeBonus.toString(), rightValX, 122);
 
@@ -3619,16 +3690,13 @@ export class PixelRenderer {
 
     this.atlas.draw(ctx, 'spr_gui_results_score', 0, leftBadgeX + 21, 166);
     this.drawGenesisDigits(ctx, tally.totalAdded.toString(), rightValX, 166);
+    ctx.restore();
 
     if (tally.done && Math.floor(tick / 24) % 2 === 0) {
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.textAlign = 'center';
       const prompt = actNumber === 1 ? 'PRESS ENTER TO CONTINUE!' : 'ZONE CLEAR! PRESS ENTER!';
-      ctx.fillStyle = '#000000';
-      ctx.fillText(prompt, cx + 1, 189);
-      ctx.fillStyle = '#ffd820';
-      ctx.fillText(prompt, cx, 188);
-      ctx.textAlign = 'left';
+      this.atlas.drawSmallText(ctx, prompt, cx, 181, '#ffd820', 'center');
+    } else if (!tally.done && overlayT >= 26) {
+      this.atlas.drawSmallText(ctx, 'JUMP / ENTER: FAST FINISH', cx, 181, '#88d8ff', 'center');
     }
   }
 
@@ -3728,39 +3796,36 @@ export class PixelRenderer {
       27,
       isGoodEnding ? 0.92 : 0.78
     );
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillStyle = isGoodEnding ? '#ffe848' : '#88e8ff';
-    ctx.fillText(
+    this.atlas.drawSmallText(
+      ctx,
       isGoodEnding ? 'ALL 7 CHAOS EMERALDS MASTERED!' : 'ORBITAL FORTRESS SHUT DOWN! ALL 8 ZONES SAVED!',
       cx,
-      46
+      41,
+      isGoodEnding ? '#ffe848' : '#88e8ff',
+      'center'
     );
 
     // Bottom Score & Emeralds Summary Card
     ctx.fillStyle = 'rgba(4, 12, 40, 0.88)';
-    ctx.fillRect(62, 168, SCREEN_WIDTH - 124, 58);
+    ctx.fillRect(32, 168, SCREEN_WIDTH - 64, 58);
     ctx.strokeStyle = '#ffd820';
     ctx.lineWidth = 2;
-    ctx.strokeRect(62, 168, SCREEN_WIDTH - 124, 58);
+    ctx.strokeRect(32, 168, SCREEN_WIDTH - 64, 58);
 
-    ctx.font = 'bold 10px "Courier New", monospace';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(`FINAL SCORE: ${score}`, cx, 185);
-    ctx.fillStyle = isGoodEnding ? '#ffe848' : '#90e0ff';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillText(
+    this.atlas.drawSmallText(ctx, `FINAL SCORE: ${score}`, cx, 177, '#ffffff', 'center');
+    this.atlas.drawSmallText(
+      ctx,
       isGoodEnding
         ? 'THANK YOU FOR PLAYING SONIC SPG ENGINE!'
-        : `CHAOS EMERALDS: ${emeralds} / 7  —  COLLECT ALL 7 FOR TRUE ENDING!`,
+        : `EMERALDS: ${emeralds}/7 - FIND ALL 7 FOR TRUE ENDING!`,
       cx,
-      200
+      194,
+      isGoodEnding ? '#ffe848' : '#90e0ff',
+      'center'
     );
     if (Math.floor(tick / 20) % 2 === 0) {
-      ctx.fillStyle = '#ffd820';
-      ctx.fillText('PRESS ENTER FOR DATA SELECT', cx, 217);
+      this.atlas.drawSmallText(ctx, 'PRESS ENTER FOR DATA SELECT', cx, 211, '#ffd820', 'center');
     }
-    ctx.textAlign = 'left';
   }
 
   private renderDebug(

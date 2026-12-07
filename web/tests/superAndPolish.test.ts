@@ -182,3 +182,152 @@ describe('Expanded Stage Scale & Structural Variety', () => {
     expect(signatures.size).toBe(10);
   });
 });
+
+describe('Round 3 Game Feel: Coyote Time, Jump Buffer, Knuckles Ledge & Dynamic Boss Arenas', () => {
+  it('grants Coyote Time when running off a ledge so a jump 3 frames late still fires a full ground jump', () => {
+    const t = new TerrainMap(80, 40);
+    // Floor from tx 0..20, then a clean drop-off
+    for (let tx = 0; tx <= 20; tx++) {
+      t.setTile(tx, 26, TILE.GRASS_FLAT, 'solid');
+      for (let ty = 27; ty < 40; ty++) t.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
+    }
+    const p = new Player(19 * TILE_SIZE, 26 * TILE_SIZE - PHYS.STAND_HEIGHT_RADIUS, 'sonic');
+    p.grounded = true;
+    p.gsp = 5.0;
+
+    // Run until Sonic steps off the ledge
+    let offLedge = false;
+    for (let i = 0; i < 30; i++) {
+      p.step({ ...NO_INPUT, right: true }, t);
+      if (!p.grounded) {
+        offLedge = true;
+        break;
+      }
+    }
+    expect(offLedge).toBe(true);
+    expect(p.coyoteTimer).toBeGreaterThanOrEqual(2);
+
+    // Wait 2 more frames in mid-air (still within 4f coyote window), then press Jump!
+    p.step({ ...NO_INPUT, right: true }, t);
+    p.step({ ...NO_INPUT, right: true }, t);
+    expect(p.coyoteTimer).toBeGreaterThan(0);
+
+    p.step({ ...NO_INPUT, right: true, jumpPressed: true, jumpHeld: true }, t);
+    expect(p.jumping).toBe(true);
+    expect(p.ysp).toBeLessThan(-5);
+    expect(p.events).toContain('jump');
+    expect(p.coyoteTimer).toBe(0);
+  });
+
+  it('buffers a Jump press right before landing and auto-jumps crisply upon touchdown', () => {
+    const terrain = makeFlatTerrain();
+    const floorY = 26 * TILE_SIZE;
+    const p = new Player(200, floorY - PHYS.STAND_HEIGHT_RADIUS - 10, 'sonic');
+    p.grounded = false;
+    p.ysp = 3.5;
+
+    // Press Jump 3 frames before touching ground -> arms jump buffer
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, terrain);
+    expect(p.jumpBufferTimer).toBeGreaterThan(0);
+
+    let jumped = false;
+    for (let i = 0; i < 8; i++) {
+      p.step({ ...NO_INPUT, jumpHeld: true }, terrain);
+      if (p.events.includes('jump')) {
+        jumped = true;
+        break;
+      }
+    }
+    expect(jumped).toBe(true);
+    expect(p.jumping).toBe(true);
+    expect(p.ysp).toBeLessThan(-5);
+  });
+
+  it('plays Knuckles authentic climb_ledge pull-up animation when climbing over the top of a wall', () => {
+    const t = new TerrainMap(60, 40);
+    // Floor at ty 26, solid vertical wall at tx 20..30 from ty 16..26
+    for (let tx = 0; tx < 60; tx++) {
+      t.setTile(tx, 26, TILE.GRASS_FLAT, 'solid');
+      for (let ty = 27; ty < 40; ty++) t.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
+    }
+    for (let tx = 20; tx <= 30; tx++) {
+      for (let ty = 16; ty <= 26; ty++) {
+        t.setTile(tx, ty, ty === 16 ? TILE.GRASS_FLAT : TILE.DIRT_FULL, 'solid');
+      }
+    }
+    const k = new Player(20 * TILE_SIZE - PHYS.PUSH_RADIUS - 1, 18 * TILE_SIZE, 'knuckles');
+    k.grounded = false;
+    k.climbing = true;
+    k.climbDir = 1;
+    k.facing = 1;
+    const anim = new SonicAnimator();
+
+    // Climb upward until reaching the ledge top
+    let sawLedgeAnim = false;
+    for (let i = 0; i < 50; i++) {
+      k.step({ ...NO_INPUT, up: true }, t);
+      const a = anim.update(k, false);
+      if (k.climbLedgeTimer > 0 && a.sprite === 'spr_knuckles_climb_ledge') {
+        sawLedgeAnim = true;
+      }
+      if (sawLedgeAnim && k.grounded) break;
+    }
+    expect(sawLedgeAnim).toBe(true);
+    expect(k.grounded).toBe(true);
+    expect(k.climbLedgeTimer).toBe(0);
+    expect(k.x).toBeGreaterThanOrEqual(20 * TILE_SIZE);
+    expect(k.y).toBeLessThan(16 * TILE_SIZE);
+  });
+
+  it('populates biome-specific dynamic Boss Arena features in Zones 4-8', () => {
+    const glacier = buildCourseWithReport(ZONE_COURSES.glacier).level;
+    const bossG = glacier.objects.boss!;
+    expect(
+      glacier.objects.iceSheets.some((s) => Math.abs(s.x - bossG.homeX) < 120)
+    ).toBe(true);
+
+    const neon2 = buildCourseWithReport(ZONE_COURSES.neon2).level;
+    const bossN = neon2.objects.boss!;
+    expect(
+      neon2.objects.neonPlatforms.some((p) => Math.abs(p.x - bossN.homeX) < 200)
+    ).toBe(true);
+
+    const omega = buildCourseWithReport(ZONE_COURSES.fortress2).level;
+    const bossO = omega.objects.boss!;
+    const omegaGravZones = omega.objects.gravityZones.filter(
+      (g) => Math.abs(g.x - bossO.homeX) < 220
+    );
+    expect(omegaGravZones.length).toBeGreaterThanOrEqual(2);
+
+    // Act 2 Capsule clearance: right-side platforms must never overlap the Capsule at homeX + 150!
+    for (const id of ['glacier2', 'jungle2', 'desert2', 'neon2', 'fortress2'] as ZoneCourseId[]) {
+      const lvl = buildCourseWithReport(ZONE_COURSES[id]).level;
+      const cap = lvl.objects.capsule!;
+      expect(cap, `${id} has capsule`).toBeTruthy();
+      const capTx = Math.floor(cap.x / TILE_SIZE);
+      for (let tx = capTx - 2; tx <= capTx + 2; tx++) {
+        for (let ty = KIT_FLOOR - 6; ty < KIT_FLOOR; ty++) {
+          expect(lvl.terrain.solid[ty * lvl.terrain.width + tx], `${id} capsule clear at tx=${tx},ty=${ty}`).toBe(TILE.EMPTY);
+        }
+      }
+      for (const np of lvl.objects.neonPlatforms) {
+        expect(Math.abs(np.x - cap.x), `${id} neon platform clear of capsule`).toBeGreaterThanOrEqual(np.width / 2 + 24);
+      }
+    }
+  });
+
+  it('does NOT arm Jump Buffer when a mid-air ability (Insta-Shield / Drop Dash) consumes Jump while falling', () => {
+    const terrain = makeFlatTerrain();
+    const floorY = 26 * TILE_SIZE;
+    const p = new Player(200, floorY - PHYS.STAND_HEIGHT_RADIUS - 10, 'sonic');
+    p.grounded = false;
+    p.jumping = true;
+    p.shieldUsed = false;
+    p.ysp = 3.5;
+
+    // Pressing Jump while jumping triggers Insta-Shield + Drop Dash charge, NOT jumpBufferTimer!
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, terrain);
+    expect(p.events).toContain('insta_shield');
+    expect(p.jumpBufferTimer).toBe(0);
+  });
+});

@@ -39,6 +39,7 @@ const BASE_SPECS: Record<string, AnimSpec> = {
   glide_fall: { frames: 2, loopStart: 1, baseDuration: 6 },
   slide: { frames: 2, loopStart: 1, baseDuration: 6 },
   climb: { frames: 6, loopStart: 0, baseDuration: 6 },
+  climb_ledge: { frames: 3, loopStart: 2, baseDuration: 5 },
   // Sonic Mania Drop Dash & Super Sonic Transform / Flight
   dropdash: { frames: 16, loopStart: 0, baseDuration: 1 },
   transform: { frames: 13, loopStart: 10, baseDuration: 3 },
@@ -134,6 +135,7 @@ export class SonicAnimator {
     if (player.hurt) return 'hurt';
     if (player.breatheTimer > 0) return 'breathe';
     if (player.superFlying) return 'super_fly';
+    if (player.climbLedgeTimer > 0) return 'climb_ledge';
     if (player.climbing) return 'climb';
     if (player.flying) {
       if (player.carryingPartner) {

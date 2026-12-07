@@ -113,6 +113,29 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
       }
       break;
     case 'eggmobile_omega':
+      // Phase 2 Enraged Dreadnought: giant unfolded plasma wings & crimson reactor halo behind hull!
+      if (b.enraged && b.state !== 'dying') {
+        const pulse = (tick >> 2) % 2 === 0;
+        for (const s of [-1, 1] as const) {
+          // Giant swept mecha dreadnought wing extending +-64px!
+          for (let seg = 0; seg < 4; seg++) {
+            const wx = s < 0 ? bx - 30 - seg * 9 : bx + 20 + seg * 9;
+            const wy = by - 22 - seg * 4;
+            const wh = 26 - seg * 3;
+            px(ctx, '#080610', wx - 1, wy - 1, 12, wh + 2);
+            px(ctx, seg % 2 === 0 ? '#7c1824' : '#58101c', wx, wy, 10, wh);
+            px(ctx, '#d83838', wx, wy, 10, 3);
+            px(ctx, pulse ? '#ffe048' : '#ff5828', wx + 2, wy + wh - 6, 6, 4);
+          }
+        }
+        // Pulsing dorsal reactor ring
+        for (let k = 0; k < 10; k++) {
+          const a = tick * 0.14 + (k * Math.PI * 2) / 10;
+          const rx = bx + Math.cos(a) * 38;
+          const ry = by - 4 + Math.sin(a) * 28;
+          px(ctx, (k + (tick >> 1)) % 2 === 0 ? '#ff3828' : '#ffe860', rx - 1, ry - 1, 3, 3);
+        }
+      }
       if (active && (st === 'laser_aim' || st === 'laser')) {
         for (const ax of [b.aimX, b.aimX2]) {
           if (ax === undefined) continue;

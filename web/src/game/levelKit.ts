@@ -812,6 +812,45 @@ export class CourseBuilder {
     placeBoss(level, this.spec.boss, homeX, floorY);
     this.objects.scenery.push({ x: homeX - 186, y: floorY, kind: this.spec.props[0] });
     this.objects.scenery.push({ x: homeX + 186, y: floorY, kind: this.spec.props[1] });
+
+    // Dynamic biome-specific Boss Arena features (keeps groundTy === KIT_FLOOR & Act 2 Capsule at homeX+150 clear!)
+    const bossTx = this.report.bossTx;
+    const isAct2 = this.spec.act === 2;
+    const rightLedge0 = isAct2 ? bossTx + 2 : bossTx + 7;
+    const rightLedge1 = isAct2 ? bossTx + 5 : bossTx + 10;
+    if (this.spec.biome === 'ice') {
+      // Slippery frozen arena core + flanking snow ledges
+      this.objects.addIceSheet(homeX, floorY, 260);
+      this.ledge(bossTx - 10, bossTx - 7, KIT_FLOOR - 4);
+      this.ledge(rightLedge0, rightLedge1, KIT_FLOOR - 4);
+    } else if (this.spec.biome === 'jungle') {
+      // Elevated canopy tactical branches on both arena flanks
+      this.ledge(bossTx - 10, bossTx - 6, KIT_FLOOR - 4);
+      this.ledge(isAct2 ? bossTx + 2 : bossTx + 6, isAct2 ? bossTx + 5 : bossTx + 10, KIT_FLOOR - 4);
+    } else if (this.spec.biome === 'desert') {
+      // Twin carved sandstone sanctuary plinths for dodging ground eruptions & sandstorms
+      this.ledge(bossTx - 10, bossTx - 7, KIT_FLOOR - 4);
+      this.ledge(rightLedge0, rightLedge1, KIT_FLOOR - 4);
+    } else if (this.spec.biome === 'neon') {
+      // Alternating neon light platforms on the arena flanks (+ elevated bumpers for Pinball!)
+      this.objects.addNeonPlatform(homeX - 128, (KIT_FLOOR - 4) * T, 64, 180, 120, 0);
+      this.objects.addNeonPlatform(isAct2 ? homeX + 64 : homeX + 128, (KIT_FLOOR - 4) * T, 64, 180, 120, 90);
+      if (this.spec.boss === 'eggmobile_pinball') {
+        this.objects.addBumper(homeX - 154, floorY - 96);
+        this.objects.addBumper(homeX + 86, floorY - 96);
+      }
+    } else if (this.spec.biome === 'fortress') {
+      if (this.spec.boss === 'eggmobile_omega') {
+        // Final Boss Omega Arena: twin anti-gravity boost columns + elevated tactical decks (clear of Capsule!)
+        this.objects.addGravityZone(homeX - 132, 72, 0.56);
+        this.objects.addGravityZone(homeX + 68, 72, 0.56);
+        this.ledge(bossTx - 10, bossTx - 6, KIT_FLOOR - 5);
+        this.ledge(bossTx + 2, bossTx + 5, KIT_FLOOR - 5);
+      } else {
+        // Guardian Arena: central low-gravity field to reach aerial plasma volleys
+        this.objects.addGravityZone(homeX, 128, 0.55);
+      }
+    }
     return level;
   }
 }

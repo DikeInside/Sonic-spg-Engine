@@ -109,6 +109,15 @@ export class Player {
   climbing = false;
   climbDir: 1 | -1 = 1;
   climbMoving = false;
+  climbLedgeTimer = 0;
+  private climbLedgeStartX = 0;
+  private climbLedgeStartY = 0;
+  private climbLedgeTargetX = 0;
+  private climbLedgeTargetY = 0;
+
+  // Modern 2D platformer responsiveness (calibrated for Sonic SPG!)
+  coyoteTimer = 0;
+  jumpBufferTimer = 0;
 
   // Speed Shoes / Flame Dash afterimage ghost trail
   afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number }> = [];
@@ -227,6 +236,9 @@ export class Player {
     this.glideSliding = false;
     this.climbing = false;
     this.climbMoving = false;
+    this.climbLedgeTimer = 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
     this.afterimages = [];
     this.shieldUsed = false;
     this.instaShieldTimer = 0;
@@ -442,6 +454,7 @@ export class Player {
     this.setRollingHitbox(true);
     this.dropDashReady = false;
     this.dropDashCharge = 0;
+    this.jumpBufferTimer = 0;
     this.cameraLagTimer = 16;
     this.events.push('drop_dash');
   }
@@ -606,6 +619,9 @@ export class Player {
     this.glideFalling = false;
     this.glideSliding = false;
     this.climbing = false;
+    this.climbLedgeTimer = 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
     this.bubbleDropping = false;
     this.flameDashTimer = 0;
     this.instaShieldTimer = 0;
@@ -642,6 +658,9 @@ export class Player {
     this.glideFalling = false;
     this.glideSliding = false;
     this.climbing = false;
+    this.climbLedgeTimer = 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
     this.bubbleDropping = false;
     this.flameDashTimer = 0;
     this.instaShieldTimer = 0;
@@ -669,6 +688,9 @@ export class Player {
     this.glideFalling = false;
     this.glideSliding = false;
     this.climbing = false;
+    this.climbLedgeTimer = 0;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
     if (vy !== 0) {
       this.ysp = vy;
       this.grounded = false;
@@ -724,7 +746,32 @@ export class Player {
       return;
     }
 
+    // Knuckles authentic 3-frame ledge pull-up animation (spr_knuckles_climb_ledge!)
+    if (this.climbLedgeTimer > 0) {
+      this.climbLedgeTimer--;
+      const t = 1 - this.climbLedgeTimer / 15;
+      this.x = this.climbLedgeStartX + (this.climbLedgeTargetX - this.climbLedgeStartX) * t;
+      this.y = this.climbLedgeStartY + (this.climbLedgeTargetY - this.climbLedgeStartY) * Math.min(1, t * 1.15);
+      this.xsp = 0;
+      this.ysp = 0;
+      this.gsp = 0;
+      this.visualAngle = 0;
+      if (this.invulnTimer > 0) this.invulnTimer--;
+      if (this.invincibilityTimer > 0) this.invincibilityTimer--;
+      if (this.climbLedgeTimer === 0) {
+        this.x = this.climbLedgeTargetX;
+        this.y = this.climbLedgeTargetY;
+        this.grounded = true;
+        this.mode = CollisionMode.FLOOR;
+        this.angle = 0;
+        this.events.push('land');
+      }
+      return;
+    }
+
     if (this.controlLock > 0) this.controlLock--;
+    if (this.coyoteTimer > 0) this.coyoteTimer--;
+    if (this.jumpBufferTimer > 0) this.jumpBufferTimer--;
     if (this.invulnTimer > 0) this.invulnTimer--;
     if (this.invincibilityTimer > 0) this.invincibilityTimer--;
     if (this.speedShoesTimer > 0) this.speedShoesTimer--;
@@ -865,12 +912,20 @@ export class Player {
       );
       if (!topProbe.found || topProbe.distance > 8) {
         this.climbing = false;
-        this.x += this.climbDir * 14;
-        this.y -= 10;
-        this.grounded = true;
-        this.mode = CollisionMode.FLOOR;
-        this.angle = 0;
-        this.events.push('land');
+        this.climbLedgeStartX = this.x;
+        this.climbLedgeStartY = this.y;
+        const targetX = this.x + this.climbDir * (PHYS.PUSH_RADIUS + 6);
+        const probeY = this.y - this.heightRadius;
+        const ledgeFloor = terrain.castSensor(targetX, probeY, SensorDir.DOWN, this.layer, false);
+        const targetY = ledgeFloor.found
+          ? probeY + ledgeFloor.distance - this.heightRadius
+          : this.y - this.heightRadius - 4;
+        this.climbLedgeTargetX = targetX;
+        this.climbLedgeTargetY = targetY;
+        this.climbLedgeTimer = 15;
+        this.xsp = 0;
+        this.ysp = 0;
+        this.gsp = 0;
         return;
       }
     } else if (input.down) {
@@ -1063,9 +1118,12 @@ export class Player {
       this.lookTimer = 0;
     }
 
-    // 4. Jump check (Knuckles uses 6.0, Sonic/Tails 6.5, Super Sonic 8.0, Underwater 3.5 / 3.0!)
-    if (input.jumpPressed && !this.crouching && !this.peelOutCharging && this.tubeTimer === 0) {
+    // 4. Jump check (supports Jump Buffer on landing; Knuckles 6.0, Sonic/Tails 6.5, Super Sonic 8.0)
+    const wantJump = input.jumpPressed || this.jumpBufferTimer > 0;
+    if (wantJump && !this.crouching && !this.peelOutCharging && this.tubeTimer === 0) {
       if (this.hasCeilingClearance(terrain)) {
+        this.jumpBufferTimer = 0;
+        this.coyoteTimer = 0;
         const jmp0 = this.underwater
           ? this.character === 'knuckles'
             ? PHYS.UNDERWATER_JMP_KNUCKLES
@@ -1243,9 +1301,9 @@ export class Player {
   }
 
   private checkGroundWalls(terrain: TerrainMap, stepXsp: number): void {
-    // Only check horizontal push walls when in FLOOR mode and flat/shallow
+    // Only check horizontal push walls when in FLOOR mode and flat/gentle slope (up to ~26°)
     if (this.mode !== CollisionMode.FLOOR) return;
-    if (this.angle > 16 && this.angle < 240) return;
+    if (this.angle > 24 && this.angle < 232) return;
 
     const pushY = this.y + (this.angle === 0 && !this.rolling ? 8 : 0);
     const isCardinalWall = (ang: number) => ang === 0 || ang === 64 || ang === 128 || ang === 192;
@@ -1331,6 +1389,9 @@ export class Player {
     const maxSnap = Math.min(Math.floor(Math.abs(this.gsp)) + 5, 14);
     if (!win || win.distance > maxSnap || win.distance < -14) {
       this.grounded = false;
+      if (this.mode === CollisionMode.FLOOR && !this.jumping && !this.hurt && !this.springing) {
+        this.coyoteTimer = PHYS.COYOTE_FRAMES;
+      }
       this.mode = CollisionMode.FLOOR;
       this.angle = 0;
       return;
@@ -1362,10 +1423,43 @@ export class Player {
       this.ysp = jmpRelease;
     }
 
+    // 1b. Coyote Time grace jump (4 frames after running off a ledge on foot!)
+    if (
+      this.coyoteTimer > 0 &&
+      input.jumpPressed &&
+      !this.hurt &&
+      !this.jumping &&
+      !this.flying &&
+      !this.superFlying &&
+      !this.gliding &&
+      !this.climbing
+    ) {
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
+      const jmp0 = this.underwater
+        ? this.character === 'knuckles'
+          ? PHYS.UNDERWATER_JMP_KNUCKLES
+          : PHYS.UNDERWATER_JMP
+        : this.isSuper
+          ? PHYS.JMP_SUPER
+          : this.character === 'knuckles'
+            ? 6.0
+            : PHYS.JMP;
+      this.ysp = -jmp0;
+      this.jumping = true;
+      this.rolling = true;
+      this.shieldUsed = false;
+      this.setRollingHitbox(true);
+      this.events.push('jump');
+      return;
+    }
+
     // 2. Character-specific mid-air abilities!
+    let abilityConsumedJump = false;
     if (this.isSuper && this.character === 'sonic' && !this.hurt) {
       if (this.superFlying) {
         if (input.jumpPressed) {
+          abilityConsumedJump = true;
           if (input.down) {
             // Down + Jump exits Super Flight cleanly
             this.superFlying = false;
@@ -1388,6 +1482,7 @@ export class Player {
         }
       } else if (input.jumpPressed && !input.down) {
         // SUPER SONIC FREE 8-WAY FLIGHT! (Press Jump in mid-air while Super; Down+Jump charges Drop Dash!)
+        abilityConsumedJump = true;
         this.superFlying = true;
         this.jumping = false;
         this.rolling = false;
@@ -1401,12 +1496,14 @@ export class Player {
         this.events.push('super_fly');
       } else if (this.jumping && input.jumpPressed && input.down && this.dropDashEnabled && !this.shieldUsed) {
         // Holding Down + Jump mid-air while Super lets you charge a supersonic Drop Dash!
+        abilityConsumedJump = true;
         this.shieldUsed = true;
         this.dropDashCharge = 1;
       }
     } else if (this.jumping && input.jumpPressed && !this.hurt) {
       if (this.character === 'tails' && !this.flying) {
         // TAILS HELICOPTER FLIGHT (1:1 Sonic 3 & Knuckles!)
+        abilityConsumedJump = true;
         this.flying = true;
         this.flyTimer = 480; // 8 seconds
         this.flyTired = false;
@@ -1418,6 +1515,7 @@ export class Player {
         this.events.push('flight');
       } else if (this.character === 'knuckles' && !this.gliding && !this.glideFalling) {
         // KNUCKLES GLIDE (1:1 Sonic 3 & Knuckles!)
+        abilityConsumedJump = true;
         this.gliding = true;
         this.glideSpeed = 4.0;
         this.jumping = false;
@@ -1427,6 +1525,7 @@ export class Player {
         this.xsp = this.facing * this.glideSpeed;
       } else if (this.character === 'sonic' && !this.shieldUsed) {
         // SONIC INSTA-SHIELD / ELEMENTAL SHIELD ACTIONS!
+        abilityConsumedJump = true;
         this.shieldUsed = true;
         if (this.shield === 'flame') {
           this.xsp = PHYS.FLAME_DASH_SPEED * this.facing;
@@ -1451,6 +1550,21 @@ export class Player {
           }
         }
       }
+    }
+
+    // 2z. Pre-landing Jump Buffer (arm 5-frame buffer ONLY when falling and no mid-air ability consumed the press!)
+    if (
+      input.jumpPressed &&
+      !abilityConsumedJump &&
+      this.ysp > 0.5 &&
+      !this.hurt &&
+      !this.superFlying &&
+      !this.flying &&
+      !this.gliding &&
+      !this.climbing &&
+      !this.bubbleDropping
+    ) {
+      this.jumpBufferTimer = PHYS.JUMP_BUFFER_FRAMES;
     }
 
     // 2a-sup. Active Super Sonic 8-way flight steering

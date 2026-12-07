@@ -89,11 +89,13 @@ export const PHYS = {
   ROLL_HEIGHT_RADIUS: 14,
   PUSH_RADIUS: 10,
 
-  // Invulnerability / timers
+  // Invulnerability / timers / modern platformer feel (Celeste / Mania)
   HURT_INVULN_FRAMES: 120,
   INVINCIBILITY_FRAMES: 1200, // 20 seconds
   SPEED_SHOES_FRAMES: 1200,   // 20 seconds
   LOOK_DELAY_FRAMES: 120,     // 2 seconds before camera pans up/down
+  COYOTE_FRAMES: 4,           // ~67ms grace jump window after stepping off a ledge
+  JUMP_BUFFER_FRAMES: 5,      // ~83ms pre-landing jump buffer when falling
 } as const;
 
 export const enum CollisionMode {

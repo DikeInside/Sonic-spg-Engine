@@ -13,12 +13,11 @@ import {
   BuiltInStageId,
   LEVEL_SELECT_ROWS,
   LevelSelectRow,
+  STAGES,
   buildStage,
   moveSpawnToBoss,
   musicForBiome,
   nextCampaignStep,
-  nextZonePick,
-  otherActPick,
 } from './game/stages';
 import {
   cloneLevelData,
@@ -324,6 +323,8 @@ function beginStageCommon(keepProgress: boolean): void {
   pauseState.active = false;
   pauseState.selectedIndex = 0;
   bossActive = false;
+  hitstopFrames = 0;
+  hitstopJumpBuffer = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
   seamlessTitleCard = false;
@@ -380,6 +381,8 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   pauseState.active = false;
   pauseState.selectedIndex = 0;
   bossActive = false;
+  hitstopFrames = 0;
+  hitstopJumpBuffer = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
   seamlessTitleCard = true;
@@ -444,6 +447,8 @@ function respawnPlayer(fullReset = false): void {
     level.objects.projectiles.length = 0;
   }
   bossActive = false;
+  hitstopFrames = 0;
+  hitstopJumpBuffer = false;
   camera.unlockArena();
   player.dropDashEnabled = settings.dropDash;
   player.peelOutEnabled = settings.peelOut;
@@ -546,7 +551,17 @@ canvas.addEventListener('click', (e) => {
 });
 
 function cycleZonePick(): void {
-  selectState.zonePick = nextZonePick(selectState.zonePick);
+  const curZone = STAGES.find((s) => s.id === selectState.zonePick)?.zoneNumber ?? 1;
+  const nextZone = (curZone % 8) + 1;
+  const target = STAGES.find((s) => s.zoneNumber === nextZone && s.act === 1);
+  selectState.zonePick = target ? target.id : 'act1';
+  audio.play('menu_move');
+}
+
+function cycleStagePick(dir: 1 | -1): void {
+  const idx = STAGES.findIndex((s) => s.id === selectState.zonePick);
+  const nextIdx = ((idx < 0 ? 0 : idx) + dir + STAGES.length) % STAGES.length;
+  selectState.zonePick = STAGES[nextIdx].id;
   audio.play('menu_move');
 }
 
@@ -565,7 +580,7 @@ function confirmSelectSlot(): void {
   if (selectState.selectedSlot === 0) {
     transitionTo(() => startStage('act1', false));
   } else if (selectState.selectedSlot === 1) {
-    transitionTo(() => startStage('act2', false));
+    openLevelSelect('select');
   } else if (selectState.selectedSlot === 2) {
     const target: BuiltInStageId = selectState.zonePick;
     transitionTo(() => startStage(target, false));
@@ -635,9 +650,8 @@ function stepSelect(): void {
   if (inp.upPressed || inp.downPressed) {
     const dir: 1 | -1 = inp.downPressed ? 1 : -1;
     if (selectState.selectedSlot === 2) {
-      // Zone card: Up/Down picks Act 1 or Act 2 of the shown zone
-      selectState.zonePick = otherActPick(selectState.zonePick);
-      audio.play('menu_move');
+      // Quick Stage Pick card: Up/Down steps through ALL 16 stages across all 8 Zones!
+      cycleStagePick(dir);
     } else if (selectState.selectedSlot < 2) {
       cycleHero(dir);
     } else if (selectState.selectedSlot === 3 && selectState.hasCustomLevel) {
@@ -1255,33 +1269,52 @@ function stepPlaying(): void {
 
   if (gameState.actClear && actClearTally) {
     actClearTally.timer++;
-    if (actClearTally.timer > 120 && !actClearTally.done) {
-      let ticked = false;
-      if (actClearTally.timeBonus > 0) {
-        const take = Math.min(100, actClearTally.timeBonus);
-        actClearTally.timeBonus -= take;
-        actClearTally.totalAdded += take;
-        gameState.score += take;
-        ticked = true;
-      }
-      if (actClearTally.ringBonus > 0) {
-        const take = Math.min(100, actClearTally.ringBonus);
-        actClearTally.ringBonus -= take;
-        actClearTally.totalAdded += take;
-        gameState.score += take;
-        ticked = true;
-      }
-      if (ticked) {
-        if (actClearTally.timer % 3 === 0) audio.play('tally_tick');
-      } else {
+    // Wait for the ~1.6s celebration + overlay slide-in (95f delay + 30f slide) before ticking points!
+    if (actClearTally.timer > 125 && !actClearTally.done) {
+      // Pressing Jump or Enter during tally finishes the count instantaneously (without skipping the screen)!
+      if (inp.startPressed || inp.jumpPressed) {
+        const rem = actClearTally.timeBonus + actClearTally.ringBonus;
+        actClearTally.timeBonus = 0;
+        actClearTally.ringBonus = 0;
+        actClearTally.totalAdded += rem;
+        gameState.score += rem;
         actClearTally.done = true;
         audio.play('tally_done');
         if (!isCustomStage) {
           saveRecord(currentStageId, gameState.score, gameState.timeFrames);
           selectState.records = loadRecords();
         }
+      } else {
+        // Progressive acceleration: starts crisp (100/f), ramps smoothly up to 2500/f so huge bonuses finish fast!
+        const elapsed = actClearTally.timer - 125;
+        const step = elapsed < 24 ? 100 : elapsed < 48 ? 400 : elapsed < 72 ? 1000 : 2500;
+        let ticked = false;
+        if (actClearTally.timeBonus > 0) {
+          const take = Math.min(step, actClearTally.timeBonus);
+          actClearTally.timeBonus -= take;
+          actClearTally.totalAdded += take;
+          gameState.score += take;
+          ticked = true;
+        }
+        if (actClearTally.ringBonus > 0) {
+          const take = Math.min(step, actClearTally.ringBonus);
+          actClearTally.ringBonus -= take;
+          actClearTally.totalAdded += take;
+          gameState.score += take;
+          ticked = true;
+        }
+        if (ticked) {
+          if (actClearTally.timer % 3 === 0) audio.play('tally_tick');
+        } else {
+          actClearTally.done = true;
+          audio.play('tally_done');
+          if (!isCustomStage) {
+            saveRecord(currentStageId, gameState.score, gameState.timeFrames);
+            selectState.records = loadRecords();
+          }
+        }
       }
-    } else if (actClearTally.done && inp.startPressed) {
+    } else if (actClearTally.done && (inp.startPressed || inp.jumpPressed)) {
       audio.play('menu_confirm');
       if (returnToEditorAfterTest && customSourceTemplate) {
         transitionTo(() => openEditorOn(customSourceTemplate!));
