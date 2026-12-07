@@ -1421,7 +1421,7 @@
     "height": 88,
     "xorigin": 48,
     "yorigin": 88,
-    "frameCount": 1
+    "frameCount": 3
   },
   "spr_title_bust_tails": {
     "file": "/orbinaut/spr_title_bust_tails.png",
@@ -1429,7 +1429,7 @@
     "height": 84,
     "xorigin": 37,
     "yorigin": 84,
-    "frameCount": 1
+    "frameCount": 3
   },
   "spr_title_bust_knuckles": {
     "file": "/orbinaut/spr_title_bust_knuckles.png",
@@ -1437,7 +1437,7 @@
     "height": 86,
     "xorigin": 50,
     "yorigin": 86,
-    "frameCount": 1
+    "frameCount": 3
   },
   "spr_title_bust_sonic_tails": {
     "file": "/orbinaut/spr_title_bust_sonic_tails.png",
@@ -1445,7 +1445,7 @@
     "height": 82,
     "xorigin": 70,
     "yorigin": 82,
-    "frameCount": 1
+    "frameCount": 3
   },
   "spr_bg_tsz_1": {
     "file": "/orbinaut/spr_bg_tsz_1.png",

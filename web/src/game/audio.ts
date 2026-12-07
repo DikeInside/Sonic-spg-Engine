@@ -104,7 +104,7 @@ export class SoundManager {
   };
 
   private readonly musicFiles: Record<Exclude<MusicTrack, 'none'>, string> = {
-    title: '/music/title_fm.wav',
+    title: '/music/title_theme.ogg',
     select: '/orbinaut_audio/snd_bgm_level_select.ogg',
     stage: '/orbinaut_audio/snd_bgm_ehz.ogg',
     stage2: '/orbinaut_audio/snd_bgm_ghz.ogg',
@@ -136,6 +136,9 @@ export class SoundManager {
     if (this.initialized) {
       if (this.ctx?.state === 'suspended') {
         void this.ctx.resume();
+      }
+      if (desiredTrack && desiredTrack !== 'none' && this.currentTrack === 'none' && this.pendingTrack === 'none') {
+        this.playMusic(desiredTrack);
       }
       return;
     }
@@ -193,6 +196,25 @@ export class SoundManager {
 
   getTrack(): MusicTrack {
     return this.currentTrack;
+  }
+
+  isSuspended(): boolean {
+    return !this.muted && (!this.ctx || this.ctx.state !== 'running');
+  }
+
+  dispose(): void {
+    this.stopMusic(true);
+    if (this.ctx) {
+      const c = this.ctx;
+      this.ctx = null;
+      this.bgmGain = null;
+      this.initialized = false;
+      try {
+        void c.close();
+      } catch {
+        // ignore
+      }
+    }
   }
 
   private isStageTrack(track: MusicTrack): boolean {

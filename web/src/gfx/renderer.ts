@@ -313,7 +313,8 @@ export class PixelRenderer {
     ctx: CanvasRenderingContext2D,
     tick: number,
     introTimer: number,
-    heroChoice: HeroChoice
+    heroChoice: HeroChoice,
+    audioSuspended = false
   ): void {
     ctx.imageSmoothingEnabled = false;
     const cx = Math.floor(SCREEN_WIDTH / 2);
@@ -424,11 +425,23 @@ export class PixelRenderer {
     const riseT = Math.max(0, Math.min(1, (postIntro - 10) / 18));
     const riseOffset = riseT < 1 ? Math.round((1 - riseT) * (1 - riseT) * 68) : 0;
     const breatheY = riseT >= 1 && Math.sin(tick * 0.06) > 0.35 ? -1 : 0;
+    // Classic 16-bit Mega Drive title animation: double finger-wag / hand-wave / fist-pump + periodic blink!
+    let bustFrame = 0;
+    if (riseT >= 1) {
+      if (tick % 190 >= 182) {
+        bustFrame = 2; // Quick eye blink!
+      } else {
+        const wagCycle = tick % 96;
+        if ((wagCycle >= 16 && wagCycle < 30) || (wagCycle >= 44 && wagCycle < 58)) {
+          bustFrame = 1; // Sonic finger wag / Tails hand wave / Knuckles fist pump!
+        }
+      }
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, SCREEN_WIDTH, Math.round(ey + 24));
     ctx.clip();
-    this.atlas.draw(ctx, bustSprite, 0, cx, ey + 23 + riseOffset + breatheY);
+    this.atlas.draw(ctx, bustSprite, bustFrame, cx, ey + 23 + riseOffset + breatheY);
     ctx.restore();
 
     // Redraw lower crimson ribbon & lower ring rim OVER the bust base so the hero emerges from INSIDE the ring!
@@ -490,6 +503,15 @@ export class PixelRenderer {
     ctx.fillStyle = '#ffffff';
     ctx.fillText('◄ ► EROE  •  ENTER  •  L LEVEL SELECT  •  F2 EDITOR', cx, 217);
     ctx.textAlign = 'left';
+
+    if (audioSuspended && postIntro > 14 && Math.floor(tick / 28) % 2 === 0) {
+      ctx.fillStyle = 'rgba(4, 12, 36, 0.8)';
+      ctx.fillRect(SCREEN_WIDTH - 154, 6, 148, 13);
+      ctx.strokeStyle = '#ffd820';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(SCREEN_WIDTH - 154, 6, 148, 13);
+      this.atlas.drawSmallText(ctx, 'AUDIO: KEY / CLICK', SCREEN_WIDTH - 80, 9, '#ffe848', 'center');
+    }
 
     if (postIntro < 16) {
       this.renderFadeOverlay(ctx, 1 - postIntro / 16, 'white');

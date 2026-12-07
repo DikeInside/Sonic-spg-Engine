@@ -471,6 +471,12 @@ function desiredInitialTrackForScreen(): MusicTrack {
 
 input.onAnyKey = () => audio.unlock(desiredInitialTrackForScreen());
 
+// Start loading & playing Title Screen music immediately on open (and wake instantly on first gesture if autoplay-blocked!)
+audio.unlock('title');
+window.addEventListener('pointerdown', () => audio.unlock(desiredInitialTrackForScreen()), { passive: true });
+window.addEventListener('pagehide', () => audio.dispose());
+window.addEventListener('beforeunload', () => audio.dispose());
+
 input.onToggleDebug = () => {
   settings.debugMode = !settings.debugMode;
   optionsState.debugMode = settings.debugMode;
@@ -1437,7 +1443,7 @@ function frame(now: number): void {
   }
 
   if (screen === 'title') {
-    renderer.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice);
+    renderer.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended());
   } else if (screen === 'select') {
     renderer.renderSelectScreen(ctx, tick, selectState);
   } else if (screen === 'levelselect') {
