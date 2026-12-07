@@ -4,6 +4,22 @@ Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuc
 
 ---
 
+## Screenshot
+
+| Title Screen (Busti 16-bit Animati) | Data Select (UI Bitmap + Salvataggi + Boss Rush) |
+| :---: | :---: |
+| ![Title Screen](docs/screenshots/01_title_screen.png) | ![Data Select](docs/screenshots/02_data_select.png) |
+
+| Emerald Coast Zone (Sonic & Tails) | Super Sonic Flight — Neon Metropolis |
+| :---: | :---: |
+| ![Emerald Coast](docs/screenshots/03_emerald_coast.png) | ![Super Sonic Flight](docs/screenshots/04_super_sonic_flight.png) |
+
+| Boss Finale — Eggmobile Omega | Special Stage ("Emerald Rush") |
+| :---: | :---: |
+| ![Eggmobile Omega](docs/screenshots/05_boss_omega.png) | ![Special Stage](docs/screenshots/06_special_stage.png) |
+
+---
+
 ## Avvio Rapido
 
 Requisiti: **Node.js 18+** e **npm**.
@@ -24,10 +40,35 @@ npm test        # Esegue la suite completa Vitest (252 test: fisica SPG, Super F
 npm run build   # Verifica TypeScript (tsc) + bundle Vite statico in web/dist/
 ```
 
-### Deploy su GitHub Pages o VPS
+### Deploy su VPS Linux (Nginx / Caddy — 100% Statico)
+
+In produzione il gioco è un bundle statico in `web/dist/` (non serve nessun processo Node.js sempre acceso in background).
+
+```bash
+git clone https://github.com/DikeInside/Sonic-spg-Engine.git /var/www/sonic-spg-engine
+cd /var/www/sonic-spg-engine
+chmod +x scripts/deploy-vps.sh
+./scripts/deploy-vps.sh
+```
+
+Lo script esegue automaticamente `git pull` → `npm ci` → `npm test` → `npm run build`. Poi basta puntare Nginx o Caddy su `/var/www/sonic-spg-engine/web/dist`:
+
+```nginx
+server {
+    listen 80;
+    server_name sonic.tuodominio.it;
+    root /var/www/sonic-spg-engine/web/dist;
+    index index.html;
+    location / { try_files $uri $uri/ /index.html; }
+}
+```
+
+Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. Guida completa (Nginx con gzip/cache, Caddy HTTPS automatico e installazione su sottopercorso `/sonic/`) in [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md).
+
+### Altre Risorse & Deploy GitHub Pages
 - **GitHub Pages**: workflow automatico in [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) (abilita **Settings → Pages → Source: GitHub Actions**).
-- **VPS Linux (Nginx / Caddy)**: guida completa in [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md) + script rapido `./scripts/deploy-vps.sh`.
-- **Formato Livelli**: specifica completa `SonicLevelJSON` v1 in [`docs/SONIC_LEVEL_JSON.md`](docs/SONIC_LEVEL_JSON.md).
+- **Specifica `SonicLevelJSON` v1**: riferimento completo formato livelli e `#level=` share link in [`docs/SONIC_LEVEL_JSON.md`](docs/SONIC_LEVEL_JSON.md).
+- **Roadmap Milestone**: stato completo in [`ROADMAP.md`](ROADMAP.md).
 
 ---
 
@@ -95,12 +136,14 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Barriera laser** (Zona 8): ha il ritmo dei getti di fiamma ma lo Scudo Fuoco non protegge. Nell'Inspector si passa da fiamma a laser.
 
 ### Pinball Bonus Stage
-- Toccando uno **Starpost con ≥ 25 Ring** appare per alcuni secondi il cerchio di stelle: entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost), dove si guadagnano Ring e si può vincere uno **Scudo Elementale**.
+- Toccando uno **Starpost con ≥ 25 Ring** appare per alcuni secondi il cerchio di stelle: entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost) per guadagnare Ring e Scudi Elementali.
+- **Pad-Flipper attivi**: premi **`Salto`** al rimbalzo su un Floor Pad per un **Super-Launch** potenziato che **non danneggia** il pad!
+- **Bumper Combo**: ogni 3 colpi consecutivi sui bumper regala **+1 Ring**; rompere capsule scudo extra regala **+8 Ring**; svuotare l'intera stanza assegna un **Perfect Bonus (+15 Ring)**.
 
 ### Special Stage ("Emerald Rush")
-- Accessibile entrando nel **Giant Ring** nascosto di un livello.
-- Corsa pseudo-3D su pista a scacchi **curva** sopra lo sfondo ufficiale 16-bit con **sprite di schiena dedicati** per Sonic, Tails e Knuckles (`spr_*_back`).
-- **3 livelli di velocità progressiva (MACH 1 → 2 → 3)**, durata **38s**, obiettivo **35 Ring**, e **8 ondate coreografate** con muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)**.
+- Accessibile entrando nel **Giant Ring** nascosto di un livello (o dal Level Select).
+- Corsa pseudo-3D su pista a scacchi **curva** con **7 palette uniche** (una per ogni Chaos Emerald), **sprite di schiena dedicati** (`spr_*_back`), **Jump Buffer** istantaneo e **3 livelli di velocità (MACH 1 → 2 → 3)** con target scalato (`35..53` Ring).
+- **8 ondate coreografate**: muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)** che attivano il **Turbo Smash** per distruggere le bombe attraversandole (+1 Ring!).
 
 ### Level Editor Visuale Integrato (`F2`)
 - **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
@@ -131,13 +174,15 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 | Azione | Tastiera | Gamepad |
 |---|---|---|
 | Muovi / Sterza / Accovacciati / Guarda su | `Frecce` o `W A S D` | D-Pad / Stick SX |
-| Salto / Spindash / Drop Dash / Volo / Planata / Scudi | `Spazio` / `Z` / `X` | A / B |
+| Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` | A / B |
 | Super Peel-Out (Sonic, da fermo) | `Su` + `Salto` (tieni `Su` 0.5s, rilascia) | Su + A |
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
-| Pausa / Conferma Menu | `Esc` / `P` / `Enter` | Start |
+| **Volo Super Sonic (8 direzioni) & Super Dash** | `Salto` in aria da Super (`Salto` = Super Dash, `Giù + Salto` = esci / Drop Dash) | A in aria |
+| Pausa / Conferma Menu / **Salta Conteggio Act Clear** | `Esc` / `P` / `Enter` (`Salto` o `Enter` sull'Act Clear) | Start / A |
 | Level Select (Title, Data Select, Pausa) | `L` | Select / Back |
-| Alterna RUINS 1 / RUINS 2 / FOUNDRY / FOUNDRY 2 (Data Select) | `Tab` | — |
+| **Boss Rush rapida** (dal Level Select) | `B` | — |
+| Cambia modo Slot Data Select (`CONTINUE`/`NEW`, `ALL STAGE`/`BOSS RUSH`, salto Zona 1–8) | `Tab` | — |
 | Respawn rapido | `R` | — |
 | Toggle Debug SPG (sensori, hitbox, stato) | `F1` | — |
 | Apri / Chiudi Level Editor | `F2` | — |
@@ -154,15 +199,17 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   ├── index.html              # Viewport 424x240, stili CRT/4:3 e barra Editor
 │   ├── src/
 │   │   ├── main.ts             # Game loop 60Hz, menu, audio routing, #level= loader
-│   │   ├── engine/
-│   │   │   ├── constants.ts    # Costanti fisiche SPG 1:1
+│   │   ├── engine/             # Core SPG zero-DOM deterministico a 60Hz (esportato da index.ts)
+│   │   │   ├── index.ts        # Barrel libreria core riutilizzabile senza dipendenze DOM
+│   │   │   ├── constants.ts    # Costanti fisiche SPG 1:1 (inclusi Coyote Time & Jump Buffer)
 │   │   │   ├── tiles.ts        # Height-map 16x16, angoli 0..255 e maschere loop
 │   │   │   ├── terrain.ts      # Sensori dual-plane A/B + stampLoop 360°
-│   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Peel-Out, Drop Dash, Acqua
+│   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
 │   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock
 │   │   ├── game/
+│   │   │   ├── plugins.ts      # Plugin API modulare per Biomi, Badnik e Gimmick custom
 │   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule
 │   │   │   ├── levelEmeraldCoast.ts      # Zone 1 Act 1
 │   │   │   ├── levelEmeraldCoastAct2.ts  # Zone 1 Act 2 (Tramonto + Laguna)
@@ -200,11 +247,21 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
-│       └── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
+│       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
+│       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer, climb_ledge, Special/Bonus, Boss Ph2 (14 test)
+│       └── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 ├── assets/
-│   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, biomi, boss, UI)
+│   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, busti Title Screen, biomi, boss, UI)
 │   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (WAV/OGG)
 │   └── music/                  # Colonne sonore originali in sintesi FM 16-bit
+├── docs/
+│   ├── screenshots/            # Screenshot gameplay 848×480 per README & SAGE Expo
+│   ├── SONIC_LEVEL_JSON.md     # Specifica formato livelli & URL #level=
+│   └── DEPLOY_VPS.md           # Guida deploy statico VPS (Nginx / Caddy)
+├── scripts/
+│   └── deploy-vps.sh           # Script one-command di aggiornamento & build su VPS
+├── .github/workflows/
+│   └── deploy-pages.yml        # Deploy automatico su GitHub Pages
 ├── src/ & tests/ & Makefile    # Prototipo nativo storico in C/Raylib
 └── references/                 # Specifiche SPG e riferimenti di design
 ```
