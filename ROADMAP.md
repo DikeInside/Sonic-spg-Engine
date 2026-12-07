@@ -94,7 +94,26 @@ La campagna passa da 3 a **8 Zone (16 Act)**, ognuna con un **bioma proprio**, e
 
 ---
 
-## Milestone 5 — Framework Modulare & Pubblicazione Web *(Pianificato — Fase Finale)*
-- Separazione netta del core `engine/` (zero dipendenze DOM, 100% deterministico e riusabile come libreria) dai contenuti `game/`.
-- Plugin API pulita per registrare nuovi Biomi, Badnik e Gimmick in file autonomi + specifica documentata `SonicLevelJSON`.
-- Deploy web pubblico (GitHub Pages / Cloudflare / Netlify) per condividere livelli giocabili istantaneamente tramite URL `#level=...`.
+## Milestone 4.5 — Mania 16-bit Polish, Super Flight, Boss Fase 2 & Boss Rush *(Completata — 07/12/2026)*
+
+Suite Vitest salita a **248 test** (valutazione critica interna **8.6 / 10** rispetto a *Sonic 3&K / Sonic Mania*).
+
+- **Super Sonic autentico**: palette-swap CRAM pixel-exact (oro ciclico a 4 fasi + occhi rubino, zero filtri `sepia`) + `drawSuperPartner` per Super Tails/Knuckles + **Volo libero in 8 direzioni** con **Super Dash** e uscita/Drop Dash (`Giù + Salto`).
+- **Biomi, Sprite & Meteo 16-bit**: overhaul tileset/parallax/auto-tiling Zone 4–8 + dither Bayer e 3° parallax su Volcano Foundry + bumper a tema per bioma + **meteo atmosferico zero-allocation** su tutti i biomi (neve/tormenta, brace lavica, pioggia cyber-neon, lucciole, sabbia, scariche orbitali) + Blue Newtron + animazione autentica `spr_knuckles_climb_ledge`.
+- **Livelli espansi & Bivi esclusivi**: tutti i 16 Act portati a scala lunga (`520–680` tile) con altimetria dinamica e bivi segreti dedicati a **Knuckles** (muro rompibile + molla diagonale) e **Tails / Super Sonic** (Sky Cache alte).
+- **Arene Boss dinamiche, Fase 2 Act 2 & Boss Rush**: arene a tema per i boss delle Zone 4–8, trasformazioni visive e telegraph Fase 2 su **tutti gli 8 boss Act 2** (incluso **Eggmobile Omega Phase 2 Dreadnought** e fix `fireball` su Poseidon/Omega) + modalità **Boss Rush** cronometrata (8 boss Act 2 di fila con record salvato).
+- **Game Feel, Special/Bonus Stage & UI 16-bit**: Coyote Time (4f), Jump Buffer globale (5f, zero conflitto con abilità aeree), hitstop 2–3f + burst particelle terreno, Act Clear con pausa celebrativa (~1,6 s) e conteggio accelerato con skip istantaneo, busti Title Screen pixel-art Mega Drive animati a 3 frame + musica pre-menu immediata, Special Stage riallineato con 7 temi Smeraldo e Boost Smash, Bonus Stage con Pad-Flipper attivi / Bumper Combo / Perfect Bonus, UI 100% font bitmap 16-bit e **salvataggio Campagna persistente (`CONTINUE` / `NEW`)**.
+
+---
+
+## Milestone 5 — Framework Modulare & Pubblicazione Web *(Completata — 07/12/2026)*
+
+Suite Vitest: **252 test** (`8` file) + build produzione pulita.
+
+- **Core `engine/` zero-DOM & riusabile** ([web/src/engine/index.ts](web/src/engine/index.ts)): l'intera simulazione SPG a 60 Hz (`Player`, `TerrainMap`, `Camera`, `SonicAnimator`, `TailsSidekick`, `TILE`, `PHYS`) non ha alcuna dipendenza DOM/browser ed è esportata da un unico entry-point pulito.
+- **Plugin API modulare** ([web/src/game/plugins.ts](web/src/game/plugins.ts)): registrazione runtime tipizzata di **Biomi** (`registerBiomePlugin`, risolti automaticamente da `biomeStyle()`), **Badnik** (`registerBadnikPlugin`) e **Gimmick** (`registerGimmickPlugin`) in file autonomi.
+- **Specifica documentata `SonicLevelJSON`**: riferimento completo del formato v1, RLE terreno e share link `#level=` in [docs/SONIC_LEVEL_JSON.md](docs/SONIC_LEVEL_JSON.md).
+- **Pubblicazione Web (GitHub Pages + VPS)**:
+  - Asset URL relativi (`base: './'` + `assetUrl()` su `import.meta.env.BASE_URL`) per funzionare sia su root dominio sia su sottopercorso.
+  - Workflow automatico GitHub Actions → GitHub Pages in [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml).
+  - Guida deploy statico VPS (Nginx / Caddy) e script one-command in [docs/DEPLOY_VPS.md](docs/DEPLOY_VPS.md) e [scripts/deploy-vps.sh](scripts/deploy-vps.sh).

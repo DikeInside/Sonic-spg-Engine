@@ -1,0 +1,108 @@
+# Specifica `SonicLevelJSON` (v1)
+
+`SonicLevelJSON` è il formato portabile e compresso usato da **Sonic SPG Engine** per:
+- salvare livelli custom negli 8 slot `localStorage` dell'Editor (`F2`);
+- esportare/importare file `.sonic.json`;
+- condividere livelli giocabili istantaneamente tramite URL `#level=<base64url>` (`deflate-raw` in `web/src/game/levelShare.ts`).
+
+---
+
+## 1. Struttura Top-Level
+
+| Campo | Tipo | Obbligatorio | Descrizione |
+|---|---|:-:|---|
+| `version` | `1` | Sì | Versione schema corrente (`1`). |
+| `name` | `string` | Sì | Nome personalizzato del livello (max 64 caratteri). |
+| `zoneName` | `string` | Sì | Nome Zona mostrato su Title Card (es. `"EMERALD COAST"`). |
+| `actNumber` | `1 \| 2` | Sì | Numero atto (`1` o `2`). |
+| `biome` | `BiomeId` | No | Uno tra `'emerald' \| 'ruins' \| 'foundry' \| 'ice' \| 'jungle' \| 'desert' \| 'neon' \| 'fortress'` (default `'emerald'`). |
+| `theme` | `'morning' \| 'sunset'` | Sì | Illuminazione cielo e atmosfera (`'sunset'` su Glacier attiva la bufera). |
+| `waterLevelY` | `number \| null` | No | Coordinata Y (px) del livello acqua; `null`/omesso = asciutto. |
+| `lavaLevelY` | `number \| null` | No | Coordinata Y (px) della superficie lava; `null`/omesso = nessuna lava. |
+| `lavaRise` | `object \| null` | No | Pozzo lava ascendente: `{ triggerX, stopX, topY, speed, rumbleFrames }`. |
+| `width` | `number` | Sì | Larghezza mappa in tile 16×16 (clampata `40..1024`). |
+| `height` | `number` | Sì | Altezza mappa in tile 16×16 (clampata `20..128`). |
+| `spawnX`, `spawnY` | `number` | Sì | Posizione iniziale del giocatore in pixel (`spawnY = floorY - 22`). |
+| `solidRuns` | `Array<[tileId, count]>` | Sì | Griglia `width × height` in row-major (`ty * width + tx`) compressa RLE. |
+| `loops` | `LoopPlacement[]` | Sì | Loop 360° dual-plane (`{ centerTx, bottomTy }`). |
+
+---
+
+## 2. Codifica RLE del Terreno (`solidRuns`)
+
+Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata come coppie `[tileId, count]`:
+
+- `0` = `TILE.EMPTY` (aria)
+- `1` = `TILE.GRASS_FLAT` (superficie piatta solida)
+- `2` = `TILE.DIRT_FULL` (riempimento solido)
+- `3..10` = pendii `14°`, `26°`, `45°` (salita/discesa)
+- `11` = `TILE.PLATFORM_GRASS` (piattaforma one-way attraversabile dal basso)
+
+> **Esempio:** `[[0, 1200], [1, 60], [2, 240]]` codifica 1200 tile vuoti seguiti da 60 tile di prato e 240 di terra.
+
+---
+
+## 3. Oggetti, Gimmick, Nemici & Boss
+
+Tutti gli array opzionali possono essere omessi se vuoti:
+
+- **Base**: `rings`, `springs` (`dir: 'up' | 'right' | 'up_right'`, `color: 'red' | 'yellow'`), `dashPads`, `spikes`, `monitors` (`'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility'`), `checkpoints`, `rocks`, `breakableWalls`, `giantRings` (max 1 attivo per livello).
+- **Meccanici**: `bridges`, `movingPlatforms`, `collapsingLedges`, `swingingPlatforms`, `speedTubes`, `bumpers`, `pushBlocks`, `airBubblers`.
+- **Biomi Zone 3–8**:
+  - `conveyors`: `{ x, y, width, speed }`
+  - `flameJets`: `{ x, y, period, activeFrames, height, timer, laser? }` (`laser: true` = barriera laser Orbital Fortress)
+  - `iceSheets`: `{ x, y, width }`
+  - `vines`: `{ pivotX, pivotY, length, maxAngle, speed, phase }`
+  - `quicksands`: `{ x, y, width }`
+  - `neonPlatforms`: `{ x, y, width, period, onFrames, timer }`
+  - `gravityZones`: `{ x, width, scale }` (`0.3..0.9`)
+- **Nemici (`enemies`)**: `kind` tra `'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher'`.
+- **Scenografia (`scenery`)**: decorazioni visive del bioma (`palm`, `pillar`, `waterfall`, `chimney`, `lavafall`, `pine`, `crystal`, `ruin_arch`, `cactus`, `neon_sign`, `beacon`, ecc.).
+- **Boss & Fine Atto**:
+  - `boss`: `{ name, kind, homeX, homeY, arenaMinX, arenaMaxX, triggerX, maxHp, spikeCount, chainLinks?, dropSignpostOnDefeat }`
+  - `capsule`: `{ x, y }` (Animal Capsule di fine Act 2)
+  - `signpost`: `{ x, y, groundY?, hidden? }` (Signpost di fine Act 1)
+
+---
+
+## 4. Esempio Minimo Valido
+
+```json
+{
+  "version": 1,
+  "name": "MINI TEST",
+  "zoneName": "EMERALD COAST",
+  "actNumber": 1,
+  "biome": "emerald",
+  "theme": "morning",
+  "width": 60,
+  "height": 30,
+  "spawnX": 64,
+  "spawnY": 362,
+  "solidRuns": [[0, 1440], [1, 60], [2, 300]],
+  "loops": [],
+  "rings": [{ "x": 160, "y": 356 }, { "x": 184, "y": 356 }],
+  "springs": [],
+  "dashPads": [],
+  "spikes": [],
+  "monitors": [],
+  "checkpoints": [],
+  "rocks": [],
+  "breakableWalls": [],
+  "bridges": [],
+  "movingPlatforms": [],
+  "enemies": [],
+  "scenery": [],
+  "signpost": { "x": 860, "y": 384 }
+}
+```
+
+---
+
+## 5. Condivisione tramite URL `#level=`
+
+1. Serializza `SonicLevelJSON` in JSON compatto.
+2. Comprimi i byte UTF-8 con `CompressionStream('deflate-raw')`.
+3. Codifica in Base64URL (senza `=` finale) e appendi all'URL del gioco: `https://<host>/#level=<payload>`.
+
+All'apertura del link, il motore decodifica automaticamente il livello e avvia la partita senza backend.

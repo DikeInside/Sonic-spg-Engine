@@ -1,4 +1,5 @@
 import { BiomeId } from '../game/biome';
+import { getBiomePlugin } from '../game/plugins';
 import { ZONE_BIOMES, ZONE_PALETTES, ZoneBiome, zoneSpriteNames } from './zoneArt';
 
 /** Per-biome skins shared by the game renderer and the level editor previews. */
@@ -111,6 +112,8 @@ export const BIOME_STYLE: Record<BiomeId, BiomeStyle> = {
   ...(Object.fromEntries(ZONE_BIOMES.map((b) => [b, zoneStyle(b)])) as Record<ZoneBiome, BiomeStyle>),
 };
 
-export function biomeStyle(biome: BiomeId | undefined): BiomeStyle {
-  return BIOME_STYLE[biome ?? 'emerald'];
+export function biomeStyle(biome: BiomeId | string | undefined): BiomeStyle {
+  if (!biome) return BIOME_STYLE.emerald;
+  if (biome in BIOME_STYLE) return BIOME_STYLE[biome as BiomeId];
+  return getBiomePlugin(biome)?.style ?? BIOME_STYLE.emerald;
 }

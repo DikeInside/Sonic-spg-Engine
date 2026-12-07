@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D**, **Pinball Bonus Stage**, **campagna di 8 Zone (16 Act) con finale**, **16 Boss multi-fase con telecamera bloccata**, **Level Select rapido**, **colonna sonora 16-bit** e **234 test automatizzati** (fisica SPG, editor, Zone 3–8, Level Select).
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare**, **deploy GitHub Pages / VPS** e **252 test automatizzati**.
 
 ---
 
@@ -20,9 +20,14 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (234 test: fisica, boss, badnik, gimmick, editor, slot, share link, Zone 3–8, Level Select)
-npm run build   # Verifica TypeScript (tsc) + bundle Vite in web/dist/
+npm test        # Esegue la suite completa Vitest (252 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API)
+npm run build   # Verifica TypeScript (tsc) + bundle Vite statico in web/dist/
 ```
+
+### Deploy su GitHub Pages o VPS
+- **GitHub Pages**: workflow automatico in [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) (abilita **Settings → Pages → Source: GitHub Actions**).
+- **VPS Linux (Nginx / Caddy)**: guida completa in [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md) + script rapido `./scripts/deploy-vps.sh`.
+- **Formato Livelli**: specifica completa `SonicLevelJSON` v1 in [`docs/SONIC_LEVEL_JSON.md`](docs/SONIC_LEVEL_JSON.md).
 
 ---
 
@@ -45,7 +50,7 @@ npm run build   # Verifica TypeScript (tsc) + bundle Vite in web/dist/
 - **Sonic (Solo)**: Drop Dash, Super Peel-Out, Insta-Shield, Scudi Elementali.
 - **Tails**: Volo elicottero da 8 secondi con stanchezza progressiva ed elica offensiva contro i Badnik.
 - **Knuckles**: Planata orizzontale, scivolata in atterraggio, arrampicata e wall-kick sui muri, sfondamento passivo dei muri rompibili.
-- **Super Sonic** (solo con Sonic o con il Duo Sonic & Tails): raccogli almeno **3 Chaos Emerald** negli Special Stage e **≥ 50 Ring**, poi salta e premi di nuovo `Salto` in aria per trasformarti. La trasformazione consuma **1 Ring al secondo** e termina a 0 Ring. Tails CPU non afferra mai Super Sonic. Per provarlo subito senza smeraldi usa **`SUPER TEST`** nel Level Select.
+- **Super Sonic** (solo con Sonic o con il Duo Sonic & Tails): raccogli almeno **3 Chaos Emerald** negli Special Stage e **≥ 50 Ring**, poi salta e premi di nuovo `Salto` in aria per trasformarti con palette-swap CRAM dorato autentico. Premi di nuovo **`Salto` in aria** per il **volo libero in 8 direzioni** (`Salto` = Super Dash, `Giù + Salto` = esci dal volo / Drop Dash). La trasformazione consuma **1 Ring al secondo** e termina a 0 Ring. Per provarlo subito usa **`SUPER TEST`** nel Level Select.
 
 ### Zone, Livelli e Boss (con Telecamera Bloccata 1:1)
 Tutti i livelli sono progettati su **3 percorsi verticali** (Alto / Medio / Basso) con loop 360°, ponti di tronchi a fisica cedevole, piattaforme crollanti, piattaforme a pendolo, S-Tube, Dash Pad 16-bit, Pinball Bumper, Blocchi Spingibili, Badnik e **massimo 1 Giant Ring segreto per livello**:
@@ -107,9 +112,13 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Fino a 8 slot di salvataggio** in `localStorage` con miniatura del livello.
 - **Condivisione & Persistenza**: salvataggio locale, Export/Import `.sonic.json` (con compressione RLE del terreno) e pulsante **`🔗 LINK`** che comprime il livello in `#level=...` (`deflate-raw` + base64url) caricabile direttamente aprendo l'URL!
 
-### Menu, Audio 16-bit & Extra
-- Intro cinematografica 16-bit + Title Screen con emblema alato pixel-art.
-- **Data Select a 5 slot** (`ACT 1`, `ACT 2`, la card di Zona — `Tab` passa alla Zona successiva dalla 2 alla 8, `▲ ▼` sceglie Act 1 o Act 2 —, `EDITOR/CUSTOM`, `OPTIONS`) con bacheca 7 Chaos Emerald e record migliori.
+### Menu, Boss Rush, Salvataggi & Audio 16-bit
+- Intro cinematografica 16-bit + Title Screen con emblema alato, **grandi busti pixel-art Mega Drive animati a 3 frame** (`Sonic`, `Tails`, `Knuckles`, `Sonic & Tails`) e musica del Title Screen immediata.
+- **Data Select a 5 slot** in font bitmap 16-bit:
+  - **Slot 0 (`CAMPAIGN` / `CONTINUE`)**: campagna completa Zone 1–8 con **salvataggio automatico persistente** (`Tab` alterna `CONTINUE` / `NEW`).
+  - **Slot 1 (`ALL STAGE` / `BOSS RUSH`)**: accesso diretto al Level Select completo di tutti i 16 Act oppure, con `Tab`, alla **Boss Rush cronometrata** (tutti gli 8 boss Act 2 di fila con record migliore).
+  - **Slot 2 (`STAGE PICK`)**: selettore rapido di tutti i 16 stage (`▲ ▼`) e salto tra le 8 Zone (`Tab`).
+  - **Slot 3 (`EDITOR` / `CUSTOM`)** e **Slot 4 (`OPTIONS`)**.
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
