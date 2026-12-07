@@ -46,7 +46,6 @@ import {
 } from './zoneObjectsArt';
 import { ZONE_BIOMES, ZoneBiome } from './zoneArt';
 import { drawZoneBackdrop, drawZoneThumb } from './zoneBackdrop';
-import { TitlePortraitBank } from './titlePortraits';
 
 const isZoneBiome = (b: BiomeId | undefined): b is ZoneBiome => (ZONE_BIOMES as readonly string[]).includes(b ?? '');
 import { SpriteAtlas } from './pixelAtlas';
@@ -187,7 +186,6 @@ export class PixelRenderer {
   private tileCache = new Map<string, HTMLCanvasElement>();
   /** Raw RGBA pixels of each biome's 128x128 ground texture, read once when the texture is ready. */
   private texPixels = new Map<string, Uint8ClampedArray>();
-  private titlePortraits = new TitlePortraitBank();
 
   constructor(private atlas: SpriteAtlas) {}
 
@@ -414,18 +412,29 @@ export class PixelRenderer {
     // 1. Authentic 16-bit Pixel-Art Winged Golden Emblem (spr_title_emblem)!
     this.atlas.draw(ctx, 'spr_title_emblem', 0, cx, ey);
 
-    // 2. Iconic Mega Drive LARGE Hero Bust rising out of the golden ring!
+    // 2. Authentic 16-bit Mega Drive Hero Bust rising out of the golden ring behind the crimson ribbon!
+    const bustSprite =
+      heroChoice === 'sonic_tails'
+        ? 'spr_title_bust_sonic_tails'
+        : heroChoice === 'tails'
+          ? 'spr_title_bust_tails'
+          : heroChoice === 'knuckles'
+            ? 'spr_title_bust_knuckles'
+            : 'spr_title_bust_sonic';
+    const riseT = Math.max(0, Math.min(1, (postIntro - 10) / 18));
+    const riseOffset = riseT < 1 ? Math.round((1 - riseT) * (1 - riseT) * 68) : 0;
+    const breatheY = riseT >= 1 && Math.sin(tick * 0.06) > 0.35 ? -1 : 0;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, SCREEN_WIDTH, Math.round(ey + 25));
+    ctx.rect(0, 0, SCREEN_WIDTH, Math.round(ey + 24));
     ctx.clip();
-    this.titlePortraits.draw(ctx, heroChoice, cx, ey - 20, tick);
+    this.atlas.draw(ctx, bustSprite, 0, cx, ey + 23 + riseOffset + breatheY);
     ctx.restore();
 
     // Redraw lower crimson ribbon & lower ring rim OVER the bust base so the hero emerges from INSIDE the ring!
     const emblem = this.atlas.get('spr_title_emblem');
     if (emblem) {
-      const ribbonSrcY = Math.round(emblem.height * 0.6);
+      const ribbonSrcY = 93;
       const ribbonH = emblem.height - ribbonSrcY;
       ctx.drawImage(
         emblem.img,
