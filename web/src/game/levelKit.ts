@@ -595,6 +595,21 @@ export class CourseBuilder {
     }
     this.enemyAt(this.spec.enemies.find((k) => AIR_ENEMIES.has(k)) ?? 'buzzbomber', a + Math.floor(len / 2), highTy - 1);
     this.monitor(a + 13, highTy, this.spec.act === 1 ? 'shoes' : 'lightning');
+
+    // Character-exclusive secret routes (Knuckles breakable-wall shortcut + Tails/Super Sky Cache!)
+    const skyTy = Math.max(8, highTy - 6);
+    const skyX0 = a + Math.floor(len * 0.36);
+    if (skyX0 + 8 < v1 - 6 && highTy - skyTy >= 4) {
+      // Solid platform footing for the Knuckles breakable wall & diagonal launch spring (never floats!)
+      this.ledge(skyX0 - 4, skyX0, highTy);
+      this.objects.breakableWalls.push({ x: (skyX0 - 3) * T, y: highTy * T, broken: false });
+      this.spring(skyX0 - 1, highTy, 'red', 'up_right');
+      // High Sky Cache reachable by Tails Flight, Super Flight, or Knuckles breaking through the wall!
+      this.ledge(skyX0, skyX0 + 7, skyTy);
+      this.objects.addRingArc((skyX0 + 3.5) * T, skyTy * T - 22, 30, -Math.PI * 0.85, -Math.PI * 0.15, 5);
+      this.monitor(skyX0 + 5, skyTy, this.spec.act === 2 ? 'invincibility' : 'flame');
+    }
+
     if (giantRing && !this.giantRingPlaced) {
       this.giantRingPlaced = true;
       this.objects.giantRings.push({ x: (lastLedge - 3) * T, y: highTy * T - 34, collected: false, flashTimer: 0 });

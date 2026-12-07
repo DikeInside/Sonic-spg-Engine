@@ -684,12 +684,22 @@ function updatePinball(c: Ctx): void {
       b.attackTimer = 0;
       b.zState = 'charge';
       b.zTimer = enr ? 28 : 40;
+      b.aimX = player.x;
+      b.aimX2 = player.y;
     }
   } else if (st === 'charge') {
+    // Track player softly during early charge, then lock aim in last 10 frames for fair telegraph!
+    if ((b.zTimer ?? 0) > 10) {
+      b.aimX = player.x;
+      b.aimX2 = player.y;
+    }
     if (tick(b) <= 0) {
-      const a = aimAt(b.x, b.y, player, enr ? 4.6 : 3.6);
-      b.vx = a.vx;
-      b.vy = a.vy;
+      const dx = (b.aimX ?? player.x) - b.x;
+      const dy = (b.aimX2 ?? player.y) - b.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const spd = enr ? 4.6 : 3.6;
+      b.vx = (dx / len) * spd;
+      b.vy = (dy / len) * spd;
       b.zState = 'rush';
       b.zTimer = 56;
       host.events.push('bumper');
@@ -847,7 +857,7 @@ function updateOmega(c: Ctx): void {
           vy: -2.2,
           gravity: 0.14,
           life: 110,
-          fireball: true,
+          skin: 'spark',
           bounceFloor: true,
         });
       }

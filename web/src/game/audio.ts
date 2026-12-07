@@ -32,6 +32,11 @@ export type MusicTrack =
   | 'emerald'
   | 'none';
 
+function assetUrl(p: string): string {
+  const base = ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './').replace(/\/?$/, '/');
+  return `${base}${p.replace(/^\/+/, '')}`;
+}
+
 export class SoundManager {
   private ctx: AudioContext | null = null;
   private buffers = new Map<string, AudioBuffer>();
@@ -157,7 +162,7 @@ export class SoundManager {
     this.bgmGain.connect(this.ctx.destination);
 
     for (const [key, url] of Object.entries(this.sfxFiles)) {
-      fetch(url)
+      fetch(assetUrl(url))
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
         .then((decoded) => {
@@ -177,7 +182,7 @@ export class SoundManager {
     const url = this.musicFiles[track];
     if (!url) return;
     this.bgmLoading.add(track);
-    fetch(url)
+    fetch(assetUrl(url))
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
       .then((decoded) => {

@@ -13,6 +13,8 @@ import { buildVolcanoFoundryAct2 } from '../src/game/levelVolcanoFoundryAct2';
 import { KIT_FLOOR, buildCourseWithReport } from '../src/game/levelKit';
 import { ZONE_COURSES, ZoneCourseId } from '../src/game/levelZones';
 import { LevelObjects } from '../src/game/objects';
+import { SpecialStage } from '../src/game/specialStage';
+import { BonusStage } from '../src/game/bonusStage';
 
 const NO_INPUT: InputState = {
   left: false,
@@ -329,5 +331,83 @@ describe('Round 3 Game Feel: Coyote Time, Jump Buffer, Knuckles Ledge & Dynamic 
     p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, terrain);
     expect(p.events).toContain('insta_shield');
     expect(p.jumpBufferTimer).toBe(0);
+  });
+});
+
+describe('Round 4: Special Stage, Bonus Stage, Act 2 Boss Phase 2 & Exclusive Routes', () => {
+  it('scales Special Stage progression across 7 Emeralds, buffers jumps, and smashes bombs during Turbo Boost', () => {
+    const sp = new SpecialStage();
+    sp.start('sonic', 0);
+    const t0 = sp.targetRings;
+    sp.start('sonic', 6);
+    expect(sp.targetRings).toBeGreaterThan(t0);
+
+    // Jump buffer triggers jump on landing
+    sp.playerJumpY = -2;
+    sp.playerJumpVy = 3.0;
+    sp.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true });
+    expect(sp.playerJumpVy).toBeLessThan(-5);
+    expect(sp.events).toContain('jump');
+
+    // Turbo Boost smashes bomb cleanly (+1 ring, no hurtFlash)
+    sp.playerJumpY = 0;
+    sp.playerJumpVy = 0;
+    sp.boostTimer = 30;
+    sp.rings = 10;
+    sp.entities = [{ z: 0.06, lane: 0, yOff: 0, kind: 'bomb', hit: false }];
+    sp.step(NO_INPUT);
+    expect(sp.rings).toBe(11);
+    expect(sp.hurtFlash).toBe(0);
+    expect(sp.entities[0].hit).toBe(true);
+  });
+
+  it('supports Bonus Stage active Flipper Super-Launch, extra shield rings, and Perfect Bonus', () => {
+    const bs = new BonusStage();
+    bs.start('sonic');
+    const pad = bs.floorPads[2];
+    bs.px = pad.x + pad.w / 2;
+    bs.py = 206;
+    bs.vy = 4.0;
+    bs.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true });
+    expect(bs.vy).toBeLessThan(-8.5);
+    expect(pad.hp).toBe(2); // Super-Launch protects pad HP!
+
+    // Extra shield capsule grants +8 bonus rings when already holding a shield
+    bs.shieldWon = 'flame';
+    const startRings = bs.ringsEarned;
+    bs.px = bs.capsules[1].x;
+    bs.py = bs.capsules[1].y;
+    bs.step(NO_INPUT);
+    expect(bs.shieldWon).toBe('bubble');
+    expect(bs.ringsEarned).toBeGreaterThanOrEqual(startRings + 8);
+  });
+
+  it('triggers Giganorbi Phase 2 overdrive & ensures Poseidon shockwaves are non-fireball', () => {
+    const act2 = buildEmeraldCoastAct2();
+    const giga = act2.objects.boss!;
+    giga.state = 'active';
+    giga.hp = Math.ceil(giga.maxHp / 2);
+    giga.attackTimer = 100;
+    const p = new Player(giga.homeX - 80, giga.homeY + 80, 'sonic');
+    const st = { score: 0, rings: 20, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 360, actClear: false };
+    act2.objects.update(p, act2.terrain, st);
+    expect(giga.enraged).toBe(true);
+    expect(act2.objects.projectiles.length).toBeGreaterThanOrEqual(3);
+
+    const r2 = buildHydroRuinsAct2();
+    const poseidon = r2.objects.boss!;
+    poseidon.state = 'active';
+    poseidon.laserState = 'aim';
+    poseidon.laserTimer = 1;
+    poseidon.laserX = poseidon.x;
+    const p2 = new Player(poseidon.homeX - 100, poseidon.homeY + 80, 'sonic');
+    r2.objects.update(p2, r2.terrain, st);
+    expect(r2.objects.projectiles.length).toBeGreaterThanOrEqual(2);
+    expect(r2.objects.projectiles.every((pr) => !pr.fireball)).toBe(true);
+  });
+
+  it('places character-exclusive breakable-wall secret routes inside Zones 4-8', () => {
+    const glacier = buildCourseWithReport(ZONE_COURSES.glacier).level;
+    expect(glacier.objects.breakableWalls.length).toBeGreaterThanOrEqual(1);
   });
 });

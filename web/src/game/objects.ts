@@ -2575,7 +2575,7 @@ export class LevelObjects {
               b.laserTimer = 24;
               b.laserX = b.x;
               this.events.push('laser_beam');
-              // Twin floor-skimming shockwave fireballs left & right along the stone floor!
+              // Twin floor-skimming aqua-plasma shockwaves left & right (NOT fireball so Flame Shield cannot cheese Poseidon!)
               const floorImpactY = b.homeY + 104;
               const waveSpd = enraged ? 3.2 : 2.3;
               this.projectiles.push({
@@ -2585,7 +2585,7 @@ export class LevelObjects {
                 vy: -2.2,
                 gravity: 0.14,
                 life: 110,
-                fireball: true,
+                skin: 'neon',
                 bounceFloor: true,
               });
               this.projectiles.push({
@@ -2595,11 +2595,16 @@ export class LevelObjects {
                 vy: -2.2,
                 gravity: 0.14,
                 life: 110,
-                fireball: true,
+                skin: 'neon',
                 bounceFloor: true,
               });
             }
           } else if (lState === 'beam') {
+            // Phase 2 tracking plasma sweep gently follows the player!
+            if (enraged && !player.dead) {
+              const step = Math.max(-0.95, Math.min(0.95, (player.x - b.x) * 0.04));
+              b.x = Math.max(b.arenaMinX + 44, Math.min(b.arenaMaxX - 44, b.x + step));
+            }
             b.laserX = b.x;
             if (
               !player.dead &&
@@ -2744,24 +2749,28 @@ export class LevelObjects {
             }
           }
         } else {
-          const speedMult = b.maxHp >= 8 ? 1.25 : 1.0;
+          // GIGANORBI MK.II (Emerald Coast Act 2) — now with true Phase 2 Overdrive!
+          const enraged = b.hp <= Math.ceil(b.maxHp / 2);
+          b.enraged = enraged;
+          const speedMult = (b.maxHp >= 8 ? 1.25 : 1.0) * (enraged ? 1.28 : 1.0);
           b.phase += 0.03 * speedMult;
           b.spikeOrbitAngle += 0.055 * speedMult;
           b.attackTimer++;
 
           const targetX = b.homeX + Math.sin(b.phase) * 116;
           let targetY = b.homeY + Math.sin(b.phase * 2) * 26;
+          const attackInterval = enraged ? 86 : 110;
           if (b.diveTimer > 0) {
             b.diveTimer--;
-            targetY = b.homeY + 52;
-          } else if (b.attackTimer >= 110) {
+            targetY = b.homeY + (enraged ? 58 : 52);
+          } else if (b.attackTimer >= attackInterval) {
             b.attackTimer = 0;
-            b.diveTimer = 54;
+            b.diveTimer = enraged ? 48 : 54;
             const dir = player.x < b.x ? -1 : 1;
             this.projectiles.push({
               x: b.x,
               y: b.y + 18,
-              vx: dir * 2.4,
+              vx: dir * (enraged ? 2.8 : 2.4),
               vy: 1.8,
               life: 160,
               fireball: true,
@@ -2770,8 +2779,19 @@ export class LevelObjects {
               this.projectiles.push({
                 x: b.x,
                 y: b.y + 18,
-                vx: -dir * 2.0,
+                vx: -dir * (enraged ? 2.4 : 2.0),
                 vy: 2.1,
+                life: 160,
+                fireball: true,
+              });
+            }
+            if (enraged) {
+              // Phase 2 center downward burst completing a 3-way fireball fan!
+              this.projectiles.push({
+                x: b.x,
+                y: b.y + 20,
+                vx: 0,
+                vy: 2.4,
                 life: 160,
                 fireball: true,
               });
@@ -2782,12 +2802,13 @@ export class LevelObjects {
           b.x += (targetX - b.x) * 0.08;
           b.y += (targetY - b.y) * 0.08;
 
+          const orbitR = enraged ? 46 + Math.sin(b.phase * 4) * 8 : 46;
           if (!player.dead) {
             for (let i = 0; i < b.spikeCount; i++) {
               const ang = b.spikeOrbitAngle + (i * Math.PI * 2) / b.spikeCount;
               const depth = Math.sin(ang);
               if (depth > 0.2) {
-                const sx = b.x + Math.cos(ang) * 46;
+                const sx = b.x + Math.cos(ang) * orbitR;
                 const sy = b.y + depth * 18;
                 if (
                   Math.abs(player.x - sx) < player.widthRadius + 12 &&
@@ -3090,15 +3111,31 @@ export class LevelObjects {
         }
         if (enraged) {
           for (const dir of [-1, 1]) {
+            const rx = Math.max(b.arenaMinX + 24, Math.min(b.arenaMaxX - 24, player.x + dir * 84));
+            const ry = b.homeY - 84;
             this.projectiles.push({
-              x: Math.max(b.arenaMinX + 24, Math.min(b.arenaMaxX - 24, player.x + dir * 84)),
-              y: b.homeY - 84,
+              x: rx,
+              y: ry,
               vx: 0,
-              vy: 0.5,
-              gravity: 0.16,
-              life: 180,
+              vy: 0.1,
+              gravity: 0.11,
+              life: 190,
               debris: true,
             });
+            // Visible ceiling dust telegraph right where each rock detaches!
+            for (let k = 0; k < 4; k++) {
+              this.particles.push({
+                x: rx + (k - 1.5) * 6,
+                y: ry + 8,
+                vx: (k - 1.5) * 0.4,
+                vy: 0.6 + (k % 2) * 0.4,
+                gravity: 0.04,
+                life: 24,
+                color: k % 2 === 0 ? '#ffd860' : '#d0b0a0',
+                size: 3,
+                kind: 'dot',
+              });
+            }
           }
         }
         for (let i = 0; i < 6; i++) {

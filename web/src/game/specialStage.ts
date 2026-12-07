@@ -12,6 +12,38 @@ interface TrackEntity {
   hit: boolean;
 }
 
+interface SpecialSpark {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  sprite: 'spr_sparkle' | 'spr_explosion';
+}
+
+const EMERALD_THEMES: ReadonlyArray<{ dark: string; darkM2: string; darkM3: string; railA: string; railB: string }> = [
+  { dark: '#2078f0', darkM2: '#1868e8', darkM3: '#5820e0', railA: '#ffd820', railB: '#ff3878' }, // 0 Emerald Green
+  { dark: '#188868', darkM2: '#107858', darkM3: '#1098a8', railA: '#ffe840', railB: '#38f098' }, // 1 Solar Yellow
+  { dark: '#8020b8', darkM2: '#a020c8', darkM3: '#d02090', railA: '#ff68e8', railB: '#48f0ff' }, // 2 Magenta Pink
+  { dark: '#1840c8', darkM2: '#2060f0', darkM3: '#38a0ff', railA: '#60f0ff', railB: '#ffd820' }, // 3 Cobalt Blue
+  { dark: '#b82030', darkM2: '#d02820', darkM3: '#e85818', railA: '#ffd820', railB: '#ff5040' }, // 4 Crimson Red
+  { dark: '#107898', darkM2: '#1898b0', darkM3: '#20b8d8', railA: '#68ffff', railB: '#ff88d8' }, // 5 Ice Cyan
+  { dark: '#5048a8', darkM2: '#7060d0', darkM3: '#a878f8', railA: '#ffffff', railB: '#ffd820' }, // 6 Master Gold-White
+];
+
+function drawRasterDisc(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string
+): void {
+  ctx.fillStyle = color;
+  const ri = Math.round(r);
+  for (let dy = -ri; dy <= ri; dy++) {
+    const hw = Math.round(Math.sqrt(Math.max(0, ri * ri - dy * dy)));
+    ctx.fillRect(Math.round(cx - hw), Math.round(cy + dy), hw * 2, 1);
+  }
+}
 interface FloatingPopup {
   x: number;
   y: number;
@@ -59,11 +91,14 @@ export class SpecialStage {
   machLevel: 1 | 2 | 3 = 1;
   boostTimer = 0;
   hurtFlash = 0;
+  shakeTimer = 0;
+  jumpBuffer = 0;
   finishTimer = 0;
   won = false;
   runAnimPhase = 0;
   entities: TrackEntity[] = [];
   popups: FloatingPopup[] = [];
+  sparks: SpecialSpark[] = [];
   events: SpecialStageEvent[] = [];
 
   private waveIndex = 0;
@@ -72,25 +107,28 @@ export class SpecialStage {
   start(character: CharacterId, emeraldIndex: number): void {
     this.active = true;
     this.character = character;
-    this.emeraldIndex = emeraldIndex % 7;
+    this.emeraldIndex = ((emeraldIndex % 7) + 7) % 7;
     this.playerLane = 0;
     this.playerLaneVel = 0;
     this.playerJumpY = 0;
     this.playerJumpVy = 0;
     this.rings = 0;
-    this.targetRings = 35;
-    this.timeFrames = 38 * 60;
+    this.targetRings = 35 + this.emeraldIndex * 3;
+    this.timeFrames = (38 + this.emeraldIndex * 2) * 60;
     this.scroll = 0;
     this.machLevel = 1;
     this.boostTimer = 0;
     this.hurtFlash = 0;
+    this.shakeTimer = 0;
+    this.jumpBuffer = 0;
     this.finishTimer = 0;
     this.won = false;
     this.runAnimPhase = 0;
     this.entities = [];
     this.popups = [];
+    this.sparks = [];
     this.events = [];
-    this.waveIndex = 0;
+    this.waveIndex = this.emeraldIndex * 2;
     this.spawnCooldown = 22;
   }
 
@@ -225,8 +263,10 @@ export class SpecialStage {
     this.events.length = 0;
     if (!this.active) return null;
 
-    // Escalate Mach Tier cleanly based on progress (Mach 1 -> 2 -> 3)
-    this.machLevel = this.rings >= 24 ? 3 : this.rings >= 12 ? 2 : 1;
+    // Escalate Mach Tier cleanly based on progress (Mach 1 -> 2 -> 3 scaled to targetRings!)
+    const m3 = Math.floor(this.targetRings * 0.68);
+    const m2 = Math.floor(this.targetRings * 0.34);
+    this.machLevel = this.rings >= m3 ? 3 : this.rings >= m2 ? 2 : 1;
     const baseZSpeed = this.machLevel === 3 ? 0.0175 : this.machLevel === 2 ? 0.0145 : 0.0118;
     const zSpeed = this.boostTimer > 0 ? baseZSpeed * 1.45 : baseZSpeed;
 
@@ -234,11 +274,17 @@ export class SpecialStage {
     this.runAnimPhase += this.boostTimer > 0 ? 0.34 : 0.22 + (this.machLevel - 1) * 0.04;
     if (this.boostTimer > 0) this.boostTimer--;
     if (this.hurtFlash > 0) this.hurtFlash--;
+    if (this.shakeTimer > 0) this.shakeTimer--;
+    if (this.jumpBuffer > 0) this.jumpBuffer--;
 
     for (let i = this.popups.length - 1; i >= 0; i--) {
       this.popups[i].y -= 0.7;
       this.popups[i].life--;
       if (this.popups[i].life <= 0) this.popups.splice(i, 1);
+    }
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      this.sparks[i].life--;
+      if (this.sparks[i].life <= 0) this.sparks.splice(i, 1);
     }
 
     if (this.finishTimer > 0) {
@@ -265,10 +311,9 @@ export class SpecialStage {
       this.playerLaneVel = 0;
     }
 
-    // Responsive Jump (clears bomb walls & snags aerial Blue Spheres & Rings!)
-    if (input.jumpPressed && this.playerJumpY === 0) {
-      this.playerJumpVy = -6.2;
-      this.events.push('jump');
+    // Responsive Jump with 6-frame Jump Buffer (fires on the exact frame of touchdown!)
+    if (input.jumpPressed) {
+      this.jumpBuffer = 6;
     }
     if (this.playerJumpY < 0 || this.playerJumpVy < 0) {
       this.playerJumpY += this.playerJumpVy;
@@ -277,6 +322,11 @@ export class SpecialStage {
         this.playerJumpY = 0;
         this.playerJumpVy = 0;
       }
+    }
+    if (this.jumpBuffer > 0 && this.playerJumpY === 0) {
+      this.playerJumpVy = -6.2;
+      this.jumpBuffer = 0;
+      this.events.push('jump');
     }
 
     // Spawn choreographed waves
@@ -293,22 +343,28 @@ export class SpecialStage {
         this.entities.splice(i, 1);
         continue;
       }
-      if (!ent.hit && ent.z <= 0.13 && ent.z >= 0.01) {
+      // Aligned Z-window (0.00..0.095) matches visual player ground plane cleanly!
+      if (!ent.hit && ent.z <= 0.095 && ent.z >= 0.0) {
         const laneDist = Math.abs(ent.lane - this.playerLane);
         const heightDist = Math.abs(this.playerJumpY - ent.yOff);
+        const sparkX = Math.floor(SCREEN_WIDTH / 2 + ent.lane * 128);
+        const sparkY = Math.floor(SCREEN_HEIGHT - 22 + ent.yOff);
 
         if (ent.kind === 'ring' && laneDist < 0.30 && heightDist < 28) {
           ent.hit = true;
           this.rings++;
+          this.sparks.push({ x: sparkX, y: sparkY, life: 14, maxLife: 14, sprite: 'spr_sparkle' });
           this.events.push('ring');
         } else if (ent.kind === 'blue_sphere' && laneDist < 0.32 && heightDist < 28) {
           ent.hit = true;
           this.rings += 3;
+          this.sparks.push({ x: sparkX, y: sparkY, life: 16, maxLife: 16, sprite: 'spr_sparkle' });
           this.addPopup('+3', '#48e8ff', ent.lane);
           this.events.push('ring');
         } else if (ent.kind === 'boost' && laneDist < 0.32 && this.playerJumpY > -10) {
           ent.hit = true;
           this.boostTimer = 55;
+          this.shakeTimer = 6;
           this.rings += 2;
           this.addPopup('BOOST +2', '#ffd820', ent.lane);
           this.events.push('dash_pad');
@@ -318,18 +374,24 @@ export class SpecialStage {
           this.playerLaneVel = pushDir * 0.095;
           this.addPopup('BOING!', '#ff88f8', ent.lane);
           this.events.push('bumper');
-        } else if (
-          ent.kind === 'bomb' &&
-          laneDist < 0.22 &&
-          this.playerJumpY > -15 &&
-          this.hurtFlash === 0 &&
-          this.boostTimer === 0
-        ) {
-          ent.hit = true;
-          this.rings = Math.max(0, this.rings - 5);
-          this.hurtFlash = 38;
-          this.addPopup('-5', '#ff4050', ent.lane);
-          this.events.push('hurt_spikes');
+        } else if (ent.kind === 'bomb' && laneDist < 0.22 && this.playerJumpY > -15) {
+          if (this.boostTimer > 0) {
+            // Turbo Boost smashes straight through bombs with explosion + bonus ring!
+            ent.hit = true;
+            this.rings++;
+            this.shakeTimer = 6;
+            this.sparks.push({ x: sparkX, y: sparkY, life: 22, maxLife: 22, sprite: 'spr_explosion' });
+            this.addPopup('SMASH +1', '#ffd820', ent.lane);
+            this.events.push('bumper');
+          } else if (this.hurtFlash === 0) {
+            ent.hit = true;
+            this.rings = Math.max(0, this.rings - 5);
+            this.hurtFlash = 38;
+            this.shakeTimer = 12;
+            this.sparks.push({ x: sparkX, y: sparkY, life: 22, maxLife: 22, sprite: 'spr_explosion' });
+            this.addPopup('-5', '#ff4050', ent.lane);
+            this.events.push('hurt_spikes');
+          }
         }
 
         if (this.rings >= this.targetRings && this.finishTimer === 0) {
@@ -356,6 +418,11 @@ export class SpecialStage {
     const cx = Math.floor(SCREEN_WIDTH / 2);
     const horizonY = 88;
     const horizonShift = Math.floor(this.getCurveX(1.0) * 0.5);
+    const theme = EMERALD_THEMES[this.emeraldIndex % EMERALD_THEMES.length];
+    const shakeX = this.shakeTimer > 0 ? Math.round(Math.sin(tick * 2.1) * Math.min(3, this.shakeTimer * 0.35)) : 0;
+    const shakeY = this.shakeTimer > 0 ? Math.round(Math.cos(tick * 2.7) * Math.min(2, this.shakeTimer * 0.25)) : 0;
+    ctx.save();
+    if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
 
     // 1. Official 16-bit Special Stage Horizon Backdrop (`spr_bg_special_1`, clouds + golden dome aligned to horizonY!)
     const bgSpr = atlas.get('spr_bg_special_1');
@@ -400,9 +467,9 @@ export class SpecialStage {
       ctx.fillStyle = b % 2 === 0 ? '#0c062a' : '#140a3c';
       ctx.fillRect(0, y0, SCREEN_WIDTH, y1 - y0);
 
-      // Glowing golden-cyan side guard rails
+      // Glowing emerald-themed side guard rails
       const zBand = Math.floor(1 / (t0 + 0.085) + this.scroll * 5.2);
-      const railCol = zBand % 2 === 0 ? '#ffd820' : '#ff3878';
+      const railCol = zBand % 2 === 0 ? theme.railA : theme.railB;
       ctx.fillStyle = railCol;
       ctx.beginPath();
       ctx.moveTo(cx0 - w0 * 0.54, y0);
@@ -419,8 +486,8 @@ export class SpecialStage {
       ctx.closePath();
       ctx.fill();
 
-      // 4-lane checkerboard across the curving track (color shifts slightly per Mach Tier!)
-      const darkCell = this.machLevel === 3 ? '#5820e0' : this.machLevel === 2 ? '#1868e8' : '#2078f0';
+      // 4-lane checkerboard across the curving track (unique color palette per Chaos Emerald + Mach Tier!)
+      const darkCell = this.machLevel === 3 ? theme.darkM3 : this.machLevel === 2 ? theme.darkM2 : theme.dark;
       const lightCell = this.boostTimer > 0 ? '#fff4b8' : '#f4ece4';
       const cols = 4;
       for (let c = 0; c < cols; c++) {
@@ -438,13 +505,13 @@ export class SpecialStage {
       }
     }
 
-    // 3. Depth-sorted Entities (Rings, Blue Spheres, Bumpers, Boost Pads, Spiked Bombs!)
+    // 3. Depth-sorted Entities (aligned cleanly to player's SCREEN_HEIGHT - 14 ground plane!)
     const sorted = [...this.entities].sort((a, b) => b.z - a.z);
     for (const ent of sorted) {
       if (ent.hit || ent.z > 1.02 || ent.z < 0) continue;
       const p = Math.max(0, 1 - ent.z); // 0 = horizon, 1 = player
       const persp = p * p;
-      const groundSy = Math.floor(horizonY + persp * (SCREEN_HEIGHT - horizonY - 22));
+      const groundSy = Math.floor(horizonY + persp * (SCREEN_HEIGHT - horizonY - 14));
       const roadW = 34 + persp * 324;
       const roadCx = cx + this.getCurveX(ent.z);
       const sx = Math.floor(roadCx + ent.lane * (roadW * 0.42));
@@ -454,9 +521,7 @@ export class SpecialStage {
       // Subtle ground shadow under aerial rings/spheres so height is instantly readable!
       if (ent.yOff < 0) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.beginPath();
-        ctx.ellipse(sx, groundSy, 7 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(Math.round(sx - 6 * scale), Math.round(groundSy - 1), Math.round(12 * scale), Math.max(2, Math.round(3 * scale)));
       }
 
       ctx.save();
@@ -465,19 +530,10 @@ export class SpecialStage {
       if (ent.kind === 'ring') {
         atlas.draw(ctx, 'spr_ring', Math.floor(tick / 5) % 4, 0, -8);
       } else if (ent.kind === 'blue_sphere') {
-        // Gleaming 3D Sonic 3 Blue Sphere (+3 Rings)!
-        ctx.fillStyle = '#041038';
-        ctx.beginPath();
-        ctx.arc(0, -10, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1858f0';
-        ctx.beginPath();
-        ctx.arc(0, -10, 9.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#50b0ff';
-        ctx.beginPath();
-        ctx.arc(-2, -12, 5.5, 0, Math.PI * 2);
-        ctx.fill();
+        // Crisp 16-bit raster Sonic 3 Blue Sphere (+3 Rings)!
+        drawRasterDisc(ctx, 0, -10, 11, '#041038');
+        drawRasterDisc(ctx, 0, -10, 9, '#1858f0');
+        drawRasterDisc(ctx, -2, -12, 5, '#50b0ff');
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-5, -16, 3, 3);
       } else if (ent.kind === 'bumper') {
@@ -497,24 +553,18 @@ export class SpecialStage {
         ctx.closePath();
         ctx.fill();
       } else {
-        // Classic Sonic 3 Red Spiked Sphere Bomb!
-        ctx.fillStyle = '#280408';
-        ctx.beginPath();
-        ctx.arc(0, -10, 11, 0, Math.PI * 2);
-        ctx.fill();
-        // Metallic spikes
+        // Crisp 16-bit raster Sonic 3 Red Spiked Sphere Bomb!
+        ctx.fillStyle = '#180408';
+        ctx.fillRect(-14, -12, 5, 5);
+        ctx.fillRect(9, -12, 5, 5);
+        ctx.fillRect(-2, -24, 5, 5);
         ctx.fillStyle = '#d8e4f0';
         ctx.fillRect(-13, -11, 4, 3);
         ctx.fillRect(9, -11, 4, 3);
         ctx.fillRect(-1, -23, 3, 4);
-        ctx.fillStyle = '#e81828';
-        ctx.beginPath();
-        ctx.arc(0, -10, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ff6868';
-        ctx.beginPath();
-        ctx.arc(-2, -12, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        drawRasterDisc(ctx, 0, -10, 11, '#280408');
+        drawRasterDisc(ctx, 0, -10, 9, '#e81828');
+        drawRasterDisc(ctx, -2, -12, 4, '#ff6868');
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-5, -15, 3, 3);
       }
@@ -554,16 +604,19 @@ export class SpecialStage {
       }
     }
 
-    // Floating score/boost popups
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 10px "Courier New", monospace';
-    for (const pop of this.popups) {
-      ctx.fillStyle = '#000000';
-      ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
-      ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
+    // Sparkle & Bomb Smash explosion VFX!
+    for (const sp of this.sparks) {
+      const maxF = atlas.get(sp.sprite)?.frameCount ?? 4;
+      const frame = Math.min(maxF - 1, Math.floor(((sp.maxLife - sp.life) / sp.maxLife) * maxF));
+      atlas.draw(ctx, sp.sprite, frame, sp.x, sp.y);
     }
-    ctx.textAlign = 'left';
+
+    // Floating 16-bit score/boost popups
+    for (const pop of this.popups) {
+      atlas.drawSmallText(ctx, pop.text, pop.x, pop.y, pop.color, 'center');
+    }
+
+    ctx.restore(); // End screen-shake transform so HUD stays rock-steady!
 
     // 5. Crisp 16-bit Special Stage HUD (Rings + Progress Bar + Mach Tier + Time)
     ctx.fillStyle = 'rgba(8, 12, 36, 0.88)';
@@ -571,9 +624,7 @@ export class SpecialStage {
     ctx.strokeStyle = '#ffd820';
     ctx.lineWidth = 1;
     ctx.strokeRect(8, 8, 146, 30);
-    ctx.font = 'bold 9px "Courier New", monospace';
-    ctx.fillStyle = '#ffd820';
-    ctx.fillText(`RINGS ${this.rings} / ${this.targetRings}`, 14, 19);
+    atlas.drawSmallText(ctx, `RINGS ${this.rings}/${this.targetRings}`, 14, 12, '#ffd820', 'left');
 
     // Emerald progress bar
     const prog = Math.min(1, this.rings / this.targetRings);
@@ -586,43 +637,62 @@ export class SpecialStage {
 
     // Mach speed badge (top-center)
     ctx.fillStyle = 'rgba(8, 12, 36, 0.86)';
-    ctx.fillRect(cx - 34, 8, 68, 18);
+    ctx.fillRect(cx - 38, 8, 76, 18);
     ctx.strokeStyle = this.boostTimer > 0 ? '#50f0ff' : this.machLevel === 3 ? '#ff68d0' : '#38bdf8';
-    ctx.strokeRect(cx - 34, 8, 68, 18);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = this.boostTimer > 0 ? '#50f0ff' : '#ffe868';
-    ctx.fillText(this.boostTimer > 0 ? 'TURBO!' : `MACH ${this.machLevel}`, cx, 20);
+    ctx.strokeRect(cx - 38, 8, 76, 18);
+    atlas.drawSmallText(
+      ctx,
+      this.boostTimer > 0 ? 'TURBO!' : `MACH ${this.machLevel}`,
+      cx,
+      13,
+      this.boostTimer > 0 ? '#50f0ff' : '#ffe868',
+      'center'
+    );
 
     // Countdown clock (top-right)
     const secs = Math.max(0, Math.ceil(this.timeFrames / 60));
-    ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(8, 12, 36, 0.88)';
     ctx.fillRect(SCREEN_WIDTH - 96, 8, 88, 22);
     ctx.strokeStyle = secs <= 8 ? '#ff4048' : '#38bdf8';
     ctx.strokeRect(SCREEN_WIDTH - 96, 8, 88, 22);
-    ctx.fillStyle = secs <= 8 ? '#ff5860' : '#ffffff';
-    ctx.fillText(`TIME ${secs}s`, SCREEN_WIDTH - 86, 22);
+    atlas.drawSmallText(ctx, `TIME ${secs}S`, SCREEN_WIDTH - 52, 15, secs <= 8 ? '#ff5860' : '#ffffff', 'center');
 
     ctx.fillStyle = 'rgba(6, 10, 28, 0.78)';
-    ctx.fillRect(0, SCREEN_HEIGHT - 12, SCREEN_WIDTH, 12);
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillStyle = '#e8f6ff';
-    ctx.fillText('◄ ► STERZA  •  SPAZIO SALTA BOMBE  •  SFERE BLU = +3 RING', cx, SCREEN_HEIGHT - 3);
+    ctx.fillRect(0, SCREEN_HEIGHT - 13, SCREEN_WIDTH, 13);
+    atlas.drawSmallText(ctx, 'STERZA * SALTA BOMBE * SFERE BLU +3 * BOOST SMASH', cx, SCREEN_HEIGHT - 10, '#e8f6ff', 'center');
 
     if (this.finishTimer > 0) {
-      ctx.fillStyle = 'rgba(6, 12, 36, 0.88)';
-      ctx.fillRect(cx - 130, 82, 260, 64);
+      ctx.fillStyle = 'rgba(6, 12, 36, 0.90)';
+      ctx.fillRect(cx - 138, 76, 276, 78);
       ctx.strokeStyle = this.won ? '#ffd820' : '#ff4858';
       ctx.lineWidth = 2;
-      ctx.strokeRect(cx - 130, 82, 260, 64);
-      ctx.font = 'bold 13px "Courier New", monospace';
-      ctx.fillStyle = this.won ? '#ffd820' : '#ff6878';
-      ctx.fillText(this.won ? 'CHAOS EMERALD GOT!' : 'SPECIAL STAGE OVER', cx, 108);
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(this.won ? '+50 RINGS & +2000 PTS' : 'RITENTA NEL PROSSIMO LIVELLO!', cx, 130);
+      ctx.strokeRect(cx - 138, 76, 276, 78);
+      if (this.won) {
+        // Descending Chaos Emerald with orbiting sparkles!
+        const dropT = Math.min(1, (115 - this.finishTimer) / 24);
+        const descY = Math.round(54 + dropT * 42);
+        atlas.draw(ctx, 'spr_gui_emerald', this.emeraldIndex, cx, descY);
+        for (let k = 0; k < 4; k++) {
+          const a = tick * 0.16 + (k * Math.PI) / 2;
+          atlas.draw(ctx, 'spr_sparkle', (Math.floor(tick / 4) + k) % 4, Math.round(cx + Math.cos(a) * 20), Math.round(descY + Math.sin(a) * 10));
+        }
+      }
+      atlas.drawSmallText(
+        ctx,
+        this.won ? 'CHAOS EMERALD GOT!' : 'SPECIAL STAGE OVER',
+        cx,
+        this.won ? 114 : 98,
+        this.won ? '#ffd820' : '#ff6878',
+        'center'
+      );
+      atlas.drawSmallText(
+        ctx,
+        this.won ? '+50 RINGS & +2000 PTS' : 'TRY AGAIN NEXT ACT!',
+        cx,
+        this.won ? 132 : 122,
+        '#ffffff',
+        'center'
+      );
     }
-    ctx.textAlign = 'left';
   }
 }

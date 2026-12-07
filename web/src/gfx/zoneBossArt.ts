@@ -81,16 +81,64 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
         }
       }
       break;
+    case 'eggmobile_blizzard':
+      // Phase 2 Enraged: twin cryo turbine wing-pods with spinning frost crystals!
+      if (b.enraged && b.state !== 'dying') {
+        for (const s of [-1, 1] as const) {
+          const tx = bx + s * 36;
+          px(ctx, '#0c1038', tx - 8, by - 12, 16, 20);
+          px(ctx, '#3878c0', tx - 7, by - 11, 14, 18);
+          px(ctx, '#98e8ff', tx - 6, by - 10, 12, 4);
+          for (let k = 0; k < 4; k++) {
+            const a = tick * 0.28 * s + (k * Math.PI) / 2;
+            px(ctx, '#ffffff', tx + Math.cos(a) * 11 - 1, by - 2 + Math.sin(a) * 11 - 1, 3, 3);
+          }
+        }
+      }
+      if (active && st === 'charge') {
+        const dir = (b.facing ?? -1) as number;
+        for (let k = 0; k < 4; k++) {
+          const tx = bx + dir * (36 + k * 14 + ((tick * 2) % 8));
+          px(ctx, tick % 4 < 2 ? '#ffffff' : '#80ecff', tx, by + 13, 6, 2);
+        }
+      }
+      break;
     case 'eggmobile_mantis':
       if (active && st === 'aim') {
         const dir = (b.facing ?? -1) as number;
         const y = floorSy - 40;
         for (let x = bx + dir * 40; dir > 0 ? x < SCREEN_WIDTH : x > 0; x += dir * 14) {
-          if (tick % 6 < 4) px(ctx, 'rgba(232, 255, 160, 0.7)', x, y, 6, 2);
+          if (tick % 6 < 4) px(ctx, b.enraged ? 'rgba(255, 232, 80, 0.88)' : 'rgba(232, 255, 160, 0.7)', x, y, 7, 2);
+        }
+        // Rapid double-charge warning beacon in Phase 2!
+        if (b.enraged && tick % 4 < 2) {
+          px(ctx, '#0c2818', bx - 7, by - 42, 14, 14);
+          px(ctx, '#ffe848', bx - 5, by - 40, 4, 8);
+          px(ctx, '#ffe848', bx + 1, by - 40, 4, 8);
+          px(ctx, '#ff4030', bx - 5, by - 30, 4, 2);
+          px(ctx, '#ff4030', bx + 1, by - 30, 4, 2);
         }
       }
       break;
     case 'eggmobile_pharaoh':
+      // Phase 2 Enraged: unfolded golden solar-falcon wings + pulsing Sun Disc of Ra behind hull!
+      if (b.enraged && b.state !== 'dying') {
+        for (const s of [-1, 1] as const) {
+          for (let seg = 0; seg < 4; seg++) {
+            const wx = s < 0 ? bx - 28 - seg * 8 : bx + 20 + seg * 8;
+            const wy = by - 16 - seg * 3;
+            const wh = 22 - seg * 3;
+            px(ctx, '#381424', wx - 1, wy - 1, 10, wh + 2);
+            px(ctx, seg % 2 === 0 ? '#ffd838' : '#e89818', wx, wy, 8, wh);
+            px(ctx, '#20d0d0', wx + 2, wy + 3, 4, 3);
+          }
+        }
+        const sunR = 12 + (tick % 8 < 4 ? 1 : 0);
+        for (let dy = -sunR; dy <= sunR; dy++) {
+          const hw = Math.round(Math.sqrt(sunR * sunR - dy * dy));
+          px(ctx, Math.abs(dy) < 5 ? '#fff8b8' : '#ffd838', bx - hw, by - 34 + dy, hw * 2, 1);
+        }
+      }
       if (active && st === 'pillar') {
         const t = b.zTimer ?? 0;
         for (const ax of [b.aimX, b.aimX2]) {
@@ -155,13 +203,32 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
       if (active && st === 'slam_aim') floorMarker(ctx, sx(b.aimX), floorSy, 26, tick, '#ff3820', '#ffd860');
       break;
     case 'eggmobile_pinball': {
-      // Bumper ring (back half)
+      // Clear charge targeting sightline toward locked player position!
+      if (active && st === 'charge' && b.aimX !== undefined && b.aimX2 !== undefined) {
+        const tx = Math.floor(b.aimX - camX);
+        const ty = Math.floor(by + (b.aimX2 - b.y));
+        const dx = tx - bx;
+        const dy = ty - by;
+        const dist = Math.hypot(dx, dy) || 1;
+        for (let d = 24; d < Math.min(dist + 30, 260); d += 10) {
+          const lx = bx + (dx / dist) * d;
+          const ly = by + (dy / dist) * d;
+          px(ctx, tick % 4 < 2 ? '#ff4058' : '#ffe860', lx - 1, ly - 1, 3, 3);
+        }
+      }
+      // Bumper ring (back half; Phase 2 adds twin counter-rotating outer overdrive ring!)
       const lights = 8;
       for (let i = 0; i < lights; i++) {
-        const a = (i / lights) * Math.PI * 2;
+        const a = (i / lights) * Math.PI * 2 + (b.enraged ? tick * 0.08 : 0);
         if (Math.sin(a) > 0) continue;
         const on = (Math.floor(tick / (st === 'charge' ? 2 : 6)) + i) % 2 === 0;
         px(ctx, on ? (st === 'charge' ? '#ff4040' : '#3cf0ff') : '#205060', bx + Math.cos(a) * 30 - 2, by + Math.sin(a) * 26 - 2, 4, 4);
+      }
+      if (b.enraged && b.state !== 'dying') {
+        for (let i = 0; i < 10; i++) {
+          const a = -tick * 0.1 + (i / 10) * Math.PI * 2;
+          px(ctx, i % 2 === 0 ? '#ff38c8' : '#38f8ff', bx + Math.cos(a) * 38 - 2, by + Math.sin(a) * 34 - 2, 4, 4);
+        }
       }
       break;
     }
@@ -236,18 +303,20 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       break;
     }
     case 'eggmobile_mantis': {
-      // Twin dark-outlined serrated energy scythes
-      const glint = active && st === 'aim' && tick % 4 < 2;
+      // Twin dark-outlined serrated energy scythes (Phase 2 elongates into blazing green-gold plasma blades!)
+      const glint = active && (st === 'aim' || (b.enraged && st === 'dash')) && tick % 4 < 2;
+      const bladeSteps = b.enraged ? 22 : 16;
+      const bladeReach = b.enraged ? 33 : 23;
       for (const side of [-1, 1] as const) {
         const baseX = bx + side * 18;
         px(ctx, '#0c2818', baseX - 3, by + 5, 6, 16);
         px(ctx, '#288028', baseX - 2, by + 6, 4, 14);
-        for (let i = 0; i < 16; i++) {
-          const t = i / 15;
-          const x = baseX + dir * (t * 23);
-          const y = by + 20 + Math.sin(t * Math.PI) * 6;
+        for (let i = 0; i < bladeSteps; i++) {
+          const t = i / (bladeSteps - 1);
+          const x = baseX + dir * (t * bladeReach);
+          const y = by + 20 + Math.sin(t * Math.PI) * (b.enraged ? 8 : 6);
           px(ctx, '#0c2818', x - 1, y - 1, 5, 5);
-          px(ctx, glint ? '#ffffff' : i % 3 === 0 ? '#e8ff98' : '#78e838', x, y, 3, 3);
+          px(ctx, glint ? '#ffffff' : b.enraged && i % 2 === 0 ? '#ffe848' : i % 3 === 0 ? '#e8ff98' : '#78e838', x, y, 3, 3);
         }
       }
       break;
@@ -431,7 +500,7 @@ export function drawZoneBoss(ctx: Ctx, atlas: SpriteAtlas, b: BossObj, camX: num
   if (!dying) drawFront(ctx, b, kind, bx, by, tick);
   ctx.restore();
 
-  // Phase 2 sandstorm streaks over the whole screen
+  // Phase 2 sandstorm streaks + clear wind-direction indicator banner!
   const wind = pharaohWind(b);
   if (wind !== 0) {
     for (let i = 0; i < 18; i++) {
@@ -439,5 +508,7 @@ export function drawZoneBoss(ctx: Ctx, atlas: SpriteAtlas, b: BossObj, camX: num
       const x = (((tick * 6 * wind + i * 97) % (SCREEN_WIDTH + 60)) + SCREEN_WIDTH + 60) % (SCREEN_WIDTH + 60) - 30;
       px(ctx, 'rgba(232, 192, 112, 0.45)', x, y, 22, 1);
     }
+    const label = wind > 0 ? '>>> SANDSTORM >>>' : '<<< SANDSTORM <<<';
+    atlas.drawSmallText(ctx, label, Math.floor(SCREEN_WIDTH / 2), 26, tick % 12 < 6 ? '#ffe868' : '#ff9830', 'center');
   }
 }

@@ -54,6 +54,14 @@ interface BonusSpark {
   fixedFrame?: number;
 }
 
+interface BonusPopup {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+}
+
 const WALL_LEFT = 24;
 const WALL_RIGHT = SCREEN_WIDTH - 24;
 const CEIL_TOP = 22;
@@ -90,12 +98,18 @@ export class BonusStage {
   vy = -7.2;
   facing: 1 | -1 = 1;
   spinAngle = 0;
+  jumpBuffer = 0;
+  bumperCombo = 0;
+  perfectBonus = false;
+  shakeTimer = 0;
+  trail: Array<{ x: number; y: number }> = [];
 
   bumpers: PinballBumper[] = [];
   rings: BonusRing[] = [];
   capsules: BonusCapsule[] = [];
   floorPads: FloorPad[] = [];
   sparks: BonusSpark[] = [];
+  popups: BonusPopup[] = [];
   events: BonusStageEvent[] = [];
 
   start(character: CharacterId): void {
@@ -108,8 +122,14 @@ export class BonusStage {
     this.clearing = false;
     this.clearTimer = 0;
     this.result = null;
+    this.jumpBuffer = 0;
+    this.bumperCombo = 0;
+    this.perfectBonus = false;
+    this.shakeTimer = 0;
+    this.trail.length = 0;
     this.events.length = 0;
     this.sparks.length = 0;
+    this.popups.length = 0;
 
     this.px = SCREEN_WIDTH / 2;
     this.py = 194;
@@ -181,12 +201,19 @@ export class BonusStage {
     this.events.length = 0;
     this.tick++;
 
-    // Update particles even during clear banner
+    // Update particles & popups even during clear banner
+    if (this.shakeTimer > 0) this.shakeTimer--;
+    if (this.jumpBuffer > 0) this.jumpBuffer--;
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const s = this.sparks[i];
       s.y += s.vy;
       s.life--;
       if (s.life <= 0) this.sparks.splice(i, 1);
+    }
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      this.popups[i].y -= 0.6;
+      this.popups[i].life--;
+      if (this.popups[i].life <= 0) this.popups.splice(i, 1);
     }
 
     if (this.clearing) {
@@ -221,15 +248,22 @@ export class BonusStage {
       this.vx *= 0.992;
     }
 
-    // Gravity & light spin-boost nudge on Jump press near bottom
+    // Gravity & Active Flipper Jump Buffer (press Jump right on a Floor Pad for Super Launch + no pad damage!)
     this.vy = Math.min(7.5, this.vy + 0.165);
-    if (input.jumpPressed && this.vy > 1.0 && this.py > 140) {
-      this.vy -= 2.4;
+    if (input.jumpPressed) {
+      this.jumpBuffer = 6;
+      if (this.vy > 1.0 && this.py > 140) {
+        this.vy -= 1.8;
+      }
     }
 
     this.px += this.vx;
     this.py += this.vy;
     this.spinAngle += 0.32 * this.facing;
+    if (this.tick % 2 === 0) {
+      this.trail.push({ x: this.px, y: this.py });
+      if (this.trail.length > 4) this.trail.shift();
+    }
 
     // Side spring walls (angled pinball kickers!)
     if (this.px < WALL_LEFT + 12) {
@@ -265,6 +299,12 @@ export class BonusStage {
         this.px = bp.x + Math.cos(ang) * 27;
         this.py = bp.y + Math.sin(ang) * 27;
         bp.hitTimer = 16;
+        this.bumperCombo++;
+        if (this.bumperCombo % 3 === 0) {
+          this.ringsEarned++;
+          this.popups.push({ x: bp.x, y: bp.y - 12, text: 'COMBO +1', color: '#ffe848', life: 34 });
+          this.events.push('ring');
+        }
         this.sparks.push({
           x: bp.x + Math.cos(ang) * 14,
           y: bp.y + Math.sin(ang) * 14,
@@ -304,7 +344,14 @@ export class BonusStage {
       if (c.broken) continue;
       if (Math.hypot(this.px - c.x, this.py - c.y) < 24) {
         c.broken = true;
+        const hadShield = this.shieldWon !== null;
         this.shieldWon = c.kind;
+        this.shakeTimer = 8;
+        if (hadShield) {
+          this.ringsEarned += 8;
+          this.popups.push({ x: c.x, y: c.y - 16, text: '+8 RINGS', color: '#58ff90', life: 42 });
+          this.events.push('ring');
+        }
         this.vy = Math.max(2.6, Math.abs(this.vy) * 0.65);
         this.sparks.push({
           x: c.x,
@@ -344,11 +391,23 @@ export class BonusStage {
         this.py + 12 <= FLOOR_Y + 14
       ) {
         this.py = FLOOR_Y - 12;
-        this.vy = -7.6;
-        pad.bounceTimer = 14;
-        pad.hp--;
+        this.bumperCombo = 0;
+        const superLaunch = this.jumpBuffer > 0;
+        if (superLaunch) {
+          // Active Flipper Super-Launch! Higher bounce AND protects the pad from crumbling!
+          this.vy = -9.4;
+          this.jumpBuffer = 0;
+          pad.bounceTimer = 18;
+          this.popups.push({ x: this.px, y: FLOOR_Y - 18, text: 'SUPER!', color: '#48f8ff', life: 30 });
+          this.sparks.push({ x: this.px, y: FLOOR_Y - 4, vy: -0.5, life: 16, maxLife: 16, sprite: 'spr_sparkle' });
+        } else {
+          this.vy = -7.6;
+          pad.bounceTimer = 14;
+          pad.hp--;
+        }
         this.events.push('spring');
         if (pad.hp === 0) {
+          this.shakeTimer = 6;
           this.sparks.push({
             x: pad.x + pad.w / 2,
             y: FLOOR_Y,
@@ -362,13 +421,23 @@ export class BonusStage {
       }
     }
 
-    // Exit when clearing all collectibles OR falling through broken floor exit
-    if ((remainingRings === 0 && remainingCapsules === 0) || this.py > SCREEN_HEIGHT + 16) {
+    // Exit when clearing all collectibles (awards +15 Perfect Bonus!) OR falling through broken floor exit
+    if (remainingRings === 0 && remainingCapsules === 0) {
+      if (!this.perfectBonus) {
+        this.perfectBonus = true;
+        this.ringsEarned += 15;
+      }
+      this.finishStage();
+    } else if (this.py > SCREEN_HEIGHT + 16) {
       this.finishStage();
     }
   }
 
   render(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas): void {
+    const shakeX = this.shakeTimer > 0 ? Math.round(Math.sin(this.tick * 2.3) * 2) : 0;
+    const shakeY = this.shakeTimer > 0 ? Math.round(Math.cos(this.tick * 2.9) * 2) : 0;
+    ctx.save();
+    if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
     // 1. Scrolling authentic Orbinaut Bonus Stage tiled backdrop
     const bgSpr = atlas.get('spr_bg_bonus_1');
     if (bgSpr) {
@@ -404,14 +473,20 @@ export class BonusStage {
     ctx.fillRect(WALL_LEFT - 1, CEIL_TOP + 2, 1, SCREEN_HEIGHT - CEIL_TOP);
     ctx.fillRect(WALL_RIGHT, CEIL_TOP + 2, 1, SCREEN_HEIGHT - CEIL_TOP);
 
-    // 3. Crumbling Bouncy Floor Pads
+    // 3. Crumbling Bouncy Floor Pads (broken gaps show pulsing EXIT arrows!)
     for (const pad of this.floorPads) {
-      if (pad.hp <= 0) continue;
+      if (pad.hp <= 0) {
+        if (Math.floor(this.tick / 14) % 2 === 0) {
+          atlas.drawSmallText(ctx, 'EXIT', pad.x + Math.floor(pad.w / 2), FLOOR_Y + 2, '#ff6878', 'center');
+        }
+        continue;
+      }
       const dip = pad.bounceTimer > 6 ? 3 : 0;
       const py = FLOOR_Y + dip;
-      ctx.fillStyle = pad.hp === 2 ? '#20a8e8' : '#e87820';
+      const superFlash = pad.bounceTimer > 14;
+      ctx.fillStyle = superFlash ? '#ffffff' : pad.hp === 2 ? '#20a8e8' : '#e87820';
       ctx.fillRect(pad.x, py, pad.w, 10);
-      ctx.fillStyle = pad.hp === 2 ? '#a0f0ff' : '#ffd860';
+      ctx.fillStyle = superFlash ? '#88ffff' : pad.hp === 2 ? '#a0f0ff' : '#ffd860';
       ctx.fillRect(pad.x + 2, py + 1, pad.w - 4, 3);
       ctx.strokeStyle = '#081020';
       ctx.lineWidth = 1;
@@ -451,7 +526,7 @@ export class BonusStage {
       atlas.draw(ctx, 'spr_bumper', frame, bp.x, bp.y);
     }
 
-    // 7. Rolling Pinball Hero
+    // 7. Rolling Pinball Hero + 4-frame arcade afterimage trail!
     const spinSprite =
       this.character === 'tails'
         ? 'spr_tails_spin'
@@ -459,6 +534,12 @@ export class BonusStage {
           ? 'spr_knuckles_spin'
           : 'spr_sonic_spin';
     const spinFrame = Math.floor(this.tick / 2) % 8;
+    for (let i = 0; i < this.trail.length; i++) {
+      ctx.save();
+      ctx.globalAlpha = 0.14 + i * 0.08;
+      atlas.draw(ctx, spinSprite, (spinFrame + i) % 8, Math.round(this.trail[i].x), Math.round(this.trail[i].y), this.facing);
+      ctx.restore();
+    }
     atlas.draw(ctx, spinSprite, spinFrame, Math.round(this.px), Math.round(this.py), this.facing);
 
     // 8. Sparks, Explosions & Floating Shield Cards (scaled to each sprite's full frameCount!)
@@ -476,41 +557,48 @@ export class BonusStage {
       atlas.draw(ctx, s.sprite, frame, Math.round(s.x), Math.round(s.y));
     }
 
-    // 9. Compact Arcade Header HUD (inside top wall bar)
-    const secs = Math.ceil(this.timerFrames / 60);
-    ctx.font = 'bold 9px "Courier New", monospace';
-    ctx.fillStyle = '#ffd820';
-    ctx.fillText('BONUS STAGE', 30, 14);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(`RINGS ${this.ringsEarned}`, 148, 14);
-    ctx.fillStyle = secs <= 5 ? '#ff4858' : '#38e8ff';
-    ctx.fillText(`TIME ${secs}s`, 250, 14);
-    if (this.shieldWon) {
-      ctx.fillStyle = '#40ff90';
-      ctx.fillText(`SHIELD:${this.shieldWon.toUpperCase()}`, 322, 14);
+    // 8b. Floating 16-bit combo / super-launch / bonus popups
+    for (const pop of this.popups) {
+      atlas.drawSmallText(ctx, pop.text, Math.round(pop.x), Math.round(pop.y), pop.color, 'center');
     }
 
-    // 10. Bonus Clear Result Overlay
+    ctx.restore(); // End chamber shake so HUD stays rock-steady!
+
+    // 9. Compact 16-bit Arcade Header HUD (inside top wall bar, shield shown cleanly via icon!)
+    const secs = Math.ceil(this.timerFrames / 60);
+    atlas.drawSmallText(ctx, 'BONUS STAGE', 28, 7, '#ffd820', 'left');
+    atlas.drawSmallText(ctx, `RINGS ${this.ringsEarned}`, 152, 7, '#ffffff', 'left');
+    atlas.drawSmallText(ctx, `TIME ${secs}S`, 250, 7, secs <= 5 ? '#ff4858' : '#38e8ff', 'left');
+    if (this.shieldWon && this.shieldWon !== 'none') {
+      atlas.drawSmallText(ctx, 'PRIZE', 326, 7, '#40ff90', 'left');
+      atlas.draw(ctx, 'spr_item_card', CARD_FRAME[this.shieldWon], 376, 10);
+    }
+
+    // 10. Bonus Clear Result Overlay (100% 16-bit bitmap font!)
     if (this.clearing) {
-      ctx.fillStyle = 'rgba(4, 10, 28, 0.78)';
-      ctx.fillRect(86, 82, 252, 74);
+      ctx.fillStyle = 'rgba(4, 10, 28, 0.84)';
+      ctx.fillRect(76, 78, 272, 82);
       ctx.strokeStyle = '#ffd820';
       ctx.lineWidth = 2;
-      ctx.strokeRect(86, 82, 252, 74);
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 14px "Courier New", monospace';
-      ctx.fillStyle = '#ffd820';
-      ctx.fillText('PINBALL BONUS CLEAR!', SCREEN_WIDTH / 2, 106);
-      ctx.font = 'bold 10px "Courier New", monospace';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(`RINGS +${this.ringsEarned}`, SCREEN_WIDTH / 2, 126);
-      ctx.fillStyle = '#38e8ff';
-      ctx.fillText(
-        this.shieldWon ? `PRIZE: ${this.shieldWon.toUpperCase()} SHIELD!` : 'RETURNING TO STARPOST...',
-        SCREEN_WIDTH / 2,
-        144
+      ctx.strokeRect(76, 78, 272, 82);
+      const midX = Math.floor(SCREEN_WIDTH / 2);
+      atlas.drawSmallText(
+        ctx,
+        this.perfectBonus ? 'PERFECT BONUS +15!' : 'PINBALL BONUS CLEAR!',
+        midX,
+        92,
+        this.perfectBonus ? '#58ff90' : '#ffd820',
+        'center'
       );
-      ctx.textAlign = 'left';
+      atlas.drawSmallText(ctx, `RINGS EARNED: +${this.ringsEarned}`, midX, 114, '#ffffff', 'center');
+      atlas.drawSmallText(
+        ctx,
+        this.shieldWon ? `PRIZE: ${this.shieldWon.toUpperCase()} SHIELD!` : 'RETURNING TO STARPOST...',
+        midX,
+        134,
+        '#38e8ff',
+        'center'
+      );
     }
   }
 }

@@ -82,6 +82,18 @@ const EGGMOBILE_HULL_COLORS: Record<EggmobileTint, readonly [number, number, num
   vulcan: [0.76, 0.72, 0.74],
 };
 
+/** Crisp 5x7 16-bit mini-glyphs for punctuation absent from `spr_font_small` (< > % & ( ) / ?). */
+const EXTRA_SMALL_GLYPHS: Record<string, readonly string[]> = {
+  '<': ['...#.', '..##.', '.##..', '##...', '.##..', '..##.', '...#.'],
+  '>': ['.#...', '.##..', '..##.', '...##', '..##.', '.##..', '.#...'],
+  '%': ['##..#', '##.#.', '..#..', '.#...', '#..##', '...##', '.....'],
+  '&': ['.##..', '#..#.', '#..#.', '.##..', '#.#.#', '#..#.', '.##.#'],
+  '(': ['..##.', '.#...', '#....', '#....', '#....', '.#...', '..##.'],
+  ')': ['.##..', '...#.', '....#', '....#', '....#', '...#.', '.##..'],
+  '/': ['....#', '...#.', '...#.', '..#..', '.#...', '.#...', '#....'],
+  '?': ['.###.', '#...#', '...#.', '..#..', '..#..', '.....', '..#..'],
+};
+
 export class SpriteAtlas {
   private sprites = new Map<string, LoadedSprite>();
   private superCache = new Map<string, HTMLCanvasElement>();
@@ -111,7 +123,9 @@ export class SpriteAtlas {
 
   private loadManifest(): void {
     if (typeof fetch === 'undefined' || typeof Image === 'undefined') return;
-    fetch('/orbinaut/manifest.json')
+    const base = ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './').replace(/\/?$/, '/');
+    const assetUrl = (p: string) => `${base}${p.replace(/^\/+/, '')}`;
+    fetch(assetUrl('/orbinaut/manifest.json'))
       .then((r) => r.json())
       .then((manifest: Record<string, SpriteMeta>) => {
         const entries = Object.entries(manifest);
@@ -129,7 +143,7 @@ export class SpriteAtlas {
             remaining--;
             if (remaining <= 0) this.ready = true;
           };
-          img.src = meta.file;
+          img.src = assetUrl(meta.file);
         }
       })
       .catch(() => {});
@@ -330,12 +344,26 @@ export class SpriteAtlas {
       else if (ch === '.' || ch === ',') frame = 37;
       else if (ch === ':') frame = 38;
       else if (ch === '!') frame = 39;
-      else if (ch === '-' || ch === '/') frame = 40;
+      else if (ch === '-') frame = 40;
       else if (ch === '+') frame = 41;
       else if (ch === '_') frame = 42;
 
       if (frame >= 0) {
         ctx.drawImage(tinted, frame * s.width, 0, s.width, s.height, drawX, drawY, s.width, s.height);
+      } else {
+        const extra = EXTRA_SMALL_GLYPHS[ch];
+        if (extra) {
+          for (let row = 0; row < extra.length; row++) {
+            const bits = extra[row];
+            for (let col = 0; col < 5; col++) {
+              if (bits[col] !== '#') continue;
+              ctx.fillStyle = '#081020';
+              ctx.fillRect(drawX + col + 1, drawY + row + 1, 1, 1);
+              ctx.fillStyle = color;
+              ctx.fillRect(drawX + col, drawY + row, 1, 1);
+            }
+          }
+        }
       }
       drawX += step;
     }

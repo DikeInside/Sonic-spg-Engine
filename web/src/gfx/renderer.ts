@@ -105,11 +105,27 @@ export interface StageRecord {
   bestTimeFrames: number;
 }
 
+export interface CampaignSavePreview {
+  stageId: BuiltInStageId;
+  score: number;
+  lives: number;
+}
+
+export interface BossRushHudInfo {
+  index: number;
+  total: number;
+  frames: number;
+}
+
 export interface SelectScreenState {
-  selectedSlot: number; // 0 = Act 1, 1 = Act 2, 2 = Zone 2/3 picker, 3 = Editor/Custom, 4 = Options
+  selectedSlot: number; // 0 = Campaign/Continue, 1 = All Stages/Boss Rush, 2 = Quick Stage Pick, 3 = Editor/Custom, 4 = Options
   /** Stage shown in slot 2 (Tab / click on the card header cycles it). */
   zonePick: ZonePick;
   heroChoice: HeroChoice;
+  campaignSubMode: 'continue' | 'new';
+  campaignSave: CampaignSavePreview | null;
+  slot1SubMode: 'all' | 'boss_rush';
+  bestBossRushFrames: number | null;
   customSubMode: 'editor' | 'play';
   hasCustomLevel: boolean;
   emeralds: number; // 0..7
@@ -559,9 +575,7 @@ export class PixelRenderer {
       }
     }
     if (state.emeralds >= 3 && Math.floor(tick / 16) % 2 === 0) {
-      ctx.font = 'bold 7px "Courier New", monospace';
-      ctx.fillStyle = '#ffe848';
-      ctx.fillText('SUPER READY!', 206, 18);
+      this.atlas.drawSmallText(ctx, 'SUPER READY!', 198, 12, '#ffe848', 'left');
     }
 
     const cardW = 76;
@@ -571,9 +585,27 @@ export class PixelRenderer {
     const cardY = 42;
 
     const pickInfo = stageInfo(state.zonePick);
+    const hasSave = state.campaignSave !== null && state.campaignSave.stageId !== 'act1';
+    const isContinue = hasSave && state.campaignSubMode === 'continue';
+    const saveStage = isContinue ? stageInfo(state.campaignSave!.stageId) : null;
+    const isBossRush = state.slot1SubMode === 'boss_rush';
     const slots = [
-      { title: 'CAMPAIGN', sub: 'ZONE 1-8', accent: '#2088ff', record: state.records.act1, isStage: true, isAllStages: false },
-      { title: 'ALL STAGES', sub: '8 ZONE / 16', accent: '#f06820', record: undefined, isStage: false, isAllStages: true },
+      {
+        title: isContinue ? 'CONTINUE' : 'CAMPAIGN',
+        sub: saveStage ? `Z${saveStage.zoneNumber} ACT ${saveStage.act}` : 'ZONE 1-8',
+        accent: isContinue ? '#20a878' : '#2088ff',
+        record: state.records[saveStage ? saveStage.id : 'act1'],
+        isStage: true,
+        isAllStages: false,
+      },
+      {
+        title: isBossRush ? 'BOSS RUSH' : 'ALL STAGE',
+        sub: isBossRush ? '8 ACT2 BOSS' : '8 ZONE/16',
+        accent: isBossRush ? '#d82038' : '#f06820',
+        record: undefined,
+        isStage: false,
+        isAllStages: true,
+      },
       {
         ...pickInfo.card,
         sub: `Z${pickInfo.zoneNumber} ACT ${pickInfo.act}`,
@@ -583,7 +615,7 @@ export class PixelRenderer {
       },
       {
         title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
-        sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY STAGE' : 'BUILD+LINK',
+        sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY MAP' : 'BUILD+URL',
         accent: '#28c870',
         record: undefined,
         isStage: state.customSubMode === 'play' && state.hasCustomLevel,
@@ -621,28 +653,34 @@ export class PixelRenderer {
       ctx.lineWidth = active ? 2 : 1;
       ctx.strokeRect(x, y, cardW, cardH);
 
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.fillStyle = '#000000';
-      ctx.fillText(sl.title, cx + 1, y + 14);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(sl.title, cx, y + 13);
-
-      ctx.font = 'bold 7px "Courier New", monospace';
-      ctx.fillStyle = '#e8f4ff';
-      ctx.fillText(sl.sub, cx, y + 23);
+      this.atlas.drawSmallText(ctx, sl.title, cx, y + 5, '#ffffff', 'center');
+      this.atlas.drawSmallText(ctx, sl.sub, cx, y + 16, '#e8f4ff', 'center');
 
       const winX = x + 6;
       const winY = y + 31;
       const winW = cardW - 12;
       const winH = 54;
       if (i === 0) {
-        ctx.fillStyle = '#0048e8';
-        ctx.fillRect(winX, winY, winW, 30);
-        ctx.fillStyle = '#20a820';
-        ctx.fillRect(winX, winY + 30, winW, 8);
-        ctx.fillStyle = '#984810';
-        ctx.fillRect(winX, winY + 38, winW, 16);
+        if (saveStage) {
+          this.drawLevelSelectPreview(ctx, saveStage, 'stage', winX, winY, winW, winH, tick);
+        } else {
+          ctx.fillStyle = '#0048e8';
+          ctx.fillRect(winX, winY, winW, 30);
+          ctx.fillStyle = '#20a820';
+          ctx.fillRect(winX, winY + 30, winW, 8);
+          ctx.fillStyle = '#984810';
+          ctx.fillRect(winX, winY + 38, winW, 16);
+        }
+      } else if (i === 1 && isBossRush) {
+        // Fiery Boss Rush Gauntlet preview!
+        const bg = ctx.createLinearGradient(0, winY, 0, winY + winH);
+        bg.addColorStop(0, '#200414');
+        bg.addColorStop(1, '#701020');
+        ctx.fillStyle = bg;
+        ctx.fillRect(winX, winY, winW, winH);
+        this.atlas.drawEggmobileTinted(ctx, Math.floor(tick / 12) % 2, cx, winY + 26, 'omega', 1, false);
+        ctx.fillStyle = '#ffd820';
+        ctx.fillRect(winX, winY + winH - 6, winW, 2);
       } else if (i === 1) {
         // 4-Biome pixel mosaic preview for direct ALL STAGES Level Select access!
         const halfW = Math.floor(winW / 2);
@@ -823,9 +861,7 @@ export class PixelRenderer {
         if (state.heroChoice === 'sonic_tails') {
           this.atlas.draw(ctx, 'spr_gui_save_sonic', spinF, x + 13, iconY);
           this.atlas.draw(ctx, 'spr_gui_save_tails', spinF, x + 25, iconY);
-          ctx.font = 'bold 7px "Courier New", monospace';
-          ctx.fillStyle = active ? '#ffd820' : '#c0d8ff';
-          ctx.fillText(heroLabel, x + 53, iconY + 3);
+          this.atlas.drawSmallText(ctx, heroLabel, x + 53, iconY - 4, active ? '#ffd820' : '#c0d8ff', 'center');
         } else {
           const saveIconSpr =
             state.heroChoice === 'tails'
@@ -834,52 +870,58 @@ export class PixelRenderer {
                 ? 'spr_gui_save_knuckles'
                 : 'spr_gui_save_sonic';
           this.atlas.draw(ctx, saveIconSpr, spinF, x + 16, iconY);
-          ctx.font = 'bold 8px "Courier New", monospace';
-          ctx.fillStyle = active ? '#ffd820' : '#c0d8ff';
-          ctx.fillText(heroLabel, x + 48, iconY + 3);
+          this.atlas.drawSmallText(ctx, heroLabel, x + 48, iconY - 4, active ? '#ffd820' : '#c0d8ff', 'center');
         }
 
         if (active) {
-          ctx.fillStyle = '#68e8ff';
-          ctx.font = 'bold 7px "Courier New", monospace';
-          ctx.fillText(i === 2 ? '▲▼ ACT  TAB ZONA' : '▲▼ EROE', cx, y + 116);
+          const hint =
+            i === 2
+              ? 'TAB ZONA'
+              : i === 1
+                ? 'TAB: RUSH'
+                : hasSave
+                  ? isContinue
+                    ? 'TAB: NEW'
+                    : 'TAB: CONT'
+                  : 'UP/DN EROE';
+          this.atlas.drawSmallText(ctx, hint, cx, y + 111, '#68e8ff', 'center');
         }
 
-        ctx.font = 'bold 7px "Courier New", monospace';
         if (sl.isAllStages) {
-          ctx.fillStyle = '#ffd820';
-          ctx.fillText('TUTTI I 16', cx, y + 131);
-          ctx.fillStyle = '#90f8a0';
-          ctx.fillText('BOSS + SUPER', cx, y + 142);
+          if (isBossRush) {
+            if (state.bestBossRushFrames) {
+              const s = Math.floor(state.bestBossRushFrames / 60);
+              const tStr = `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+              this.atlas.drawSmallText(ctx, 'BEST TIME', cx, y + 125, '#ffd820', 'center');
+              this.atlas.drawSmallText(ctx, tStr, cx, y + 137, '#90f8a0', 'center');
+            } else {
+              this.atlas.drawSmallText(ctx, '8 BOSSES', cx, y + 125, '#ff8890', 'center');
+              this.atlas.drawSmallText(ctx, 'TIMED RUN', cx, y + 137, '#ffd820', 'center');
+            }
+          } else {
+            this.atlas.drawSmallText(ctx, '16 STAGES', cx, y + 125, '#ffd820', 'center');
+            this.atlas.drawSmallText(ctx, 'BOSS+SUPER', cx, y + 137, '#90f8a0', 'center');
+          }
+        } else if (i === 0 && isContinue && state.campaignSave) {
+          this.atlas.drawSmallText(ctx, `SC ${state.campaignSave.score}`, cx, y + 125, '#90f8a0', 'center');
+          this.atlas.drawSmallText(ctx, `LIVES ${state.campaignSave.lives}`, cx, y + 137, '#c8e0ff', 'center');
         } else if (sl.record) {
           const secs = Math.floor(sl.record.bestTimeFrames / 60);
           const mm = Math.floor(secs / 60);
           const ss = (secs % 60).toString().padStart(2, '0');
-          ctx.fillStyle = '#90f8a0';
-          ctx.fillText(`HI ${sl.record.bestScore}`, cx, y + 131);
-          ctx.fillStyle = '#c8e0ff';
-          ctx.fillText(`${mm}:${ss}`, cx, y + 142);
+          this.atlas.drawSmallText(ctx, `HI ${sl.record.bestScore}`, cx, y + 125, '#90f8a0', 'center');
+          this.atlas.drawSmallText(ctx, `${mm}:${ss}`, cx, y + 137, '#c8e0ff', 'center');
         } else {
-          ctx.fillStyle = '#7090c8';
-          ctx.fillText('NEW RUN', cx, y + 135);
+          this.atlas.drawSmallText(ctx, 'NEW RUN', cx, y + 131, '#7090c8', 'center');
         }
       } else if (i === 3) {
-        ctx.font = 'bold 8px "Courier New", monospace';
-        ctx.fillStyle = '#78ffb8';
-        ctx.fillText('STUDIO', cx, y + 104);
-        ctx.font = 'bold 7px "Courier New", monospace';
-        ctx.fillStyle = '#c8e4ff';
-        ctx.fillText(state.hasCustomLevel ? '▲▼ GIOCA' : 'BOX • LINK', cx, y + 120);
-        ctx.fillStyle = '#ffd820';
-        ctx.fillText('F2 IN GIOCO', cx, y + 138);
+        this.atlas.drawSmallText(ctx, 'STUDIO', cx, y + 98, '#78ffb8', 'center');
+        this.atlas.drawSmallText(ctx, state.hasCustomLevel ? 'UP/DN PLAY' : 'BUILD MAP', cx, y + 114, '#c8e4ff', 'center');
+        this.atlas.drawSmallText(ctx, 'F2 IN GAME', cx, y + 132, '#ffd820', 'center');
       } else {
-        ctx.font = 'bold 8px "Courier New", monospace';
-        ctx.fillStyle = '#e8b0ff';
-        ctx.fillText('OPZIONI', cx, y + 104);
-        ctx.font = 'bold 7px "Courier New", monospace';
-        ctx.fillStyle = '#c8e4ff';
-        ctx.fillText('PEEL-OUT', cx, y + 120);
-        ctx.fillText('CRT • AUDIO', cx, y + 134);
+        this.atlas.drawSmallText(ctx, 'OPTIONS', cx, y + 98, '#e8b0ff', 'center');
+        this.atlas.drawSmallText(ctx, 'PEEL-OUT', cx, y + 114, '#c8e4ff', 'center');
+        this.atlas.drawSmallText(ctx, 'CRT+AUDIO', cx, y + 132, '#c8e4ff', 'center');
       }
     }
 
@@ -890,20 +932,22 @@ export class PixelRenderer {
 
     const abilityDesc =
       state.heroChoice === 'sonic_tails'
-        ? 'SONIC & TAILS: DUO CO-OP CARRY (SU+SALTO IN ARIA) + PEEL-OUT + SUPER'
+        ? 'SONIC & TAILS: CO-OP CARRY + PEEL-OUT + SUPER FLIGHT'
         : state.heroChoice === 'tails'
-          ? 'TAILS: VOLO ELICOTTERO (8s) + ELICA ANTI-BADNIK'
+          ? 'TAILS: HELICOPTER FLIGHT (8S) + TAIL ATTACK'
           : state.heroChoice === 'knuckles'
-            ? 'KNUCKLES: PLANATA + SCALA MURI + SPACCA MURI PASSIVO'
-            : 'SONIC SOLO: SUPER PEEL-OUT + DROP DASH + INSTA-SHIELD + SUPER';
+            ? 'KNUCKLES: GLIDE + WALL CLIMB + WALL SMASH'
+            : 'SONIC: PEEL-OUT + DROP DASH + INSTA-SHIELD + SUPER';
 
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillStyle = '#ffd820';
-    ctx.fillText(abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 17);
-    ctx.fillStyle = '#a8c8f8';
-    ctx.fillText('◄ ► SLOT  ▲ ▼ EROE/STAGE  TAB ZONA  ENTER AVVIA  ESC TITOLO', Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 6);
-    ctx.textAlign = 'left';
+    this.atlas.drawSmallText(ctx, abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 24, '#ffd820', 'center');
+    this.atlas.drawSmallText(
+      ctx,
+      '< > SLOT * UP/DN EROE/ACT * TAB MODO * ENTER START',
+      Math.floor(SCREEN_WIDTH / 2),
+      SCREEN_HEIGHT - 12,
+      '#a8c8f8',
+      'center'
+    );
   }
 
   /**
@@ -957,9 +1001,7 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_ring', ringFrame, 64, y - 3);
       }
 
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.fillStyle = active ? '#ffd820' : '#d0e2ff';
-      ctx.fillText(row.label, 80, y);
+      this.atlas.drawSmallText(ctx, row.label, 80, y - 6, active ? '#ffd820' : '#d0e2ff', 'left');
 
       if (row.bar !== undefined) {
         const barX = 220;
@@ -969,21 +1011,13 @@ export class PixelRenderer {
           ctx.fillStyle = b < filled ? (active ? '#ffd820' : '#40d0ff') : '#243458';
           ctx.fillRect(barX + b * 9, y - 7, 7, 8);
         }
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(row.value, barX + 98, y);
+        this.atlas.drawSmallText(ctx, row.value, barX + 96, y - 6, '#ffffff', 'left');
       } else if (row.value) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = active ? '#80ff98' : '#a8c8f8';
-        ctx.fillText(row.value, SCREEN_WIDTH - 62, y);
-        ctx.textAlign = 'left';
+        this.atlas.drawSmallText(ctx, row.value, SCREEN_WIDTH - 60, y - 6, active ? '#80ff98' : '#a8c8f8', 'right');
       }
     });
 
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillStyle = '#a8c8f8';
-    ctx.fillText('▲ ▼ VOCE   ◄ ► REGOLA   ENTER / ESC INDIETRO', cx, 229);
-    ctx.textAlign = 'left';
+    this.atlas.drawSmallText(ctx, 'UP/DN VOCE * < > REGOLA * ENTER/ESC BACK', cx, 222, '#a8c8f8', 'center');
   }
 
   /**
@@ -1059,22 +1093,17 @@ export class PixelRenderer {
         ctx.fillRect(listX + 6, y - 9, listW - 12, 13);
         this.atlas.draw(ctx, 'spr_ring', ringFrame, listX + 16, y - 3);
       }
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.textAlign = 'left';
-      const labelX = listX + 28;
+      const labelX = listX + 26;
       if (row.kind === 'stage') {
         const st = row.stage;
         if (st.zone !== prevZone || active) {
-          ctx.fillStyle = active ? '#ffd820' : '#d0e2ff';
-          ctx.fillText(st.zone, labelX, y);
+          this.atlas.drawSmallText(ctx, st.zone, labelX, y - 6, active ? '#ffd820' : '#d0e2ff', 'left');
         }
         prevZone = st.zone;
-        ctx.fillStyle = active ? '#ffffff' : '#a8c8f8';
-        ctx.fillText(`ACT ${st.act}`, listX + 168, y);
+        this.atlas.drawSmallText(ctx, `ACT ${st.act}`, listX + 172, y - 6, active ? '#ffffff' : '#a8c8f8', 'left');
         const rec = state.records[st.id];
         if (rec) {
-          ctx.fillStyle = '#90f8a0';
-          ctx.fillText('★', listX + 222, y);
+          this.atlas.drawSmallText(ctx, '*', listX + 224, y - 6, '#90f8a0', 'left');
         }
         return;
       }
@@ -1085,21 +1114,31 @@ export class PixelRenderer {
           : row.kind === 'bonus'
             ? 'BONUS STAGE'
             : row.kind === 'hero'
-              ? 'PERSONAGGIO'
+              ? 'HERO'
               : row.kind === 'start'
-                ? 'PARTENZA'
+                ? 'START'
                 : 'SUPER TEST';
-      ctx.fillStyle = active ? '#ffd820' : row.kind === 'special' || row.kind === 'bonus' ? '#d0e2ff' : '#b8c8e8';
-      ctx.fillText(label, labelX, y);
+      this.atlas.drawSmallText(
+        ctx,
+        label,
+        labelX,
+        y - 6,
+        active ? '#ffd820' : row.kind === 'special' || row.kind === 'bonus' ? '#d0e2ff' : '#b8c8e8',
+        'left'
+      );
       let value = '';
       if (row.kind === 'hero') value = HERO_LABELS[state.heroChoice];
-      else if (row.kind === 'start') value = state.startAtBoss ? 'ARENA BOSS' : 'INIZIO ATTO';
+      else if (row.kind === 'start') value = state.startAtBoss ? 'BOSS ARENA' : 'ACT START';
       else if (row.kind === 'super') value = state.superTest ? 'ON' : 'OFF';
       if (value) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = active ? '#80ff98' : row.kind === 'super' && state.superTest ? '#ffe848' : '#a8c8f8';
-        ctx.fillText(`< ${value} >`, listX + listW - 10, y);
-        ctx.textAlign = 'left';
+        this.atlas.drawSmallText(
+          ctx,
+          `<${value}>`,
+          listX + listW - 10,
+          y - 6,
+          active ? '#80ff98' : row.kind === 'super' && state.superTest ? '#ffe848' : '#a8c8f8',
+          'right'
+        );
       }
     });
 
@@ -1125,56 +1164,54 @@ export class PixelRenderer {
     const lines: Array<{ text: string; color: string }> = [];
     if (row.kind === 'stage') {
       const st = row.stage;
-      lines.push({ text: `ZONA ${st.zoneNumber} • ACT ${st.act}`, color: '#ffffff' });
+      lines.push({ text: `ZONE ${st.zoneNumber} ACT ${st.act}`, color: '#ffffff' });
       lines.push({ text: 'BOSS:', color: '#ff8090' });
-      lines.push({ text: st.boss, color: '#ffc0c8' });
+      lines.push({ text: st.boss.slice(0, 17), color: '#ffc0c8' });
       const rec = state.records[st.id];
       if (rec) {
         const secs = Math.floor(rec.bestTimeFrames / 60);
-        lines.push({ text: `HI ${rec.bestScore}  ${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`, color: '#90f8a0' });
+        lines.push({ text: `HI ${rec.bestScore} ${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`, color: '#90f8a0' });
       } else {
-        lines.push({ text: 'NESSUN RECORD', color: '#7090c8' });
+        lines.push({ text: 'NO RECORD YET', color: '#7090c8' });
       }
-      lines.push({ text: state.startAtBoss ? 'PARTI DAVANTI AL BOSS' : "PARTI DALL'INIZIO", color: '#68e8ff' });
+      lines.push({ text: state.startAtBoss ? 'START: BOSS' : 'START: ACT 1', color: '#68e8ff' });
     } else if (row.kind === 'special') {
       lines.push({ text: 'EMERALD RUSH', color: '#ffffff' });
-      lines.push({ text: '35 RING IN 38 SECONDI', color: '#c8e0ff' });
-      lines.push({ text: '= 1 CHAOS EMERALD', color: '#90f8a0' });
-      lines.push({ text: `SMERALDI: ${state.emeralds} / 7`, color: '#ffd820' });
+      lines.push({ text: '7 UNIQUE STAGES', color: '#c8e0ff' });
+      lines.push({ text: 'WIN = EMERALD!', color: '#90f8a0' });
+      lines.push({ text: `EMERALDS: ${state.emeralds}/7`, color: '#ffd820' });
     } else if (row.kind === 'bonus') {
-      lines.push({ text: 'CAMERA A BUMPER', color: '#ffffff' });
-      lines.push({ text: 'RING EXTRA E', color: '#c8e0ff' });
-      lines.push({ text: 'UNO SCUDO IN PALIO', color: '#c8e0ff' });
+      lines.push({ text: 'PINBALL BONUS', color: '#ffffff' });
+      lines.push({ text: 'JUMP ON PAD =', color: '#68e8ff' });
+      lines.push({ text: 'SUPER LAUNCH!', color: '#ffe848' });
+      lines.push({ text: 'RINGS + SHIELD', color: '#90f8a0' });
     } else if (row.kind === 'hero') {
-      lines.push({ text: '◄ ► CAMBIA EROE', color: '#ffffff' });
-      lines.push({ text: 'SUPER SONIC SOLO CON', color: '#c8e0ff' });
-      lines.push({ text: 'SONIC O SONIC & TAILS', color: '#c8e0ff' });
+      lines.push({ text: '< > PICK HERO', color: '#ffffff' });
+      lines.push({ text: 'SUPER FLIGHT:', color: '#ffe848' });
+      lines.push({ text: 'SONIC OR S&T', color: '#c8e0ff' });
     } else if (row.kind === 'start') {
-      lines.push({ text: 'ARENA BOSS: PARTI', color: '#ffffff' });
-      lines.push({ text: 'DAVANTI AL BOSS DEL', color: '#c8e0ff' });
-      lines.push({ text: "L'ACT (ANCHE DOPO", color: '#c8e0ff' });
-      lines.push({ text: 'OGNI VITA PERSA)', color: '#c8e0ff' });
+      lines.push({ text: 'BOSS ARENA:', color: '#ffffff' });
+      lines.push({ text: 'SPAWN IN FRONT', color: '#c8e0ff' });
+      lines.push({ text: 'OF ACT BOSS!', color: '#c8e0ff' });
     } else {
-      lines.push({ text: '7 SMERALDI + 50 RING', color: '#ffffff' });
-      lines.push({ text: 'SOLO PER QUESTA PROVA', color: '#c8e0ff' });
-      lines.push({ text: 'IN ARIA PREMI DI NUOVO', color: '#ffe848' });
-      lines.push({ text: 'SALTO = SUPER SONIC', color: '#ffe848' });
-      if (state.heroChoice !== 'sonic' && state.heroChoice !== 'sonic_tails') {
-        lines.push({ text: '(SERVE SONIC!)', color: '#ff8090' });
-      }
+      lines.push({ text: '7 EMERALDS +50R', color: '#ffffff' });
+      lines.push({ text: 'AIR JUMP =', color: '#ffe848' });
+      lines.push({ text: 'SUPER SONIC!', color: '#ffe848' });
+      lines.push({ text: 'AIR JUMP AGAIN', color: '#68e8ff' });
+      lines.push({ text: '= FREE FLIGHT!', color: '#68e8ff' });
     }
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.textAlign = 'left';
     lines.forEach((ln, i) => {
-      ctx.fillStyle = ln.color;
-      ctx.fillText(ln.text, px + 8, 118 + i * 13);
+      this.atlas.drawSmallText(ctx, ln.text, px + 8, 112 + i * 13, ln.color, 'left');
     });
 
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillStyle = '#a8c8f8';
-    ctx.fillText('▲ ▼ SCEGLI   ◄ ► CAMBIA   ENTER GIOCA   ESC INDIETRO', Math.floor(SCREEN_WIDTH / 2), 229);
-    ctx.textAlign = 'left';
+    this.atlas.drawSmallText(
+      ctx,
+      'UP/DN PICK * < > OPT * ENTER PLAY * B BOSS RUSH * ESC',
+      Math.floor(SCREEN_WIDTH / 2),
+      222,
+      '#a8c8f8',
+      'center'
+    );
   }
 
   /** Volcano Foundry Act 2 thumbnail: escape shaft with ledges and the lava climbing it. */
@@ -1396,7 +1433,8 @@ export class PixelRenderer {
     muted: boolean,
     oneUpTimer: number,
     debugMode: boolean,
-    seamlessTitleCard = false
+    seamlessTitleCard = false,
+    bossRushInfo: BossRushHudInfo | null = null
   ): void {
     ctx.imageSmoothingEnabled = false;
     const camX = Math.floor(camera.x + camera.shakeX);
@@ -1429,11 +1467,7 @@ export class PixelRenderer {
         ctx.filter = 'hue-rotate(150deg) saturate(1.8) brightness(1.4)';
         this.atlas.draw(ctx, ghostSample.sprite, ghostSample.frame, gx, gy - 1, ghostSample.facing);
         ctx.restore();
-        ctx.fillStyle = 'rgba(0, 240, 255, 0.85)';
-        ctx.font = 'bold 7px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText('GHOST', gx, gy - 23);
-        ctx.textAlign = 'left';
+        this.atlas.drawSmallText(ctx, 'GHOST', gx, gy - 28, '#40f0ff', 'center');
       }
     }
 
@@ -1488,8 +1522,11 @@ export class PixelRenderer {
       ctx.restore();
     }
 
-    // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP)
-    this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects);
+    // 7b. Live 16-bit Biome Atmospheric Weather (snow/blizzard, embers, neon rain, fireflies, sand gusts, orbital sparks!)
+    this.renderBiomeWeather(ctx, biome, theme, camX, camY, tick);
+
+    // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP / Boss Rush)
+    this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects, bossRushInfo);
     this.renderLavaWarning(ctx, objects, tick);
 
     // 9. Sonic 3 Zone Title Card (seamless Act 1 -> Act 2 skips dark fade!)
@@ -1684,6 +1721,15 @@ export class PixelRenderer {
           : '#7a2410';
     ctx.fillStyle = heat;
     ctx.fillRect(hl + 1, headBot - 5, VULCAN_HEAD_W - 2, 4);
+    // Phase 2 Enraged: pulsing white-hot molten cracks glowing across the hammer head!
+    if (b.enraged && b.state !== 'dying') {
+      const crackCol = tick % 6 < 3 ? '#fff8b0' : '#ff7a14';
+      ctx.fillStyle = crackCol;
+      ctx.fillRect(hl + 6, headTop + 6, 3, 9);
+      ctx.fillRect(hl + 8, headTop + 10, 5, 2);
+      ctx.fillRect(hl + VULCAN_HEAD_W - 10, headTop + 5, 3, 10);
+      ctx.fillRect(hl + VULCAN_HEAD_W - 14, headTop + 11, 5, 2);
+    }
 
     // Steam venting while the hammer is wedged in the floor
     if (active && hState === 'stuck') {
@@ -3032,15 +3078,18 @@ export class PixelRenderer {
             ctx.lineTo(lx, floorSy);
             ctx.stroke();
             ctx.setLineDash([]);
-            const chargeR = 5 + ((28 - (b.laserTimer ?? 0)) % 8) * 0.9;
-            ctx.fillStyle = '#40f8ff';
-            ctx.beginPath();
-            ctx.arc(lx, by + 28, chargeR, 0, Math.PI * 2);
-            ctx.fill();
+            // Crisp pixel-art raster charging orb (zero blurry ctx.arc!)
+            const chargeR = Math.round(5 + ((28 - (b.laserTimer ?? 0)) % 8) * 0.9);
+            for (let dy = -chargeR; dy <= chargeR; dy++) {
+              const hw = Math.round(Math.sqrt(chargeR * chargeR - dy * dy));
+              ctx.fillStyle = '#082048';
+              ctx.fillRect(lx - hw - 1, by + 28 + dy, hw * 2 + 2, 1);
+              ctx.fillStyle = '#40f8ff';
+              ctx.fillRect(lx - hw, by + 28 + dy, hw * 2, 1);
+            }
+            const coreR = Math.max(2, Math.floor(chargeR * 0.5));
             ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(lx, by + 28, chargeR * 0.5, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.fillRect(lx - coreR, by + 28 - coreR, coreR * 2, coreR * 2);
             ctx.restore();
           } else if (b.laserState === 'beam') {
             // Blazing multi-layer 16-bit Plasma Laser Beam!
@@ -3062,7 +3111,25 @@ export class PixelRenderer {
           }
         }
 
+        // Phase 2 Enraged Poseidon: twin golden-cyan plasma wing coils unfold on both flanks!
+        if (b.enraged && b.state !== 'dying') {
+          for (const s of [-1, 1] as const) {
+            const wx = s < 0 ? bx - 46 : bx + 28;
+            ctx.fillStyle = '#081838';
+            ctx.fillRect(wx - 1, by - 14, 20, 22);
+            ctx.fillStyle = '#185088';
+            ctx.fillRect(wx, by - 13, 18, 20);
+            ctx.fillStyle = '#ffd838';
+            ctx.fillRect(wx + 1, by - 12, 16, 3);
+            ctx.fillStyle = tick % 6 < 3 ? '#ffffff' : '#40f8ff';
+            ctx.fillRect(wx + 4, by - 5, 10, 4);
+            ctx.fillRect(wx + 4, by + 1, 10, 3);
+          }
+        }
+
         // Under-hull Poseidon Plasma Turret pod
+        ctx.fillStyle = '#081838';
+        ctx.fillRect(bx - 13, by + 17, 26, 12);
         ctx.fillStyle = '#183858';
         ctx.fillRect(bx - 12, by + 18, 24, 10);
         ctx.fillStyle = '#ffd838';
@@ -3080,14 +3147,7 @@ export class PixelRenderer {
 
         const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
         const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : b.laserState === 'beam' ? 1 : 0;
-        if (hitFlash) {
-          ctx.save();
-          ctx.filter = 'brightness(3.5) contrast(0.5)';
-          this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
-          ctx.restore();
-        } else {
-          this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
-        }
+        this.atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, 'blizzard', flip, hitFlash);
       } else if (b.kind === 'eggmobile') {
         const links = b.chainLinks ?? 4;
         const ballSx = Math.floor((b.ballX ?? b.x) - camX);
@@ -3125,7 +3185,16 @@ export class PixelRenderer {
           this.atlas.draw(ctx, 'spr_eggmobile', eggFrame, bx, by, flip);
         }
       } else {
+        const orbitR = b.enraged ? 46 + Math.sin(b.phase * 4) * 8 : 46;
         if (b.state !== 'dying') {
+          if (b.enraged) {
+            // Phase 2 Giganorbi crimson-gold overdrive pulse ring!
+            for (let k = 0; k < 8; k++) {
+              const a = tick * 0.16 + (k * Math.PI) / 4;
+              ctx.fillStyle = (k + (tick >> 1)) % 2 === 0 ? '#ff3820' : '#ffe848';
+              ctx.fillRect(Math.round(bx + Math.cos(a) * 34) - 1, Math.round(by + Math.sin(a) * 28) - 1, 3, 3);
+            }
+          }
           for (let i = 0; i < b.spikeCount; i++) {
             const ang = b.spikeOrbitAngle + (i * Math.PI * 2) / b.spikeCount;
             const depth = Math.sin(ang);
@@ -3134,7 +3203,7 @@ export class PixelRenderer {
                 ctx,
                 'spr_giganorbi_spike',
                 2,
-                Math.floor(bx + Math.cos(ang) * 46),
+                Math.floor(bx + Math.cos(ang) * orbitR),
                 Math.floor(by + depth * 18)
               );
             }
@@ -3145,7 +3214,7 @@ export class PixelRenderer {
           this.atlas.draw(ctx, 'spr_giganorbi_defeated', Math.floor(tick / 5) % 4, bx, by);
         } else {
           const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
-          const bodyFrame = b.hurtTimer > 0 ? 2 : b.diveTimer > 0 ? 1 : 0;
+          const bodyFrame = b.hurtTimer > 0 || b.enraged ? 2 : b.diveTimer > 0 ? 1 : 0;
           if (hitFlash) {
             ctx.save();
             ctx.filter = 'brightness(3.5) contrast(0.5)';
@@ -3165,7 +3234,7 @@ export class PixelRenderer {
                 ctx,
                 'spr_giganorbi_spike',
                 depth > 0.6 ? 0 : 1,
-                Math.floor(bx + Math.cos(ang) * 46),
+                Math.floor(bx + Math.cos(ang) * orbitR),
                 Math.floor(by + depth * 18)
               );
             }
@@ -3391,6 +3460,103 @@ export class PixelRenderer {
     }
   }
 
+  /**
+   * Deterministic, zero-allocation 16-bit atmospheric weather & ambient particles for each biome.
+   */
+  private renderBiomeWeather(
+    ctx: CanvasRenderingContext2D,
+    biome: BiomeId,
+    theme: 'morning' | 'sunset',
+    camX: number,
+    camY: number,
+    tick: number
+  ): void {
+    const wrap = (v: number, m: number) => ((Math.floor(v) % m) + m) % m;
+    if (biome === 'ice') {
+      // Frost Glacier: falling snowflakes (Act 2 sunset intensifies into brisk diagonal blizzard!)
+      const count = theme === 'sunset' ? 36 : 22;
+      const windX = theme === 'sunset' ? -2.2 : -0.7;
+      const fallY = theme === 'sunset' ? 1.8 : 1.05;
+      for (let i = 0; i < count; i++) {
+        const seedX = (i * 97 + 13) % SCREEN_WIDTH;
+        const seedY = (i * 53 + 29) % SCREEN_HEIGHT;
+        const spd = 0.75 + (i % 3) * 0.35;
+        const x = wrap(seedX - camX * 0.35 + tick * windX * spd + Math.sin(tick * 0.04 + i) * 4, SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.25 + tick * fallY * spd, SCREEN_HEIGHT);
+        ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#b8f0ff';
+        const sz = i % 4 === 0 ? 2 : 1;
+        ctx.fillRect(x, y, sz, sz);
+      }
+    } else if (biome === 'foundry') {
+      // Volcano Foundry: glowing embers rising from the magma depths!
+      for (let i = 0; i < 22; i++) {
+        const seedX = (i * 83 + 19) % SCREEN_WIDTH;
+        const seedY = (i * 61 + 7) % SCREEN_HEIGHT;
+        const spd = 0.65 + (i % 3) * 0.3;
+        const x = wrap(seedX - camX * 0.3 + Math.sin(tick * 0.05 + i * 1.7) * 8, SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.2 - tick * spd, SCREEN_HEIGHT);
+        ctx.fillStyle = (tick + i * 5) % 12 < 4 ? '#fff498' : i % 2 === 0 ? '#ff8818' : '#ff4010';
+        ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
+      }
+    } else if (biome === 'neon') {
+      // Neon Metropolis: sleek diagonal cyber-neon rain streaks!
+      for (let i = 0; i < 24; i++) {
+        const seedX = (i * 71 + 11) % SCREEN_WIDTH;
+        const seedY = (i * 47 + 23) % SCREEN_HEIGHT;
+        const x = wrap(seedX - camX * 0.4 - tick * 1.6, SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.2 + tick * 4.2, SCREEN_HEIGHT);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(60, 240, 255, 0.45)' : 'rgba(255, 74, 216, 0.42)';
+        ctx.fillRect(x, y, 1, 5);
+        ctx.fillRect(x - 1, y + 4, 1, 3);
+      }
+    } else if (biome === 'jungle') {
+      // Verdant Jungle: bobbing golden-lime canopy fireflies & pollen motes!
+      for (let i = 0; i < 16; i++) {
+        const seedX = (i * 103 + 31) % SCREEN_WIDTH;
+        const seedY = (i * 41 + 17) % SCREEN_HEIGHT;
+        const x = wrap(seedX - camX * 0.3 + Math.sin(tick * 0.025 + i * 2.1) * 14, SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.25 + Math.cos(tick * 0.032 + i * 1.4) * 10, SCREEN_HEIGHT);
+        const glow = Math.sin(tick * 0.1 + i * 1.3) > 0.1;
+        ctx.fillStyle = glow ? '#e8ff68' : 'rgba(136, 232, 80, 0.5)';
+        ctx.fillRect(x, y, glow ? 2 : 1, glow ? 2 : 1);
+      }
+    } else if (biome === 'desert') {
+      // Mirage Desert: sweeping golden sand-gust streaks across the dunes!
+      for (let i = 0; i < 14; i++) {
+        const seedX = (i * 91 + 7) % SCREEN_WIDTH;
+        const seedY = (i * 59 + 19) % SCREEN_HEIGHT;
+        const x = wrap(seedX - camX * 0.45 - tick * (2.6 + (i % 3) * 0.8), SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.2 + Math.sin(tick * 0.04 + i) * 3, SCREEN_HEIGHT);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 224, 144, 0.48)' : 'rgba(232, 176, 88, 0.36)';
+        ctx.fillRect(x, y, 6 + (i % 4) * 3, 1);
+      }
+    } else if (biome === 'fortress') {
+      // Orbital Fortress: drifting plasma motes + rare subtle orbital lightning pulse!
+      for (let i = 0; i < 16; i++) {
+        const seedX = (i * 89 + 5) % SCREEN_WIDTH;
+        const seedY = (i * 67 + 13) % SCREEN_HEIGHT;
+        const x = wrap(seedX - camX * 0.25 - tick * 0.5, SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.25 + Math.sin(tick * 0.04 + i) * 4, SCREEN_HEIGHT);
+        ctx.fillStyle = i % 3 === 0 ? '#a8c8ff' : '#ff6870';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      if (tick % 300 >= 296) {
+        ctx.fillStyle = 'rgba(160, 210, 255, 0.09)';
+        ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+      }
+    } else if (biome === 'ruins') {
+      // Hydro Ruins: mystic shimmering temple dust motes
+      for (let i = 0; i < 12; i++) {
+        const seedX = (i * 107 + 23) % SCREEN_WIDTH;
+        const seedY = (i * 53 + 11) % SCREEN_HEIGHT;
+        const x = wrap(seedX - camX * 0.25 + Math.sin(tick * 0.02 + i) * 6, SCREEN_WIDTH);
+        const y = wrap(seedY - camY * 0.25 - tick * 0.25, SCREEN_HEIGHT);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(128, 240, 255, 0.55)' : 'rgba(255, 224, 112, 0.45)';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+
   private renderParticles(
     ctx: CanvasRenderingContext2D,
     particles: Particle[],
@@ -3507,7 +3673,8 @@ export class PixelRenderer {
     player: Player,
     emeralds: number,
     oneUpTimer: number,
-    objects: LevelObjects
+    objects: LevelObjects,
+    bossRushInfo: BossRushHudInfo | null = null
   ): void {
     const totalSecs = Math.floor(timeFrames / 60);
     const mins = Math.floor(totalSecs / 60);
@@ -3600,6 +3767,21 @@ export class PixelRenderer {
         ctx.fillRect(bx + 2 + i * segW, 19, segW - 2, 5);
       }
     }
+
+    if (bossRushInfo) {
+      const secs = Math.floor(bossRushInfo.frames / 60);
+      const mm = Math.floor(secs / 60);
+      const ss = (secs % 60).toString().padStart(2, '0');
+      const by = objects.boss && (objects.boss.state === 'intro' || objects.boss.state === 'active') ? 31 : 8;
+      this.atlas.drawSmallText(
+        ctx,
+        `BOSS RUSH ${bossRushInfo.index + 1}/${bossRushInfo.total} ${mm}:${ss}`,
+        Math.floor(SCREEN_WIDTH / 2),
+        by,
+        '#ffe848',
+        'center'
+      );
+    }
   }
 
   private renderPauseMenu(
@@ -3667,12 +3849,8 @@ export class PixelRenderer {
     ctx.fillRect(58, bannerY, 58, 178);
     ctx.fillStyle = '#ffd820';
     ctx.fillRect(58, bannerY + 174, 58, 4);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(character.toUpperCase(), 87, bannerY + 156);
-    ctx.fillText('SPG ENGINE', 87, bannerY + 168);
-    ctx.textAlign = 'left';
+    this.atlas.drawSmallText(ctx, character.toUpperCase(), 87, bannerY + 148, '#ffffff', 'center');
+    this.atlas.drawSmallText(ctx, 'SPG 16B', 87, bannerY + 160, '#ffe868', 'center');
 
     const textX = Math.round(SCREEN_WIDTH + 140 - slide * (SCREEN_WIDTH / 2 + 115));
     this.drawGenesisLargeText(ctx, zoneName, textX, 92, 0.92);

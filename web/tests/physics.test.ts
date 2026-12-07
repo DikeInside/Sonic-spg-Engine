@@ -1014,7 +1014,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(sawAim).toBe(true);
     expect(sawBeam).toBe(true);
     expect(sawLaserEvent).toBe(true);
-    const shockwaves = ruins2.objects.projectiles.filter((pr) => pr.fireball && pr.bounceFloor);
+    const shockwaves = ruins2.objects.projectiles.filter((pr) => pr.bounceFloor && (pr.skin === 'neon' || pr.fireball));
     expect(shockwaves.length).toBeGreaterThan(0);
     // Advance shockwaves 40 frames and confirm they bounce along the arena floor (never sink underground below y=434!)
     for (let i = 0; i < 40; i++) {

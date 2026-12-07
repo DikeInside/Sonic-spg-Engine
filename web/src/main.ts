@@ -30,6 +30,7 @@ import { SpecialStage } from './game/specialStage';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
 import {
   ActClearTallyState,
+  CampaignSavePreview,
   HeroChoice,
   LevelSelectState,
   OptionsScreenState,
@@ -45,6 +46,19 @@ import {
 
 const SETTINGS_KEY = 'sonic3_settings_v2';
 const RECORDS_KEY = 'sonic3_records_v1';
+const CAMPAIGN_SAVE_KEY = 'sonic3_campaign_save_v1';
+const BOSS_RUSH_KEY = 'sonic3_boss_rush_v1';
+
+const BOSS_RUSH_STAGES: readonly BuiltInStageId[] = [
+  'act2',
+  'ruins2',
+  'foundry2',
+  'glacier2',
+  'jungle2',
+  'desert2',
+  'neon2',
+  'fortress2',
+];
 
 interface SavedSettings {
   heroChoice: HeroChoice;
@@ -137,6 +151,64 @@ function saveRecord(stageId: BuiltInStageId, score: number, timeFrames: number):
   }
 }
 
+function loadCampaignSave(): CampaignSavePreview | null {
+  try {
+    const raw = localStorage.getItem(CAMPAIGN_SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<CampaignSavePreview>;
+    if (typeof p.stageId === 'string' && STAGES.some((s) => s.id === p.stageId)) {
+      return {
+        stageId: p.stageId as BuiltInStageId,
+        score: typeof p.score === 'number' ? Math.max(0, Math.floor(p.score)) : 0,
+        lives: typeof p.lives === 'number' ? Math.max(1, Math.floor(p.lives)) : 3,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function saveCampaignSave(save: CampaignSavePreview): void {
+  try {
+    localStorage.setItem(CAMPAIGN_SAVE_KEY, JSON.stringify(save));
+  } catch {
+    // ignore
+  }
+  selectState.campaignSave = save;
+}
+
+function clearCampaignSave(): void {
+  try {
+    localStorage.removeItem(CAMPAIGN_SAVE_KEY);
+  } catch {
+    // ignore
+  }
+  selectState.campaignSave = null;
+}
+
+function loadBestBossRush(): number | null {
+  try {
+    const raw = localStorage.getItem(BOSS_RUSH_KEY);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveBestBossRush(frames: number): void {
+  const cur = loadBestBossRush();
+  if (cur === null || frames < cur) {
+    try {
+      localStorage.setItem(BOSS_RUSH_KEY, String(Math.floor(frames)));
+    } catch {
+      // ignore
+    }
+    selectState.bestBossRushFrames = Math.floor(frames);
+  }
+}
+
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const stageFrame = document.getElementById('stage-frame') as HTMLElement | null;
 canvas.width = SCREEN_WIDTH;
@@ -178,12 +250,20 @@ const selectState: SelectScreenState = {
   selectedSlot: 0,
   zonePick: 'ruins',
   heroChoice: settings.heroChoice,
+  campaignSubMode: 'continue',
+  campaignSave: loadCampaignSave(),
+  slot1SubMode: 'all',
+  bestBossRushFrames: loadBestBossRush(),
   customSubMode: 'editor',
   hasCustomLevel: hasCustomLevelInStorage(),
   emeralds: settings.emeralds,
   timeAttackGhost: settings.timeAttackGhost,
   records,
 };
+
+let bossRushActive = false;
+let bossRushIndex = 0;
+let bossRushFrames = 0;
 
 const levelSelectState: LevelSelectState = {
   index: 0,
@@ -301,6 +381,7 @@ function startStage(stageId: BuiltInStageId, keepProgress = false, atBoss = fals
 function startCustomStage(customLevel: LevelData): void {
   editor.close();
   superTestRun = false;
+  bossRushActive = false;
   currentStartAtBoss = false;
   isCustomStage = true;
   customSourceTemplate = cloneLevelData(customLevel);
@@ -308,12 +389,21 @@ function startCustomStage(customLevel: LevelData): void {
   beginStageCommon(false);
 }
 
+function startBossRush(): void {
+  superTestRun = false;
+  bossRushActive = true;
+  bossRushIndex = 0;
+  bossRushFrames = 0;
+  startStage(BOSS_RUSH_STAGES[0], false, true);
+  gameState.rings = Math.max(gameState.rings, 10);
+}
+
 function beginStageCommon(keepProgress: boolean): void {
   if (!keepProgress) {
     gameState.score = 0;
     gameState.lives = 3;
   }
-  gameState.rings = superTestRun ? 50 : 0;
+  gameState.rings = superTestRun ? 50 : bossRushActive ? 10 : 0;
   gameState.nextLifeRings = 100;
   gameState.timeFrames = 0;
   gameState.respawnX = level.spawnX;
@@ -418,6 +508,7 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
 function openEditorOn(source?: LevelData): void {
   pauseState.active = false;
   bossActive = false;
+  bossRushActive = false;
   screen = 'editor';
   audio.setSpeedShoesRate(false);
   editor.open(source);
@@ -426,14 +517,16 @@ function openEditorOn(source?: LevelData): void {
 function respawnPlayer(fullReset = false): void {
   if (screen !== 'playing') return;
   if (fullReset) {
-    if (isCustomStage && customSourceTemplate) {
+    if (bossRushActive) {
+      startBossRush();
+    } else if (isCustomStage && customSourceTemplate) {
       startCustomStage(customSourceTemplate);
     } else {
       startStage(currentStageId, false, currentStartAtBoss);
     }
     return;
   }
-  gameState.rings = superTestRun ? 50 : 0;
+  gameState.rings = superTestRun ? 50 : bossRushActive ? 10 : 0;
   pauseState.active = false;
   level.objects.resetLavaRise();
   level.objects.resetZoneGimmicks();
@@ -474,6 +567,12 @@ input.onAnyKey = () => audio.unlock(desiredInitialTrackForScreen());
 // Start loading & playing Title Screen music immediately on open (and wake instantly on first gesture if autoplay-blocked!)
 audio.unlock('title');
 window.addEventListener('pointerdown', () => audio.unlock(desiredInitialTrackForScreen()), { passive: true });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyB' && screen === 'levelselect') {
+    audio.play('menu_confirm');
+    transitionTo(() => startBossRush());
+  }
+});
 window.addEventListener('pagehide', () => audio.dispose());
 window.addEventListener('beforeunload', () => audio.dispose());
 
@@ -519,7 +618,13 @@ canvas.addEventListener('click', (e) => {
     const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
     if (cy >= 36 && cy <= 200) {
       const slotIdx = Math.max(0, Math.min(4, Math.floor(((cx - 10) / 404) * 5)));
-      if (slotIdx === 2 && selectState.selectedSlot === 2 && cy <= 66) {
+      if (slotIdx === 0 && selectState.selectedSlot === 0 && cy <= 66 && selectState.campaignSave && selectState.campaignSave.stageId !== 'act1') {
+        selectState.campaignSubMode = selectState.campaignSubMode === 'continue' ? 'new' : 'continue';
+        audio.play('menu_move');
+      } else if (slotIdx === 1 && selectState.selectedSlot === 1 && cy <= 66) {
+        selectState.slot1SubMode = selectState.slot1SubMode === 'all' ? 'boss_rush' : 'all';
+        audio.play('menu_move');
+      } else if (slotIdx === 2 && selectState.selectedSlot === 2 && cy <= 66) {
         cycleZonePick();
       } else if (slotIdx === selectState.selectedSlot) {
         confirmSelectSlot();
@@ -583,10 +688,27 @@ function cycleHero(dir: 1 | -1): void {
 function confirmSelectSlot(): void {
   audio.play('menu_confirm');
   superTestRun = false;
+  bossRushActive = false;
   if (selectState.selectedSlot === 0) {
-    transitionTo(() => startStage('act1', false));
+    const save = selectState.campaignSave;
+    if (save && save.stageId !== 'act1' && selectState.campaignSubMode === 'continue') {
+      transitionTo(() => {
+        gameState.score = save.score;
+        gameState.lives = save.lives;
+        startStage(save.stageId, true);
+      });
+    } else {
+      transitionTo(() => {
+        clearCampaignSave();
+        startStage('act1', false);
+      });
+    }
   } else if (selectState.selectedSlot === 1) {
-    openLevelSelect('select');
+    if (selectState.slot1SubMode === 'boss_rush') {
+      transitionTo(() => startBossRush());
+    } else {
+      openLevelSelect('select');
+    }
   } else if (selectState.selectedSlot === 2) {
     const target: BuiltInStageId = selectState.zonePick;
     transitionTo(() => startStage(target, false));
@@ -666,8 +788,16 @@ function stepSelect(): void {
     }
   }
 
-  if (inp.tabPressed && selectState.selectedSlot === 2) {
-    cycleZonePick();
+  if (inp.tabPressed) {
+    if (selectState.selectedSlot === 0 && selectState.campaignSave && selectState.campaignSave.stageId !== 'act1') {
+      selectState.campaignSubMode = selectState.campaignSubMode === 'continue' ? 'new' : 'continue';
+      audio.play('menu_move');
+    } else if (selectState.selectedSlot === 1) {
+      selectState.slot1SubMode = selectState.slot1SubMode === 'all' ? 'boss_rush' : 'all';
+      audio.play('menu_move');
+    } else if (selectState.selectedSlot === 2) {
+      cycleZonePick();
+    }
   }
 
   if (inp.levelSelectPressed) {
@@ -692,14 +822,18 @@ function stepSelect(): void {
 }
 
 function goToDataSelect(): void {
+  bossRushActive = false;
   selectState.hasCustomLevel = hasCustomLevelInStorage();
   selectState.records = loadRecords();
+  selectState.campaignSave = loadCampaignSave();
+  selectState.bestBossRushFrames = loadBestBossRush();
   selectState.emeralds = settings.emeralds;
   screen = 'select';
   audio.playMusic('select');
 }
 
 function openLevelSelect(returnTo: 'title' | 'select'): void {
+  bossRushActive = false;
   levelSelectReturn = returnTo;
   levelSelectState.heroChoice = selectState.heroChoice;
   levelSelectState.emeralds = settings.emeralds;
@@ -733,6 +867,7 @@ function confirmLevelSelectRow(): void {
   audio.play('menu_confirm');
   superTestRun = levelSelectState.superTest;
   if (row.kind === 'stage') {
+    bossRushActive = false;
     const id = row.stage.id;
     const atBoss = levelSelectState.startAtBoss;
     transitionTo(() => startStage(id, false, atBoss));
@@ -1002,10 +1137,7 @@ function stepPlaying(): void {
   if (gameOverTimer > 0) {
     gameOverTimer--;
     if (gameOverTimer === 0 || inp.startPressed) {
-      transitionTo(() => {
-        screen = 'select';
-        audio.playMusic('select');
-      });
+      transitionTo(() => goToDataSelect());
     }
     return;
   }
@@ -1324,15 +1456,35 @@ function stepPlaying(): void {
       audio.play('menu_confirm');
       if (returnToEditorAfterTest && customSourceTemplate) {
         transitionTo(() => openEditorOn(customSourceTemplate!));
+      } else if (bossRushActive) {
+        bossRushIndex++;
+        if (bossRushIndex < BOSS_RUSH_STAGES.length) {
+          const nextBossStage = BOSS_RUSH_STAGES[bossRushIndex];
+          transitionTo(() => {
+            startStage(nextBossStage, true, true);
+            gameState.rings = Math.max(gameState.rings, 10);
+          });
+        } else {
+          saveBestBossRush(bossRushFrames);
+          bossRushActive = false;
+          transitionTo(() => {
+            endingTimer = 0;
+            screen = 'ending';
+            audio.playMusic(settings.emeralds >= 7 ? 'emerald' : 'act_clear', true);
+          }, 'white');
+        }
       } else if (!isCustomStage) {
         // Campaign order comes from the stage registry: Act 1 → Act 2 runs on seamlessly,
-        // a new zone fades in, the last act (Volcano Foundry Act 2) leads to the ending.
+        // a new zone fades in, the last act (Orbital Fortress Act 2) leads to the ending.
         const step = nextCampaignStep(currentStageId);
         if (step.kind === 'seamless') {
+          saveCampaignSave({ stageId: step.stage, score: gameState.score, lives: gameState.lives });
           startAct2Seamlessly(step.stage);
         } else if (step.kind === 'fade') {
+          saveCampaignSave({ stageId: step.stage, score: gameState.score, lives: gameState.lives });
           transitionTo(() => startStage(step.stage, true));
         } else {
+          clearCampaignSave();
           transitionTo(() => {
             endingTimer = 0;
             screen = 'ending';
@@ -1340,18 +1492,13 @@ function stepPlaying(): void {
           }, 'white');
         }
       } else {
-        transitionTo(() => {
-          selectState.hasCustomLevel = hasCustomLevelInStorage();
-          selectState.records = loadRecords();
-          selectState.emeralds = settings.emeralds;
-          screen = 'select';
-          audio.playMusic('select');
-        });
+        transitionTo(() => goToDataSelect());
       }
       return;
     }
   } else if (titleCardTimer <= 95) {
     gameState.timeFrames++;
+    if (bossRushActive) bossRushFrames++;
     ghostRecorder.recordFrame(
       gameState.timeFrames,
       player.x,
@@ -1503,7 +1650,8 @@ function frame(now: number): void {
       audio.muted,
       oneUpTimer,
       settings.debugMode,
-      seamlessTitleCard
+      seamlessTitleCard,
+      bossRushActive ? { index: bossRushIndex, total: BOSS_RUSH_STAGES.length, frames: bossRushFrames } : null
     );
   }
 
