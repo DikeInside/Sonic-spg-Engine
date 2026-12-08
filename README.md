@@ -166,6 +166,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad grande (40% del lato corto dello schermo, il dito può uscire dal bordo senza perdere la direzione), Salto, Pausa e **Schermo intero** traslucidi, mostrati solo sui dispositivi touch. Su Android lo schermo intero gira il gioco in orizzontale; su iPhone, dove il browser non lo consente, il gioco si apre senza barre se aggiunto alla schermata Home.
+- **Installabile come web app**: manifest (`assets/manifest.webmanifest`) con icone normali e maskable, schermata di avvio e screenshot per la finestra di installazione. Su Android (Chrome, Edge, Samsung Internet) si installa dal menu del browser con **Installa app** / **Aggiungi a schermata Home** e si apre a tutto schermo in orizzontale, senza barre del browser; anche Chrome ed Edge su computer mostrano l'icona di installazione. Le icone sono disegnate da codice: per rigenerarle `node web/scripts/make-app-icons.mjs`.
 
 ---
 

@@ -51,6 +51,12 @@ server {
         add_header Cache-Control "public";
     }
 
+    # Manifest della web app installabile: tipo giusto e sempre aggiornato
+    location ~* \.webmanifest$ {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache";
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }

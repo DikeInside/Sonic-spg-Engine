@@ -40,9 +40,24 @@ export function isFullscreen(): boolean {
   return Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement);
 }
 
+/** Media query dell'app già a tutto schermo (web app installata con `display: fullscreen`, o F11). */
+function fullscreenDisplayQuery(): MediaQueryList | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  return window.matchMedia('(display-mode: fullscreen)');
+}
+
+/**
+ * Vero quando la finestra è già a tutto schermo senza l'API Fullscreen, cioè l'app installata
+ * aperta dalla schermata Home: lì il pulsante non avrebbe nulla da fare. Con l'API attiva la query
+ * risponde `fullscreen` anche nel browser, per questo quel caso è escluso.
+ */
+export function isAppFullscreen(): boolean {
+  return Boolean(fullscreenDisplayQuery()?.matches) && !isFullscreen();
+}
+
 /** Va chiamata dentro un gesto dell'utente (tap, click, tasto), come richiede il browser. */
 export function toggleFullscreen(): void {
-  if (!isFullscreenSupported()) return;
+  if (!isFullscreenSupported() || isAppFullscreen()) return;
   const now = performance.now();
   if (now - lastToggleAt < TOGGLE_DEBOUNCE_MS) return;
   lastToggleAt = now;
@@ -103,9 +118,11 @@ export function bindFullscreenButtons(): void {
 
   const sync = () => {
     const on = isFullscreen();
+    const appFullscreen = isAppFullscreen();
     document.body.classList.toggle('is-fullscreen', on);
     const text = on ? 'Esci da schermo intero' : 'Schermo intero';
     for (const b of buttons) {
+      b.hidden = appFullscreen;
       b.setAttribute('aria-pressed', String(on));
       const label = b.querySelector<HTMLElement>('.fs-label');
       if (label) label.textContent = text;
@@ -123,5 +140,6 @@ export function bindFullscreenButtons(): void {
   }
   document.addEventListener('fullscreenchange', sync);
   document.addEventListener('webkitfullscreenchange', sync);
+  fullscreenDisplayQuery()?.addEventListener?.('change', sync);
   sync();
 }

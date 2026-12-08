@@ -6,6 +6,14 @@
   <!-- iPhone non ha lo schermo intero via API: aggiunto alla Home, il gioco si apre senza barre. -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sonic SPG" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="theme-color" content="#060812" />
+  <!-- Web app installabile (Android/Chrome/Edge): manifest e icone stanno in assets/, la cartella pubblica di Vite. -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <title>Sonic 3 &amp; K Engine — 1:1 SPG + Level Editor</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }

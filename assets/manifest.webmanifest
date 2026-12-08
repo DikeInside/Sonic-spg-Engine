@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "Sonic 3 & K Engine",
+  "short_name": "Sonic SPG",
+  "description": "Platformer 2D ad alta velocità con fisica SPG 1:1, campagna di 8 Zone, Special Stage e Level Editor visuale.",
+  "lang": "it",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#060812",
+  "theme_color": "#060812",
+  "categories": ["games", "entertainment"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "screenshots/title.png", "sizes": "848x480", "type": "image/png", "label": "Schermata del titolo" },
+    { "src": "screenshots/emerald-coast.png", "sizes": "848x480", "type": "image/png", "label": "Emerald Coast Zone" },
+    { "src": "screenshots/special-stage.png", "sizes": "848x480", "type": "image/png", "label": "Special Stage" },
+    { "src": "screenshots/title.png", "sizes": "848x480", "type": "image/png", "form_factor": "wide", "label": "Schermata del titolo" },
+    { "src": "screenshots/emerald-coast.png", "sizes": "848x480", "type": "image/png", "form_factor": "wide", "label": "Emerald Coast Zone" },
+    { "src": "screenshots/special-stage.png", "sizes": "848x480", "type": "image/png", "form_factor": "wide", "label": "Special Stage" }
+  ]
+}
