@@ -25,6 +25,32 @@ import { sanitizeLevelJSON } from './levelValidation';
 import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
+import { drawClipGhost, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
+import {
+  PasteReport,
+  REGION_LISTS,
+  RegionClip,
+  TileRect,
+  clampRect,
+  clampRegionDelta,
+  clearRegion,
+  clipHasObjects,
+  clipTerrainOnly,
+  deleteListObject,
+  copyRegion,
+  countRegion,
+  deleteObjectsInRegion,
+  isClipEmpty,
+  moveObject,
+  moveRegion,
+  pasteAnchor,
+  pasteRegion,
+  placeFloating,
+  rectFromCorners,
+  regionSummary,
+  snapObjectDelta,
+  tileInRect,
+} from './editorRegion';
 import {
   MAX_LEVEL_SLOTS,
   deleteLevelSlot,
@@ -36,12 +62,15 @@ import {
 import {
   BOSS_PRESETS,
   BossKind,
+  DragTarget,
+  GRAVITY_HANDLE_HALF,
   Selection,
   applyInspectorField,
   bossFloorY,
   deleteSelection,
   describeSelection,
-  pickObjectAt,
+  dragTargetFor,
+  pickDraggableAt,
   placeBoss,
   placeCapsule,
   removeBoss,
@@ -478,6 +507,42 @@ const MINIMAP_H = 30;
 const MINIMAP_X = SCREEN_WIDTH - MINIMAP_W - 6;
 const MINIMAP_Y = SCREEN_HEIGHT - MINIMAP_H - 6;
 
+/** Trascinamento in corso con lo strumento Selezione. */
+type SelectDrag =
+  | { kind: 'marquee'; startTx: number; startTy: number }
+  | {
+      kind: 'moveRegion';
+      startTx: number;
+      startTy: number;
+      dtx: number;
+      dty: number;
+      clip: RegionClip;
+      /** Rettangolo di partenza: la zona o, per una copia incollata, la copia intera. */
+      from: TileRect;
+      floating: boolean;
+    }
+  | { kind: 'moveObject'; target: DragTarget; startWx: number; startWy: number; dx: number; dy: number };
+
+/**
+ * Copia appena incollata: finché non si modifica altro, trascinarla la sposta senza
+ * portare via il terreno e gli oggetti che c'erano sotto (si reincolla sullo stato salvato
+ * prima dell'incolla).
+ */
+interface FloatingPaste {
+  before: SonicLevelJSON;
+  clip: RegionClip;
+  tx: number;
+  ty: number;
+  /** Valore di editSerial subito dopo l'incolla: se cambia, c'è stata un'altra modifica. */
+  serial: number;
+  level: LevelData;
+}
+
+/** Numero con il segno davanti, per i messaggi di spostamento. */
+const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
+
+const REGION_META = new Map(REGION_LISTS.map((m) => [m.list, { xKey: m.xKey, yKey: m.yKey }]));
+
 export class LevelEditor {
   active = false;
   level: LevelData;
@@ -541,6 +606,65 @@ export class LevelEditor {
   private selectionOwner: LevelData | null = null;
   private inspectorKey = '';
 
+  /** Zona scelta col riquadro (strumento Selezione) e livello a cui si riferisce. */
+  private region: TileRect | null = null;
+  private regionOwner: LevelData | null = null;
+  /** Ultima zona copiata o tagliata (resta anche cambiando livello). */
+  private clipboard: RegionClip | null = null;
+  private drag: SelectDrag | null = null;
+  private floating: FloatingPaste | null = null;
+  /** Oggetto scelto con lo strumento Selezione (anche anelli, spine, partenza…, che non hanno Inspector). */
+  private picked: { key: string; index: number } | null = null;
+  private pickedOwner: LevelData | null = null;
+  /** Cresce a ogni voce di Annulla registrata. */
+  private editSerial = 0;
+  /** Puntatore (mouse o dito) del gesto in corso: gli altri non lo interrompono. */
+  private activePointer: number | null = null;
+  private pointerOverCanvas = false;
+  private regionRowEl: HTMLElement | null = null;
+  private regionInfoEl: HTMLSpanElement | null = null;
+  private regionButtons: { copy: HTMLButtonElement; cut: HTMLButtonElement; paste: HTMLButtonElement; clear: HTMLButtonElement; objects: HTMLButtonElement; none: HTMLButtonElement } | null = null;
+
+  private setRegion(r: TileRect | null): void {
+    this.region = r;
+    this.regionOwner = r ? this.level : null;
+    this.floating = null;
+    if (r) this.picked = null;
+    this.syncRegionUI();
+  }
+
+  private setPicked(key: string, index: number): void {
+    this.picked = { key, index };
+    this.pickedOwner = this.level;
+  }
+
+  /** Oggetto scelto, se esiste ancora nel livello aperto, con la cornice aggiornata. */
+  private livePicked(): DragTarget | null {
+    if (!this.picked) return null;
+    const t = this.pickedOwner === this.level ? dragTargetFor(this.level, this.picked.key, this.picked.index) : null;
+    if (!t) {
+      this.picked = null;
+      this.pickedOwner = null;
+    }
+    return t;
+  }
+
+  /** Copia incollata ancora «sollevata»: stesso livello e nessuna modifica dopo l'incolla. */
+  private liveFloating(): FloatingPaste | null {
+    const f = this.floating;
+    if (f && (f.level !== this.level || f.serial !== this.editSerial || !this.liveRegion())) this.floating = null;
+    return this.floating;
+  }
+
+  /** Zona scelta se si riferisce ancora al livello aperto (template, import, annulla la tolgono). */
+  private liveRegion(): TileRect | null {
+    if (this.region && this.regionOwner !== this.level) {
+      this.region = null;
+      this.regionOwner = null;
+    }
+    return this.region;
+  }
+
   private select(sel: Selection | null): void {
     this.selection = sel;
     this.selectionOwner = sel ? this.level : null;
@@ -579,7 +703,11 @@ export class LevelEditor {
       this.level = cloneLevelData(sourceLevel);
     }
     this.selection = null;
+    this.region = null;
+    this.drag = null;
     this.active = true;
+    // Sul touch il trascinamento serve all'Editor, non allo scorrimento della pagina.
+    this.canvas.style.touchAction = 'none';
     this.camX = Math.max(0, Math.floor(this.level.spawnX - 120));
     this.camY = Math.max(
       0,
@@ -602,7 +730,9 @@ export class LevelEditor {
     this.panning = false;
     this.scrubbingMinimap = false;
     this.boxDragging = false;
+    this.drag = null;
     this.keys.clear();
+    this.canvas.style.touchAction = '';
     if (this.toolbarEl) this.toolbarEl.hidden = true;
   }
 
@@ -620,6 +750,7 @@ export class LevelEditor {
   }
 
   private recordUndo(entry: UndoEntry): void {
+    this.editSerial++;
     this.undoStack.push(entry);
     if (this.undoStack.length > 40) this.undoStack.shift();
     this.redoStack.length = 0;
@@ -632,6 +763,8 @@ export class LevelEditor {
     this.activeSlotId =
       entry.slotId !== null && listLevelSlots().some((s) => s.id === entry.slotId) ? entry.slotId : null;
     this.selection = null;
+    this.region = null;
+    this.drag = null;
     this.clampCamera();
     this.syncToolbarUI();
     this.renderSlotsPanel();
@@ -943,6 +1076,34 @@ export class LevelEditor {
 
     this.toolbarEl.appendChild(rowTabs);
 
+    // Row 2b: azioni sulla zona (visibile con lo strumento Selezione)
+    const rowRegion = document.createElement('div');
+    rowRegion.className = 'ed-row ed-region';
+    const info = document.createElement('span');
+    info.className = 'ed-hint';
+    this.regionInfoEl = info;
+    rowRegion.appendChild(info);
+    this.regionButtons = {
+      copy: makeBtn('📋 COPIA', 'ed-act', () => this.copyRegionToClipboard(false), 'Copia terreno e oggetti della zona (Ctrl+C)'),
+      cut: makeBtn('✂ TAGLIA', 'ed-act', () => this.copyRegionToClipboard(true), 'Copia la zona e poi svuotala (Ctrl+X)'),
+      paste: makeBtn('📌 INCOLLA', 'ed-act', () => this.pasteClipboard(false), 'Incolla la copia al centro della vista; con Ctrl+V sotto il puntatore'),
+      clear: makeBtn(
+        '🧹 SVUOTA',
+        'ed-exit',
+        () => {
+          if (this.liveRegion()) this.clearSelectedRegion(false);
+          else if (this.liveSelection()) this.deleteSelected();
+          else this.deletePicked();
+        },
+        'Togli terreno e oggetti dalla zona, o l\'oggetto scelto (Canc)',
+      ),
+      objects: makeBtn('🗑 SOLO OGGETTI', 'ed-exit', () => this.clearSelectedRegion(true), 'Togli solo gli oggetti, il terreno resta (Maiusc+Canc)'),
+      none: makeBtn('✕ DESELEZIONA', 'ed-tpl', () => this.deselectAll(), 'Togli la selezione (Esc)'),
+    };
+    for (const b of Object.values(this.regionButtons)) rowRegion.appendChild(b);
+    this.regionRowEl = rowRegion;
+    this.toolbarEl.appendChild(rowRegion);
+
     // Row 3: Object Inspector (selected object properties, or level name when nothing is selected)
     const rowInspector = document.createElement('div');
     rowInspector.className = 'ed-row ed-inspector';
@@ -1166,6 +1327,7 @@ export class LevelEditor {
     const sel = this.liveSelection();
     if (!sel) return;
     this.pushUndo();
+    this.picked = null;
     if (deleteSelection(this.level, sel)) {
       this.callbacks.onPlaySfx('wall_break');
       this.showToast('OGGETTO ELIMINATO');
@@ -1248,6 +1410,321 @@ export class LevelEditor {
       this.statsSpan.textContent = `R:${o.rings.length} TV:${o.monitors.length} NEM:${enemies} TOT:${totalObjs}${bossTag}`;
     }
     this.renderInspector();
+    this.syncRegionUI();
+  }
+
+  private syncRegionUI(): void {
+    const row = this.regionRowEl;
+    const btn = this.regionButtons;
+    if (!row || !btn) return;
+    if (this.tool !== 'select' && (this.region || this.drag)) {
+      // Cambiando strumento la zona si lascia: Canc e Ctrl+X non la toccano più per sbaglio.
+      this.region = null;
+      this.regionOwner = null;
+      this.floating = null;
+      this.drag = null;
+    }
+    if (this.tool !== 'select') this.picked = null;
+    row.hidden = this.tool !== 'select';
+    const r = this.liveRegion();
+    btn.copy.disabled = !r;
+    btn.cut.disabled = !r;
+    btn.clear.disabled = !r && !this.livePicked();
+    btn.objects.disabled = !r;
+    btn.paste.disabled = !this.clipboard;
+    btn.none.disabled = !r && !this.liveSelection() && !this.livePicked();
+    if (this.regionInfoEl) {
+      this.regionInfoEl.textContent = r
+        ? this.liveFloating()
+          ? `⬚ COPIA INCOLLATA ${r.w}×${r.h}: trascinala, sotto non cambia niente`
+          : `⬚ ZONA ${r.w}×${r.h}: trascinala per spostarla`
+        : this.livePicked()
+          ? '⬚ OGGETTO SCELTO: trascinalo per spostarlo, SVUOTA o Canc lo elimina'
+        : this.clipboard
+          ? `⬚ Trascina sul vuoto per una zona • copia pronta ${this.clipboard.w}×${this.clipboard.h}`
+          : '⬚ Trascina sul vuoto per una zona, su un oggetto per spostarlo';
+      this.regionInfoEl.title =
+        'Oggetti: passi di 8 px, con Maiusc di 1 px. Colonne anti-G: dalla maniglia al centro. Zone: passi di una tile, dentro il livello. Ctrl+C/X/V, Canc, Maiusc+Canc, Esc.';
+    }
+  }
+
+  // --- Strumento Selezione: zona, copia/incolla, spostamento ---
+
+  /** Sostituisce il livello con quello ricostruito da `json`, tenendo zona e oggetto scelti. */
+  private applyLevelJSON(json: SonicLevelJSON, region: TileRect | null, sel: Selection | null): void {
+    this.level = deserializeLevel(json);
+    this.region = region;
+    this.regionOwner = region ? this.level : null;
+    this.selection = sel;
+    this.selectionOwner = sel ? this.level : null;
+    this.inspectorKey = '';
+    this.clampCamera();
+    this.syncToolbarUI();
+  }
+
+  private copyRegionToClipboard(cut: boolean): void {
+    const f = this.liveFloating();
+    if (f) {
+      // Copia incollata: si copia lei, non ciò che c'era sotto; tagliarla la toglie e basta.
+      this.clipboard = f.clip;
+      if (cut) {
+        this.pushUndo();
+        this.applyLevelJSON(structuredClone(f.before), null, null);
+        this.callbacks.onPlaySfx('wall_break');
+        this.showToast('COPIA TOLTA E PRONTA DA INCOLLARE • CTRL+Z ANNULLA');
+      } else {
+        this.callbacks.onPlaySfx('menu_confirm');
+        this.showToast(`COPIATO ${f.clip.w}×${f.clip.h} • CTRL+V INCOLLA`);
+        this.syncRegionUI();
+      }
+      return;
+    }
+    const r = this.liveRegion();
+    if (!r) {
+      this.showToast('PRIMA SCEGLI UNA ZONA: TRASCINA SUL VUOTO CON SELEZIONA (V)');
+      return;
+    }
+    const json = serializeLevel(this.level);
+    const clip = copyRegion(json, r);
+    if (isClipEmpty(clip)) {
+      this.showToast('LA ZONA È VUOTA: NIENTE DA COPIARE');
+      return;
+    }
+    this.clipboard = clip;
+    const summary = regionSummary(r, countRegion(json, r));
+    if (cut) {
+      this.pushUndo();
+      clearRegion(json, r);
+      this.applyLevelJSON(json, r, null);
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast(`TAGLIATO • ${summary} • CTRL+V INCOLLA`);
+    } else {
+      this.callbacks.onPlaySfx('menu_confirm');
+      this.showToast(`COPIATO • ${summary} • CTRL+V INCOLLA`);
+      this.syncRegionUI();
+    }
+  }
+
+  private pasteClipboard(atPointer: boolean): void {
+    const clip = this.clipboard;
+    if (!clip) {
+      this.showToast('NIENTE DA INCOLLARE: COPIA PRIMA UNA ZONA (CTRL+C)');
+      return;
+    }
+    const t = this.level.terrain;
+    const pointer = atPointer && this.pointerOverCanvas && t.inBounds(this.hoverTx, this.hoverTy) ? { tx: this.hoverTx, ty: this.hoverTy } : null;
+    const view = {
+      tx: Math.floor(this.camX / TILE_SIZE),
+      ty: Math.floor(this.camY / TILE_SIZE),
+      w: Math.ceil(SCREEN_WIDTH / TILE_SIZE),
+      h: Math.ceil(SCREEN_HEIGHT / TILE_SIZE),
+    };
+    const at = pasteAnchor(clip, pointer, view);
+    const before = serializeLevel(this.level);
+    const report: PasteReport = { dropped: 0 };
+    const { json, placed } = placeFloating(before, clip, at.tx, at.ty, report);
+    if (!placed) {
+      this.showToast('FUORI DAL LIVELLO: SPOSTA LA VISTA E RIPROVA');
+      return;
+    }
+    this.pushUndo();
+    this.tool = 'select';
+    this.applyLevelJSON(json, placed, null);
+    this.floating = { before, clip, tx: at.tx, ty: at.ty, serial: this.editSerial, level: this.level };
+    this.syncRegionUI();
+    this.callbacks.onPlaySfx('menu_confirm');
+    const cut = placed.w < clip.w || placed.h < clip.h ? ' TAGLIATA AL BORDO' : '';
+    const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
+    this.showToast(`INCOLLATO ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
+  }
+
+  private clearSelectedRegion(objectsOnly: boolean): void {
+    const f = this.liveFloating();
+    if (f) {
+      // Copia incollata: si toglie lei (o solo i suoi oggetti), ciò che c'era sotto resta.
+      if (objectsOnly && !clipHasObjects(f.clip)) {
+        this.showToast('LA COPIA NON HA OGGETTI');
+        return;
+      }
+      const clip = objectsOnly ? clipTerrainOnly(f.clip) : null;
+      this.pushUndo();
+      if (clip && !isClipEmpty(clip)) {
+        const { json, placed } = placeFloating(f.before, clip, f.tx, f.ty);
+        this.applyLevelJSON(json, placed, null);
+        if (placed) this.floating = { ...f, clip, serial: this.editSerial, level: this.level };
+        this.syncRegionUI();
+        this.showToast('OGGETTI DELLA COPIA TOLTI • CTRL+Z ANNULLA');
+      } else {
+        this.applyLevelJSON(structuredClone(f.before), null, null);
+        this.showToast('COPIA TOLTA, SOTTO È TUTTO COME PRIMA • CTRL+Z ANNULLA');
+      }
+      this.callbacks.onPlaySfx('wall_break');
+      return;
+    }
+    const r = this.liveRegion();
+    if (!r) return;
+    const json = serializeLevel(this.level);
+    const counts = countRegion(json, r);
+    if (objectsOnly ? counts.objects === 0 : counts.tiles + counts.objects + counts.loops === 0) {
+      this.showToast(objectsOnly ? 'NESSUN OGGETTO NELLA ZONA' : 'LA ZONA È GIÀ VUOTA');
+      return;
+    }
+    this.pushUndo();
+    if (objectsOnly) deleteObjectsInRegion(json, r);
+    else clearRegion(json, r);
+    this.applyLevelJSON(json, r, null);
+    this.callbacks.onPlaySfx('wall_break');
+    this.showToast(objectsOnly ? `${counts.objects} OGGETTI TOLTI • CTRL+Z ANNULLA` : `ZONA SVUOTATA • CTRL+Z ANNULLA`);
+  }
+
+  /** Elimina l'oggetto scelto che non ha Inspector (anello, spina, roccia…). */
+  private deletePicked(): void {
+    const t = this.livePicked();
+    if (!t) return;
+    if (t.key === 'spawn' || t.key === 'signpost') {
+      this.showToast('PARTENZA E CARTELLO SI SPOSTANO, NON SI ELIMINANO');
+      return;
+    }
+    const json = serializeLevel(this.level);
+    if (!deleteListObject(json, t.key, t.index)) return;
+    this.pushUndo();
+    this.applyLevelJSON(json, null, null);
+    this.picked = null;
+    this.syncRegionUI();
+    this.callbacks.onPlaySfx('wall_break');
+    this.showToast('OGGETTO ELIMINATO • CTRL+Z ANNULLA');
+  }
+
+  private deselectAll(): void {
+    this.drag = null;
+    this.picked = null;
+    this.setRegion(null);
+    this.select(null);
+    this.syncRegionUI();
+  }
+
+  /** Inizio di un trascinamento con lo strumento Selezione. */
+  private selectPointerDown(tx: number, ty: number, wx: number, wy: number): void {
+    const r = this.liveRegion();
+    if (r && tileInRect(r, tx, ty)) {
+      const f = this.liveFloating();
+      this.drag = {
+        kind: 'moveRegion',
+        startTx: tx,
+        startTy: ty,
+        dtx: 0,
+        dty: 0,
+        clip: f ? f.clip : copyRegion(serializeLevel(this.level), r),
+        from: f ? { tx: f.tx, ty: f.ty, w: f.clip.w, h: f.clip.h } : r,
+        floating: f !== null,
+      };
+      return;
+    }
+    const target = pickDraggableAt(this.level, wx, wy);
+    if (target) {
+      this.setRegion(null);
+      this.setPicked(target.key, target.index);
+      this.select(target.sel);
+      this.syncRegionUI();
+      this.callbacks.onPlaySfx('menu_move');
+      this.drag = { kind: 'moveObject', target, startWx: wx, startWy: wy, dx: 0, dy: 0 };
+      return;
+    }
+    this.select(null);
+    this.picked = null;
+    this.setRegion(null);
+    this.drag = { kind: 'marquee', startTx: tx, startTy: ty };
+  }
+
+  private selectPointerMove(tx: number, ty: number, wx: number, wy: number, fine: boolean): void {
+    const d = this.drag;
+    if (!d) return;
+    if (d.kind === 'moveRegion') {
+      // La zona si ferma ai bordi del livello: niente va perso uscendo dal canvas.
+      const t = this.level.terrain;
+      const c = clampRegionDelta(d.from, tx - d.startTx, ty - d.startTy, t.width, t.height);
+      d.dtx = c.dtx;
+      d.dty = c.dty;
+    } else if (d.kind === 'moveObject') {
+      d.dx = snapObjectDelta(wx - d.startWx, fine);
+      // Le colonne anti-G occupano tutta l'altezza: si spostano solo di lato.
+      d.dy = d.target.key === 'gravityZones' ? 0 : snapObjectDelta(wy - d.startWy, fine);
+    }
+  }
+
+  private selectPointerUp(): void {
+    const d = this.drag;
+    this.drag = null;
+    if (!d) return;
+    if (d.kind === 'marquee') {
+      const t = this.level.terrain;
+      const rect = clampRect(rectFromCorners(d.startTx, d.startTy, this.hoverTx, this.hoverTy), t.width, t.height);
+      // Un clic senza trascinare sul vuoto toglie solo la selezione.
+      if (!rect || (d.startTx === this.hoverTx && d.startTy === this.hoverTy)) {
+        this.syncRegionUI();
+        return;
+      }
+      this.setRegion(rect);
+      this.callbacks.onPlaySfx('menu_move');
+      this.showToast(`${regionSummary(rect, countRegion(serializeLevel(this.level), rect))} • CTRL+C COPIA`);
+    } else if (d.kind === 'moveRegion') {
+      const r = this.liveRegion();
+      if (!r || (d.dtx === 0 && d.dty === 0)) return;
+      const f = d.floating ? this.liveFloating() : null;
+      if (f) {
+        // Copia sollevata: si reincolla sullo stato di prima, ciò che c'era sotto resta al suo posto.
+        const ntx = f.tx + d.dtx;
+        const nty = f.ty + d.dty;
+        const { json, placed } = placeFloating(f.before, f.clip, ntx, nty);
+        if (!placed) return;
+        this.pushUndo();
+        this.applyLevelJSON(json, placed, null);
+        this.floating = { ...f, tx: ntx, ty: nty, serial: this.editSerial, level: this.level };
+        this.syncRegionUI();
+        this.callbacks.onPlaySfx('menu_confirm');
+        this.showToast(`COPIA SPOSTATA DI ${signed(d.dtx)}, ${signed(d.dty)} TILE • CTRL+Z ANNULLA`);
+        return;
+      }
+      const json = serializeLevel(this.level);
+      this.pushUndo();
+      const moved = moveRegion(json, r, d.dtx, d.dty);
+      this.applyLevelJSON(json, moved, null);
+      this.callbacks.onPlaySfx('menu_confirm');
+      this.showToast(moved ? `ZONA SPOSTATA DI ${signed(d.dtx)}, ${signed(d.dty)} TILE • CTRL+Z ANNULLA` : 'ZONA FINITA FUORI DAL LIVELLO • CTRL+Z ANNULLA');
+    } else {
+      if (d.dx === 0 && d.dy === 0) return;
+      const json = serializeLevel(this.level);
+      if (!moveObject(json, d.target.key, d.target.index, d.dx, d.dy)) return;
+      this.pushUndo();
+      this.applyLevelJSON(json, null, d.target.sel);
+      this.setPicked(d.target.key, d.target.index);
+      this.syncRegionUI();
+      this.callbacks.onPlaySfx('menu_confirm');
+      this.showToast(`OGGETTO SPOSTATO DI ${signed(d.dx)}, ${signed(d.dy)} PX • CTRL+Z ANNULLA`);
+    }
+  }
+
+  private renderSelectTool(ctx: CanvasRenderingContext2D, camX: number, camY: number, tick: number): void {
+    if (this.tool !== 'select') return;
+    const d = this.drag;
+    const r = this.liveRegion();
+    // Maniglie delle colonne anti-G: l'unico punto da cui si prendono.
+    for (const gz of this.level.objects.gravityZones) {
+      const sx = gz.x - camX;
+      if (sx > -GRAVITY_HANDLE_HALF && sx < SCREEN_WIDTH + GRAVITY_HANDLE_HALF) drawGravityHandle(ctx, sx, GRAVITY_HANDLE_HALF, SCREEN_HEIGHT, tick);
+    }
+    if (d?.kind === 'marquee') {
+      const t = this.level.terrain;
+      const rect = clampRect(rectFromCorners(d.startTx, d.startTy, this.hoverTx, this.hoverTy), t.width, t.height);
+      if (rect) drawMarquee(ctx, rect, camX, camY);
+      return;
+    }
+    if (r) drawRegionFrame(ctx, r, camX, camY, tick, d?.kind === 'moveRegion' ? '' : 'CTRL+C');
+    if (d?.kind === 'moveRegion' && r && (d.dtx !== 0 || d.dty !== 0)) {
+      drawClipGhost(ctx, d.clip, d.from.tx + d.dtx, d.from.ty + d.dty, camX, camY, REGION_META, this.level.terrain.pixelHeight);
+    } else if (d?.kind === 'moveObject' && (d.dx !== 0 || d.dy !== 0)) {
+      drawObjectGhost(ctx, d.target.bounds, d.dx, d.dy, camX, camY);
+    }
   }
 
   private canvasToScreen(clientX: number, clientY: number): { sx: number; sy: number } {
@@ -1290,6 +1767,34 @@ export class LevelEditor {
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       if (isEditableTarget(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && (e.code === 'KeyC' || e.code === 'KeyX')) {
+        if (this.tool === 'select' && this.liveRegion()) {
+          e.preventDefault();
+          this.copyRegionToClipboard(e.code === 'KeyX');
+        } else if (this.tool === 'select' && !window.getSelection()?.toString()) {
+          // Senza zona la scorciatoia resta del browser (copia del testo scelto nella pagina).
+          this.showToast('PRIMA SCEGLI UNA ZONA: TRASCINA SUL VUOTO');
+        }
+        return;
+      }
+      if (mod && e.code === 'KeyV') {
+        if (this.clipboard) {
+          e.preventDefault();
+          this.pasteClipboard(true);
+        }
+        return;
+      }
+      if (e.code === 'Escape' && (this.liveRegion() || this.liveSelection() || this.livePicked() || this.drag)) {
+        e.preventDefault();
+        this.deselectAll();
+        return;
+      }
+      if ((e.code === 'Delete' || e.code === 'Backspace') && this.tool === 'select' && this.liveRegion()) {
+        e.preventDefault();
+        this.clearSelectedRegion(e.shiftKey);
+        return;
+      }
       if (e.code === 'KeyV') {
         this.tool = 'select';
         this.syncToolbarUI();
@@ -1298,6 +1803,11 @@ export class LevelEditor {
       if ((e.code === 'Delete' || e.code === 'Backspace') && this.liveSelection()) {
         e.preventDefault();
         this.deleteSelected();
+        return;
+      }
+      if ((e.code === 'Delete' || e.code === 'Backspace') && this.tool === 'select' && this.livePicked()) {
+        e.preventDefault();
+        this.deletePicked();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
@@ -1348,10 +1858,29 @@ export class LevelEditor {
       { passive: false }
     );
 
-    this.canvas.addEventListener('mousedown', (e) => {
+    this.canvas.addEventListener('pointerenter', () => {
+      this.pointerOverCanvas = true;
+    });
+    this.canvas.addEventListener('pointerleave', () => {
+      this.pointerOverCanvas = false;
+    });
+
+    this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.active) return;
+      // Un secondo dito (o il d-pad sullo schermo) non ruba il gesto in corso.
+      if (this.isBusy() && this.activePointer !== null && e.pointerId !== this.activePointer) return;
+      this.pointerOverCanvas = true;
+      if (e.pointerType !== 'mouse') {
+        // Col dito il puntatore resta catturato dal canvas finché non si alza.
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
       const pos = this.canvasToWorld(e.clientX, e.clientY);
       if (!this.isOnScreen(pos.sx, pos.sy)) return;
+      this.activePointer = e.pointerId;
       this.hoverTx = pos.tx;
       this.hoverTy = pos.ty;
       this.lastPaintedKey = '';
@@ -1374,9 +1903,7 @@ export class LevelEditor {
       }
 
       if (this.tool === 'select' && e.button === 0) {
-        const picked = pickObjectAt(this.level, pos.wx, pos.wy);
-        this.select(picked);
-        if (picked) this.callbacks.onPlaySfx('menu_move');
+        this.selectPointerDown(pos.tx, pos.ty, pos.wx, pos.wy);
         return;
       }
 
@@ -1398,8 +1925,9 @@ export class LevelEditor {
       }
     });
 
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       if (!this.active) return;
+      if (this.isBusy() && this.activePointer !== null && e.pointerId !== this.activePointer) return;
       if (this.scrubbingMinimap) {
         const { sx, sy } = this.canvasToScreen(e.clientX, e.clientY);
         this.scrubMinimapTo(sx, sy);
@@ -1418,6 +1946,10 @@ export class LevelEditor {
       this.hoverTy = pos.ty;
 
       if (this.boxDragging) return;
+      if (this.drag) {
+        this.selectPointerMove(pos.tx, pos.ty, pos.wx, pos.wy, e.shiftKey);
+        return;
+      }
       if (!this.isOnScreen(pos.sx, pos.sy)) return;
 
       if (this.erasing) {
@@ -1427,7 +1959,17 @@ export class LevelEditor {
       }
     });
 
-    window.addEventListener('mouseup', () => {
+    const pointerEnd = (cancelled: boolean) => {
+      if (this.drag) {
+        if (cancelled) this.drag = null;
+        else this.selectPointerUp();
+      }
+      if (cancelled && (this.painting || this.erasing) && this.strokeSavedUndo) {
+        // Gesto interrotto dal sistema: il tratto appena disegnato si toglie.
+        const prev = this.undoStack.pop();
+        if (prev) this.restore(prev);
+      }
+      if (this.boxDragging && cancelled) this.boxDragging = false;
       if (this.boxDragging) {
         this.boxDragging = false;
         this.pushUndo();
@@ -1453,7 +1995,19 @@ export class LevelEditor {
       this.scrubbingMinimap = false;
       this.lastPaintedKey = '';
       this.strokeSavedUndo = false;
-    });
+    };
+    const onPointerEnd = (e: PointerEvent, cancelled: boolean) => {
+      if (this.activePointer !== null && e.pointerId !== this.activePointer) return;
+      this.activePointer = null;
+      pointerEnd(cancelled);
+    };
+    window.addEventListener('pointerup', (e) => onPointerEnd(e, false));
+    window.addEventListener('pointercancel', (e) => onPointerEnd(e, true));
+  }
+
+  /** true durante un gesto col puntatore (pennello, gomma, box, trascinamento, scorrimento). */
+  private isBusy(): boolean {
+    return this.painting || this.erasing || this.panning || this.scrubbingMinimap || this.boxDragging || this.drag !== null;
   }
 
   private ensureStrokeUndo(): void {
@@ -2355,8 +2909,7 @@ export class LevelEditor {
 
   private renderSelectionFrame(ctx: CanvasRenderingContext2D, camX: number, camY: number, tick: number): void {
     const sel = this.liveSelection();
-    if (!sel) return;
-    const b = selectionBounds(this.level, sel);
+    const b = sel ? selectionBounds(this.level, sel) : this.tool === 'select' ? (this.livePicked()?.bounds ?? null) : null;
     if (!b) return;
     ctx.save();
     ctx.strokeStyle = tick % 20 < 10 ? '#ffd820' : '#ffffff';
@@ -2472,6 +3025,7 @@ export class LevelEditor {
     // 2b. Boss arena, trigger line and hidden signpost drop point + selection frame
     this.renderBossOverlay(ctx, atlas, camX, camY, tick);
     this.renderSelectionFrame(ctx, camX, camY, tick);
+    this.renderSelectTool(ctx, camX, camY, tick);
 
     // 3. Spawn point marker
     const spX = Math.floor(this.level.spawnX - camX);
@@ -2539,12 +3093,14 @@ export class LevelEditor {
       ctx.font = 'bold 8px "Courier New", monospace';
       // Il riquadro segue la lunghezza del messaggio, senza uscire dallo schermo.
       const boxW = Math.min(SCREEN_WIDTH - 12, Math.max(234, Math.ceil(ctx.measureText(this.toastText).width) + 12));
+      // Un messaggio lungo sale sopra la minimappa invece di coprirla.
+      const boxY = 6 + boxW > MINIMAP_X - 4 ? MINIMAP_Y - 22 : SCREEN_HEIGHT - 24;
       ctx.fillStyle = 'rgba(8, 18, 44, 0.92)';
-      ctx.fillRect(6, SCREEN_HEIGHT - 24, boxW, 16);
+      ctx.fillRect(6, boxY, boxW, 16);
       ctx.strokeStyle = '#ffd820';
-      ctx.strokeRect(6, SCREEN_HEIGHT - 24, boxW, 16);
+      ctx.strokeRect(6, boxY, boxW, 16);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(this.toastText, 12, SCREEN_HEIGHT - 13, boxW - 12);
+      ctx.fillText(this.toastText, 12, boxY + 11, boxW - 12);
       ctx.restore();
     }
   }

@@ -348,10 +348,10 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
   }
 }
 
-/** Topmost inspectable object under a world point (small objects win over large areas). */
-export function pickObjectAt(level: LevelData, wx: number, wy: number): Selection | null {
+/** Inspectable objects in hit-test order (small objects first, large areas last). */
+function inspectorOrder(level: LevelData): Array<[SelectionType, number]> {
   const o = level.objects;
-  const order: Array<[SelectionType, number]> = [
+  return [
     ['monitor', o.monitors.length],
     ['spring', o.springs.length],
     ['dashPad', o.dashPads.length],
@@ -373,11 +373,147 @@ export function pickObjectAt(level: LevelData, wx: number, wy: number): Selectio
     ['speedTube', o.speedTubes.length],
     ['gravity', o.gravityZones.length],
   ];
-  for (const [type, count] of order) {
+}
+
+/** Topmost inspectable object under a world point (small objects win over large areas). */
+export function pickObjectAt(level: LevelData, wx: number, wy: number): Selection | null {
+  for (const [type, count] of inspectorOrder(level)) {
     for (let i = count - 1; i >= 0; i--) {
       const b = selectionBounds(level, { type, index: i });
       if (b && hit(b, wx, wy)) return { type, index: i };
     }
+  }
+  return null;
+}
+
+/** Nome della lista JSON per ogni tipo selezionabile dall'Inspector (boss e capsula sono unici). */
+export const SELECTION_LIST: Readonly<Record<string, string>> = {
+  spring: 'springs',
+  dashPad: 'dashPads',
+  enemy: 'enemies',
+  bridge: 'bridges',
+  swing: 'swingingPlatforms',
+  moving: 'movingPlatforms',
+  collapsing: 'collapsingLedges',
+  speedTube: 'speedTubes',
+  monitor: 'monitors',
+  conveyor: 'conveyors',
+  flameJet: 'flameJets',
+  iceSheet: 'iceSheets',
+  vine: 'vines',
+  quicksand: 'quicksands',
+  neon: 'neonPlatforms',
+  gravity: 'gravityZones',
+  pluginBadnik: 'pluginBadniks',
+  pluginGimmick: 'pluginGimmicks',
+};
+
+/** Oggetto che lo strumento Selezione può trascinare. */
+export interface DragTarget {
+  /**
+   * Cosa spostare con `moveObject` di editorRegion: nome della lista del JSON
+   * (`rings`, `springs`…) oppure `boss`, `capsule`, `spawn`, `signpost`.
+   */
+  key: string;
+  index: number;
+  /** Tipo per l'Inspector, se l'oggetto ne ha uno. */
+  sel: Selection | null;
+  /** Cornice nel mondo, per l'anteprima dello spostamento. */
+  bounds: Bounds;
+}
+
+type Pos = { x: number; y: number };
+
+/** Cornici degli oggetti senza Inspector, attorno a come li disegna il gioco. */
+const SIMPLE_BOUNDS: ReadonlyArray<[string, (p: Pos) => Bounds]> = [
+  ['rings', (p) => ({ x: p.x - 10, y: p.y - 10, w: 20, h: 20 })],
+  ['airBubblers', (p) => ({ x: p.x - 12, y: p.y - 12, w: 24, h: 24 })],
+  ['checkpoints', (p) => ({ x: p.x - 10, y: p.y - 48, w: 20, h: 48 })],
+  ['spikes', (p) => ({ x: p.x - 16, y: p.y - 32, w: 32, h: 32 })],
+  ['bumpers', (p) => ({ x: p.x - 16, y: p.y - 16, w: 32, h: 32 })],
+  ['pushBlocks', (p) => ({ x: p.x - 16, y: p.y - 32, w: 32, h: 32 })],
+  ['rocks', (p) => ({ x: p.x - 16, y: p.y - 30, w: 32, h: 30 })],
+  ['scenery', (p) => ({ x: p.x - 20, y: p.y - 44, w: 40, h: 44 })],
+  ['breakableWalls', (p) => ({ x: p.x - 16, y: p.y - 64, w: 32, h: 64 })],
+  ['giantRings', (p) => ({ x: p.x - 30, y: p.y - 30, w: 60, h: 60 })],
+];
+
+const SIMPLE_BOUNDS_BY_LIST = new Map(SIMPLE_BOUNDS);
+
+/** Tipo dell'Inspector per ogni lista che ne ha uno (inverso di SELECTION_LIST). */
+const SELECTION_OF_LIST: Readonly<Record<string, SelectionType>> = Object.fromEntries(
+  Object.entries(SELECTION_LIST).map(([type, list]) => [list, type as SelectionType]),
+);
+
+function spawnBounds(level: LevelData): Bounds {
+  return { x: level.spawnX - 11, y: level.spawnY - 21, w: 22, h: 40 };
+}
+
+function signpostBounds(level: LevelData): Bounds | null {
+  const sg = level.objects.signpost;
+  return sg && !sg.hidden ? { x: sg.x - 16, y: sg.y - 48, w: 32, h: 48 } : null;
+}
+
+/** L'oggetto `index` della lista `key` (o un elemento unico) come bersaglio, con la sua cornice; null se non c'è. */
+export function dragTargetFor(level: LevelData, key: string, index: number): DragTarget | null {
+  if (key === 'spawn') return { key, index: 0, sel: null, bounds: spawnBounds(level) };
+  if (key === 'signpost') {
+    const b = signpostBounds(level);
+    return b ? { key, index: 0, sel: null, bounds: b } : null;
+  }
+  const type: SelectionType | undefined = key === 'boss' || key === 'capsule' ? key : SELECTION_OF_LIST[key];
+  if (type) {
+    const sel: Selection = { type, index };
+    const b = selectionBounds(level, sel);
+    return b ? { key, index, sel, bounds: b } : null;
+  }
+  const box = SIMPLE_BOUNDS_BY_LIST.get(key);
+  const p = (level.objects as unknown as Record<string, Pos[] | undefined>)[key]?.[index];
+  return box && p ? { key, index, sel: null, bounds: box(p) } : null;
+}
+
+/** Mezza larghezza della maniglia al centro di una colonna antigravità. */
+export const GRAVITY_HANDLE_HALF = 10;
+
+/**
+ * Oggetto da trascinare sotto il punto: vince il più piccolo fra quelli colpiti, così un
+ * anello sopra una piattaforma si prende senza spostare la piattaforma. Le colonne
+ * antigravità occupano tutta l'altezza: si prendono solo dalla maniglia al centro, il resto
+ * della colonna lascia tracciare il riquadro.
+ */
+export function pickDraggableAt(level: LevelData, wx: number, wy: number): DragTarget | null {
+  let best: DragTarget | null = null;
+  let bestArea = Infinity;
+  const consider = (t: DragTarget) => {
+    const area = t.bounds.w * t.bounds.h;
+    if (hit(t.bounds, wx, wy) && area <= bestArea) {
+      best = t;
+      bestArea = area;
+    }
+  };
+  for (const [type, count] of inspectorOrder(level)) {
+    if (type === 'gravity') continue;
+    for (let i = 0; i < count; i++) {
+      const sel: Selection = { type, index: i };
+      const b = selectionBounds(level, sel);
+      if (b) consider({ key: type === 'boss' || type === 'capsule' ? type : SELECTION_LIST[type], index: i, sel, bounds: b });
+    }
+  }
+  const lists = level.objects as unknown as Record<string, Pos[] | undefined>;
+  for (const [list, box] of SIMPLE_BOUNDS) {
+    (lists[list] ?? []).forEach((p, i) => consider({ key: list, index: i, sel: null, bounds: box(p) }));
+  }
+  consider({ key: 'spawn', index: 0, sel: null, bounds: spawnBounds(level) });
+  const sb = signpostBounds(level);
+  if (sb) consider({ key: 'signpost', index: 0, sel: null, bounds: sb });
+  if (best) return best;
+
+  const zones = level.objects.gravityZones;
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (Math.abs(zones[i].x - wx) > GRAVITY_HANDLE_HALF) continue;
+    const sel: Selection = { type: 'gravity', index: i };
+    const b = selectionBounds(level, sel);
+    if (b) return { key: 'gravityZones', index: i, sel, bounds: b };
   }
   return null;
 }

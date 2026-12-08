@@ -106,7 +106,7 @@ export interface SonicLevelJSON {
   signpost?: { x: number; y: number; groundY?: number; hidden?: boolean } | null;
 }
 
-function encodeSolidRLE(solid: Uint16Array): Array<[number, number]> {
+export function encodeSolidRLE(solid: Uint16Array): Array<[number, number]> {
   const runs: Array<[number, number]> = [];
   if (solid.length === 0) return runs;
   let cur = solid[0];
@@ -124,7 +124,7 @@ function encodeSolidRLE(solid: Uint16Array): Array<[number, number]> {
   return runs;
 }
 
-function decodeSolidRLE(runs: Array<[number, number]>, target: Uint16Array): void {
+export function decodeSolidRLE(runs: Array<[number, number]>, target: Uint16Array): void {
   let idx = 0;
   for (const [tileId, count] of runs) {
     const end = Math.min(target.length, idx + count);

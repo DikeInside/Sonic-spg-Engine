@@ -54,7 +54,7 @@ const MONITOR_KINDS: Record<MonitorKind, true> = {
 };
 
 /** Elenchi di oggetti e i campi di posizione che devono essere numeri veri. */
-const OBJECT_LISTS: Record<string, readonly string[]> = {
+export const OBJECT_LISTS: Readonly<Record<string, readonly string[]>> = {
   rings: ['x', 'y'],
   springs: ['x', 'y'],
   dashPads: ['x', 'y'],
