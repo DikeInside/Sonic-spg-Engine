@@ -19,7 +19,7 @@ Lo script `scripts/deploy-vps.sh` esegue automaticamente:
 1. `git pull --ff-only origin main`
 2. `npm ci` in `web/`
 3. `npm test` (tutti i test Vitest — blocca il deploy se qualcosa fallisce)
-4. `npm run build` → genera `web/dist/` pronto da servire (con tutti gli sprite e audio già inclusi con percorsi relativi `./`).
+4. `npm run build` → genera `web/dist/` pronto da servire (con tutti gli sprite e audio già inclusi con percorsi relativi `./`; i file di `assets/` che il gioco non usa vengono tolti, vedi `web/src/build/unpublishedAssets.ts`).
 
 Per ogni aggiornamento futuro sulla VPS basterà lanciare:
 

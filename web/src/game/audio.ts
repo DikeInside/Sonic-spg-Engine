@@ -32,6 +32,33 @@ export type MusicTrack =
   | 'emerald'
   | 'none';
 
+/**
+ * Quante musiche decodificate tenere in memoria. Una traccia lunga decodificata
+ * occupa decine di MB: ne teniamo poche (la zona, il tema di invincibilità o del
+ * boss, il fine atto) e scartiamo quella usata meno di recente.
+ */
+export const MAX_CACHED_TRACKS = 3;
+
+/**
+ * Segna `track` come appena usata e, se la cache supera `max`, toglie le tracce
+ * usate meno di recente, mai quelle in `keep`. La Map conserva l'ordine di
+ * inserimento: la prima voce è la più vecchia.
+ */
+export function rememberTrack<T>(
+  cache: Map<string, T>,
+  track: string,
+  value: T,
+  max: number,
+  keep: ReadonlyArray<string>,
+): void {
+  cache.delete(track);
+  cache.set(track, value);
+  for (const key of [...cache.keys()]) {
+    if (cache.size <= max) break;
+    if (key !== track && !keep.includes(key)) cache.delete(key);
+  }
+}
+
 function assetUrl(p: string): string {
   const base = ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './').replace(/\/?$/, '/');
   return `${base}${p.replace(/^\/+/, '')}`;
@@ -56,57 +83,57 @@ export class SoundManager {
   private actClearTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly sfxFiles: Record<string, string> = {
-    jump: '/orbinaut_audio/snd_jump.wav',
-    roll: '/orbinaut_audio/snd_roll.wav',
-    skid: '/orbinaut_audio/snd_skid.wav',
-    ring_left: '/orbinaut_audio/snd_ring_left.wav',
-    ring_right: '/orbinaut_audio/snd_ring_right.wav',
-    ring_scatter: '/orbinaut_audio/snd_ring_loss.wav',
-    spring: '/orbinaut_audio/snd_spring.wav',
-    spindash_rev: '/orbinaut_audio/snd_spin_charge.wav',
-    spindash_release: '/orbinaut_audio/snd_spin_release.wav',
-    insta_shield: '/orbinaut_audio/snd_double_spin.wav',
-    hurt: '/orbinaut_audio/snd_hurt.wav',
-    hurt_spikes: '/orbinaut_audio/snd_hurt_spikes.wav',
-    death: '/orbinaut_audio/snd_hurt.wav',
-    explosion: '/orbinaut_audio/snd_destroy.wav',
-    boss_hit: '/orbinaut_audio/snd_boss_hit.wav',
-    boss_explode: '/orbinaut_audio/snd_explosion.wav',
-    wall_break: '/orbinaut_audio/snd_break_ledge.wav',
-    checkpoint: '/orbinaut_audio/snd_star_post.wav',
-    signpost: '/orbinaut_audio/snd_sign_post.wav',
-    projectile: '/orbinaut_audio/snd_projectile.wav',
-    flame_dash: '/orbinaut_audio/snd_shield_fire_2.wav',
-    flame_jet: '/orbinaut_audio/snd_shield_fire_2.wav',
-    bubble_bounce: '/orbinaut_audio/snd_shield_bubble_2.wav',
-    lightning_jump: '/orbinaut_audio/snd_shield_lightning_2.wav',
-    shield_flame: '/orbinaut_audio/snd_shield_fire.wav',
-    shield_bubble: '/orbinaut_audio/snd_shield_bubble.wav',
-    shield_lightning: '/orbinaut_audio/snd_shield_lightning.wav',
-    flight: '/orbinaut_audio/snd_flight.wav',
-    flight_tired: '/orbinaut_audio/snd_flight_2.wav',
-    grab: '/orbinaut_audio/snd_grab.wav',
-    slide: '/orbinaut_audio/snd_slide.wav',
-    land: '/orbinaut_audio/snd_land.wav',
-    drop_dash: '/orbinaut_audio/snd_drop_dash.wav',
-    dash_pad: '/orbinaut_audio/snd_dash_release.wav',
-    break_ledge: '/orbinaut_audio/snd_break_ledge.wav',
-    splash: '/orbinaut_audio/snd_splash.wav',
-    breathe: '/orbinaut_audio/snd_breathe.wav',
-    drown: '/orbinaut_audio/snd_drown.wav',
-    drown_alert: '/orbinaut_audio/snd_alert.wav',
-    giant_ring: '/orbinaut_audio/snd_ring_giant.wav',
-    transform: '/orbinaut_audio/snd_transform.wav',
-    warp_enter: '/orbinaut_audio/snd_warp_enter.wav',
-    warp_exit: '/orbinaut_audio/snd_warp_exit.wav',
-    menu_move: '/orbinaut_audio/snd_beep.wav',
-    menu_confirm: '/orbinaut_audio/snd_star_post.wav',
-    tally_tick: '/orbinaut_audio/snd_tally.wav',
-    tally_done: '/orbinaut_audio/snd_points.wav',
-    bumper: '/orbinaut_audio/snd_bumper.wav',
-    push: '/orbinaut_audio/snd_push.wav',
-    water_trail: '/orbinaut_audio/snd_water_trail.wav',
-    extra_life: '/music/extra_life_fm.wav',
+    jump: '/orbinaut_audio/snd_jump.ogg',
+    roll: '/orbinaut_audio/snd_roll.ogg',
+    skid: '/orbinaut_audio/snd_skid.ogg',
+    ring_left: '/orbinaut_audio/snd_ring_left.ogg',
+    ring_right: '/orbinaut_audio/snd_ring_right.ogg',
+    ring_scatter: '/orbinaut_audio/snd_ring_loss.ogg',
+    spring: '/orbinaut_audio/snd_spring.ogg',
+    spindash_rev: '/orbinaut_audio/snd_spin_charge.ogg',
+    spindash_release: '/orbinaut_audio/snd_spin_release.ogg',
+    insta_shield: '/orbinaut_audio/snd_double_spin.ogg',
+    hurt: '/orbinaut_audio/snd_hurt.ogg',
+    hurt_spikes: '/orbinaut_audio/snd_hurt_spikes.ogg',
+    death: '/orbinaut_audio/snd_hurt.ogg',
+    explosion: '/orbinaut_audio/snd_destroy.ogg',
+    boss_hit: '/orbinaut_audio/snd_boss_hit.ogg',
+    boss_explode: '/orbinaut_audio/snd_explosion.ogg',
+    wall_break: '/orbinaut_audio/snd_break_ledge.ogg',
+    checkpoint: '/orbinaut_audio/snd_star_post.ogg',
+    signpost: '/orbinaut_audio/snd_sign_post.ogg',
+    projectile: '/orbinaut_audio/snd_projectile.ogg',
+    flame_dash: '/orbinaut_audio/snd_shield_fire_2.ogg',
+    flame_jet: '/orbinaut_audio/snd_shield_fire_2.ogg',
+    bubble_bounce: '/orbinaut_audio/snd_shield_bubble_2.ogg',
+    lightning_jump: '/orbinaut_audio/snd_shield_lightning_2.ogg',
+    shield_flame: '/orbinaut_audio/snd_shield_fire.ogg',
+    shield_bubble: '/orbinaut_audio/snd_shield_bubble.ogg',
+    shield_lightning: '/orbinaut_audio/snd_shield_lightning.ogg',
+    flight: '/orbinaut_audio/snd_flight.ogg',
+    flight_tired: '/orbinaut_audio/snd_flight_2.ogg',
+    grab: '/orbinaut_audio/snd_grab.ogg',
+    slide: '/orbinaut_audio/snd_slide.ogg',
+    land: '/orbinaut_audio/snd_land.ogg',
+    drop_dash: '/orbinaut_audio/snd_drop_dash.ogg',
+    dash_pad: '/orbinaut_audio/snd_dash_release.ogg',
+    break_ledge: '/orbinaut_audio/snd_break_ledge.ogg',
+    splash: '/orbinaut_audio/snd_splash.ogg',
+    breathe: '/orbinaut_audio/snd_breathe.ogg',
+    drown: '/orbinaut_audio/snd_drown.ogg',
+    drown_alert: '/orbinaut_audio/snd_alert.ogg',
+    giant_ring: '/orbinaut_audio/snd_ring_giant.ogg',
+    transform: '/orbinaut_audio/snd_transform.ogg',
+    warp_enter: '/orbinaut_audio/snd_warp_enter.ogg',
+    warp_exit: '/orbinaut_audio/snd_warp_exit.ogg',
+    menu_move: '/orbinaut_audio/snd_beep.ogg',
+    menu_confirm: '/orbinaut_audio/snd_star_post.ogg',
+    tally_tick: '/orbinaut_audio/snd_tally.ogg',
+    tally_done: '/orbinaut_audio/snd_points.ogg',
+    bumper: '/orbinaut_audio/snd_bumper.ogg',
+    push: '/orbinaut_audio/snd_push.ogg',
+    water_trail: '/orbinaut_audio/snd_water_trail.ogg',
+    extra_life: '/music/extra_life_fm.ogg',
   };
 
   private readonly musicFiles: Record<Exclude<MusicTrack, 'none'>, string> = {
@@ -115,7 +142,7 @@ export class SoundManager {
     stage: '/orbinaut_audio/snd_bgm_ehz.ogg',
     stage2: '/orbinaut_audio/snd_bgm_ghz.ogg',
     ruins: '/orbinaut_audio/snd_bgm_tsz.ogg',
-    ruins2: '/music/marble_ruins_fm.wav',
+    ruins2: '/music/marble_ruins_fm.ogg',
     foundry: '/music/magma_foundry.ogg',
     glacier: '/music/sky_sanctuary.ogg',
     glacier2: '/music/hydro_cavern.ogg',
@@ -162,12 +189,17 @@ export class SoundManager {
     this.bgmGain.gain.value = this.muted ? 0 : this.musicVolume;
     this.bgmGain.connect(this.ctx.destination);
 
+    // Alcuni effetti condividono lo stesso file: lo scarichiamo e decodifichiamo una volta sola.
+    const keysByUrl = new Map<string, string[]>();
     for (const [key, url] of Object.entries(this.sfxFiles)) {
+      keysByUrl.set(url, [...(keysByUrl.get(url) ?? []), key]);
+    }
+    for (const [url, keys] of keysByUrl) {
       fetch(assetUrl(url))
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
         .then((decoded) => {
-          if (decoded) this.buffers.set(key, decoded);
+          if (decoded) for (const key of keys) this.buffers.set(key, decoded);
         })
         .catch(() => {});
     }
@@ -189,7 +221,7 @@ export class SoundManager {
       .then((decoded) => {
         this.bgmLoading.delete(track);
         if (decoded) {
-          this.bgmBuffers.set(track, decoded);
+          rememberTrack(this.bgmBuffers, track, decoded, MAX_CACHED_TRACKS, [this.currentTrack, this.pendingTrack]);
           if (this.pendingTrack === track && this.currentTrack !== track) {
             this.startBufferMusic(track);
           }
@@ -289,6 +321,8 @@ export class SoundManager {
     if (!this.ctx || !this.bgmGain || track === 'none') return;
     const buf = this.bgmBuffers.get(track);
     if (!buf) return;
+    // Traccia appena usata: va in fondo alla coda, l'ultima a essere scartata.
+    rememberTrack(this.bgmBuffers, track, buf, MAX_CACHED_TRACKS, [this.pendingTrack]);
 
     this.stopMusic(false);
     const src = this.ctx.createBufferSource();

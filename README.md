@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare**, **deploy GitHub Pages / VPS** e **274 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare**, **deploy GitHub Pages / VPS** e **283 test automatizzati**.
 
 ---
 
@@ -36,8 +36,8 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (274 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin collegati, validazione livelli condivisi)
-npm run build   # Verifica TypeScript (tsc) + bundle Vite statico in web/dist/
+npm test        # Esegue la suite completa Vitest (283 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin collegati, validazione livelli condivisi, asset pubblicati)
+npm run build   # Verifica TypeScript (tsc) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts)
 ```
 
 ### Deploy su VPS Linux (Nginx / Caddy — 100% Statico)
@@ -164,7 +164,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
   - **Slot 3 (`EDITOR` / `CUSTOM`)** e **Slot 4 (`OPTIONS`)**.
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
-- **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
+- **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.ogg` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad grande (40% del lato corto dello schermo, il dito può uscire dal bordo senza perdere la direzione), Salto, Pausa e **Schermo intero** traslucidi, mostrati solo sui dispositivi touch. Su Android lo schermo intero gira il gioco in orizzontale; su iPhone, dove il browser non lo consente, il gioco si apre senza barre se aggiunto alla schermata Home.
 - **Nemici e gimmick come plugin**: un nemico nuovo si scrive in un file a parte con `registerBadnikPlugin` (`create`, `step`, `draw`, parametri per l'Inspector) e un oggetto interattivo con `registerGimmickPlugin`. Una volta registrati compaiono nelle schede **NEMICI** e **GIMMICK** dell'editor, si muovono e colpiscono in gioco con le stesse regole dei badnik classici (chi arriva in attacco li distrugge, gli altri si fanno male), si salvano nei livelli e nei link condivisi. Un plugin che va in errore si spegne senza fermare il gioco. Esempi pronti da copiare in [`web/src/game/builtinPlugins.ts`](web/src/game/builtinPlugins.ts): **Hopbot**, robot a molla che salta verso l'eroe, e **Ventola**, corrente d'aria che spinge in alto.
 - **Installabile come web app**: manifest (`assets/manifest.webmanifest`) con icone normali e maskable, schermata di avvio e screenshot per la finestra di installazione. Su Android (Chrome, Edge, Samsung Internet) si installa dal menu del browser con **Installa app** / **Aggiungi a schermata Home** e si apre a tutto schermo in orizzontale, senza barre del browser; anche Chrome ed Edge su computer mostrano l'icona di installazione. Le icone sono disegnate da codice: per rigenerarle `node web/scripts/make-app-icons.mjs`.
@@ -234,8 +234,10 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE
 │   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
-│   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch
+│   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria)
 │   │   │   └── input.ts                  # Tastiera + Gamepad API + controlli Touch
+│   │   ├── build/
+│   │   │   └── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
 │   │   └── gfx/
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati
 │   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
@@ -254,11 +256,14 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer, climb_ledge, Special/Bonus, Boss Ph2 (14 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
-│       └── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
+│       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
+│       ├── assetPublishing.test.ts # Nessun asset usato escluso dal build, nessun asset escluso nominato (5 test)
+│       └── audioCache.test.ts     # Cache delle musiche limitata a 3 tracce (4 test)
 ├── assets/
 │   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, busti Title Screen, biomi, boss, UI)
-│   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (WAV/OGG)
-│   └── music/                  # Colonne sonore originali in sintesi FM 16-bit
+│   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (OGG Vorbis)
+│   ├── music/                  # Colonne sonore originali in sintesi FM 16-bit
+│   └── raw/ backgrounds/ sprites/ tiles/ sfx/ # Sorgenti degli strumenti in tools/, non pubblicati
 ├── docs/
 │   ├── screenshots/            # Screenshot gameplay 848×480 per README & SAGE Expo
 │   ├── SONIC_LEVEL_JSON.md     # Specifica formato livelli & URL #level=
@@ -275,5 +280,10 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 
 ## Note sugli Asset e Licenza
 
-- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm.wav`). Texture e sprite di Volcano Foundry sono generati in codice (`web/src/gfx/foundryArt.ts`).
+- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm`). Texture e sprite di Volcano Foundry sono generati in codice (`web/src/gfx/foundryArt.ts`).
+- **Audio compresso in OGG Vorbis qualità 5** (08/12/2026): musiche ed effetti passano da 34 a 10,6 MB, con lo stesso numero di campioni degli originali (i loop restano senza stacchi). I file prima della conversione sono nella cronologia git. Per aggiungere un suono nuovo, convertilo così e punta `web/src/game/audio.ts` al file `.ogg`:
+  ```bash
+  ffmpeg -i nuovo.wav -map_metadata -1 -c:a libvorbis -q:a 5 nuovo.ogg
+  ```
+  Le tracce rigenerate da `web/scripts/generate_fm_ost.py` escono in WAV: vanno convertite allo stesso modo.
 - Questo progetto è un fan-engine / prototipo educativo non commerciale; Sonic the Hedgehog e i relativi personaggi appartengono a SEGA.
