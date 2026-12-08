@@ -80,8 +80,34 @@ const OBJECT_LISTS: Record<string, readonly string[]> = {
   neonPlatforms: ['x', 'y'],
   gravityZones: ['x'],
   enemies: ['startX', 'startY'],
+  pluginBadniks: ['x', 'y'],
+  pluginGimmicks: ['x', 'y'],
   scenery: ['x', 'y'],
 };
+
+/** Stessa regola dei nomi dei plugin in `plugins.ts`. */
+const PLUGIN_KIND = /^[a-z0-9_-]{2,40}$/;
+const PLUGIN_CONFIG_KEY = /^[A-Za-z0-9_]{1,32}$/;
+const MAX_PLUGIN_CONFIG_KEYS = 16;
+
+/**
+ * Oggetti dei plugin: il tipo deve essere un nome valido (anche se quel plugin qui non è
+ * registrato: resterà fermo), i parametri solo numeri con nomi semplici.
+ */
+function sanitizePluginObjects(list: JsonRecord[]): JsonRecord[] {
+  return list
+    .filter((o) => typeof o.kind === 'string' && PLUGIN_KIND.test(o.kind))
+    .map((o) => {
+      const config: Record<string, number> = {};
+      if (isRecord(o.config)) {
+        for (const [k, v] of Object.entries(o.config)) {
+          if (Object.keys(config).length >= MAX_PLUGIN_CONFIG_KEYS) break;
+          if (PLUGIN_CONFIG_KEY.test(k) && isFiniteNumber(v)) config[k] = v;
+        }
+      }
+      return { kind: o.kind, x: o.x, y: o.y, config };
+    });
+}
 
 /** Campi di misura degli oggetti (larghezze, lunghezze) riportati in `objectSize`. */
 const SIZE_FIELDS = ['width', 'w', 'h', 'height', 'length'] as const;
@@ -189,6 +215,8 @@ export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
   json.enemies = (json.enemies as JsonRecord[]).filter(
     (e) => typeof e.kind === 'string' && Object.prototype.hasOwnProperty.call(ENEMY_KINDS, e.kind)
   );
+  json.pluginBadniks = sanitizePluginObjects(json.pluginBadniks as JsonRecord[]);
+  json.pluginGimmicks = sanitizePluginObjects(json.pluginGimmicks as JsonRecord[]);
   json.monitors = (json.monitors as JsonRecord[]).filter(
     (m) => typeof m.kind === 'string' && Object.prototype.hasOwnProperty.call(MONITOR_KINDS, m.kind)
   );

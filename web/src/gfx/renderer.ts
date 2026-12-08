@@ -31,6 +31,7 @@ import {
 } from '../game/objects';
 import { isZoneBossKind } from '../game/zoneBosses';
 import { biomeStyle } from './biomeStyle';
+import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { drawZoneBoss } from './zoneBossArt';
 import {
   drawBiomeBumper,
@@ -2875,6 +2876,9 @@ export class PixelRenderer {
       }
     }
 
+    // 5b. Gimmick dei plugin
+    drawPluginGimmicks(ctx, objects, camX, camY, tick);
+
     // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
     for (const e of objects.enemies) {
       if (!e.alive) continue;
@@ -2946,6 +2950,9 @@ export class PixelRenderer {
         this.atlas.draw(ctx, spr, Math.floor(tick / 4), sx, sy, flip);
       }
     }
+
+    // 6a. Badnik dei plugin
+    drawPluginBadniks(ctx, objects, camX, camY, tick);
 
     // 6b. Enemy & Boss Projectiles
     for (const pr of objects.projectiles) {

@@ -28,6 +28,7 @@ import {
   loadCustomLevelFromStorage,
 } from './game/levelSerializer';
 import { decodeLevelFromShareCode } from './game/levelShare';
+import { registerBuiltinPlugins } from './game/builtinPlugins';
 import { SpecialStage } from './game/specialStage';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
 import {
@@ -355,6 +356,9 @@ let hitstopFrames = 0;
 let hitstopJumpBuffer = false;
 /** Il tasto R arriva fuori dal passo fisso: lo registriamo e lo applica `stepPlaying`. */
 let respawnRequested = false;
+
+// Nemici e gimmick di esempio della Plugin API: prima dell'editor, così compaiono nella tavolozza.
+registerBuiltinPlugins();
 
 const editor = new LevelEditor(canvas, {
   onPlaytest: (editedLevel) => {

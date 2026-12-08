@@ -1,9 +1,44 @@
 /**
  * Modular Plugin API for extending Sonic SPG Engine with custom Biomes, Badniks, and Gimmicks
  * in standalone files without modifying core engine modules.
+ *
+ * Badnik e gimmick registrati qui sono collegati a tutto il gioco: si aggiornano a ogni frame
+ * (`LevelObjects.update`), si disegnano (`draw`, o un segnaposto se manca), compaiono nelle
+ * schede NEMICI e GIMMICK dell'editor, si salvano nei livelli (`pluginBadniks` / `pluginGimmicks`)
+ * e passano dalla validazione dei livelli condivisi. Un livello che usa un plugin non registrato
+ * si carica lo stesso: quegli oggetti restano fermi e l'editor li mostra come segnaposto.
  */
 import type { Player, TerrainMap } from '../engine';
 import type { BiomeStyle } from '../gfx/biomeStyle';
+
+/** Dove l'editor mette l'oggetto: 'ground' lo appoggia sul pavimento, 'air' resta dove si clicca. */
+export type PluginPlacement = 'ground' | 'air';
+
+/** Parametro numerico regolabile nell'Inspector dell'editor e salvato nel livello. */
+export interface PluginConfigField {
+  key: string;
+  label: string;
+  default: number;
+  min: number;
+  max: number;
+  step?: number;
+}
+
+/** Colpo sparato da un badnik plugin: si muove e ferisce come i proiettili dei nemici classici. */
+export interface PluginProjectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity?: number;
+  /** Durata in frame (default 120). */
+  life?: number;
+  /** Raggio di contatto (default 6). */
+  radius?: number;
+}
+
+/** Disegno di un plugin: coordinate già sullo schermo, origine al centro dell'oggetto. */
+export type PluginDraw<T> = (ctx: CanvasRenderingContext2D, inst: T, screenX: number, screenY: number, tick: number) => void;
 
 export interface BiomePlugin {
   id: string;
@@ -20,6 +55,8 @@ export interface BadnikPluginContext {
   tick: number;
   damagePlayer: (sourceX: number, isSpike?: boolean) => void;
   awardScore: (points: number, x: number, y: number) => void;
+  /** Spara un colpo nemico (fornito dal gioco; nei test può mancare). */
+  spawnProjectile?: (p: PluginProjectile) => void;
 }
 
 export interface BadnikInstance {
@@ -34,9 +71,20 @@ export interface BadnikInstance {
 export interface BadnikPlugin {
   kind: string;
   label: string;
+  /**
+   * Raggio di contatto: l'eroe che arriva in attacco (salto, rotolata, spindash) lo distrugge,
+   * altrimenti viene ferito. Anche Tails in volo e la spalla in attacco lo abbattono.
+   */
   hitboxRadius: number;
   create: (x: number, y: number, config?: Record<string, unknown>) => BadnikInstance;
   step: (inst: BadnikInstance, ctx: BadnikPluginContext) => void;
+  /** Descrizione mostrata come suggerimento sul pulsante dell'editor. */
+  description?: string;
+  /** Default 'ground': appoggiato al pavimento, centro a `hitboxRadius` sopra il suolo. */
+  placement?: PluginPlacement;
+  /** Parametri regolabili nell'Inspector, passati a `create` dentro `config`. */
+  config?: PluginConfigField[];
+  draw?: PluginDraw<BadnikInstance>;
 }
 
 export interface GimmickPluginContext {
@@ -56,6 +104,29 @@ export interface GimmickPlugin {
   label: string;
   create: (x: number, y: number, config?: Record<string, unknown>) => GimmickInstance;
   step: (inst: GimmickInstance, ctx: GimmickPluginContext) => void;
+  description?: string;
+  /** Default 'ground': la base dell'oggetto poggia sul pavimento. */
+  placement?: PluginPlacement;
+  /** Mezza larghezza e mezza altezza del riquadro di selezione nell'editor (default 16). */
+  size?: number;
+  config?: PluginConfigField[];
+  draw?: PluginDraw<GimmickInstance>;
+}
+
+/** Valori iniziali dei parametri di un plugin, poi sovrascritti da quelli salvati nel livello. */
+export function pluginConfigDefaults(fields: PluginConfigField[] | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const f of fields ?? []) out[f.key] = f.default;
+  return out;
+}
+
+/** Porta un valore nei limiti del campo (arrotondato al passo); null se non è un numero. */
+export function clampPluginConfigValue(field: PluginConfigField, raw: unknown): number | null {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  if (!Number.isFinite(n)) return null;
+  const step = field.step && field.step > 0 ? field.step : 0;
+  const snapped = step ? Math.round((n - field.min) / step) * step + field.min : n;
+  return Math.max(field.min, Math.min(field.max, Number(snapped.toFixed(6))));
 }
 
 const biomeRegistry = new Map<string, BiomePlugin>();
@@ -105,6 +176,15 @@ export function unregisterGimmickPlugin(kind: string): boolean {
 
 export function getGimmickPlugin(kind: string): GimmickPlugin | undefined {
   return gimmickRegistry.get(kind);
+}
+
+/** Badnik registrati, nell'ordine di registrazione (per la tavolozza dell'editor). */
+export function listBadnikPlugins(): BadnikPlugin[] {
+  return [...badnikRegistry.values()];
+}
+
+export function listGimmickPlugins(): GimmickPlugin[] {
+  return [...gimmickRegistry.values()];
 }
 
 export function listPlugins(): { biomes: string[]; badniks: string[]; gimmicks: string[] } {

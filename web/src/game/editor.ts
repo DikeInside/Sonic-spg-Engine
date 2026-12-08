@@ -22,6 +22,8 @@ import {
 import { ResizeReport, applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
 import { sanitizeLevelJSON } from './levelValidation';
 import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
+import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
+import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
 import {
   MAX_LEVEL_SLOTS,
   deleteLevelSlot,
@@ -107,7 +109,46 @@ export type EditorToolId =
   | 'palm'
   | 'ruins_pillar'
   | 'waterfall'
-  | 'spawn';
+  | 'spawn'
+  | PluginToolId;
+
+/** Strumenti dei plugin registrati: `badnik:<kind>` (scheda NEMICI) e `gimmick:<kind>` (scheda GIMMICK). */
+type PluginToolId = `badnik:${string}` | `gimmick:${string}`;
+
+const pluginBadnikKind = (tool: EditorToolId): string | null => (tool.startsWith('badnik:') ? tool.slice(7) : null);
+const pluginGimmickKind = (tool: EditorToolId): string | null => (tool.startsWith('gimmick:') ? tool.slice(8) : null);
+
+/** Pulsanti dei plugin per la scheda: ricalcolati a ogni apertura, così compaiono anche plugin registrati dopo. */
+function pluginToolsForTab(tab: EditorTabId): Array<{ id: EditorToolId; label: string; title: string }> {
+  if (tab === 'nemici') {
+    return listBadnikPlugins().map((p) => ({
+      id: `badnik:${p.kind}` as EditorToolId,
+      label: p.label,
+      title: `${p.description ?? `Nemico plugin ${p.label}`} (plugin: ${p.kind})`,
+    }));
+  }
+  if (tab === 'gimmick') {
+    return listGimmickPlugins().map((p) => ({
+      id: `gimmick:${p.kind}` as EditorToolId,
+      label: p.label,
+      title: `${p.description ?? `Gimmick plugin ${p.label}`} (plugin: ${p.kind})`,
+    }));
+  }
+  return [];
+}
+
+function toolsOfTab(tab: { id: EditorTabId; tools: Array<{ id: EditorToolId; label: string; title: string }> }) {
+  return [...tab.tools, ...pluginToolsForTab(tab.id)];
+}
+
+/** Dove si appoggia un oggetto plugin: di default sul pavimento. */
+function pluginPlacement(tool: EditorToolId): 'ground' | 'air' | null {
+  const b = pluginBadnikKind(tool);
+  if (b !== null) return getBadnikPlugin(b)?.placement ?? 'ground';
+  const g = pluginGimmickKind(tool);
+  if (g !== null) return getGimmickPlugin(g)?.placement ?? 'ground';
+  return null;
+}
 
 export type EditorTabId = 'terreno' | 'gimmick' | 'nemici' | 'oggetti' | 'boss';
 
@@ -374,7 +415,7 @@ export function validateEditorPlacement(
   }
 
   // Ground-anchored items: automatically snap down up to 4 empty tiles onto the floor surface!
-  if (GROUND_ANCHORED_TOOLS.has(tool)) {
+  if (GROUND_ANCHORED_TOOLS.has(tool) || pluginPlacement(tool) === 'ground') {
     // Tall items also need headroom above
     const needsTwoTilesHigh =
       tool === 'monitor' ||
@@ -871,8 +912,9 @@ export class LevelEditor {
       const tb = makeBtn(tab.label, 'ed-tab', () => {
         this.activeTab = tab.id;
         // Select first tool in tab if current tool isn't in this tab
-        if (!tab.tools.some((x) => x.id === this.tool)) {
-          this.tool = tab.tools[0].id;
+        const tools = toolsOfTab(tab);
+        if (!tools.some((x) => x.id === this.tool)) {
+          this.tool = tools[0].id;
         }
         this.renderPaletteTools();
         this.syncToolbarUI();
@@ -1137,7 +1179,7 @@ export class LevelEditor {
     this.toolButtons.clear();
 
     const tab = TABS.find((t) => t.id === this.activeTab) ?? TABS[0];
-    for (const t of tab.tools) {
+    for (const t of toolsOfTab(tab)) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ed-btn ed-tool';
@@ -1196,10 +1238,13 @@ export class LevelEditor {
         o.monitors.length +
         o.springs.length +
         o.enemies.length +
+        o.pluginBadniks.length +
+        o.pluginGimmicks.length +
         o.collapsingLedges.length +
         o.swingingPlatforms.length;
       const bossTag = o.boss ? ` BOSS:${o.boss.dropSignpostOnDefeat ? 'CARTELLO' : 'CAPSULE'}` : '';
-      this.statsSpan.textContent = `R:${o.rings.length} TV:${o.monitors.length} NEM:${o.enemies.length} TOT:${totalObjs}${bossTag}`;
+      const enemies = o.enemies.length + o.pluginBadniks.length;
+      this.statsSpan.textContent = `R:${o.rings.length} TV:${o.monitors.length} NEM:${enemies} TOT:${totalObjs}${bossTag}`;
     }
     this.renderInspector();
   }
@@ -1776,6 +1821,7 @@ export class LevelEditor {
         break;
       default:
         if (isZoneBossTool(this.tool)) this.placeBossFromTool(this.tool, cx, floorY);
+        else this.placePluginObject(this.tool, cx, cy, floorY);
         break;
     }
 
@@ -1785,6 +1831,28 @@ export class LevelEditor {
       this.select(placed);
     }
     this.syncToolbarUI();
+  }
+
+  /** Badnik o gimmick di un plugin: a terra il centro sta sopra il pavimento, in aria sulla tile cliccata. */
+  private placePluginObject(tool: EditorToolId, cx: number, cy: number, floorY: number): void {
+    const objs = this.level.objects;
+    const badnik = pluginBadnikKind(tool);
+    if (badnik !== null) {
+      const plugin = getBadnikPlugin(badnik);
+      if (!plugin) return;
+      const y = (plugin.placement ?? 'ground') === 'ground' ? floorY - Math.max(4, plugin.hitboxRadius) : cy;
+      objs.addPluginBadnik(badnik, cx, y);
+      this.showToast(`NEMICO ${plugin.label.toUpperCase()} POSIZIONATO`);
+      return;
+    }
+    const gimmick = pluginGimmickKind(tool);
+    if (gimmick !== null) {
+      const plugin = getGimmickPlugin(gimmick);
+      if (!plugin) return;
+      const y = (plugin.placement ?? 'ground') === 'ground' ? floorY - (plugin.size ?? 16) : cy;
+      objs.addPluginGimmick(gimmick, cx, y);
+      this.showToast(`${plugin.label.toUpperCase()} POSIZIONATO`);
+    }
   }
 
   private placeBossFromTool(tool: EditorToolId, cx: number, floorY: number): void {
@@ -1864,6 +1932,8 @@ export class LevelEditor {
       case 'masher':
         return last(o.enemies, 'enemy');
       default:
+        if (pluginBadnikKind(tool) !== null) return last(o.pluginBadniks, 'pluginBadnik');
+        if (pluginGimmickKind(tool) !== null) return last(o.pluginGimmicks, 'pluginGimmick');
         return isZoneBossTool(tool) && o.boss ? { type: 'boss', index: 0 } : null;
     }
   }
@@ -1888,6 +1958,8 @@ export class LevelEditor {
     objs.spikes = objs.spikes.filter((s) => Math.hypot(s.x - wx, s.y - 16 - wy) > rad);
     objs.checkpoints = objs.checkpoints.filter((c) => Math.hypot(c.x - wx, c.y - 24 - wy) > rad + 6);
     objs.enemies = objs.enemies.filter((e) => Math.hypot(e.x - wx, e.y - wy) > rad + 4);
+    objs.pluginBadniks = objs.pluginBadniks.filter((b) => Math.hypot(b.startX - wx, b.startY - wy) > rad + 4);
+    objs.pluginGimmicks = objs.pluginGimmicks.filter((g) => Math.hypot(g.startX - wx, g.startY - wy) > rad + 4);
     objs.scenery = objs.scenery.filter((sc) => Math.hypot(sc.x - wx, sc.y - 24 - wy) > rad + 8);
     objs.collapsingLedges = objs.collapsingLedges.filter((cl) => !(Math.abs(cl.x - wx) < cl.width / 2 + 4 && Math.abs(cl.y - wy) < 20));
     objs.swingingPlatforms = objs.swingingPlatforms.filter(
@@ -1953,7 +2025,21 @@ export class LevelEditor {
     ctx.save();
     ctx.globalAlpha = check.valid ? 0.68 : 0.35;
 
-    switch (this.tool) {
+    // Anteprima dei plugin: un'istanza di prova nel punto in cui verrebbe posizionata.
+    const badnikKind = pluginBadnikKind(this.tool);
+    const gimmickKind = pluginGimmickKind(this.tool);
+    if (badnikKind !== null || gimmickKind !== null) {
+      const ground = pluginPlacement(this.tool) === 'ground';
+      if (badnikKind !== null) {
+        const r = Math.max(4, getBadnikPlugin(badnikKind)?.hitboxRadius ?? 12);
+        const wy = ground ? floorY + camY - r : cy + camY;
+        drawPluginBadnik(ctx, { kind: badnikKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick);
+      } else if (gimmickKind !== null) {
+        const r = getGimmickPlugin(gimmickKind)?.size ?? 16;
+        const wy = ground ? floorY + camY - r : cy + camY;
+        drawPluginGimmick(ctx, { kind: gimmickKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick);
+      }
+    } else switch (this.tool) {
       case 'loop360':
         ctx.strokeStyle = '#38e8ff';
         ctx.lineWidth = 2;

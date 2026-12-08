@@ -1,7 +1,9 @@
 import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
-import { BossObj, LevelObjects, MonitorKind, resetBoss } from './objects';
+import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
+import { clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin } from './plugins';
+import type { PluginConfigField } from './plugins';
 import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
 /**
@@ -233,7 +235,9 @@ export type SelectionType =
   | 'vine'
   | 'quicksand'
   | 'neon'
-  | 'gravity';
+  | 'gravity'
+  | 'pluginBadnik'
+  | 'pluginGimmick';
 
 export interface Selection {
   type: SelectionType;
@@ -329,6 +333,18 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
       const gz = o.gravityZones[sel.index];
       return gz ? { x: gz.x - gz.width / 2, y: 0, w: gz.width, h: level.terrain.height * TILE_SIZE } : null;
     }
+    case 'pluginBadnik': {
+      const b = o.pluginBadniks[sel.index];
+      if (!b) return null;
+      const r = Math.max(10, Math.min(48, getBadnikPlugin(b.kind)?.hitboxRadius ?? 12)) + 4;
+      return { x: b.startX - r, y: b.startY - r, w: r * 2, h: r * 2 };
+    }
+    case 'pluginGimmick': {
+      const g = o.pluginGimmicks[sel.index];
+      if (!g) return null;
+      const r = Math.max(10, Math.min(64, getGimmickPlugin(g.kind)?.size ?? 16));
+      return { x: g.startX - r, y: g.startY - r, w: r * 2, h: r * 2 };
+    }
   }
 }
 
@@ -340,6 +356,8 @@ export function pickObjectAt(level: LevelData, wx: number, wy: number): Selectio
     ['spring', o.springs.length],
     ['dashPad', o.dashPads.length],
     ['enemy', o.enemies.length],
+    ['pluginBadnik', o.pluginBadniks.length],
+    ['pluginGimmick', o.pluginGimmicks.length],
     ['flameJet', o.flameJets.length],
     ['capsule', o.capsule ? 1 : 0],
     ['boss', o.boss ? 1 : 0],
@@ -709,7 +727,62 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
         ],
       };
     }
+    case 'pluginBadnik': {
+      const b = o.pluginBadniks[sel.index];
+      if (!b) return null;
+      const plugin = getBadnikPlugin(b.kind);
+      return {
+        title: plugin ? `NEMICO: ${plugin.label}` : `NEMICO PLUGIN MANCANTE: ${b.kind}`,
+        deletable: true,
+        fields: pluginConfigInspectorFields(plugin?.config, b),
+      };
+    }
+    case 'pluginGimmick': {
+      const g = o.pluginGimmicks[sel.index];
+      if (!g) return null;
+      const plugin = getGimmickPlugin(g.kind);
+      return {
+        title: plugin ? `GIMMICK: ${plugin.label}` : `GIMMICK PLUGIN MANCANTE: ${g.kind}`,
+        deletable: true,
+        fields: pluginConfigInspectorFields(plugin?.config, g),
+      };
+    }
   }
+}
+
+/** Chiave dei campi Inspector dei plugin: `cfg:<nome del parametro>`. */
+const PLUGIN_FIELD_PREFIX = 'cfg:';
+
+function pluginConfigInspectorFields(
+  fields: PluginConfigField[] | undefined,
+  obj: PluginBadnikObj | PluginGimmickObj
+): InspectorField[] {
+  return (fields ?? []).map((f) => ({
+    key: PLUGIN_FIELD_PREFIX + f.key,
+    label: f.label,
+    kind: 'number',
+    value: obj.config[f.key] ?? f.default,
+    min: f.min,
+    max: f.max,
+    step: f.step ?? 1,
+  }));
+}
+
+/** Aggiorna un parametro del plugin e ricrea l'istanza, così l'anteprima e il playtest lo usano. */
+function applyPluginConfig(
+  fields: PluginConfigField[] | undefined,
+  obj: PluginBadnikObj | PluginGimmickObj,
+  key: string,
+  raw: string | number
+): boolean {
+  if (!key.startsWith(PLUGIN_FIELD_PREFIX)) return false;
+  const field = fields?.find((f) => f.key === key.slice(PLUGIN_FIELD_PREFIX.length));
+  if (!field) return false;
+  const v = clampPluginConfigValue(field, typeof raw === 'string' ? raw.replace(',', '.') : raw);
+  if (v === null) return false;
+  obj.config[field.key] = v;
+  obj.inst = null;
+  return true;
 }
 
 function clampNum(raw: string | number, min: number, max: number): number | null {
@@ -1058,6 +1131,14 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
       }
       return false;
     }
+    case 'pluginBadnik': {
+      const b = o.pluginBadniks[sel.index];
+      return b ? applyPluginConfig(getBadnikPlugin(b.kind)?.config, b, key, raw) : false;
+    }
+    case 'pluginGimmick': {
+      const g = o.pluginGimmicks[sel.index];
+      return g ? applyPluginConfig(getGimmickPlugin(g.kind)?.config, g, key, raw) : false;
+    }
     case 'capsule':
       return false;
   }
@@ -1112,5 +1193,9 @@ export function deleteSelection(level: LevelData, sel: Selection): boolean {
       return drop(o.neonPlatforms);
     case 'gravity':
       return drop(o.gravityZones);
+    case 'pluginBadnik':
+      return drop(o.pluginBadniks);
+    case 'pluginGimmick':
+      return drop(o.pluginGimmicks);
   }
 }

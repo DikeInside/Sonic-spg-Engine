@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare**, **deploy GitHub Pages / VPS** e **262 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare**, **deploy GitHub Pages / VPS** e **274 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (262 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API, validazione livelli condivisi)
+npm test        # Esegue la suite completa Vitest (274 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin collegati, validazione livelli condivisi)
 npm run build   # Verifica TypeScript (tsc) + bundle Vite statico in web/dist/
 ```
 
@@ -166,6 +166,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad grande (40% del lato corto dello schermo, il dito può uscire dal bordo senza perdere la direzione), Salto, Pausa e **Schermo intero** traslucidi, mostrati solo sui dispositivi touch. Su Android lo schermo intero gira il gioco in orizzontale; su iPhone, dove il browser non lo consente, il gioco si apre senza barre se aggiunto alla schermata Home.
+- **Nemici e gimmick come plugin**: un nemico nuovo si scrive in un file a parte con `registerBadnikPlugin` (`create`, `step`, `draw`, parametri per l'Inspector) e un oggetto interattivo con `registerGimmickPlugin`. Una volta registrati compaiono nelle schede **NEMICI** e **GIMMICK** dell'editor, si muovono e colpiscono in gioco con le stesse regole dei badnik classici (chi arriva in attacco li distrugge, gli altri si fanno male), si salvano nei livelli e nei link condivisi. Un plugin che va in errore si spegne senza fermare il gioco. Esempi pronti da copiare in [`web/src/game/builtinPlugins.ts`](web/src/game/builtinPlugins.ts): **Hopbot**, robot a molla che salta verso l'eroe, e **Ventola**, corrente d'aria che spinge in alto.
 - **Installabile come web app**: manifest (`assets/manifest.webmanifest`) con icone normali e maskable, schermata di avvio e screenshot per la finestra di installazione. Su Android (Chrome, Edge, Samsung Internet) si installa dal menu del browser con **Installa app** / **Aggiungi a schermata Home** e si apre a tutto schermo in orizzontale, senza barre del browser; anche Chrome ed Edge su computer mostrano l'icona di installazione. Le icone sono disegnate da codice: per rigenerarle `node web/scripts/make-app-icons.mjs`.
 
 ---
@@ -212,6 +213,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock
 │   │   ├── game/
 │   │   │   ├── plugins.ts      # Plugin API modulare per Biomi, Badnik e Gimmick custom
+│   │   │   ├── builtinPlugins.ts # Plugin di esempio: nemico Hopbot e gimmick Ventola
 │   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule
 │   │   │   ├── levelEmeraldCoast.ts      # Zone 1 Act 1
 │   │   │   ├── levelEmeraldCoastAct2.ts  # Zone 1 Act 2 (Tramonto + Laguna)
@@ -251,7 +253,8 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer, climb_ledge, Special/Bonus, Boss Ph2 (14 test)
-│       └── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
+│       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
+│       └── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 ├── assets/
 │   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, busti Title Screen, biomi, boss, UI)
 │   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (WAV/OGG)

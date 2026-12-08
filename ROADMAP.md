@@ -112,6 +112,7 @@ Suite Vitest: **252 test** (`8` file) + build produzione pulita.
 
 - **Core `engine/` zero-DOM & riusabile** ([web/src/engine/index.ts](web/src/engine/index.ts)): l'intera simulazione SPG a 60 Hz (`Player`, `TerrainMap`, `Camera`, `SonicAnimator`, `TailsSidekick`, `TILE`, `PHYS`) non ha alcuna dipendenza DOM/browser ed è esportata da un unico entry-point pulito.
 - **Plugin API modulare** ([web/src/game/plugins.ts](web/src/game/plugins.ts)): registrazione runtime tipizzata di **Biomi** (`registerBiomePlugin`, risolti automaticamente da `biomeStyle()`), **Badnik** (`registerBadnikPlugin`) e **Gimmick** (`registerGimmickPlugin`) in file autonomi.
+  - *08/12/2026*: badnik e gimmick dei plugin, che prima si registravano soltanto, ora sono collegati a gioco (aggiornamento, collisioni, proiettili), disegno, editor (tavolozza, anteprima, Inspector, gomma), salvataggi, link condivisi e validazione. Esempi inclusi: Hopbot e Ventola ([web/src/game/builtinPlugins.ts](web/src/game/builtinPlugins.ts)).
 - **Specifica documentata `SonicLevelJSON`**: riferimento completo del formato v1, RLE terreno e share link `#level=` in [docs/SONIC_LEVEL_JSON.md](docs/SONIC_LEVEL_JSON.md).
 - **Pubblicazione Web (GitHub Pages + VPS)**:
   - Asset URL relativi (`base: './'` + `assetUrl()` su `import.meta.env.BASE_URL`) per funzionare sia su root dominio sia su sottopercorso.

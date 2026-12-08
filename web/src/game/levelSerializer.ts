@@ -84,6 +84,10 @@ export interface SonicLevelJSON {
     patrolRange: number;
     kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
   }>;
+  /** Badnik dei plugin (`registerBadnikPlugin`): tipo, posizione e parametri numerici. */
+  pluginBadniks?: Array<{ kind: string; x: number; y: number; config?: Record<string, number> }>;
+  /** Gimmick dei plugin (`registerGimmickPlugin`). */
+  pluginGimmicks?: Array<{ kind: string; x: number; y: number; config?: Record<string, number> }>;
   scenery: SceneryProp[];
   boss?: {
     name: string;
@@ -234,6 +238,18 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
       patrolRange: e.patrolRange,
       kind: e.kind,
     })),
+    pluginBadniks: objects.pluginBadniks.map((b) => ({
+      kind: b.kind,
+      x: Math.round(b.startX),
+      y: Math.round(b.startY),
+      config: { ...b.config },
+    })),
+    pluginGimmicks: objects.pluginGimmicks.map((g) => ({
+      kind: g.kind,
+      x: Math.round(g.startX),
+      y: Math.round(g.startY),
+      config: { ...g.config },
+    })),
     scenery: objects.scenery.map((sc) => ({ ...sc })),
     boss: objects.boss
       ? {
@@ -359,6 +375,8 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       phase: 0,
     });
   }
+  for (const b of json.pluginBadniks ?? []) objects.addPluginBadnik(b.kind, b.x, b.y, b.config ?? {});
+  for (const g of json.pluginGimmicks ?? []) objects.addPluginGimmick(g.kind, g.x, g.y, g.config ?? {});
   for (const sc of json.scenery ?? []) objects.scenery.push({ ...sc });
 
   if (json.boss) {

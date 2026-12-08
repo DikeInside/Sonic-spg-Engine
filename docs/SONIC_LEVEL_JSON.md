@@ -57,6 +57,10 @@ Tutti gli array opzionali possono essere omessi se vuoti:
   - `neonPlatforms`: `{ x, y, width, period, onFrames, timer }`
   - `gravityZones`: `{ x, width, scale }` (`0.3..0.9`)
 - **Nemici (`enemies`)**: `kind` tra `'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher'`.
+- **Oggetti dei plugin** (facoltativi):
+  - `pluginBadniks`: `{ kind, x, y, config? }`: nemici registrati con `registerBadnikPlugin`.
+  - `pluginGimmicks`: `{ kind, x, y, config? }`: oggetti registrati con `registerGimmickPlugin`.
+  - `kind` usa lettere minuscole, cifre, `-` e `_` (2–40 caratteri); `config` contiene solo numeri, al massimo 16 chiavi. Se il plugin non è registrato nel gioco che apre il livello, l'oggetto resta fermo e viene conservato al salvataggio.
 - **Scenografia (`scenery`)**: decorazioni visive del bioma (`palm`, `pillar`, `waterfall`, `chimney`, `lavafall`, `pine`, `crystal`, `ruin_arch`, `cactus`, `neon_sign`, `beacon`, ecc.).
 - **Boss & Fine Atto**:
   - `boss`: `{ name, kind, homeX, homeY, arenaMinX, arenaMaxX, triggerX, maxHp, spikeCount, chainLinks?, dropSignpostOnDefeat }`

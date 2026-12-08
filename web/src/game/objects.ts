@@ -3,6 +3,8 @@ import { Player, ShieldType } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
 import type { ZoneBossKind } from './zoneBosses';
+import { getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
+import type { BadnikInstance, GimmickInstance, PluginProjectile } from './plugins';
 
 export interface RingObj {
   x: number;
@@ -166,6 +168,67 @@ export interface EnemyObj {
   aiTimer?: number;
   fireCooldown?: number;
   smokeTimer?: number;
+}
+
+/**
+ * Badnik di un plugin (`registerBadnikPlugin`). Nel livello si salvano tipo, posizione e
+ * parametri; l'istanza viva nasce da `create` la prima volta che serve, così un livello caricato
+ * prima che il plugin sia registrato si aggancia da solo appena il plugin arriva.
+ */
+export interface PluginBadnikObj {
+  kind: string;
+  startX: number;
+  startY: number;
+  config: Record<string, number>;
+  inst: BadnikInstance | null;
+}
+
+/** Gimmick di un plugin (`registerGimmickPlugin`): stesso schema dei badnik plugin. */
+export interface PluginGimmickObj {
+  kind: string;
+  startX: number;
+  startY: number;
+  config: Record<string, number>;
+  inst: GimmickInstance | null;
+}
+
+/** Plugin che hanno lanciato un errore: un plugin difettoso si spegne, il gioco continua. */
+const failedPlugins = new Set<string>();
+/** Gimmick spenti dopo un errore (i badnik usano `alive = false`). */
+const disabledGimmicks = new WeakSet<GimmickInstance>();
+
+function reportPluginFailure(id: string, err: unknown): void {
+  if (failedPlugins.has(id)) return;
+  failedPlugins.add(id);
+  console.error(`[plugin] "${id}" ha generato un errore ed è stato disattivato in questo livello:`, err);
+}
+
+/** Crea l'istanza viva se manca e il plugin è registrato; null se il plugin non c'è (o fallisce). */
+export function ensurePluginBadnik(obj: PluginBadnikObj): BadnikInstance | null {
+  if (obj.inst) return obj.inst;
+  const plugin = getBadnikPlugin(obj.kind);
+  if (!plugin) return null;
+  try {
+    obj.inst = plugin.create(obj.startX, obj.startY, { ...pluginConfigDefaults(plugin.config), ...obj.config });
+  } catch (err) {
+    reportPluginFailure(`badnik:${obj.kind}`, err);
+    obj.inst = { x: obj.startX, y: obj.startY, vx: 0, vy: 0, alive: false, data: {} };
+  }
+  return obj.inst;
+}
+
+export function ensurePluginGimmick(obj: PluginGimmickObj): GimmickInstance | null {
+  if (obj.inst) return obj.inst;
+  const plugin = getGimmickPlugin(obj.kind);
+  if (!plugin) return null;
+  try {
+    obj.inst = plugin.create(obj.startX, obj.startY, { ...pluginConfigDefaults(plugin.config), ...obj.config });
+  } catch (err) {
+    reportPluginFailure(`gimmick:${obj.kind}`, err);
+    obj.inst = { x: obj.startX, y: obj.startY, data: {} };
+    disabledGimmicks.add(obj.inst);
+  }
+  return obj.inst;
 }
 
 export interface ProjectileObj {
@@ -555,6 +618,11 @@ export class LevelObjects {
   /** Volcano Foundry Act 2 rising-lava escape (moves `lavaLevelY`); null = static lava. */
   lavaRise: LavaRiseObj | null = null;
   enemies: EnemyObj[] = [];
+  /** Badnik e gimmick dei plugin (vedi `plugins.ts`). */
+  pluginBadniks: PluginBadnikObj[] = [];
+  pluginGimmicks: PluginGimmickObj[] = [];
+  /** Contatore di frame passato ai plugin come `tick`. */
+  private pluginTick = 0;
   projectiles: ProjectileObj[] = [];
   critters: CritterObj[] = [];
   scenery: SceneryProp[] = [];
@@ -568,6 +636,19 @@ export class LevelObjects {
 
   addBumper(x: number, y: number): void {
     this.bumpers.push({ x, y, hitTimer: 0, hitsLeft: 10 });
+  }
+
+  /** Badnik di un plugin; i parametri mancanti prendono i valori di default del plugin. */
+  addPluginBadnik(kind: string, x: number, y: number, config: Record<string, number> = {}): PluginBadnikObj {
+    const obj: PluginBadnikObj = { kind, startX: x, startY: y, config: { ...config }, inst: null };
+    this.pluginBadniks.push(obj);
+    return obj;
+  }
+
+  addPluginGimmick(kind: string, x: number, y: number, config: Record<string, number> = {}): PluginGimmickObj {
+    const obj: PluginGimmickObj = { kind, startX: x, startY: y, config: { ...config }, inst: null };
+    this.pluginGimmicks.push(obj);
+    return obj;
   }
 
   addPushBlock(x: number, y: number): void {
@@ -2295,6 +2376,11 @@ export class LevelObjects {
       }
     }
 
+    // 6a. Badnik e gimmick dei plugin
+    this.pluginTick++;
+    this.updatePluginGimmicks(player, terrain);
+    this.updatePluginBadniks(player, terrain, state, sidekick);
+
     // 6b. Enemy & Boss Projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
@@ -3230,6 +3316,103 @@ export class LevelObjects {
         this.damagePlayer(player, b.x, state, false);
       }
     }
+  }
+
+  private updatePluginGimmicks(player: Player, terrain: TerrainMap): void {
+    for (const g of this.pluginGimmicks) {
+      const plugin = getGimmickPlugin(g.kind);
+      const inst = plugin ? ensurePluginGimmick(g) : null;
+      if (!plugin || !inst || disabledGimmicks.has(inst)) continue;
+      try {
+        plugin.step(inst, { player, terrain, tick: this.pluginTick });
+      } catch (err) {
+        reportPluginFailure(`gimmick:${g.kind}`, err);
+        disabledGimmicks.add(inst);
+      }
+    }
+  }
+
+  private updatePluginBadniks(
+    player: Player,
+    terrain: TerrainMap,
+    state: { score: number; rings: number },
+    sidekick?: Player
+  ): void {
+    for (const b of this.pluginBadniks) {
+      const plugin = getBadnikPlugin(b.kind);
+      const e = plugin ? ensurePluginBadnik(b) : null;
+      if (!plugin || !e || !e.alive) continue;
+      try {
+        plugin.step(e, {
+          player,
+          terrain,
+          tick: this.pluginTick,
+          damagePlayer: (sourceX, isSpike = false) => this.damagePlayer(player, sourceX, state, isSpike),
+          awardScore: (points, x, y) => this.awardPluginScore(state, points, x, y),
+          spawnProjectile: (p) => this.spawnPluginProjectile(p),
+        });
+      } catch (err) {
+        reportPluginFailure(`badnik:${b.kind}`, err);
+        e.alive = false;
+        continue;
+      }
+      if (!e.alive || player.dead || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+
+      // Stesse regole dei badnik classici: chi arriva in attacco vince, gli altri si fanno male.
+      const r = Math.max(4, plugin.hitboxRadius);
+      if (sidekick && sidekick.isAttacking && Math.abs(sidekick.x - e.x) < r + 7 && Math.abs(sidekick.y - e.y) < r + 7) {
+        this.defeatPluginBadnik(e, state, 100);
+        continue;
+      }
+      const extra = player.instaShieldTimer > 0 ? 12 : 0;
+      const dx = Math.abs(player.x - e.x);
+      const dy = Math.abs(player.y - e.y);
+      if (dx < player.widthRadius + r + extra && dy < player.heightRadius + r + extra) {
+        const tailsPropellerHit = player.character === 'tails' && player.flying && e.y < player.y + 4;
+        if (player.isAttacking || tailsPropellerHit) {
+          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
+          player.comboCount++;
+          if (!player.grounded && !player.gliding && !player.flying && player.ysp > 0) {
+            player.ysp = -Math.max(4.5, Math.abs(player.ysp));
+          }
+          this.defeatPluginBadnik(e, state, pts);
+        } else {
+          this.damagePlayer(player, e.x, state, false);
+        }
+      }
+    }
+  }
+
+  private defeatPluginBadnik(e: BadnikInstance, state: { score: number }, points: number): void {
+    e.alive = false;
+    state.score += points;
+    this.spawnExplosion(e.x, e.y, points.toString());
+    this.spawnCritter(e.x, e.y);
+    this.events.push('explosion');
+  }
+
+  private awardPluginScore(state: { score: number }, points: number, x: number, y: number): void {
+    if (!Number.isFinite(points) || points <= 0) return;
+    const pts = Math.min(100000, Math.round(points));
+    state.score += pts;
+    this.particles.push({ x: x - 8, y: y - 10, vx: 0, vy: -0.65, life: 48, color: '#ffffff', size: 8, kind: 'score', text: String(pts) });
+  }
+
+  /** Colpo di un badnik plugin; numeri non validi o troppi colpi a schermo vengono ignorati. */
+  private spawnPluginProjectile(p: PluginProjectile): void {
+    if (this.projectiles.length >= 200) return;
+    if (![p.x, p.y, p.vx, p.vy].every(Number.isFinite)) return;
+    const life = Number.isFinite(p.life) ? Math.max(1, Math.min(600, Math.round(p.life!))) : 120;
+    this.projectiles.push({
+      x: p.x,
+      y: p.y,
+      vx: p.vx,
+      vy: p.vy,
+      gravity: Number.isFinite(p.gravity) ? p.gravity : undefined,
+      life,
+      radius: Number.isFinite(p.radius) ? Math.max(2, Math.min(32, p.radius!)) : undefined,
+    });
+    this.events.push('projectile');
   }
 
   damagePlayer(

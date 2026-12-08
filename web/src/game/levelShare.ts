@@ -203,6 +203,8 @@ function dropObjectsBeyond(snap: SonicLevelJSON, limitPx: number, terrain: Terra
   snap.quicksands = keepOpt(snap.quicksands, (o) => o.x);
   snap.neonPlatforms = keepOpt(snap.neonPlatforms, (o) => o.x);
   snap.gravityZones = keepOpt(snap.gravityZones, (o) => o.x);
+  snap.pluginBadniks = keepOpt(snap.pluginBadniks, (o) => o.x);
+  snap.pluginGimmicks = keepOpt(snap.pluginGimmicks, (o) => o.x);
 
   if (snap.capsule && snap.capsule.x >= limitPx) {
     snap.capsule = null;
