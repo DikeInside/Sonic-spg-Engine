@@ -6,6 +6,7 @@ import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
 import { BonusStage } from './game/bonusStage';
 import { LevelEditor } from './game/editor';
+import { bindFullscreenButtons, toggleFullscreen } from './game/fullscreen';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
@@ -595,6 +596,8 @@ input.onToggleEditor = () => {
 
 input.onRespawn = () => respawnPlayer(gameState.actClear);
 input.onToggleMute = () => audio.toggleMute();
+input.onToggleFullscreen = toggleFullscreen;
+bindFullscreenButtons();
 
 canvas.addEventListener('click', (e) => {
   audio.unlock(desiredInitialTrackForScreen());

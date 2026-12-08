@@ -165,7 +165,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.wav` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
-- **Controlli touch per mobile/tablet**: D-Pad, Salto e Pausa traslucidi, mostrati solo sui dispositivi touch.
+- **Controlli touch per mobile/tablet**: D-Pad grande (40% del lato corto dello schermo, il dito può uscire dal bordo senza perdere la direzione), Salto, Pausa e **Schermo intero** traslucidi, mostrati solo sui dispositivi touch. Su Android lo schermo intero gira il gioco in orizzontale; su iPhone, dove il browser non lo consente, il gioco si apre senza barre se aggiunto alla schermata Home.
 
 ---
 
@@ -188,6 +188,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 | Apri / Chiudi Level Editor | `F2` | — |
 | Playtest immediato (nell'Editor) | `F5` | — |
 | Muta / Riattiva Musica | `M` | — |
+| Schermo intero (anche pulsante ⛶ touch e nella barra comandi) | `F` | — |
 
 ---
 

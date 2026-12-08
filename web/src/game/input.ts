@@ -37,6 +37,8 @@ export class InputManager {
   onToggleEditor?: () => void;
   onRespawn?: () => void;
   onToggleMute?: () => void;
+  /** Tasto F o pulsante touch: deve partire dentro il gesto, quindi viene chiamato subito. */
+  onToggleFullscreen?: () => void;
   onAnyKey?: () => void;
 
   constructor() {
@@ -65,6 +67,10 @@ export class InputManager {
       }
       if (e.code === 'KeyM') {
         this.onToggleMute?.();
+        return;
+      }
+      if (e.code === 'KeyF' && !e.repeat) {
+        this.onToggleFullscreen?.();
         return;
       }
       this.keys.add(e.code);
@@ -109,6 +115,12 @@ export class InputManager {
     const dpadEl = root.querySelector<HTMLElement>('[data-touch="dpad"]');
     const jumpEl = root.querySelector<HTMLElement>('[data-touch="jump"]');
     const pauseEl = root.querySelector<HTMLElement>('[data-touch="pause"]');
+    const fullscreenEl = root.querySelector<HTMLElement>('[data-fullscreen]');
+    const within = (el: HTMLElement | null, node: EventTarget | null): boolean =>
+      Boolean(el && node instanceof Node && el.contains(node));
+
+    // Un dito che parte sulla croce continua a guidarla anche se scivola oltre il bordo.
+    const dpadTouchIds = new Set<number>();
 
     const updateDpadFromPoint = (clientX: number, clientY: number) => {
       if (!dpadEl) return;
@@ -123,15 +135,22 @@ export class InputManager {
 
     const syncTouches = (touches: TouchList) => {
       this.clearTouchState();
+      let fullscreenHeld = false;
       for (let i = 0; i < touches.length; i++) {
         const t = touches[i];
-        const target = document.elementFromPoint(t.clientX, t.clientY) as HTMLElement | null;
-        if (dpadEl && (dpadEl.contains(target) || target === dpadEl)) {
+        if (dpadTouchIds.has(t.identifier)) {
           updateDpadFromPoint(t.clientX, t.clientY);
-        } else if (jumpEl && (jumpEl.contains(target) || target === jumpEl)) {
+          continue;
+        }
+        const target = document.elementFromPoint(t.clientX, t.clientY);
+        if (within(dpadEl, target)) {
+          updateDpadFromPoint(t.clientX, t.clientY);
+        } else if (within(jumpEl, target)) {
           this.touchState.jump = true;
-        } else if (pauseEl && (pauseEl.contains(target) || target === pauseEl)) {
+        } else if (within(pauseEl, target)) {
           this.touchState.pause = true;
+        } else if (within(fullscreenEl, target)) {
+          fullscreenHeld = true;
         }
       }
       dpadEl?.classList.toggle(
@@ -140,6 +159,11 @@ export class InputManager {
       );
       jumpEl?.classList.toggle('pressed', this.touchState.jump);
       pauseEl?.classList.toggle('pressed', this.touchState.pause);
+      fullscreenEl?.classList.toggle('pressed', fullscreenHeld);
+    };
+
+    const releaseTouches = (changed: TouchList) => {
+      for (let i = 0; i < changed.length; i++) dpadTouchIds.delete(changed[i].identifier);
     };
 
     root.addEventListener(
@@ -147,6 +171,12 @@ export class InputManager {
       (e) => {
         e.preventDefault();
         this.onAnyKey?.();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (within(dpadEl, document.elementFromPoint(t.clientX, t.clientY))) {
+            dpadTouchIds.add(t.identifier);
+          }
+        }
         syncTouches(e.touches);
       },
       { passive: false }
@@ -163,6 +193,18 @@ export class InputManager {
       'touchend',
       (e) => {
         e.preventDefault();
+        // Il preventDefault sopprime il click: lo schermo intero parte qui, dentro il tocco.
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (
+            within(fullscreenEl, t.target) &&
+            within(fullscreenEl, document.elementFromPoint(t.clientX, t.clientY))
+          ) {
+            this.onToggleFullscreen?.();
+            break;
+          }
+        }
+        releaseTouches(e.changedTouches);
         syncTouches(e.touches);
       },
       { passive: false }
@@ -171,6 +213,7 @@ export class InputManager {
       'touchcancel',
       (e) => {
         e.preventDefault();
+        releaseTouches(e.changedTouches);
         syncTouches(e.touches);
       },
       { passive: false }
