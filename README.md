@@ -263,12 +263,17 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 ├── .github/workflows/
 │   └── deploy-pages.yml        # Deploy automatico su GitHub Pages
 ├── src/ & tests/ & Makefile    # Prototipo nativo storico in C/Raylib
-└── references/                 # Specifiche SPG e riferimenti di design
+└── references/                 # Specifiche SPG (fisica e loop)
 ```
 
 ---
 
 ## Note sugli Asset e Licenza
 
-- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm.wav`). Texture e sprite di Volcano Foundry sono generati in codice (`web/src/gfx/foundryArt.ts`).
-- Questo progetto è un fan-engine / prototipo educativo non commerciale; Sonic the Hedgehog e i relativi personaggi appartengono a SEGA.
+> **Fan game non ufficiale, gratuito e senza scopo di lucro.** Questo progetto non è affiliato, sponsorizzato né approvato da SEGA. *Sonic the Hedgehog* e tutti i nomi, i personaggi e i marchi collegati appartengono a **SEGA Corporation**. Il gioco non viene venduto e non accetta donazioni.
+
+- **Codice**: il codice sorgente originale del progetto è rilasciato con licenza **MIT** (vedi [`LICENSE`](LICENSE)).
+- **Personaggi e marchi SEGA**: esclusi dalla licenza MIT. Non possono essere riutilizzati sulla base di questa licenza.
+- **Asset di terze parti**: gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset di **Orbinaut Framework**, che restano soggetti alle condizioni dei rispettivi autori e non sono coperti dalla licenza MIT.
+- **Asset creati per il progetto**: sprite pixel-art 16-bit e colonne sonore FM create ad hoc (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm.wav`). Texture e sprite di Volcano Foundry sono generati in codice (`web/src/gfx/foundryArt.ts`). Le immagini sorgente in `assets/raw/` servono agli script di `tools/` e non sono incluse nella build del gioco.
+- **Codice di terze parti**: `vendor/raylib/` mantiene la propria licenza (`vendor/raylib/LICENSE`).
