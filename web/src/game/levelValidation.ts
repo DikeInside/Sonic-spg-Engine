@@ -16,7 +16,8 @@ export const LEVEL_LIMITS = {
   /** Oggetti massimi per ciascun elenco (anelli, nemici, molle…). */
   maxObjectsPerList: 4000,
   maxLoops: 64,
-  loopRadius: [3, 16],
+  /** L'editor e la campagna usano solo anelli di raggio 8: altri raggi diventano muri impercorribili. */
+  loopRadius: [8, 8],
   bridgeLogs: [4, 24],
   bossHp: [1, 64],
   bossChain: [2, 7],

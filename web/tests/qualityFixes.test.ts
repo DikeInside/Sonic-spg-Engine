@@ -40,7 +40,10 @@ describe('Livelli da fuori: validazione di link, file importati e salvataggi', (
 
   it('riporta nei limiti anelli giganti, ponti e boss costruiti ad arte', () => {
     const json = baseLevelJSON() as unknown as Record<string, unknown>;
-    json.loops = [{ centerTx: 40, bottomFloorTy: 26, radiusTiles: 1_000_000 }];
+    json.loops = [
+      { centerTx: 40, bottomFloorTy: 26, radiusTiles: 1_000_000 },
+      { centerTx: 120, bottomFloorTy: 26, radiusTiles: 4 },
+    ];
     json.bridges = [
       { x: 100, y: 300, logCount: -5 },
       { x: 200, y: 300, logCount: 1e9 },
@@ -50,7 +53,7 @@ describe('Livelli da fuori: validazione di link, file importati e salvataggi', (
 
     const safe = sanitizeLevelJSON(json)!;
     expect(safe).not.toBeNull();
-    expect(safe.loops[0].radiusTiles).toBe(LEVEL_LIMITS.loopRadius[1]);
+    expect(safe.loops.map((l) => l.radiusTiles)).toEqual([8, 8]);
     expect(safe.bridges.map((b) => b.logCount)).toEqual([4, 24, 8]);
     expect(safe.boss!.maxHp).toBe(8);
     expect(safe.boss!.spikeCount).toBe(LEVEL_LIMITS.bossSpikes[1]);
