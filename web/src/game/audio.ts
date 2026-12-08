@@ -39,6 +39,7 @@ function assetUrl(p: string): string {
 
 export class SoundManager {
   private ctx: AudioContext | null = null;
+  private suspendedForHiddenPage = false;
   private buffers = new Map<string, AudioBuffer>();
   private bgmBuffers = new Map<string, AudioBuffer>();
   private bgmLoading = new Set<string>();
@@ -205,6 +206,20 @@ export class SoundManager {
 
   isSuspended(): boolean {
     return !this.muted && (!this.ctx || this.ctx.state !== 'running');
+  }
+
+  /** Scheda nascosta: sospende tutto l'audio e lo riprende solo se l'aveva sospeso lei. */
+  setPageHidden(hidden: boolean): void {
+    if (!this.ctx) return;
+    if (hidden) {
+      if (this.ctx.state === 'running') {
+        this.suspendedForHiddenPage = true;
+        void this.ctx.suspend();
+      }
+    } else if (this.suspendedForHiddenPage) {
+      this.suspendedForHiddenPage = false;
+      void this.ctx.resume();
+    }
   }
 
   dispose(): void {

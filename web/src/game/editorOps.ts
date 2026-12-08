@@ -1,8 +1,8 @@
 import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
-import { BossObj, LevelObjects, MonitorKind } from './objects';
-import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind, resetZoneBoss } from './zoneBosses';
+import { BossObj, LevelObjects, MonitorKind, resetBoss } from './objects';
+import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
 /**
  * Pure (DOM-free) Level Editor v3 operations: Boss & Animal Capsule placement,
@@ -73,35 +73,6 @@ function writeArena(b: BossObj, homeX: number): void {
   b.triggerX = b.arenaMinX + 56;
 }
 
-function resetBossRuntime(b: BossObj): void {
-  const links = b.chainLinks ?? 4;
-  b.x = b.homeX;
-  b.y = b.homeY - 82;
-  b.hp = b.maxHp;
-  b.spikeOrbitAngle = 0;
-  b.ballAngle = 0;
-  b.ballX = b.homeX;
-  b.ballY = b.homeY + 20 + links * 16;
-  b.laserState = 'sweep';
-  b.laserTimer = 96;
-  b.laserX = b.homeX;
-  b.flameState = 'patrol';
-  b.flameTimer = 0;
-  b.bombCount = 0;
-  b.hammerState = 'patrol';
-  b.hammerTimer = 0;
-  b.hammerX = b.homeX;
-  b.facing = -1;
-  b.enraged = false;
-  b.phase = 0;
-  b.state = 'sleeping';
-  b.hurtTimer = 0;
-  b.attackTimer = 0;
-  b.diveTimer = 0;
-  b.defeatTimer = 0;
-  if (isZoneBossKind(b.kind)) resetZoneBoss(b);
-}
-
 /** Hidden signpost that falls into the arena when the boss is defeated (same spot objects.ts drops it). */
 function placeBossSignpost(level: LevelData, b: BossObj): void {
   const floorY = bossFloorY(b);
@@ -149,7 +120,7 @@ export function placeBoss(level: LevelData, kind: BossKind, centerX: number, flo
     dropSignpostOnDefeat: !level.objects.capsule,
   };
   writeArena(b, clampArenaCenter(level, centerX));
-  resetBossRuntime(b);
+  resetBoss(b);
   level.objects.boss = b;
 
   if (b.dropSignpostOnDefeat) {
@@ -225,7 +196,7 @@ export function changeBossKind(level: LevelData, kind: BossKind): void {
   b.spikeCount = preset.spikeCount;
   b.chainLinks = preset.chainLinks;
   b.maxHp = preset.hp;
-  resetBossRuntime(b);
+  resetBoss(b);
   if (ending === 'signpost') placeBossSignpost(level, b);
 }
 
@@ -814,7 +785,7 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
         const v = clampNum(raw, 2, 7);
         if (v === null) return false;
         b.chainLinks = Math.round(v);
-        resetBossRuntime(b);
+        resetBoss(b);
         return true;
       }
       if (key === 'bossSpikes') {

@@ -19,7 +19,8 @@ import {
   saveCustomLevelToStorage,
   serializeLevel,
 } from './levelSerializer';
-import { applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
+import { ResizeReport, applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
+import { sanitizeLevelJSON } from './levelValidation';
 import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import {
   MAX_LEVEL_SLOTS,
@@ -413,6 +414,17 @@ export function validateEditorPlacement(
   return { valid: true, tx, ty, snapped: false };
 }
 
+/** Una voce di Annulla/Ripeti: il livello e lo slot a cui apparteneva. */
+interface UndoEntry {
+  json: SonicLevelJSON;
+  slotId: string | null;
+}
+
+export interface EditorOpenOptions {
+  /** Rientro dal playtest: stesso livello, stessa cronologia, stesso slot. */
+  fromPlaytest?: boolean;
+}
+
 export interface EditorCallbacks {
   onPlaytest: (level: LevelData) => void;
   onExitToMenu: () => void;
@@ -453,8 +465,8 @@ export class LevelEditor {
   private boxStartTx = -1;
   private boxStartTy = -1;
 
-  private undoStack: SonicLevelJSON[] = [];
-  private redoStack: SonicLevelJSON[] = [];
+  private undoStack: UndoEntry[] = [];
+  private redoStack: UndoEntry[] = [];
 
   private toastText = '';
   private toastTimer = 0;
@@ -513,12 +525,17 @@ export class LevelEditor {
     this.bindEvents();
   }
 
-  open(sourceLevel?: LevelData): void {
+  open(sourceLevel?: LevelData, opts: EditorOpenOptions = {}): void {
+    const replaced = Boolean(sourceLevel) && !opts.fromPlaytest;
+    if (replaced) {
+      // Un livello arrivato da fuori (stage del gioco, link) prende il posto di quello in editor:
+      // il precedente resta recuperabile con Ctrl+Z e SALVA non sovrascrive il suo slot.
+      this.pushUndo();
+      this.activeSlotId = null;
+    }
     if (sourceLevel) {
       this.level = cloneLevelData(sourceLevel);
     }
-    this.undoStack.length = 0;
-    this.redoStack.length = 0;
     this.selection = null;
     this.active = true;
     this.camX = Math.max(0, Math.floor(this.level.spawnX - 120));
@@ -528,7 +545,12 @@ export class LevelEditor {
     );
     if (this.toolbarEl) this.toolbarEl.hidden = false;
     this.syncToolbarUI();
-    this.showToast(`EDITOR: ${this.level.name} — F5 GIOCA • CTRL+Z ANNULLA`);
+    this.renderSlotsPanel();
+    this.showToast(
+      replaced
+        ? `EDITOR: ${this.level.name} • CTRL+Z TORNA AL LIVELLO DI PRIMA`
+        : `EDITOR: ${this.level.name} — F5 GIOCA • CTRL+Z ANNULLA`
+    );
   }
 
   close(): void {
@@ -547,21 +569,37 @@ export class LevelEditor {
     this.toastTimer = 150;
   }
 
+  private snapshot(): UndoEntry {
+    return { json: serializeLevel(this.level), slotId: this.activeSlotId };
+  }
+
   pushUndo(): void {
-    this.undoStack.push(serializeLevel(this.level));
+    this.recordUndo(this.snapshot());
+  }
+
+  private recordUndo(entry: UndoEntry): void {
+    this.undoStack.push(entry);
     if (this.undoStack.length > 40) this.undoStack.shift();
     this.redoStack.length = 0;
     this.syncToolbarUI();
   }
 
-  undo(): boolean {
-    const prev = this.undoStack.pop();
-    if (!prev) return false;
-    this.redoStack.push(serializeLevel(this.level));
-    this.level = deserializeLevel(prev);
+  private restore(entry: UndoEntry): void {
+    this.level = deserializeLevel(entry.json);
+    // Lo slot torna attivo solo se esiste ancora: SALVA non deve scrivere in uno slot sbagliato.
+    this.activeSlotId =
+      entry.slotId !== null && listLevelSlots().some((s) => s.id === entry.slotId) ? entry.slotId : null;
     this.selection = null;
     this.clampCamera();
     this.syncToolbarUI();
+    this.renderSlotsPanel();
+  }
+
+  undo(): boolean {
+    const prev = this.undoStack.pop();
+    if (!prev) return false;
+    this.redoStack.push(this.snapshot());
+    this.restore(prev);
     this.showToast('ANNULLATO (UNDO)');
     return true;
   }
@@ -569,11 +607,8 @@ export class LevelEditor {
   redo(): boolean {
     const next = this.redoStack.pop();
     if (!next) return false;
-    this.undoStack.push(serializeLevel(this.level));
-    this.level = deserializeLevel(next);
-    this.selection = null;
-    this.clampCamera();
-    this.syncToolbarUI();
+    this.undoStack.push(this.snapshot());
+    this.restore(next);
     this.showToast('RIPRISTINATO (REDO)');
     return true;
   }
@@ -671,8 +706,8 @@ export class LevelEditor {
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result)) as SonicLevelJSON;
-          if (!parsed || parsed.version !== 1) throw new Error('bad version');
+          const parsed = sanitizeLevelJSON(JSON.parse(String(reader.result)));
+          if (!parsed) throw new Error('invalid level');
           this.pushUndo();
           this.level = deserializeLevel(parsed);
           this.activeSlotId = null;
@@ -795,11 +830,16 @@ export class LevelEditor {
       const curW = this.level.terrain.width;
       const nextW = curW < 240 ? 260 : curW < 320 ? 340 : 180;
       this.pushUndo();
-      this.level = resizeLevelWidth(this.level, nextW);
+      const report: ResizeReport = { removed: 0, bossRemoved: false };
+      this.level = resizeLevelWidth(this.level, nextW, report);
       this.clampCamera();
       this.syncToolbarUI();
       this.callbacks.onPlaySfx('menu_move');
-      this.showToast(`LARGHEZZA MAPPA: ${nextW} TILE (${nextW * TILE_SIZE}px)`);
+      this.showToast(
+        report.removed === 0
+          ? `LARGHEZZA MAPPA: ${nextW} TILE (${nextW * TILE_SIZE}px)`
+          : `LARGHEZZA ${nextW} TILE • ${report.removed} OGGETTI OLTRE IL BORDO TOLTI${report.bossRemoved ? ' (BOSS INCLUSO)' : ''} • CTRL+Z ANNULLA`
+      );
     }, 'Ridimensiona larghezza mappa (180 / 260 / 340 tile)');
     rowTop.appendChild(this.widthBtn);
 
@@ -1050,12 +1090,11 @@ export class LevelEditor {
       }
       input.className = 'ed-input';
       input.addEventListener('change', () => {
-        this.pushUndo();
+        // La voce di Annulla si registra solo se il valore è valido: così il Ripeti non va perso.
+        const before = this.snapshot();
         const ok = applyInspectorField(this.level, this.liveSelection(), f.key, input.value);
-        if (!ok) {
-          this.undoStack.pop();
-          this.showToast('VALORE NON VALIDO');
-        }
+        if (ok) this.recordUndo(before);
+        else this.showToast('VALORE NON VALIDO');
         this.inspectorKey = '';
         this.syncToolbarUI();
         if (ok) this.callbacks.onPlaySfx('menu_move');
@@ -2408,13 +2447,15 @@ export class LevelEditor {
       const alpha = Math.min(1, this.toastTimer / 25);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = 'rgba(8, 18, 44, 0.92)';
-      ctx.fillRect(6, SCREEN_HEIGHT - 24, 234, 16);
-      ctx.strokeStyle = '#ffd820';
-      ctx.strokeRect(6, SCREEN_HEIGHT - 24, 234, 16);
-      ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 8px "Courier New", monospace';
-      ctx.fillText(this.toastText, 12, SCREEN_HEIGHT - 13);
+      // Il riquadro segue la lunghezza del messaggio, senza uscire dallo schermo.
+      const boxW = Math.min(SCREEN_WIDTH - 12, Math.max(234, Math.ceil(ctx.measureText(this.toastText).width) + 12));
+      ctx.fillStyle = 'rgba(8, 18, 44, 0.92)';
+      ctx.fillRect(6, SCREEN_HEIGHT - 24, boxW, 16);
+      ctx.strokeStyle = '#ffd820';
+      ctx.strokeRect(6, SCREEN_HEIGHT - 24, boxW, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(this.toastText, 12, SCREEN_HEIGHT - 13, boxW - 12);
       ctx.restore();
     }
   }

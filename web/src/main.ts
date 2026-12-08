@@ -7,6 +7,7 @@ import { MusicTrack, SoundManager } from './game/audio';
 import { BonusStage } from './game/bonusStage';
 import { LevelEditor } from './game/editor';
 import { bindFullscreenButtons, toggleFullscreen } from './game/fullscreen';
+import { resetBoss } from './game/objects';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
@@ -352,6 +353,8 @@ let tick = 0;
 let lastSkidSfxTick = -30;
 let hitstopFrames = 0;
 let hitstopJumpBuffer = false;
+/** Il tasto R arriva fuori dal passo fisso: lo registriamo e lo applica `stepPlaying`. */
+let respawnRequested = false;
 
 const editor = new LevelEditor(canvas, {
   onPlaytest: (editedLevel) => {
@@ -416,6 +419,7 @@ function beginStageCommon(keepProgress: boolean): void {
   bossActive = false;
   hitstopFrames = 0;
   hitstopJumpBuffer = false;
+  respawnRequested = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
   seamlessTitleCard = false;
@@ -474,6 +478,7 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   bossActive = false;
   hitstopFrames = 0;
   hitstopJumpBuffer = false;
+  respawnRequested = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
   seamlessTitleCard = true;
@@ -506,13 +511,19 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   audio.playMusic(track);
 }
 
-function openEditorOn(source?: LevelData): void {
+function openEditorOn(source?: LevelData, fromPlaytest = false): void {
   pauseState.active = false;
   bossActive = false;
   bossRushActive = false;
   screen = 'editor';
   audio.setSpeedShoesRate(false);
-  editor.open(source);
+  editor.open(source, { fromPlaytest });
+}
+
+/** Dal gioco all'editor: il livello di partenza, non quello già giocato; dopo un playtest, stessa cronologia. */
+function openEditorFromPlay(): void {
+  const template = isCustomStage ? customSourceTemplate : null;
+  openEditorOn(template ?? level, template !== null && returnToEditorAfterTest);
 }
 
 function respawnPlayer(fullReset = false): void {
@@ -531,13 +542,10 @@ function respawnPlayer(fullReset = false): void {
   pauseState.active = false;
   level.objects.resetLavaRise();
   level.objects.resetZoneGimmicks();
-  if (level.objects.boss && level.objects.boss.state !== 'defeated') {
-    level.objects.boss.state = 'sleeping';
-    level.objects.boss.hp = level.objects.boss.maxHp;
-    level.objects.boss.enraged = false;
-    level.objects.boss.hurtTimer = 0;
-    level.objects.boss.attackTimer = 0;
-    level.objects.boss.diveTimer = 0;
+  // Un boss già battuto (anche se sta ancora esplodendo) resta battuto; gli altri ripartono da capo.
+  const boss = level.objects.boss;
+  if (boss && boss.state !== 'defeated' && boss.state !== 'dying') {
+    resetBoss(boss);
     level.objects.projectiles.length = 0;
   }
   bossActive = false;
@@ -589,12 +597,16 @@ input.onToggleEditor = () => {
     selectState.hasCustomLevel = hasCustomLevelInStorage();
     screen = 'select';
     audio.playMusic('select');
+  } else if (screen === 'playing') {
+    openEditorFromPlay();
   } else if (screen !== 'special' && screen !== 'bonus' && screen !== 'ending') {
-    openEditorOn(screen === 'playing' ? level : undefined);
+    openEditorOn();
   }
 };
 
-input.onRespawn = () => respawnPlayer(gameState.actClear);
+input.onRespawn = () => {
+  if (screen === 'playing') respawnRequested = true;
+};
 input.onToggleMute = () => audio.toggleMute();
 input.onToggleFullscreen = toggleFullscreen;
 bindFullscreenButtons();
@@ -1085,6 +1097,11 @@ function stepEnding(): void {
   }
 }
 
+/** La pausa si apre solo in gioco attivo: non durante title card, morte, Game Over o fine atto. */
+function canOpenPauseMenu(): boolean {
+  return !gameState.actClear && !player.dead && gameOverTimer === 0 && titleCardTimer <= 95;
+}
+
 function stepPlaying(): void {
   const inp = input.poll();
 
@@ -1092,7 +1109,15 @@ function stepPlaying(): void {
     gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
   }
 
-  if (!gameState.actClear && !player.dead && gameOverTimer === 0 && titleCardTimer <= 95) {
+  // Da morti o durante il Game Over, R non salva la vita: la morte fa il suo corso.
+  const wantsRespawn = respawnRequested;
+  respawnRequested = false;
+  if (wantsRespawn && !pauseState.active && !player.dead && gameOverTimer === 0) {
+    respawnPlayer(gameState.actClear);
+    return;
+  }
+
+  if (canOpenPauseMenu()) {
     if (inp.pausePressed) {
       pauseState.active = !pauseState.active;
       pauseState.selectedIndex = 0;
@@ -1124,7 +1149,7 @@ function stepPlaying(): void {
       transitionTo(() => openLevelSelect('select'));
     } else if (item === 'editor') {
       audio.play('menu_confirm');
-      openEditorOn(isCustomStage && customSourceTemplate ? customSourceTemplate : level);
+      openEditorFromPlay();
     } else if (item === 'music') {
       audio.toggleMute();
       audio.play('menu_move');
@@ -1458,7 +1483,7 @@ function stepPlaying(): void {
     } else if (actClearTally.done && (inp.startPressed || inp.jumpPressed)) {
       audio.play('menu_confirm');
       if (returnToEditorAfterTest && customSourceTemplate) {
-        transitionTo(() => openEditorOn(customSourceTemplate!));
+        transitionTo(() => openEditorOn(customSourceTemplate!, true));
       } else if (bossRushActive) {
         bossRushIndex++;
         if (bossRushIndex < BOSS_RUSH_STAGES.length) {
@@ -1582,16 +1607,96 @@ function stepFixed(): void {
 let accumulator = 0;
 let lastTime = performance.now();
 
-function frame(now: number): void {
-  const dt = Math.min(0.1, (now - lastTime) / 1000);
-  lastTime = now;
-  accumulator += dt;
-
-  while (accumulator >= FIXED_DT) {
-    stepFixed();
-    accumulator -= FIXED_DT;
+// Scheda nascosta: musica ferma e pausa aperta; al ritorno nessun passo di recupero.
+document.addEventListener('visibilitychange', () => {
+  const hidden = document.visibilityState === 'hidden';
+  audio.setPageHidden(hidden);
+  if (hidden) {
+    if (screen === 'playing' && canOpenPauseMenu() && !pauseState.active) {
+      pauseState.active = true;
+      pauseState.selectedIndex = 0;
+    }
+  } else {
+    lastTime = performance.now();
+    accumulator = 0;
   }
+});
 
+/** Ultimo errore del ciclo di gioco: finché è impostato si vede la schermata d'errore. */
+let crashMessage: string | null = null;
+
+function handleLoopError(err: unknown): void {
+  console.error('[Sonic Engine] Errore nel ciclo di gioco:', err);
+  crashMessage = err instanceof Error ? err.message : String(err);
+  accumulator = 0;
+  fadeState.phase = 'none';
+  fadeState.alpha = 0;
+  fadeState.onMid = undefined;
+  pauseState.active = false;
+  try {
+    audio.setSpeedShoesRate(false);
+    audio.stopMusic();
+  } catch {
+    // L'audio non deve impedire di mostrare l'errore.
+  }
+}
+
+/** Invio, Salto o Pausa riportano al Data Select. */
+function stepCrashScreen(): void {
+  const inp = input.poll();
+  if (!inp.startPressed && !inp.jumpPressed && !inp.pausePressed) return;
+  crashMessage = null;
+  if (screen === 'editor') editor.close();
+  bossActive = false;
+  goToDataSelect();
+}
+
+function renderCrashScreen(message: string): void {
+  const text = message.length > 64 ? `${message.slice(0, 61)}...` : message;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.filter = 'none';
+  ctx.fillStyle = '#040614';
+  ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffd820';
+  ctx.font = 'bold 14px "Courier New", monospace';
+  ctx.fillText('ERRORE DEL GIOCO', SCREEN_WIDTH / 2, 92);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '9px "Courier New", monospace';
+  ctx.fillText(text, SCREEN_WIDTH / 2, 116);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText('INVIO, SALTO O PAUSA: TORNA AL MENU', SCREEN_WIDTH / 2, 144);
+  ctx.restore();
+}
+
+function frame(now: number): void {
+  // Il frame successivo si prenota per primo: un errore qui sotto non deve fermare il gioco.
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
+  lastTime = now;
+
+  try {
+    if (crashMessage !== null) {
+      stepCrashScreen();
+    } else {
+      accumulator += dt;
+      while (accumulator >= FIXED_DT) {
+        stepFixed();
+        accumulator -= FIXED_DT;
+      }
+    }
+    if (crashMessage !== null) renderCrashScreen(crashMessage);
+    else renderScreen();
+  } catch (err) {
+    handleLoopError(err);
+    renderCrashScreen(crashMessage ?? '');
+  }
+}
+
+function renderScreen(): void {
   if (screen === 'title') {
     renderer.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended());
   } else if (screen === 'select') {
@@ -1661,8 +1766,6 @@ function frame(now: number): void {
   if (fadeState.phase !== 'none') {
     renderer.renderFadeOverlay(ctx, fadeState.alpha, fadeState.color);
   }
-
-  requestAnimationFrame(frame);
 }
 
 // Auto-load shared custom level if URL contains `#level=<code>`!
@@ -1673,10 +1776,16 @@ async function checkSharedLevelHash(): Promise<void> {
   const code = hash.slice('#level='.length);
   if (!code) return;
   const parsed = await decodeLevelFromShareCode(code);
-  if (parsed) {
+  if (!parsed) {
+    console.warn('[Sonic Engine] Link #level= non valido: livello ignorato.');
+    return;
+  }
+  try {
     const sharedLevel = deserializeLevel(parsed);
     returnToEditorAfterTest = false;
     startCustomStage(sharedLevel);
+  } catch (err) {
+    console.warn('[Sonic Engine] Il livello del link non si carica:', err);
   }
 }
 void checkSharedLevelHash();

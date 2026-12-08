@@ -62,7 +62,8 @@ export class InputManager {
         return;
       }
       if (e.code === 'KeyR') {
-        this.onRespawn?.();
+        // Tenere premuto R non deve ripetere il respawn a raffica.
+        if (!e.repeat) this.onRespawn?.();
         return;
       }
       if (e.code === 'KeyM') {

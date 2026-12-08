@@ -34,6 +34,8 @@ export const PHYS = {
   HURT_GRV: 0.1875,         // 48 / 256
   JMP: 6.5,                 // Jump impulse
   JMP_RELEASE: -4.0,        // Variable jump cut velocity
+  JMP_KNUCKLES: 6.0,        // Knuckles jumps lower than Sonic/Tails
+  QUICKSAND_JMP_FACTOR: 0.82, // Jumping out of quicksand loses some impulse
   MAX_SPEED: 16.0,          // Terminal velocity / max ground speed
 
   // Slip & fall off steep walls/ceilings

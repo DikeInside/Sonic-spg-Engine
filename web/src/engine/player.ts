@@ -229,14 +229,23 @@ export class Player {
     this.flying = false;
     this.flyTimer = 0;
     this.flyTired = false;
+    this.flySfxTick = 0;
     this.carryingPartner = false;
     this.gliding = false;
     this.glideSpeed = 0;
     this.glideFalling = false;
     this.glideSliding = false;
     this.climbing = false;
+    this.climbDir = 1;
     this.climbMoving = false;
     this.climbLedgeTimer = 0;
+    this.climbLedgeStartX = 0;
+    this.climbLedgeStartY = 0;
+    this.climbLedgeTargetX = 0;
+    this.climbLedgeTargetY = 0;
+    this.rescueRequested = false;
+    this.events = [];
+    this.debugSensors = [];
     this.coyoteTimer = 0;
     this.jumpBufferTimer = 0;
     this.afterimages = [];
@@ -1124,16 +1133,7 @@ export class Player {
       if (this.hasCeilingClearance(terrain)) {
         this.jumpBufferTimer = 0;
         this.coyoteTimer = 0;
-        const jmp0 = this.underwater
-          ? this.character === 'knuckles'
-            ? PHYS.UNDERWATER_JMP_KNUCKLES
-            : PHYS.UNDERWATER_JMP
-          : this.isSuper
-            ? PHYS.JMP_SUPER
-            : this.character === 'knuckles'
-              ? 6.0
-              : PHYS.JMP;
-        const jmp = (this.quicksandTimer > 0 ? 0.82 : 1) * jmp0;
+        const jmp = this.jumpImpulse();
         this.xsp = this.gsp * cosA - jmp * sinA;
         this.ysp = this.gsp * -sinA - jmp * cosA;
         this.grounded = false;
@@ -1292,6 +1292,20 @@ export class Player {
     }
   }
 
+  /** Spinta del salto per personaggio e ambiente: la usano sia il salto da terra sia il salto coyote. */
+  private jumpImpulse(): number {
+    const base = this.underwater
+      ? this.character === 'knuckles'
+        ? PHYS.UNDERWATER_JMP_KNUCKLES
+        : PHYS.UNDERWATER_JMP
+      : this.isSuper
+        ? PHYS.JMP_SUPER
+        : this.character === 'knuckles'
+          ? PHYS.JMP_KNUCKLES
+          : PHYS.JMP;
+    return (this.quicksandTimer > 0 ? PHYS.QUICKSAND_JMP_FACTOR : 1) * base;
+  }
+
   private hasCeilingClearance(terrain: TerrainMap): boolean {
     if (this.mode !== CollisionMode.FLOOR) return true;
     const c = terrain.castSensor(this.x - this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
@@ -1432,20 +1446,12 @@ export class Player {
       !this.flying &&
       !this.superFlying &&
       !this.gliding &&
-      !this.climbing
+      !this.climbing &&
+      this.hasCeilingClearance(terrain)
     ) {
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
-      const jmp0 = this.underwater
-        ? this.character === 'knuckles'
-          ? PHYS.UNDERWATER_JMP_KNUCKLES
-          : PHYS.UNDERWATER_JMP
-        : this.isSuper
-          ? PHYS.JMP_SUPER
-          : this.character === 'knuckles'
-            ? 6.0
-            : PHYS.JMP;
-      this.ysp = -jmp0;
+      this.ysp = -this.jumpImpulse();
       this.jumping = true;
       this.rolling = true;
       this.shieldUsed = false;

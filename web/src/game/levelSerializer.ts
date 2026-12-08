@@ -2,7 +2,6 @@ import { TILE_SIZE } from '../engine/constants';
 import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
 import { BiomeId, parseBiome } from './biome';
-import { isZoneBossKind, resetZoneBoss } from './zoneBosses';
 import { LevelData, LoopPlacement } from './levelEmeraldCoast';
 import {
   BossObj,
@@ -11,7 +10,9 @@ import {
   MonitorKind,
   SceneryProp,
   SignpostObj,
+  resetBoss,
 } from './objects';
+import { sanitizeLevelJSON } from './levelValidation';
 
 export const CUSTOM_LEVEL_STORAGE_KEY = 'sonic3_custom_level_v1';
 
@@ -396,7 +397,7 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       defeatTimer: 0,
       dropSignpostOnDefeat: json.boss.dropSignpostOnDefeat,
     };
-    if (isZoneBossKind(b.kind)) resetZoneBoss(b);
+    resetBoss(b);
     objects.boss = b;
   }
 
@@ -494,9 +495,8 @@ export function loadCustomLevelFromStorage(): LevelData | null {
   try {
     const raw = localStorage.getItem(CUSTOM_LEVEL_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as SonicLevelJSON;
-    if (!parsed || parsed.version !== 1) return null;
-    return deserializeLevel(parsed);
+    const parsed = sanitizeLevelJSON(JSON.parse(raw));
+    return parsed ? deserializeLevel(parsed) : null;
   } catch {
     return null;
   }

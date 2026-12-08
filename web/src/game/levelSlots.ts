@@ -1,6 +1,7 @@
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { SonicLevelJSON, deserializeLevel, serializeLevel } from './levelSerializer';
+import { sanitizeLevelJSON } from './levelValidation';
 
 /**
  * Level Editor v3 — multiple custom save slots in localStorage, each with a
@@ -108,7 +109,8 @@ export function loadLevelSlot(id: string, storage: StorageLike | null = defaultS
   const slot = listLevelSlots(storage).find((s) => s.id === id);
   if (!slot) return null;
   try {
-    return deserializeLevel(slot.level);
+    const json = sanitizeLevelJSON(slot.level);
+    return json ? deserializeLevel(json) : null;
   } catch {
     return null;
   }
