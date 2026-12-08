@@ -39,6 +39,28 @@ export type MusicTrack =
  */
 export const MAX_CACHED_TRACKS = 3;
 
+/** Musiche che suonano una volta sola (fanfare): tutte le altre vanno in loop. */
+export const ONE_SHOT_TRACKS: ReadonlySet<MusicTrack> = new Set<MusicTrack>(['act_clear', 'drowning', 'game_over', 'emerald']);
+
+/**
+ * Divide `bins` bande dell'analizzatore in `cols` colonne con scala circa
+ * logaritmica. Restituisce `cols + 1` bordi crescenti: la colonna i copre le
+ * bande [edges[i], edges[i+1]). Ogni colonna ha almeno una banda propria; la
+ * banda 0 (componente continua) è esclusa.
+ */
+export function bandEdges(bins: number, cols: number): number[] {
+  const edges: number[] = [];
+  const lo = 1;
+  const hi = Math.max(lo + cols, bins);
+  for (let i = 0; i <= cols; i++) {
+    const ideal = Math.round(lo * Math.pow(hi / lo, i / cols));
+    const min = i === 0 ? lo : edges[i - 1] + 1;
+    const max = hi - (cols - i);
+    edges.push(Math.min(max, Math.max(min, ideal)));
+  }
+  return edges;
+}
+
 /**
  * Segna `track` come appena usata e, se la cache supera `max`, toglie le tracce
  * usate meno di recente, mai quelle in `keep`. La Map conserva l'ordine di
@@ -72,6 +94,11 @@ export class SoundManager {
   private bgmLoading = new Set<string>();
   private bgmSource: AudioBufferSourceNode | null = null;
   private bgmGain: GainNode | null = null;
+  /** Uscita comune di musica ed effetti, letta dall'analizzatore del Sound Check. */
+  private master: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private levelBins: Uint8Array<ArrayBuffer> | null = null;
+  private levelEdges: number[] = [];
   private currentTrack: MusicTrack = 'none';
   private pendingTrack: MusicTrack = 'none';
   private playbackRate = 1.0;
@@ -82,7 +109,7 @@ export class SoundManager {
   private initialized = false;
   private actClearTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private readonly sfxFiles: Record<string, string> = {
+  readonly sfxFiles: Readonly<Record<string, string>> = {
     jump: '/orbinaut_audio/snd_jump.ogg',
     roll: '/orbinaut_audio/snd_roll.ogg',
     skid: '/orbinaut_audio/snd_skid.ogg',
@@ -136,7 +163,7 @@ export class SoundManager {
     extra_life: '/music/extra_life_fm.ogg',
   };
 
-  private readonly musicFiles: Record<Exclude<MusicTrack, 'none'>, string> = {
+  readonly musicFiles: Readonly<Record<Exclude<MusicTrack, 'none'>, string>> = {
     title: '/music/title_theme.ogg',
     select: '/orbinaut_audio/snd_bgm_level_select.ogg',
     stage: '/orbinaut_audio/snd_bgm_ehz.ogg',
@@ -185,9 +212,15 @@ export class SoundManager {
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
+    this.master = this.ctx.createGain();
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 1024;
+    this.analyser.smoothingTimeConstant = 0.7;
+    this.master.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
     this.bgmGain = this.ctx.createGain();
     this.bgmGain.gain.value = this.muted ? 0 : this.musicVolume;
-    this.bgmGain.connect(this.ctx.destination);
+    this.bgmGain.connect(this.master);
 
     // Alcuni effetti condividono lo stesso file: lo scarichiamo e decodifichiamo una volta sola.
     const keysByUrl = new Map<string, string[]>();
@@ -236,6 +269,44 @@ export class SoundManager {
     return this.currentTrack;
   }
 
+  /** Stato di una traccia per il Sound Check: in memoria, in caricamento o da scaricare. */
+  trackStatus(track: MusicTrack): 'ready' | 'loading' | 'none' {
+    if (track === 'none') return 'none';
+    if (this.bgmBuffers.has(track)) return 'ready';
+    return this.bgmLoading.has(track) ? 'loading' : 'none';
+  }
+
+  /** Durata in secondi di una traccia già decodificata, altrimenti null. */
+  trackDuration(track: MusicTrack): number | null {
+    return track === 'none' ? null : (this.bgmBuffers.get(track)?.duration ?? null);
+  }
+
+  /** Durata in secondi di un effetto caricato, altrimenti null. */
+  sfxDuration(name: string): number | null {
+    return this.buffers.get(name)?.duration ?? null;
+  }
+
+  /** Riempie `out` con lo spettro dell'uscita (0–255 per banda). false se l'audio non è attivo. */
+  getLevels(out: Uint8Array): boolean {
+    if (!this.analyser || !this.ctx || this.ctx.state !== 'running') {
+      out.fill(0);
+      return false;
+    }
+    const bins = this.analyser.frequencyBinCount;
+    if (!this.levelBins || this.levelBins.length !== bins) this.levelBins = new Uint8Array(bins);
+    const tmp = this.levelBins;
+    this.analyser.getByteFrequencyData(tmp);
+    // Raggruppa le bande in `out.length` colonne con scala circa logaritmica.
+    if (this.levelEdges.length !== out.length + 1) this.levelEdges = bandEdges(bins, out.length);
+    const edges = this.levelEdges;
+    for (let i = 0; i < out.length; i++) {
+      let peak = 0;
+      for (let k = edges[i]; k < edges[i + 1] && k < bins; k++) peak = Math.max(peak, tmp[k]);
+      out[i] = peak;
+    }
+    return true;
+  }
+
   isSuspended(): boolean {
     return !this.muted && (!this.ctx || this.ctx.state !== 'running');
   }
@@ -260,6 +331,8 @@ export class SoundManager {
       const c = this.ctx;
       this.ctx = null;
       this.bgmGain = null;
+      this.master = null;
+      this.analyser = null;
       this.initialized = false;
       try {
         void c.close();
@@ -327,11 +400,7 @@ export class SoundManager {
     this.stopMusic(false);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.loop =
-      track !== 'act_clear' &&
-      track !== 'drowning' &&
-      track !== 'game_over' &&
-      track !== 'emerald';
+    src.loop = !ONE_SHOT_TRACKS.has(track);
     if (this.isStageTrack(track)) {
       src.playbackRate.value = this.playbackRate;
     }
@@ -418,7 +487,7 @@ export class SoundManager {
       src.buffer = buf;
       if (pitchRate !== 1.0) src.playbackRate.value = pitchRate;
       src.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.master ?? this.ctx.destination);
       src.start();
     }
   }

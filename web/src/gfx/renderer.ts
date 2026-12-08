@@ -32,6 +32,7 @@ import {
 import { isZoneBossKind } from '../game/zoneBosses';
 import { biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
+import { SoundCheckView, drawSoundCheck } from './soundCheckArt';
 import { drawZoneBoss } from './zoneBossArt';
 import {
   drawBiomeBumper,
@@ -183,6 +184,41 @@ export const HERO_LABELS: Record<HeroChoice, string> = {
   tails: 'TAILS',
   knuckles: 'KNUCKLES',
 };
+
+/** Righe del menu Opzioni, nell'ordine in cui appaiono. */
+export const OPTIONS_ROWS = [
+  'music',
+  'sfx',
+  'dropDash',
+  'peelOut',
+  'ghost',
+  'crt',
+  'aspect',
+  'debug',
+  'soundCheck',
+  'back',
+] as const;
+export type OptionsRow = (typeof OPTIONS_ROWS)[number];
+const OPTIONS_ROW_STEP = 16;
+
+/** Riga delle Opzioni sotto un tocco a quota `py` (coordinate schermo), o -1. */
+export function optionsRowAt(py: number): number {
+  const i = Math.floor((py - 54 + 10) / OPTIONS_ROW_STEP);
+  return i >= 0 && i < OPTIONS_ROWS.length ? i : -1;
+}
+
+/** Barra del volume nelle Opzioni: 10 blocchi da 7 px ogni 9 px. */
+export const OPTIONS_VOLUME_BAR = { x: 220, w: 88 } as const;
+
+/**
+ * Tocco su una barra del volume: -1 sulla metà sinistra (abbassa), +1 sulla
+ * destra (alza), 0 fuori dalla barra. Si lascia qualche pixel di margine.
+ */
+export function optionsVolumeTap(px: number): -1 | 0 | 1 {
+  const { x, w } = OPTIONS_VOLUME_BAR;
+  if (px < x - 6 || px > x + w + 6) return 0;
+  return px < x + w / 2 ? -1 : 1;
+}
 
 export interface OptionsScreenState {
   selectedIndex: number;
@@ -954,7 +990,8 @@ export class PixelRenderer {
   /**
    * Classic 16-bit Genesis Options Screen (Audio, Drop Dash, Time Attack Ghost, CRT, 4:3, Debug)
    */
-  renderOptionsScreen(ctx: CanvasRenderingContext2D, tick: number, opts: OptionsScreenState): void {
+  /** Sfondo a scacchi che scorre e intestazione dei menu (Opzioni, Sound Check). */
+  private drawMenuBackdrop(ctx: CanvasRenderingContext2D, tick: number, title: string, scale: number): void {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#081848';
     ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -966,13 +1003,22 @@ export class PixelRenderer {
         ctx.fillRect(x + 16 + scroll, y + 16 + scroll, 16, 16);
       }
     }
-
-    const cx = Math.floor(SCREEN_WIDTH / 2);
     ctx.fillStyle = '#041038';
     ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
     ctx.fillStyle = '#ffd820';
     ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
-    this.drawGenesisLargeText(ctx, 'OPTIONS', cx, 16, 0.85);
+    this.drawGenesisLargeText(ctx, title, Math.floor(SCREEN_WIDTH / 2), 16, scale);
+  }
+
+  /** Sound Check: elenco di musiche ed effetti da ascoltare uno per uno. */
+  renderSoundCheck(ctx: CanvasRenderingContext2D, tick: number, view: SoundCheckView): void {
+    this.drawMenuBackdrop(ctx, tick, 'SOUND CHECK', 0.8);
+    drawSoundCheck(ctx, this.atlas, tick, view);
+  }
+
+  renderOptionsScreen(ctx: CanvasRenderingContext2D, tick: number, opts: OptionsScreenState): void {
+    this.drawMenuBackdrop(ctx, tick, 'OPTIONS', 0.85);
+    const cx = Math.floor(SCREEN_WIDTH / 2);
 
     ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
     ctx.fillRect(46, 40, SCREEN_WIDTH - 92, 174);
@@ -980,21 +1026,24 @@ export class PixelRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(46, 40, SCREEN_WIDTH - 92, 174);
 
-    const rows: Array<{ label: string; value: string; bar?: number }> = [
-      { label: 'MUSIC VOLUME', value: `${Math.round(opts.musicVolume * 100)}%`, bar: opts.musicVolume },
-      { label: 'SFX VOLUME', value: `${Math.round(opts.sfxVolume * 100)}%`, bar: opts.sfxVolume },
-      { label: 'MANIA DROP DASH', value: opts.dropDash ? '< ON >' : '< OFF >' },
-      { label: 'MANIA PEEL-OUT', value: opts.peelOut ? '< ON >' : '< OFF >' },
-      { label: 'TIME ATTACK GHOST', value: opts.timeAttackGhost ? '< ON >' : '< OFF >' },
-      { label: 'CRT SCANLINES', value: opts.crtScanlines ? '< ON >' : '< OFF >' },
-      { label: 'ASPECT RATIO', value: opts.aspect43 ? '< 4:3 GENESIS >' : '< 16:9 WIDE >' },
-      { label: 'DEBUG SPG HUD', value: opts.debugMode ? '< ON >' : '< OFF >' },
-      { label: 'BACK TO SELECT', value: '' },
-    ];
+    const onOff = (on: boolean) => (on ? '< ON >' : '< OFF >');
+    const byRow: Record<OptionsRow, { label: string; value: string; bar?: number }> = {
+      music: { label: 'MUSIC VOLUME', value: `${Math.round(opts.musicVolume * 100)}%`, bar: opts.musicVolume },
+      sfx: { label: 'SFX VOLUME', value: `${Math.round(opts.sfxVolume * 100)}%`, bar: opts.sfxVolume },
+      dropDash: { label: 'MANIA DROP DASH', value: onOff(opts.dropDash) },
+      peelOut: { label: 'MANIA PEEL-OUT', value: onOff(opts.peelOut) },
+      ghost: { label: 'TIME ATTACK GHOST', value: onOff(opts.timeAttackGhost) },
+      crt: { label: 'CRT SCANLINES', value: onOff(opts.crtScanlines) },
+      aspect: { label: 'ASPECT RATIO', value: opts.aspect43 ? '< 4:3 GENESIS >' : '< 16:9 WIDE >' },
+      debug: { label: 'DEBUG SPG HUD', value: onOff(opts.debugMode) },
+      soundCheck: { label: 'SOUND CHECK', value: '>' },
+      back: { label: 'BACK TO SELECT', value: '' },
+    };
+    const rows = OPTIONS_ROWS.map((r) => byRow[r]);
 
     const ringFrame = Math.floor(tick / 6) % 4;
     rows.forEach((row, i) => {
-      const y = 55 + i * 18;
+      const y = 54 + i * OPTIONS_ROW_STEP;
       const active = i === opts.selectedIndex;
       if (active) {
         ctx.fillStyle = 'rgba(40, 100, 230, 0.35)';
@@ -1005,7 +1054,7 @@ export class PixelRenderer {
       this.atlas.drawSmallText(ctx, row.label, 80, y - 6, active ? '#ffd820' : '#d0e2ff', 'left');
 
       if (row.bar !== undefined) {
-        const barX = 220;
+        const barX = OPTIONS_VOLUME_BAR.x;
         const blocks = 10;
         const filled = Math.round(row.bar * blocks);
         for (let b = 0; b < blocks; b++) {
@@ -1019,6 +1068,7 @@ export class PixelRenderer {
     });
 
     this.atlas.drawSmallText(ctx, 'UP/DN VOCE * < > REGOLA * ENTER/ESC BACK', cx, 222, '#a8c8f8', 'center');
+    this.atlas.drawSmallText(ctx, 'TOCCO: SCEGLI E USI * VOLUME: TOCCA I LATI DELLA BARRA', cx, 231, '#7890c0', 'center');
   }
 
   /**

@@ -1,4 +1,5 @@
 import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
+import { clientToScreen, containBox } from '../engine/screenCoords';
 import { TILE } from '../engine/tiles';
 import { biomeStyle } from '../gfx/biomeStyle';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
@@ -1250,11 +1251,8 @@ export class LevelEditor {
   }
 
   private canvasToScreen(clientX: number, clientY: number): { sx: number; sy: number } {
-    const rect = this.canvas.getBoundingClientRect();
-    return {
-      sx: ((clientX - rect.left) / rect.width) * SCREEN_WIDTH,
-      sy: ((clientY - rect.top) / rect.height) * SCREEN_HEIGHT,
-    };
+    const p = clientToScreen(clientX, clientY, this.canvas.getBoundingClientRect(), SCREEN_WIDTH, SCREEN_HEIGHT);
+    return { sx: p.x, sy: p.y };
   }
 
   private canvasToWorld(clientX: number, clientY: number): { sx: number; sy: number; wx: number; wy: number; tx: number; ty: number } {
@@ -1269,6 +1267,11 @@ export class LevelEditor {
       tx: Math.floor(wx / TILE_SIZE),
       ty: Math.floor(wy / TILE_SIZE),
     };
+  }
+
+  /** false sulle bande del 4:3: lì non c'è livello da modificare. */
+  private isOnScreen(sx: number, sy: number): boolean {
+    return sx >= 0 && sy >= 0 && sx < SCREEN_WIDTH && sy < SCREEN_HEIGHT;
   }
 
   private isInsideMinimap(sx: number, sy: number): boolean {
@@ -1348,6 +1351,7 @@ export class LevelEditor {
     this.canvas.addEventListener('mousedown', (e) => {
       if (!this.active) return;
       const pos = this.canvasToWorld(e.clientX, e.clientY);
+      if (!this.isOnScreen(pos.sx, pos.sy)) return;
       this.hoverTx = pos.tx;
       this.hoverTy = pos.ty;
       this.lastPaintedKey = '';
@@ -1402,11 +1406,9 @@ export class LevelEditor {
         return;
       }
       if (this.panning) {
-        const rect = this.canvas.getBoundingClientRect();
-        const scaleX = SCREEN_WIDTH / Math.max(1, rect.width);
-        const scaleY = SCREEN_HEIGHT / Math.max(1, rect.height);
-        this.camX = this.panCamStartX - (e.clientX - this.panStartX) * scaleX;
-        this.camY = this.panCamStartY - (e.clientY - this.panStartY) * scaleY;
+        const k = 1 / containBox(this.canvas.getBoundingClientRect(), SCREEN_WIDTH, SCREEN_HEIGHT).scale;
+        this.camX = this.panCamStartX - (e.clientX - this.panStartX) * k;
+        this.camY = this.panCamStartY - (e.clientY - this.panStartY) * k;
         this.clampCamera();
         return;
       }
@@ -1416,6 +1418,7 @@ export class LevelEditor {
       this.hoverTy = pos.ty;
 
       if (this.boxDragging) return;
+      if (!this.isOnScreen(pos.sx, pos.sy)) return;
 
       if (this.erasing) {
         this.eraseAt(pos.tx, pos.ty, pos.wx, pos.wy);

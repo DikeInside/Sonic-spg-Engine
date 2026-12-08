@@ -30,6 +30,19 @@ import {
 import { decodeLevelFromShareCode } from './game/levelShare';
 import { registerBuiltinPlugins } from './game/builtinPlugins';
 import { SpecialStage } from './game/specialStage';
+import {
+  SOUND_CHECK_UNLOCK_TRACK,
+  buildMusicEntries,
+  buildSfxEntries,
+  createSoundCheckState,
+  exitSoundCheck,
+  hitSoundCheck,
+  moveSoundCheck,
+  pageSoundCheck,
+  playSoundCheckEntry,
+  switchSoundCheckTab,
+} from './game/soundCheck';
+import { clientToScreen } from './engine/screenCoords';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
 import {
   ActClearTallyState,
@@ -37,6 +50,10 @@ import {
   HeroChoice,
   LevelSelectState,
   OptionsScreenState,
+  OPTIONS_ROWS,
+  OptionsRow,
+  optionsRowAt,
+  optionsVolumeTap,
   PAUSE_MENU_ITEMS,
   PauseMenuState,
   PixelRenderer,
@@ -242,7 +259,17 @@ function applyVisualSettings(): void {
 }
 applyVisualSettings();
 
-type GameScreen = 'title' | 'select' | 'levelselect' | 'options' | 'editor' | 'special' | 'bonus' | 'ending' | 'playing';
+type GameScreen =
+  | 'title'
+  | 'select'
+  | 'levelselect'
+  | 'options'
+  | 'soundcheck'
+  | 'editor'
+  | 'special'
+  | 'bonus'
+  | 'ending'
+  | 'playing';
 let screen: GameScreen = 'title';
 let titleIntroTimer = 0;
 let endingTimer = 0;
@@ -568,6 +595,8 @@ function respawnPlayer(fullReset = false): void {
 
 function desiredInitialTrackForScreen(): MusicTrack {
   if (screen === 'playing') return stageTrackFor(level);
+  // Nel Sound Check la musica la sceglie l'utente: lo sblocco dell'audio non ne fa partire nessuna.
+  if (screen === 'soundcheck') return SOUND_CHECK_UNLOCK_TRACK;
   if (screen === 'select' || screen === 'levelselect' || screen === 'options' || screen === 'editor') return 'select';
   if (screen === 'special') return 'special';
   if (screen === 'bonus') return 'bonus';
@@ -604,6 +633,7 @@ input.onToggleEditor = () => {
   } else if (screen === 'playing') {
     openEditorFromPlay();
   } else if (screen !== 'special' && screen !== 'bonus' && screen !== 'ending') {
+    if (screen === 'soundcheck') exitSoundCheck(audio);
     openEditorOn();
   }
 };
@@ -614,6 +644,12 @@ input.onRespawn = () => {
 input.onToggleMute = () => audio.toggleMute();
 input.onToggleFullscreen = toggleFullscreen;
 bindFullscreenButtons();
+
+/** Punto cliccato → pixel dello schermo di gioco, tenendo conto delle bande del 4:3. */
+function eventToScreen(e: MouseEvent): { cx: number; cy: number } {
+  const p = clientToScreen(e.clientX, e.clientY, canvas.getBoundingClientRect(), SCREEN_WIDTH, SCREEN_HEIGHT);
+  return { cx: p.x, cy: p.y };
+}
 
 canvas.addEventListener('click', (e) => {
   audio.unlock(desiredInitialTrackForScreen());
@@ -632,9 +668,7 @@ canvas.addEventListener('click', (e) => {
       audio.playMusic('select');
     });
   } else if (screen === 'select') {
-    const rect = canvas.getBoundingClientRect();
-    const cx = ((e.clientX - rect.left) / rect.width) * SCREEN_WIDTH;
-    const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
+    const { cx, cy } = eventToScreen(e);
     if (cy >= 36 && cy <= 200) {
       const slotIdx = Math.max(0, Math.min(4, Math.floor(((cx - 10) / 404) * 5)));
       if (slotIdx === 0 && selectState.selectedSlot === 0 && cy <= 66 && selectState.campaignSave && selectState.campaignSave.stageId !== 'act1') {
@@ -652,10 +686,34 @@ canvas.addEventListener('click', (e) => {
         audio.play('menu_move');
       }
     }
+  } else if (screen === 'options') {
+    const { cx, cy } = eventToScreen(e);
+    const row = optionsRowAt(cy);
+    if (row < 0 || cx < 46 || cx > SCREEN_WIDTH - 46) return;
+    if (row !== optionsState.selectedIndex) {
+      optionsState.selectedIndex = row;
+      audio.play('menu_move');
+    } else if (OPTIONS_ROWS[row] === 'music' || OPTIONS_ROWS[row] === 'sfx') {
+      // Volume: tocco sulla metà sinistra della barra abbassa, sulla destra alza.
+      const delta = optionsVolumeTap(cx);
+      if (delta !== 0) adjustOption(OPTIONS_ROWS[row], delta);
+    } else {
+      activateOption(OPTIONS_ROWS[row]);
+    }
+  } else if (screen === 'soundcheck') {
+    const { cx, cy } = eventToScreen(e);
+    const st = soundCheckState;
+    const total = st.tab === 'music' ? soundCheckMusic.length : soundCheckSfx.length;
+    const hit = hitSoundCheck(st, total, cx, cy);
+    if (!hit) return;
+    if (hit.kind === 'back') leaveSoundCheck();
+    else if (hit.kind === 'tab') {
+      if (hit.tab !== st.tab) switchSoundCheckTab(st);
+    } else if (hit.kind === 'page') pageSoundCheck(st, total, hit.dir);
+    else if (hit.index === st.index[st.tab]) playSoundCheckEntry(st, soundCheckMusic, soundCheckSfx, audio, tick);
+    else st.index[st.tab] = hit.index;
   } else if (screen === 'levelselect') {
-    const rect = canvas.getBoundingClientRect();
-    const cx = ((e.clientX - rect.left) / rect.width) * SCREEN_WIDTH;
-    const cy = ((e.clientY - rect.top) / rect.height) * SCREEN_HEIGHT;
+    const { cx, cy } = eventToScreen(e);
     if (cx < 10 || cx > 268) return;
     const rowIdx = LEVEL_SELECT_ROWS.findIndex((_, i) => {
       const ry = levelSelectRowY(i, levelSelectState.scroll);
@@ -941,7 +999,7 @@ function stepLevelSelect(): void {
 
 function stepOptions(): void {
   const inp = input.poll();
-  const totalRows = 9;
+  const totalRows = OPTIONS_ROWS.length;
   if (inp.upPressed) {
     optionsState.selectedIndex = (optionsState.selectedIndex + totalRows - 1) % totalRows;
     audio.play('menu_move');
@@ -950,67 +1008,108 @@ function stepOptions(): void {
     audio.play('menu_move');
   }
 
-  const toggleOrAdjust = (delta: number) => {
-    const i = optionsState.selectedIndex;
-    if (i === 0) {
-      optionsState.musicVolume = Math.round(Math.max(0, Math.min(1, optionsState.musicVolume + delta * 0.1)) * 10) / 10;
-      settings.musicVolume = optionsState.musicVolume;
-      applyVisualSettings();
-      saveSettings(settings);
-      audio.play('menu_move');
-    } else if (i === 1) {
-      optionsState.sfxVolume = Math.round(Math.max(0, Math.min(1, optionsState.sfxVolume + delta * 0.1)) * 10) / 10;
-      settings.sfxVolume = optionsState.sfxVolume;
-      applyVisualSettings();
-      saveSettings(settings);
-      audio.play('ring');
-    } else if (i === 2) {
-      optionsState.dropDash = !optionsState.dropDash;
-      settings.dropDash = optionsState.dropDash;
-      player.dropDashEnabled = settings.dropDash;
-      saveSettings(settings);
-      audio.play('menu_move');
-    } else if (i === 3) {
-      optionsState.peelOut = !optionsState.peelOut;
-      settings.peelOut = optionsState.peelOut;
-      player.peelOutEnabled = settings.peelOut;
-      saveSettings(settings);
-      audio.play('menu_move');
-    } else if (i === 4) {
-      optionsState.timeAttackGhost = !optionsState.timeAttackGhost;
-      settings.timeAttackGhost = optionsState.timeAttackGhost;
-      selectState.timeAttackGhost = settings.timeAttackGhost;
-      saveSettings(settings);
-      audio.play('menu_move');
-    } else if (i === 5) {
-      optionsState.crtScanlines = !optionsState.crtScanlines;
-      settings.crtScanlines = optionsState.crtScanlines;
-      applyVisualSettings();
-      saveSettings(settings);
-      audio.play('menu_move');
-    } else if (i === 6) {
-      optionsState.aspect43 = !optionsState.aspect43;
-      settings.aspect43 = optionsState.aspect43;
-      applyVisualSettings();
-      saveSettings(settings);
-      audio.play('menu_move');
-    } else if (i === 7) {
-      optionsState.debugMode = !optionsState.debugMode;
-      settings.debugMode = optionsState.debugMode;
-      saveSettings(settings);
-      audio.play('menu_move');
-    }
-  };
+  const current = OPTIONS_ROWS[optionsState.selectedIndex];
+  if (inp.rightPressed) adjustOption(current, 1);
+  else if (inp.leftPressed) adjustOption(current, -1);
 
-  if (inp.rightPressed) toggleOrAdjust(1);
-  else if (inp.leftPressed) toggleOrAdjust(-1);
-
-  if (inp.pausePressed || (inp.startPressed && optionsState.selectedIndex === 8)) {
-    audio.play('menu_move');
-    screen = 'select';
-  } else if (inp.startPressed && optionsState.selectedIndex >= 2 && optionsState.selectedIndex <= 7) {
-    toggleOrAdjust(1);
+  if (inp.pausePressed) {
+    leaveOptions();
+  } else if (inp.startPressed) {
+    activateOption(current);
   }
+}
+
+function leaveOptions(): void {
+  audio.play('menu_move');
+  screen = 'select';
+}
+
+/** Enter (o tocco sulla riga già scelta) su una riga delle Opzioni. */
+function activateOption(row: OptionsRow): void {
+  if (row === 'back') leaveOptions();
+  else if (row === 'soundCheck') openSoundCheck();
+  else if (row !== 'music' && row !== 'sfx') adjustOption(row, 1);
+}
+
+/** Frecce sinistra/destra su una riga delle Opzioni: regola il volume o cambia l'interruttore. */
+function adjustOption(row: OptionsRow, delta: number): void {
+  if (row === 'music') {
+    optionsState.musicVolume = Math.round(Math.max(0, Math.min(1, optionsState.musicVolume + delta * 0.1)) * 10) / 10;
+    settings.musicVolume = optionsState.musicVolume;
+    applyVisualSettings();
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'sfx') {
+    optionsState.sfxVolume = Math.round(Math.max(0, Math.min(1, optionsState.sfxVolume + delta * 0.1)) * 10) / 10;
+    settings.sfxVolume = optionsState.sfxVolume;
+    applyVisualSettings();
+    saveSettings(settings);
+    audio.play('ring');
+  } else if (row === 'dropDash') {
+    optionsState.dropDash = !optionsState.dropDash;
+    settings.dropDash = optionsState.dropDash;
+    player.dropDashEnabled = settings.dropDash;
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'peelOut') {
+    optionsState.peelOut = !optionsState.peelOut;
+    settings.peelOut = optionsState.peelOut;
+    player.peelOutEnabled = settings.peelOut;
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'ghost') {
+    optionsState.timeAttackGhost = !optionsState.timeAttackGhost;
+    settings.timeAttackGhost = optionsState.timeAttackGhost;
+    selectState.timeAttackGhost = settings.timeAttackGhost;
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'crt') {
+    optionsState.crtScanlines = !optionsState.crtScanlines;
+    settings.crtScanlines = optionsState.crtScanlines;
+    applyVisualSettings();
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'aspect') {
+    optionsState.aspect43 = !optionsState.aspect43;
+    settings.aspect43 = optionsState.aspect43;
+    applyVisualSettings();
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'debug') {
+    optionsState.debugMode = !optionsState.debugMode;
+    settings.debugMode = optionsState.debugMode;
+    saveSettings(settings);
+    audio.play('menu_move');
+  }
+}
+
+// --- Sound Check: ascoltare una per una musiche ed effetti ---
+const soundCheckState = createSoundCheckState();
+const soundCheckMusic = buildMusicEntries(audio.musicFiles);
+const soundCheckSfx = buildSfxEntries(audio.sfxFiles);
+const soundCheckLevels = new Uint8Array(16);
+
+function openSoundCheck(): void {
+  audio.play('menu_confirm');
+  screen = 'soundcheck';
+}
+
+function leaveSoundCheck(): void {
+  exitSoundCheck(audio);
+  optionsState.selectedIndex = OPTIONS_ROWS.indexOf('soundCheck');
+  screen = 'options';
+}
+
+function stepSoundCheck(): void {
+  const inp = input.poll();
+  const st = soundCheckState;
+  const total = st.tab === 'music' ? soundCheckMusic.length : soundCheckSfx.length;
+  // Niente suoni di navigazione: si sente solo ciò che si sta provando.
+  if (inp.upPressed) moveSoundCheck(st, total, -1);
+  else if (inp.downPressed) moveSoundCheck(st, total, 1);
+  if (inp.leftPressed || inp.rightPressed || inp.tabPressed) switchSoundCheckTab(st);
+  if (inp.pausePressed) leaveSoundCheck();
+  else if (inp.startPressed) playSoundCheckEntry(st, soundCheckMusic, soundCheckSfx, audio, tick);
 }
 
 function stepSpecialStage(): void {
@@ -1595,6 +1694,8 @@ function stepFixed(): void {
     stepLevelSelect();
   } else if (screen === 'options') {
     stepOptions();
+  } else if (screen === 'soundcheck') {
+    stepSoundCheck();
   } else if (screen === 'editor') {
     editor.step();
   } else if (screen === 'special') {
@@ -1709,6 +1810,20 @@ function renderScreen(): void {
     renderer.renderLevelSelect(ctx, tick, levelSelectState);
   } else if (screen === 'options') {
     renderer.renderOptionsScreen(ctx, tick, optionsState);
+  } else if (screen === 'soundcheck') {
+    const playing = audio.getTrack();
+    renderer.renderSoundCheck(ctx, tick, {
+      state: soundCheckState,
+      music: soundCheckMusic,
+      sfx: soundCheckSfx,
+      playingTrack: playing === 'none' ? null : playing,
+      trackStatus: (id) => audio.trackStatus(id as MusicTrack),
+      trackDuration: (id) => audio.trackDuration(id as MusicTrack),
+      sfxDuration: (id) => audio.sfxDuration(id),
+      levels: soundCheckLevels,
+      audioActive: audio.getLevels(soundCheckLevels),
+      muted: audio.muted,
+    });
   } else if (screen === 'editor') {
     renderer.renderEditorWorld(
       ctx,
