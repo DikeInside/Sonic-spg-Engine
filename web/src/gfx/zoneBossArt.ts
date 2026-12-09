@@ -1,3 +1,4 @@
+import { accessibility, blinkOn, hitFlashOn } from '../game/accessibility';
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../engine/constants';
 import type { BossObj } from '../game/objects';
 import {
@@ -62,7 +63,7 @@ function dashedColumn(ctx: Ctx, x: number, top: number, bottom: number, color: s
 }
 
 function floorMarker(ctx: Ctx, x: number, floorSy: number, halfW: number, tick: number, hot: string, cold: string): void {
-  const blink = tick % 6 < 3;
+  const blink = blinkOn(tick, 6, 3);
   px(ctx, blink ? hot : cold, x - halfW, floorSy - 3, halfW * 2, 3);
   for (let k = 0; k < 2; k++) downArrow(ctx, x, floorSy - 30 + k * 9 + ((tick >> 1) % 4), blink ? hot : cold);
 }
@@ -99,7 +100,7 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
         const dir = (b.facing ?? -1) as number;
         for (let k = 0; k < 4; k++) {
           const tx = bx + dir * (36 + k * 14 + ((tick * 2) % 8));
-          px(ctx, tick % 4 < 2 ? '#ffffff' : '#80ecff', tx, by + 13, 6, 2);
+          px(ctx, blinkOn(tick, 4, 2) ? '#ffffff' : '#80ecff', tx, by + 13, 6, 2);
         }
       }
       break;
@@ -108,10 +109,10 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
         const dir = (b.facing ?? -1) as number;
         const y = floorSy - 40;
         for (let x = bx + dir * 40; dir > 0 ? x < SCREEN_WIDTH : x > 0; x += dir * 14) {
-          if (tick % 6 < 4) px(ctx, b.enraged ? 'rgba(255, 232, 80, 0.88)' : 'rgba(232, 255, 160, 0.7)', x, y, 7, 2);
+          if (blinkOn(tick, 6, 4)) px(ctx, b.enraged ? 'rgba(255, 232, 80, 0.88)' : 'rgba(232, 255, 160, 0.7)', x, y, 7, 2);
         }
         // Rapid double-charge warning beacon in Phase 2!
-        if (b.enraged && tick % 4 < 2) {
+        if (b.enraged && blinkOn(tick, 4, 2)) {
           px(ctx, '#0c2818', bx - 7, by - 42, 14, 14);
           px(ctx, '#ffe848', bx - 5, by - 40, 4, 8);
           px(ctx, '#ffe848', bx + 1, by - 40, 4, 8);
@@ -149,7 +150,7 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
             const h = 3 + ((tick >> 2) % 3);
             px(ctx, '#d8a858', x - 12, floorSy - h, 24, h);
             px(ctx, '#f0c878', x - 8, floorSy - h - 2, 16, 2);
-            if (tick % 6 < 3) downArrow(ctx, x, floorSy - 28, '#ffd860');
+            if (blinkOn(tick, 6, 3)) downArrow(ctx, x, floorSy - 28, '#ffd860');
           } else {
             const top = floorSy - 150;
             px(ctx, 'rgba(216, 168, 88, 0.55)', x - 14, top, 28, floorSy - top);
@@ -163,7 +164,7 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
     case 'eggmobile_omega':
       // Phase 2 Enraged Dreadnought: giant unfolded plasma wings & crimson reactor halo behind hull!
       if (b.enraged && b.state !== 'dying') {
-        const pulse = (tick >> 2) % 2 === 0;
+        const pulse = blinkOn(tick, 8, 4);
         for (const s of [-1, 1] as const) {
           // Giant swept mecha dreadnought wing extending +-64px!
           for (let seg = 0; seg < 4; seg++) {
@@ -181,7 +182,7 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
           const a = tick * 0.14 + (k * Math.PI * 2) / 10;
           const rx = bx + Math.cos(a) * 38;
           const ry = by - 4 + Math.sin(a) * 28;
-          px(ctx, (k + (tick >> 1)) % 2 === 0 ? '#ff3828' : '#ffe860', rx - 1, ry - 1, 3, 3);
+          px(ctx, (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ff3828' : '#ffe860', rx - 1, ry - 1, 3, 3);
         }
       }
       if (active && (st === 'laser_aim' || st === 'laser')) {
@@ -189,14 +190,14 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
           if (ax === undefined) continue;
           const x = sx(ax);
           if (st === 'laser_aim') {
-            dashedColumn(ctx, x, by + 24, floorSy, tick % 4 < 2 ? '#ff4040' : '#ffffff', tick);
+            dashedColumn(ctx, x, by + 24, floorSy, blinkOn(tick, 4, 2) ? '#ff4040' : '#ffffff', tick);
           } else {
             const top = by + 20;
-            const w = tick % 2 === 0 ? 20 : 16;
+            const w = blinkOn(tick, 2, 1) ? 20 : 16;
             px(ctx, 'rgba(255, 40, 40, 0.6)', x - w / 2, top, w, floorSy - top);
             px(ctx, '#ff8080', x - 5, top, 10, floorSy - top);
             px(ctx, '#ffffff', x - 2, top, 4, floorSy - top);
-            px(ctx, tick % 2 === 0 ? '#ffffff' : '#ff6060', x - 14, floorSy - 4, 28, 4);
+            px(ctx, blinkOn(tick + 1, 2, 1) ? '#ff6060' : '#ffffff', x - 14, floorSy - 4, 28, 4);
           }
         }
       }
@@ -213,7 +214,7 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
         for (let d = 24; d < Math.min(dist + 30, 260); d += 10) {
           const lx = bx + (dx / dist) * d;
           const ly = by + (dy / dist) * d;
-          px(ctx, tick % 4 < 2 ? '#ff4058' : '#ffe860', lx - 1, ly - 1, 3, 3);
+          px(ctx, blinkOn(tick, 4, 2) ? '#ff4058' : '#ffe860', lx - 1, ly - 1, 3, 3);
         }
       }
       // Bumper ring (back half; Phase 2 adds twin counter-rotating outer overdrive ring!)
@@ -221,7 +222,7 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
       for (let i = 0; i < lights; i++) {
         const a = (i / lights) * Math.PI * 2 + (b.enraged ? tick * 0.08 : 0);
         if (Math.sin(a) > 0) continue;
-        const on = (Math.floor(tick / (st === 'charge' ? 2 : 6)) + i) % 2 === 0;
+        const on = (Math.floor((accessibility.reduceFlashes ? 0 : tick) / (st === 'charge' ? 2 : 6)) + i) % 2 === 0;
         px(ctx, on ? (st === 'charge' ? '#ff4040' : '#3cf0ff') : '#205060', bx + Math.cos(a) * 30 - 2, by + Math.sin(a) * 26 - 2, 4, 4);
       }
       if (b.enraged && b.state !== 'dying') {
@@ -260,7 +261,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       px(ctx, '#0c1038', bx - 10, by + 15, 20, 11);
       px(ctx, '#386898', bx - 9, by + 16, 18, 9);
       px(ctx, '#98d8f8', bx - 8, by + 16, 16, 2);
-      px(ctx, active && st === 'aim' && tick % 4 < 2 ? '#ffffff' : '#60e8ff', bx - 5, by + 22, 10, 3);
+      px(ctx, active && st === 'aim' && blinkOn(tick, 4, 2) ? '#ffffff' : '#60e8ff', bx - 5, by + 22, 10, 3);
       break;
     }
     case 'eggmobile_blizzard': {
@@ -295,7 +296,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
         px(ctx, '#28b030', bx + ox, by - 23, 8, 4);
         px(ctx, '#9cf438', bx + ox + 1, by - 23, 4, 2);
       }
-      if (active && st === 'dive' && (b.zTimer ?? 0) > 64 && tick % 6 < 4) {
+      if (active && st === 'dive' && (b.zTimer ?? 0) > 64 && blinkOn(tick, 6, 4)) {
         px(ctx, '#140814', bx - 3, by - 42, 6, 13);
         px(ctx, '#ff3020', bx - 2, by - 41, 4, 11);
         px(ctx, '#ff3020', bx - 2, by - 27, 4, 3);
@@ -304,7 +305,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
     }
     case 'eggmobile_mantis': {
       // Twin dark-outlined serrated energy scythes (Phase 2 elongates into blazing green-gold plasma blades!)
-      const glint = active && (st === 'aim' || (b.enraged && st === 'dash')) && tick % 4 < 2;
+      const glint = active && (st === 'aim' || (b.enraged && st === 'dash')) && blinkOn(tick, 4, 2);
       const bladeSteps = b.enraged ? 22 : 16;
       const bladeReach = b.enraged ? 33 : 23;
       for (const side of [-1, 1] as const) {
@@ -345,7 +346,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       px(ctx, '#381424', bx - 5, by - 32, 10, 10);
       px(ctx, '#ffe048', bx - 4, by - 31, 8, 8);
       px(ctx, '#20d0d0', bx - 2, by - 29, 4, 4);
-      const eyes = active && st === 'cast' && tick % 4 < 2 ? '#ff3030' : '#ffe860';
+      const eyes = active && st === 'cast' && blinkOn(tick, 4, 2) ? '#ff3030' : '#ffe860';
       px(ctx, '#381424', bx - 9, by - 15, 6, 4);
       px(ctx, '#381424', bx + 3, by - 15, 6, 4);
       px(ctx, eyes, bx - 8, by - 14, 4, 2);
@@ -366,10 +367,10 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
         px(ctx, dy < -3 ? '#e4ecf8' : dy < 4 ? '#98a4c8' : '#4c5478', bx - hw, cy + dy, hw * 2, 1);
       }
       for (let k = 0; k < 9; k++) {
-        const on = (k + (tick >> 2)) % 3 === 0;
+        const on = (k + (accessibility.reduceFlashes ? 0 : tick >> 2)) % 3 === 0;
         px(ctx, on ? '#ffffff' : k % 2 === 0 ? '#ff24a4' : '#24f4ff', bx - 7 + (k % 3) * 5, cy - 7 + Math.floor(k / 3) * 5, 4, 4);
       }
-      if (active && st === 'flash' && tick % 4 < 2) {
+      if (active && st === 'flash' && blinkOn(tick, 4, 2)) {
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2 + tick * 0.1;
           px(ctx, '#ffffff', bx + Math.cos(a) * 18 - 1, cy + Math.sin(a) * 18 - 1, 3, 3);
@@ -379,7 +380,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
     }
     case 'eggmobile_pinball': {
       // Pixel-snapped energy bumper ring (zero blurry ctx.ellipse!) + chasing neon lights
-      const ringCol = st === 'charge' && tick % 4 < 2 ? '#ff4058' : '#24f4ff';
+      const ringCol = st === 'charge' && blinkOn(tick, 4, 2) ? '#ff4058' : '#24f4ff';
       for (let i = 0; i < 24; i++) {
         const a = (i / 24) * Math.PI * 2;
         const rx = bx + Math.cos(a) * 30;
@@ -390,7 +391,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         if (Math.sin(a) <= 0) continue;
-        const on = (Math.floor(tick / (st === 'charge' ? 2 : 6)) + i) % 2 === 0;
+        const on = (Math.floor((accessibility.reduceFlashes ? 0 : tick) / (st === 'charge' ? 2 : 6)) + i) % 2 === 0;
         px(ctx, '#060410', bx + Math.cos(a) * 30 - 3, by + Math.sin(a) * 26 - 3, 6, 6);
         px(ctx, on ? (st === 'charge' ? '#ffe030' : '#ff24a4') : '#1c3858', bx + Math.cos(a) * 30 - 2, by + Math.sin(a) * 26 - 2, 4, 4);
       }
@@ -401,7 +402,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       px(ctx, '#080c18', bx - 12, by + 13, 24, 12);
       px(ctx, '#38465c', bx - 11, by + 14, 22, 10);
       px(ctx, '#98aec8', bx - 10, by + 14, 20, 3);
-      const flash = active && st === 'volley' && (b.zTimer ?? 0) % 12 < 3;
+      const flash = active && st === 'volley' && blinkOn(b.zTimer ?? 0, 12, 3);
       px(ctx, '#080c18', dir > 0 ? bx + 5 : bx - 22, by + 16, 17, 9);
       px(ctx, '#5c6c88', dir > 0 ? bx + 6 : bx - 21, by + 17, 15, 7);
       px(ctx, flash ? '#ffffff' : '#38ecff', dir > 0 ? bx + 18 : bx - 23, by + 18, 5, 5);
@@ -416,7 +417,7 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
         px(ctx, '#5c141c', wx + 1, by - 13, 18, 20);
         px(ctx, '#a8242c', wx + 2, by - 12, 16, 4);
         px(ctx, '#f8c020', wx + 4, by - 4, 12, 3);
-        px(ctx, tick % 12 < 6 ? '#ff4030' : '#ff9848', wx + 6, by + 2, 8, 4);
+        px(ctx, blinkOn(tick, 12, 6) ? '#ff4030' : '#ff9848', wx + 6, by + 2, 8, 4);
       }
       // Crown armor crest & dorsal spikes
       px(ctx, '#0a0810', bx - 28, by - 26, 56, 8);
@@ -432,8 +433,8 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       px(ctx, '#0a0810', bx + 12, by + 13, 14, 11);
       px(ctx, '#3a4254', bx + 13, by + 14, 12, 9);
       const charge = active && st === 'laser_aim';
-      px(ctx, charge && tick % 4 < 2 ? '#ffffff' : '#ff3020', bx - 22, by + 21, 6, 4);
-      px(ctx, charge && tick % 4 < 2 ? '#ffffff' : '#ff3020', bx + 16, by + 21, 6, 4);
+      px(ctx, charge && blinkOn(tick, 4, 2) ? '#ffffff' : '#ff3020', bx - 22, by + 21, 6, 4);
+      px(ctx, charge && blinkOn(tick, 4, 2) ? '#ffffff' : '#ff3020', bx + 16, by + 21, 6, 4);
       break;
     }
   }
@@ -449,7 +450,7 @@ function drawBuriedDrill(ctx: Ctx, b: BossObj, bx: number, floorSy: number, tick
     const tip = 8 + (tick % 4);
     for (let i = 0; i < tip; i++) {
       const w = Math.max(1, Math.round(10 * (i / tip)));
-      px(ctx, ((i + (tick >> 1)) >> 1) % 2 === 0 ? '#c8ccd8' : '#7a8094', bx - w / 2, floorSy - h - tip + i, w, 1);
+      px(ctx, ((i + (accessibility.reduceFlashes ? 0 : tick >> 1)) >> 1) % 2 === 0 ? '#c8ccd8' : '#7a8094', bx - w / 2, floorSy - h - tip + i, w, 1);
     }
   }
 }
@@ -492,7 +493,7 @@ export function drawZoneBoss(ctx: Ctx, atlas: SpriteAtlas, b: BossObj, camX: num
   px(ctx, b.enraged ? '#ff3810' : exA, flip > 0 ? exhaustX : exhaustX - flameLen, by + 6, flameLen, 6);
   px(ctx, exB, flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
 
-  const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+  const hitFlash = hitFlashOn(b.hurtTimer, tick);
   const attacking = b.state === 'active' && b.zState !== undefined && !['patrol', 'move', 'fly', 'hover', 'float', 'groove', 'bounce'].includes(b.zState);
   const eggFrame = dying || b.hurtTimer > 0 || b.enraged ? 2 : attacking ? 1 : 0;
   atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, HULL_TINT[kind], flip, hitFlash);
@@ -509,6 +510,6 @@ export function drawZoneBoss(ctx: Ctx, atlas: SpriteAtlas, b: BossObj, camX: num
       px(ctx, 'rgba(232, 192, 112, 0.45)', x, y, 22, 1);
     }
     const label = wind > 0 ? '>>> SANDSTORM >>>' : '<<< SANDSTORM <<<';
-    atlas.drawSmallText(ctx, label, Math.floor(SCREEN_WIDTH / 2), 26, tick % 12 < 6 ? '#ffe868' : '#ff9830', 'center');
+    atlas.drawSmallText(ctx, label, Math.floor(SCREEN_WIDTH / 2), 26, blinkOn(tick, 12, 6) ? '#ffe868' : '#ff9830', 'center');
   }
 }

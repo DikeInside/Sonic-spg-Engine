@@ -30,6 +30,23 @@ import {
 import { decodeLevelFromShareCode } from './game/levelShare';
 import { registerBuiltinPlugins } from './game/builtinPlugins';
 import { registerOfflineSupport } from './game/offline';
+import {
+  KeyBindings,
+  accessibility,
+  keyHintText,
+  loadBindings,
+  onSystemReducedMotionChange,
+  saveBindings,
+  systemPrefersReducedMotion,
+} from './game/accessibility';
+import {
+  activateControlsRow,
+  captureControlsKey,
+  controlsRowAt,
+  createControlsState,
+  moveControls,
+  tickControls,
+} from './game/controlsScreen';
 import { SpecialStage } from './game/specialStage';
 import {
   SOUND_CHECK_UNLOCK_TRACK,
@@ -92,6 +109,8 @@ interface SavedSettings {
   aspect43: boolean;
   debugMode: boolean;
   emeralds: number;
+  /** «Riduci lampi e scossoni»; null = segue l'impostazione del sistema. */
+  reduceFlashes: boolean | null;
 }
 
 type SavedRecords = Partial<Record<BuiltInStageId, StageRecord>>;
@@ -119,6 +138,7 @@ function loadSettings(): SavedSettings {
         aspect43: Boolean(p.aspect43),
         debugMode: Boolean(p.debugMode),
         emeralds: typeof p.emeralds === 'number' ? Math.max(0, Math.min(7, Math.floor(p.emeralds))) : 0,
+        reduceFlashes: typeof p.reduceFlashes === 'boolean' ? p.reduceFlashes : null,
       };
     }
   } catch {
@@ -135,6 +155,7 @@ function loadSettings(): SavedSettings {
     aspect43: false,
     debugMode: false,
     emeralds: 0,
+    reduceFlashes: null,
   };
 }
 
@@ -266,6 +287,7 @@ type GameScreen =
   | 'levelselect'
   | 'options'
   | 'soundcheck'
+  | 'controls'
   | 'editor'
   | 'special'
   | 'bonus'
@@ -325,6 +347,7 @@ const optionsState: OptionsScreenState = {
   crtScanlines: settings.crtScanlines,
   aspect43: settings.aspect43,
   debugMode: settings.debugMode,
+  reduceFlashes: false,
 };
 
 const fadeState: { phase: 'none' | 'out' | 'in'; alpha: number; color: 'black' | 'white'; onMid?: () => void } = {
@@ -358,6 +381,23 @@ let sidekick: TailsSidekick | null = null;
 const animator = new SonicAnimator();
 let currentAnim: { sprite: SonicAnimName; frame: number } = { sprite: 'spr_sonic_idle', frame: 0 };
 const camera = new Camera();
+
+/** «Riduci lampi e scossoni»: la scelta del giocatore o, se non l'ha mai fatta, quella del sistema. */
+function applyAccessibility(): void {
+  accessibility.reduceFlashes = settings.reduceFlashes ?? systemPrefersReducedMotion();
+  optionsState.reduceFlashes = accessibility.reduceFlashes;
+  camera.shakeEnabled = !accessibility.reduceFlashes;
+  if (!camera.shakeEnabled) {
+    camera.shakeTimer = 0;
+    camera.shakeX = 0;
+    camera.shakeY = 0;
+  }
+}
+applyAccessibility();
+// Finché il giocatore non sceglie, l'opzione segue il sistema anche se cambia a partita aperta.
+onSystemReducedMotionChange(() => {
+  if (settings.reduceFlashes === null) applyAccessibility();
+});
 camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
 
 const gameState = {
@@ -600,7 +640,7 @@ function desiredInitialTrackForScreen(): MusicTrack {
   if (screen === 'playing') return stageTrackFor(level);
   // Nel Sound Check la musica la sceglie l'utente: lo sblocco dell'audio non ne fa partire nessuna.
   if (screen === 'soundcheck') return SOUND_CHECK_UNLOCK_TRACK;
-  if (screen === 'select' || screen === 'levelselect' || screen === 'options' || screen === 'editor') return 'select';
+  if (screen === 'select' || screen === 'levelselect' || screen === 'options' || screen === 'controls' || screen === 'editor') return 'select';
   if (screen === 'special') return 'special';
   if (screen === 'bonus') return 'bonus';
   if (screen === 'ending') return settings.emeralds >= 7 ? 'emerald' : 'act_clear';
@@ -637,6 +677,7 @@ input.onToggleEditor = () => {
     openEditorFromPlay();
   } else if (screen !== 'special' && screen !== 'bonus' && screen !== 'ending') {
     if (screen === 'soundcheck') exitSoundCheck(audio);
+    if (screen === 'controls') cancelKeyCapture();
     openEditorOn();
   }
 };
@@ -702,6 +743,22 @@ canvas.addEventListener('click', (e) => {
       if (delta !== 0) adjustOption(OPTIONS_ROWS[row], delta);
     } else {
       activateOption(OPTIONS_ROWS[row]);
+    }
+  } else if (screen === 'controls') {
+    const { cx, cy } = eventToScreen(e);
+    // Un tocco mentre si aspetta un tasto annulla l'attesa (senza tastiera non si resta bloccati).
+    if (controlsState.capturing) {
+      cancelKeyCapture();
+      audio.play('menu_move');
+      return;
+    }
+    const row = controlsRowAt(cx, cy);
+    if (row < 0) return;
+    if (row !== controlsState.selectedIndex) {
+      controlsState.selectedIndex = row;
+      audio.play('menu_move');
+    } else {
+      activateControls();
     }
   } else if (screen === 'soundcheck') {
     const { cx, cy } = eventToScreen(e);
@@ -1031,6 +1088,7 @@ function leaveOptions(): void {
 function activateOption(row: OptionsRow): void {
   if (row === 'back') leaveOptions();
   else if (row === 'soundCheck') openSoundCheck();
+  else if (row === 'controls') openControls();
   else if (row !== 'music' && row !== 'sfx') adjustOption(row, 1);
 }
 
@@ -1083,7 +1141,101 @@ function adjustOption(row: OptionsRow, delta: number): void {
     settings.debugMode = optionsState.debugMode;
     saveSettings(settings);
     audio.play('menu_move');
+  } else if (row === 'reduceFlash') {
+    // Da qui in poi vale la scelta del giocatore, non più quella del sistema.
+    settings.reduceFlashes = !accessibility.reduceFlashes;
+    applyAccessibility();
+    saveSettings(settings);
+    audio.play('menu_move');
   }
+}
+
+// --- TASTI: rimappare i comandi della tastiera ---
+const controlsState = createControlsState();
+let keyBindings: KeyBindings = loadBindings();
+input.setBindings(keyBindings);
+updateKeyHints();
+
+/** Le scritte dei comandi sotto lo schermo seguono la mappatura dei tasti. */
+function updateKeyHints(): void {
+  const text = keyHintText(keyBindings);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-keyhint]')) {
+    const key = el.dataset.keyhint as keyof typeof text;
+    if (key in text) el.textContent = text[key];
+  }
+}
+
+function setKeyBindings(next: KeyBindings): void {
+  keyBindings = next;
+  input.setBindings(next);
+  saveBindings(next);
+  updateKeyHints();
+}
+
+function openControls(): void {
+  audio.play('menu_confirm');
+  controlsState.selectedIndex = 0;
+  controlsState.capturing = null;
+  controlsState.messageTimer = 0;
+  screen = 'controls';
+}
+
+function cancelKeyCapture(): void {
+  input.cancelCapture();
+  if (controlsState.capturing) {
+    controlsState.capturing = null;
+    controlsState.message = 'ANNULLATO';
+    controlsState.messageTone = 'warn';
+    controlsState.messageTimer = 120;
+  }
+}
+
+function leaveControls(): void {
+  cancelKeyCapture();
+  audio.play('menu_move');
+  optionsState.selectedIndex = OPTIONS_ROWS.indexOf('controls');
+  screen = 'options';
+}
+
+/** Invio (o tocco sulla riga già scelta) nella schermata TASTI. */
+function activateControls(): void {
+  const res = activateControlsRow(controlsState);
+  if (res.kind === 'back') {
+    leaveControls();
+  } else if (res.kind === 'reset') {
+    if (res.bindings) setKeyBindings(res.bindings);
+    audio.play('menu_confirm');
+  } else {
+    audio.play('menu_move');
+    input.captureNextKey((code) => {
+      const next = captureControlsKey(controlsState, keyBindings, code);
+      if (next) {
+        setKeyBindings(next);
+        audio.play('menu_confirm');
+      } else {
+        audio.play('menu_move');
+      }
+    });
+  }
+}
+
+function stepControls(): void {
+  const inp = input.poll();
+  tickControls(controlsState);
+  if (controlsState.capturing) {
+    // Pulsante Start del gamepad (o pausa touch): annulla l'attesa.
+    if (inp.pausePressed) cancelKeyCapture();
+    return;
+  }
+  if (inp.upPressed) {
+    moveControls(controlsState, -1);
+    audio.play('menu_move');
+  } else if (inp.downPressed) {
+    moveControls(controlsState, 1);
+    audio.play('menu_move');
+  }
+  if (inp.pausePressed) leaveControls();
+  else if (inp.startPressed) activateControls();
 }
 
 // --- Sound Check: ascoltare una per una musiche ed effetti ---
@@ -1670,6 +1822,8 @@ function stepPlaying(): void {
 
 function stepFixed(): void {
   tick++;
+  // Un'attesa di tasto vale solo nella schermata TASTI (per esempio un link #level= la chiude).
+  if (screen !== 'controls' && input.capturing) cancelKeyCapture();
 
   if (fadeState.phase === 'out') {
     fadeState.alpha += 0.08;
@@ -1699,6 +1853,8 @@ function stepFixed(): void {
     stepOptions();
   } else if (screen === 'soundcheck') {
     stepSoundCheck();
+  } else if (screen === 'controls') {
+    stepControls();
   } else if (screen === 'editor') {
     editor.step();
   } else if (screen === 'special') {
@@ -1813,6 +1969,8 @@ function renderScreen(): void {
     renderer.renderLevelSelect(ctx, tick, levelSelectState);
   } else if (screen === 'options') {
     renderer.renderOptionsScreen(ctx, tick, optionsState);
+  } else if (screen === 'controls') {
+    renderer.renderControls(ctx, tick, controlsState, keyBindings);
   } else if (screen === 'soundcheck') {
     const playing = audio.getTrack();
     renderer.renderSoundCheck(ctx, tick, {

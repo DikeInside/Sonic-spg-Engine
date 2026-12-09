@@ -4,6 +4,7 @@
  * pericoloso ha un segnale visibile prima che scatti (occhi che si accendono, crepe che
  * lampeggiano, punte che tremano): il giocatore deve poterlo leggere e reagire.
  */
+import { blinkOn } from '../game/accessibility';
 import type { BadnikInstance } from '../game/plugins';
 import type {
   GravMineData,
@@ -97,8 +98,8 @@ export function drawSkimmer(ctx: CanvasRenderingContext2D, e: BadnikInstance, sx
   const warn = d.state === 'warn';
   const diving = d.state === 'dive';
   // Ali alzate mentre avvisa e picchia, battito normale in pattuglia.
-  const up = warn || diving || Math.floor(tick / 6) % 2 === 0;
-  const flash = warn && tick % 6 < 3;
+  const up = warn || diving || Math.floor(tick / 6) % 2 === 0; // battito d'ali: non è un lampo
+  const flash = warn && blinkOn(tick, 6, 3);
   const shake = warn ? (tick % 4 < 2 ? -1 : 1) : 0;
   if (!diving) {
     // Fiammella del propulsore dietro la coda.
@@ -156,9 +157,9 @@ const sentryPalettes = new Map<string, Palette>();
 export function drawGlyphSentry(ctx: CanvasRenderingContext2D, e: BadnikInstance, sx: number, sy: number, tick: number): void {
   const d = e.data as unknown as GlyphSentryData;
   const eyes: keyof typeof SENTRY_EYES =
-    d.state === 'sleep' ? 'off' : d.state === 'wake' ? (tick % 8 < 4 ? 'on' : 'dim') : 'on';
-  const mouth: keyof typeof SENTRY_MOUTH = d.flash > 0 ? 'hot' : d.charge > 0 ? (tick % 4 < 2 ? 'hot' : 'glow') : 'off';
-  const gem = d.charge > 0 && tick % 6 < 3 ? 'b' : 'n';
+    d.state === 'sleep' ? 'off' : d.state === 'wake' ? (blinkOn(tick, 8, 4) ? 'on' : 'dim') : 'on';
+  const mouth: keyof typeof SENTRY_MOUTH = d.flash > 0 ? 'hot' : d.charge > 0 ? (blinkOn(tick, 4, 2) ? 'hot' : 'glow') : 'off';
+  const gem = d.charge > 0 && blinkOn(tick, 6, 3) ? 'b' : 'n';
   const key = `zb-sent-${eyes}-${mouth}-${gem}`;
   let pal = sentryPalettes.get(key);
   if (!pal) {
@@ -252,7 +253,7 @@ export function drawSlagRoller(ctx: CanvasRenderingContext2D, e: BadnikInstance,
   const fx = q === 1 || q === 2;
   const fy = q === 2 || q === 3;
   const heating = !hot && d.heat >= d.cycle - 45;
-  const marksHot = hot || (heating && tick % 8 < 4);
+  const marksHot = hot || (heating && blinkOn(tick, 8, 4));
   if (hot) {
     ctx.save();
     ctx.globalAlpha = 0.22 + 0.08 * Math.sin(tick / 5);
@@ -332,7 +333,7 @@ export function drawIcicleDrop(ctx: CanvasRenderingContext2D, e: BadnikInstance,
   }
   const warn = d.state === 'warn';
   const open = warn || d.state === 'fall';
-  const pal = warn && tick % 6 < 3 ? ICICLE_FLASH : open ? ICICLE_OPEN : ICICLE_BASE;
+  const pal = warn && blinkOn(tick, 6, 3) ? ICICLE_FLASH : open ? ICICLE_OPEN : ICICLE_BASE;
   const shake = warn ? (tick % 4 < 2 ? -1 : 1) : 0;
   drawPixelSprite(ctx, `zb-ice-${pal === ICICLE_FLASH ? 'f' : open ? 'o' : 'c'}`, ICICLE, pal, sx + shake, sy);
   // Riflesso sulla faccia sinistra del cristallo.
@@ -393,7 +394,7 @@ export function drawThreadSpider(ctx: CanvasRenderingContext2D, e: BadnikInstanc
       pxLine(ctx, '#6a3aa8', hipX, hipY, kneeX, kneeY, 1);
     }
   }
-  const flash = alert && tick % 4 < 2;
+  const flash = alert && blinkOn(tick, 4, 2);
   drawPixelSprite(ctx, `zb-spider-${flash ? 'a' : 'n'}`, SPIDER, flash ? SPIDER_ALERT : SPIDER_PALETTE, sx, sy);
   if (dazed) {
     // Stordito: tre scintille gli girano sopra la testa.
@@ -518,7 +519,7 @@ export function drawStrobeDrone(ctx: CanvasRenderingContext2D, e: BadnikInstance
   px(ctx, '#ff8af0', sx - 1, sy + 5, 1, f);
   px(ctx, '#ff8af0', sx + 4, sy + 5, 1, f);
   // Le strisce al neon pulsano come le insegne della zona.
-  const pal = charging && tick % 4 < 2 ? STROBE_CHARGE : Math.floor(tick / 20) % 2 === 0 ? STROBE_PALETTE : STROBE_DIM;
+  const pal = charging && blinkOn(tick, 4, 2) ? STROBE_CHARGE : Math.floor(tick / 20) % 2 === 0 ? STROBE_PALETTE : STROBE_DIM;
   const key = pal === STROBE_CHARGE ? 'c' : pal === STROBE_DIM ? 'd' : 'n';
   drawPixelSprite(ctx, `zb-strobe-${key}`, STROBE, pal, sx, sy, flip);
   if (charging) {
@@ -599,7 +600,7 @@ export function drawGravMine(ctx: CanvasRenderingContext2D, e: BadnikInstance, s
     ctx.restore();
   }
   const armed = d.spikes >= 0.5;
-  const pal = d.warn ? (tick % 6 < 3 ? MINE_ARMED : MINE_BASE) : armed ? (tick % 20 < 10 ? MINE_ARMED : MINE_HOT) : MINE_BASE;
+  const pal = d.warn ? (blinkOn(tick, 6, 3) ? MINE_ARMED : MINE_BASE) : armed ? (tick % 20 < 10 ? MINE_ARMED : MINE_HOT) : MINE_BASE;
   const key = pal === MINE_ARMED ? 'a' : pal === MINE_HOT ? 'h' : 'n';
   drawPixelSprite(ctx, `zb-mine-${key}`, MINE, pal, sx, sy);
 }

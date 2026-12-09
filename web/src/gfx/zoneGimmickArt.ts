@@ -1,3 +1,4 @@
+import { blinkOn } from '../game/accessibility';
 import type { GimmickInstance } from '../game/plugins';
 import type { BoostHoopData, SandSkiffData, SteamPistonData, VineHammockData } from '../game/zoneGimmicks';
 import { Palette, SpriteRows, drawPixelSprite } from './pixelSprite';
@@ -49,7 +50,7 @@ export function drawSteamPiston(ctx: CanvasRenderingContext2D, g: GimmickInstanc
   // Fessura nel pavimento in cui rientra il piatto, e due prese del vapore ai lati.
   px(ctx, '#140e10', sx - 21, floor, 42, 5);
   px(ctx, '#2a2226', sx - 20, floor + 1, 40, 3);
-  const vent = hot ? (tick % 6 < 3 ? '#ffb347' : '#ff7a1a') : '#7a2a10';
+  const vent = hot ? (blinkOn(tick, 6, 3) ? '#ffb347' : '#ff7a1a') : '#7a2a10';
   for (const side of [-1, 1]) {
     const vx = sx + side * 26;
     px(ctx, '#140e10', vx - 3, floor - 2, 6, 5);
@@ -85,7 +86,7 @@ export function drawSteamPiston(ctx: CanvasRenderingContext2D, g: GimmickInstanc
 
   // Spia di stato al centro del piatto: verde pronto, gialla in salita o in cima, rossa in discesa.
   const lamp =
-    d.state === 'rest' ? '#5ef07a' : d.state === 'down' ? '#ff4a3a' : d.state === 'top' || tick % 8 < 4 ? '#ffc23a' : '#6a4a10';
+    d.state === 'rest' ? '#5ef07a' : d.state === 'down' ? '#ff4a3a' : d.state === 'top' || blinkOn(tick, 8, 4) ? '#ffc23a' : '#6a4a10';
   px(ctx, '#140e10', sx - 3, top + 2, 6, 5);
   px(ctx, lamp, sx - 2, top + 3, 4, 3);
   px(ctx, '#ffffff', sx - 2, top + 3, 1, 1);
@@ -212,7 +213,7 @@ export function drawBoostHoop(ctx: CanvasRenderingContext2D, g: GimmickInstance,
   const resting = d.cooldown > 0;
   const aim = Number.isFinite(d.aim) ? d.aim : d.angle;
   const rad = (aim * Math.PI) / 180;
-  const warn = d.turning === true && tick % 6 < 3;
+  const warn = d.turning === true && blinkOn(tick, 6, 3);
   const ux = Math.cos(rad);
   const uy = -Math.sin(rad);
 

@@ -17,6 +17,8 @@ export class Camera {
   shakeTimer = 0;
   shakeX = 0;
   shakeY = 0;
+  /** Falso con l'opzione «riduci lampi e scossoni»: lo schermo non trema mai. */
+  shakeEnabled = true;
   arenaLocked = false;
   lockMinX = 0;
   lockMaxX: number | null = null;
@@ -40,6 +42,7 @@ export class Camera {
   }
 
   triggerShake(frames = 10): void {
+    if (!this.shakeEnabled) return;
     this.shakeTimer = Math.max(this.shakeTimer, frames);
   }
 

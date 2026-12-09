@@ -1,6 +1,7 @@
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../engine/constants';
 import { CharacterId, InputState } from '../engine/player';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
+import { accessibility, blinkOn, strobeOn } from './accessibility';
 
 export type SpecialEntityKind = 'ring' | 'blue_sphere' | 'bomb' | 'bumper' | 'boost';
 
@@ -419,8 +420,8 @@ export class SpecialStage {
     const horizonY = 88;
     const horizonShift = Math.floor(this.getCurveX(1.0) * 0.5);
     const theme = EMERALD_THEMES[this.emeraldIndex % EMERALD_THEMES.length];
-    const shakeX = this.shakeTimer > 0 ? Math.round(Math.sin(tick * 2.1) * Math.min(3, this.shakeTimer * 0.35)) : 0;
-    const shakeY = this.shakeTimer > 0 ? Math.round(Math.cos(tick * 2.7) * Math.min(2, this.shakeTimer * 0.25)) : 0;
+    const shakeX = this.shakeTimer > 0 && !accessibility.reduceFlashes ? Math.round(Math.sin(tick * 2.1) * Math.min(3, this.shakeTimer * 0.35)) : 0;
+    const shakeY = this.shakeTimer > 0 && !accessibility.reduceFlashes ? Math.round(Math.cos(tick * 2.7) * Math.min(2, this.shakeTimer * 0.25)) : 0;
     ctx.save();
     if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
 
@@ -445,7 +446,7 @@ export class SpecialStage {
     const emX = cx + horizonShift;
     const emY = horizonY - 24 + Math.round(Math.sin(tick * 0.1) * 4);
     atlas.draw(ctx, 'spr_gui_emerald', this.emeraldIndex, emX, emY);
-    if (Math.floor(tick / 6) % 2 === 0) {
+    if (blinkOn(tick, 12, 6)) {
       atlas.draw(ctx, 'spr_sparkle', Math.floor(tick / 4) % 4, emX + 10, emY - 8);
     }
 
@@ -542,7 +543,7 @@ export class SpecialStage {
         // Glowing golden-cyan forward chevron pad on the track!
         ctx.fillStyle = '#101838';
         ctx.fillRect(-16, -5, 32, 8);
-        ctx.fillStyle = Math.floor(tick / 3) % 2 === 0 ? '#ffd820' : '#48f0ff';
+        ctx.fillStyle = blinkOn(tick, 6, 3) ? '#ffd820' : '#48f0ff';
         ctx.beginPath();
         ctx.moveTo(-11, 1);
         ctx.lineTo(0, -5);
@@ -585,7 +586,7 @@ export class SpecialStage {
 
     // Boost speed-lines around hero!
     if (this.boostTimer > 0) {
-      ctx.strokeStyle = tick % 2 === 0 ? '#50f0ff' : '#ffd820';
+      ctx.strokeStyle = strobeOn(tick, 1) ? '#50f0ff' : '#ffd820';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(px - 22, py - 12);
@@ -595,7 +596,7 @@ export class SpecialStage {
       ctx.stroke();
     }
 
-    if (this.hurtFlash === 0 || Math.floor(tick / 2) % 2 === 0) {
+    if (this.hurtFlash === 0 || strobeOn(tick)) {
       if (this.playerJumpY < -1) {
         atlas.draw(ctx, `spr_${this.character}_spin`, Math.floor(tick / 2), px, py - 16);
       } else {

@@ -51,6 +51,10 @@ import { drawZoneBackdrop, drawZoneThumb } from './zoneBackdrop';
 
 const isZoneBiome = (b: BiomeId | undefined): b is ZoneBiome => (ZONE_BIOMES as readonly string[]).includes(b ?? '');
 import { SpriteAtlas } from './pixelAtlas';
+import { accessibility, blinkOn, hitFlashOn, strobeOn } from '../game/accessibility';
+import { KeyBindings } from '../game/accessibility';
+import { ControlsState } from '../game/controlsScreen';
+import { drawControls } from './controlsArt';
 
 export type HeroChoice = 'sonic_tails' | 'sonic' | 'tails' | 'knuckles';
 
@@ -194,16 +198,19 @@ export const OPTIONS_ROWS = [
   'ghost',
   'crt',
   'aspect',
+  'reduceFlash',
   'debug',
+  'controls',
   'soundCheck',
   'back',
 ] as const;
 export type OptionsRow = (typeof OPTIONS_ROWS)[number];
-const OPTIONS_ROW_STEP = 16;
+/** Distanza fra le righe delle Opzioni (la prima è a quota 54). */
+export const OPTIONS_ROW_STEP = 13;
 
 /** Riga delle Opzioni sotto un tocco a quota `py` (coordinate schermo), o -1. */
 export function optionsRowAt(py: number): number {
-  const i = Math.floor((py - 54 + 10) / OPTIONS_ROW_STEP);
+  const i = Math.floor((py - 54 + 9) / OPTIONS_ROW_STEP);
   return i >= 0 && i < OPTIONS_ROWS.length ? i : -1;
 }
 
@@ -230,6 +237,7 @@ export interface OptionsScreenState {
   crtScanlines: boolean;
   aspect43: boolean;
   debugMode: boolean;
+  reduceFlashes: boolean;
 }
 
 /**
@@ -352,6 +360,7 @@ export class PixelRenderer {
   renderFadeOverlay(ctx: CanvasRenderingContext2D, alpha: number, color: 'black' | 'white' = 'black'): void {
     if (alpha <= 0.01) return;
     const stepped = Math.min(1, Math.max(0, Math.round(alpha * 7) / 7));
+    if (accessibility.reduceFlashes) color = 'black';
     ctx.fillStyle = color === 'white' ? `rgba(255, 255, 255, ${stepped})` : `rgba(0, 0, 0, ${stepped})`;
     ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
   }
@@ -790,7 +799,7 @@ export class PixelRenderer {
           ctx.lineTo(winX + winW - 8, winY + 30);
           ctx.closePath();
           ctx.fill();
-          ctx.fillStyle = Math.floor(tick / 8) % 2 === 0 ? '#ffc838' : '#ff8c18';
+          ctx.fillStyle = blinkOn(tick, 16, 8) ? '#ffc838' : '#ff8c18';
           ctx.fillRect(cx - 6, winY + 7, 12, 2);
           ctx.fillStyle = '#ff5010';
           ctx.fillRect(cx - 2, winY + 9, 2, 12);
@@ -1010,6 +1019,12 @@ export class PixelRenderer {
     this.drawGenesisLargeText(ctx, title, Math.floor(SCREEN_WIDTH / 2), 16, scale);
   }
 
+  /** TASTI: rimappare i comandi della tastiera. */
+  renderControls(ctx: CanvasRenderingContext2D, tick: number, state: ControlsState, bindings: KeyBindings): void {
+    this.drawMenuBackdrop(ctx, tick, 'TASTI', 0.85);
+    drawControls(ctx, this.atlas, tick, state, bindings);
+  }
+
   /** Sound Check: elenco di musiche ed effetti da ascoltare uno per uno. */
   renderSoundCheck(ctx: CanvasRenderingContext2D, tick: number, view: SoundCheckView): void {
     this.drawMenuBackdrop(ctx, tick, 'SOUND CHECK', 0.8);
@@ -1036,6 +1051,8 @@ export class PixelRenderer {
       crt: { label: 'CRT SCANLINES', value: onOff(opts.crtScanlines) },
       aspect: { label: 'ASPECT RATIO', value: opts.aspect43 ? '< 4:3 GENESIS >' : '< 16:9 WIDE >' },
       debug: { label: 'DEBUG SPG HUD', value: onOff(opts.debugMode) },
+      reduceFlash: { label: 'RIDUCI LAMPI E SCOSSONI', value: onOff(opts.reduceFlashes) },
+      controls: { label: 'TASTI', value: '>' },
       soundCheck: { label: 'SOUND CHECK', value: '>' },
       back: { label: 'BACK TO SELECT', value: '' },
     };
@@ -1047,7 +1064,7 @@ export class PixelRenderer {
       const active = i === opts.selectedIndex;
       if (active) {
         ctx.fillStyle = 'rgba(40, 100, 230, 0.35)';
-        ctx.fillRect(52, y - 10, SCREEN_WIDTH - 104, 15);
+        ctx.fillRect(52, y - 9, SCREEN_WIDTH - 104, 13);
         this.atlas.draw(ctx, 'spr_ring', ringFrame, 64, y - 3);
       }
 
@@ -1380,7 +1397,7 @@ export class PixelRenderer {
       ctx.lineTo(x + w - 20, y + 32);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = Math.floor(tick / 8) % 2 === 0 ? '#ffc838' : '#ff8c18';
+      ctx.fillStyle = blinkOn(tick, 16, 8) ? '#ffc838' : '#ff8c18';
       ctx.fillRect(cx - 8, y + 8, 16, 2);
       ctx.fillStyle = '#8c92a4';
       ctx.fillRect(x, y + 32, w, 3);
@@ -1689,10 +1706,10 @@ export class PixelRenderer {
     const w = text.length * 7 + 16;
     ctx.fillStyle = 'rgba(40, 4, 4, 0.84)';
     ctx.fillRect(cx - w / 2, y - 11, w, 16);
-    ctx.fillStyle = st === 'rumble' && tick % 8 < 4 ? '#ffd820' : '#ff5010';
+    ctx.fillStyle = st === 'rumble' && blinkOn(tick, 8, 4) ? '#ffd820' : '#ff5010';
     ctx.fillRect(cx - w / 2, y - 11, w, 2);
     ctx.fillRect(cx - w / 2, y + 3, w, 2);
-    this.atlas.drawSmallText(ctx, text, cx, y - 6, st === 'rumble' && tick % 8 < 4 ? '#ffffff' : '#ffd860', 'center');
+    this.atlas.drawSmallText(ctx, text, cx, y - 6, st === 'rumble' && blinkOn(tick, 8, 4) ? '#ffffff' : '#ffd860', 'center');
     ctx.restore();
   }
 
@@ -1717,7 +1734,7 @@ export class PixelRenderer {
     // Aim telegraph: landing marker + falling arrows
     if (active && hState === 'aim') {
       const tx = Math.floor((b.hammerX ?? b.x) - camX);
-      const blink = tick % 6 < 3;
+      const blink = blinkOn(tick, 6, 3);
       ctx.fillStyle = blink ? 'rgba(255, 56, 32, 0.55)' : 'rgba(255, 200, 56, 0.45)';
       ctx.fillRect(tx - halfW, floorSy - 3, VULCAN_HEAD_W, 3);
       ctx.fillStyle = blink ? '#ff3820' : '#ffd860';
@@ -1764,7 +1781,7 @@ export class PixelRenderer {
     ctx.fillRect(hl + VULCAN_HEAD_W - 6, headTop + 8, 2, 2);
     const heat =
       active && hState === 'aim'
-        ? tick % 4 < 2
+        ? blinkOn(tick, 4, 2)
           ? '#fff0a0'
           : '#ff7a14'
         : active && (hState === 'slam' || hState === 'stuck')
@@ -1774,7 +1791,7 @@ export class PixelRenderer {
     ctx.fillRect(hl + 1, headBot - 5, VULCAN_HEAD_W - 2, 4);
     // Phase 2 Enraged: pulsing white-hot molten cracks glowing across the hammer head!
     if (b.enraged && b.state !== 'dying') {
-      const crackCol = tick % 6 < 3 ? '#fff8b0' : '#ff7a14';
+      const crackCol = blinkOn(tick, 6, 3) ? '#fff8b0' : '#ff7a14';
       ctx.fillStyle = crackCol;
       ctx.fillRect(hl + 6, headTop + 6, 3, 9);
       ctx.fillRect(hl + 8, headTop + 10, 5, 2);
@@ -1802,7 +1819,7 @@ export class PixelRenderer {
     ctx.fillStyle = '#fff080';
     ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
 
-    const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+    const hitFlash = hitFlashOn(b.hurtTimer, tick);
     const eggFrame =
       b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : hState === 'slam' || hState === 'stuck' ? 1 : 0;
     this.atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, 'vulcan', flip, hitFlash);
@@ -1958,7 +1975,7 @@ export class PixelRenderer {
     } else if (phase === 'warning') {
       const activeStart = fj.period - fj.activeFrames;
       const k = 1 - (activeStart - fj.timer) / FLAME_JET_WARNING_FRAMES; // 0 -> 1
-      const flick = tick % 4 < 2;
+      const flick = blinkOn(tick, 4, 2);
       ctx.fillStyle = flick ? '#ff8c18' : '#e8400c';
       const h = 3 + Math.round(k * 6);
       ctx.fillRect(sx - 3, sy - 6 - h, 6, h);
@@ -2204,7 +2221,7 @@ export class PixelRenderer {
         const spacing = 48 + row * 10;
         const shift = Math.floor(camX * (0.14 + row * 0.03) + tick * (0.4 + row * 0.12));
         const off = ((shift % spacing) + spacing) % spacing;
-        const len = Math.floor(tick / 9 + row) % 2 === 0 ? 10 + row * 2 : 6 + row;
+        const len = Math.floor(tick / 9 + row) % 2 === 0 ? 10 + row * 2 : 6 + row; // non è un lampo: il riflesso si allunga
         for (let gx = -off; gx < SCREEN_WIDTH; gx += spacing) {
           ctx.fillRect(gx, ry, len, 1);
         }
@@ -2283,7 +2300,7 @@ export class PixelRenderer {
       const spacing = 44 + row * 12;
       const shift = Math.floor(camX * (0.06 + row * 0.025) + tick * (0.35 + row * 0.1));
       const off = ((shift % spacing) + spacing) % spacing;
-      const pulse = Math.floor(tick / 8 + row) % 2 === 0;
+      const pulse = Math.floor(tick / 8 + row) % 2 === 0; // non è un lampo: il riflesso si allunga
       const len = pulse ? 8 + row * 2 : 5 + row;
       for (let gx = -off; gx < SCREEN_WIDTH; gx += spacing) {
         ctx.fillRect(gx, ry, len, 1);
@@ -2347,7 +2364,7 @@ export class PixelRenderer {
     ctx.fillStyle = '#ff8c18';
     ctx.fillRect(sx - 12, topY + 6, 24, 2);
     // Splash where it lands
-    const pulse = Math.floor(tick / 4) % 2;
+    const pulse = blinkOn(tick, 8, 4) ? 0 : 1;
     for (let b = 0; b < 5; b++) {
       ctx.fillStyle = b % 2 === pulse ? '#ffd860' : '#ff7a14';
       ctx.fillRect(sx - 16 + b * 7, botY - 5 + ((b + pulse) % 3) * 2, 5, 4);
@@ -2440,7 +2457,7 @@ export class PixelRenderer {
             ctx.drawImage(grass.img, 16, 0, 16, 14, sx + 28, topY - 9, 16, 14);
           }
           // Animated frothy white crest bubbling over the waterfall lip!
-          const crestPulse = Math.floor(tick / 4) % 2;
+          const crestPulse = Math.floor(tick / 4) % 2; // non è un lampo: le bolle si spostano di 2 px
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(sx - 30, topY + 4, 60, 4);
           ctx.fillStyle = '#a8e8ff';
@@ -2744,7 +2761,7 @@ export class PixelRenderer {
       if (sx < -48 || sx > SCREEN_WIDTH + 48) continue;
       if (dp.cooldown > 0) {
         ctx.save();
-        ctx.fillStyle = tick % 2 === 0 ? 'rgba(255, 224, 64, 0.35)' : 'rgba(80, 240, 255, 0.30)';
+        ctx.fillStyle = strobeOn(tick, 1) ? 'rgba(255, 224, 64, 0.35)' : 'rgba(80, 240, 255, 0.30)';
         ctx.fillRect(sx - 26, sy - 14, 52, 14);
         ctx.restore();
       }
@@ -2830,7 +2847,7 @@ export class PixelRenderer {
     const ringFrame = Math.floor(tick / 8) % 4;
     for (const r of objects.rings) {
       if (r.collected) continue;
-      if (r.scattered && r.life < 60 && Math.floor(tick / 3) % 2 === 0) continue;
+      if (r.scattered && r.life < 60 && !accessibility.reduceFlashes && tick % 6 < 3) continue;
       const sx = Math.floor(r.x - camX);
       const sy = Math.floor(r.y - camY);
       if (sx < -16 || sx > SCREEN_WIDTH + 16 || sy < -16 || sy > SCREEN_HEIGHT + 16) continue;
@@ -2908,7 +2925,7 @@ export class PixelRenderer {
           lx = sx + Math.sin(ang) * 11;
           ly = sy - 56 + (1 - Math.cos(ang)) * 11;
         }
-        const lampFrame = Math.floor(tick / 4) % 2;
+        const lampFrame = blinkOn(tick, 8, 4) ? 0 : 1;
         this.atlas.draw(ctx, 'spr_star_post_lamp', lampFrame, lx, ly);
 
         // Spinning S3&K Star Ring Bonus Stage Portal (when activated with 25+ rings!)
@@ -3094,7 +3111,7 @@ export class PixelRenderer {
         ctx.fillStyle = '#3c404c';
         ctx.fillRect(dir > 0 ? nozzleX : nozzleX - 12, by + 8, 12, 8);
         const charging = b.state === 'active' && fState === 'charge';
-        const glow = fState === 'blast' && b.state === 'active' ? '#fff0a0' : charging && tick % 4 < 2 ? '#ffd860' : '#c02808';
+        const glow = fState === 'blast' && b.state === 'active' ? '#fff0a0' : charging && blinkOn(tick, 4, 2) ? '#ffd860' : '#c02808';
         ctx.fillStyle = glow;
         ctx.fillRect(dir > 0 ? nozzleX + 10 : nozzleX - 12, by + 9, 2, 6);
         if (charging) {
@@ -3115,7 +3132,7 @@ export class PixelRenderer {
         ctx.fillStyle = '#fff080';
         ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
 
-        const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+        const hitFlash = hitFlashOn(b.hurtTimer, tick);
         const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : fState === 'blast' ? 1 : 0;
         this.atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, 'inferno', flip, hitFlash);
       } else if (b.kind === 'eggmobile_laser') {
@@ -3127,8 +3144,8 @@ export class PixelRenderer {
           if (b.laserState === 'aim') {
             // Telegraph cyan vertical targeting sightline + charging energy orb!
             ctx.save();
-            ctx.strokeStyle = tick % 4 < 2 ? '#40f8ff' : '#ffffff';
-            ctx.lineWidth = tick % 4 < 2 ? 2 : 1;
+            ctx.strokeStyle = strobeOn(tick) ? '#40f8ff' : '#ffffff';
+            ctx.lineWidth = strobeOn(tick) ? 2 : 1;
             ctx.setLineDash([4, 4]);
             ctx.beginPath();
             ctx.moveTo(lx, by + 28);
@@ -3151,7 +3168,7 @@ export class PixelRenderer {
           } else if (b.laserState === 'beam') {
             // Blazing multi-layer 16-bit Plasma Laser Beam!
             const beamH = Math.max(8, floorSy - (by + 24));
-            const pulseW = tick % 2 === 0 ? 20 : 16;
+            const pulseW = strobeOn(tick, 1) ? 20 : 16;
             ctx.save();
             ctx.fillStyle = 'rgba(0, 196, 255, 0.72)';
             ctx.fillRect(lx - pulseW / 2, by + 24, pulseW, beamH);
@@ -3160,9 +3177,10 @@ export class PixelRenderer {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(lx - 4, by + 24, 8, beamH);
             // Floor impact flare!
-            ctx.fillStyle = tick % 2 === 0 ? '#ffffff' : '#60f0ff';
+            const flare = !accessibility.reduceFlashes && strobeOn(tick, 1);
+            ctx.fillStyle = flare ? '#ffffff' : '#60f0ff';
             ctx.beginPath();
-            ctx.arc(lx, floorSy - 2, tick % 2 === 0 ? 15 : 11, Math.PI, 0);
+            ctx.arc(lx, floorSy - 2, flare ? 15 : 11, Math.PI, 0);
             ctx.fill();
             ctx.restore();
           }
@@ -3178,7 +3196,7 @@ export class PixelRenderer {
             ctx.fillRect(wx, by - 13, 18, 20);
             ctx.fillStyle = '#ffd838';
             ctx.fillRect(wx + 1, by - 12, 16, 3);
-            ctx.fillStyle = tick % 6 < 3 ? '#ffffff' : '#40f8ff';
+            ctx.fillStyle = blinkOn(tick, 6, 3) ? '#ffffff' : '#40f8ff';
             ctx.fillRect(wx + 4, by - 5, 10, 4);
             ctx.fillRect(wx + 4, by + 1, 10, 3);
           }
@@ -3202,7 +3220,7 @@ export class PixelRenderer {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
 
-        const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+        const hitFlash = hitFlashOn(b.hurtTimer, tick);
         const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : b.laserState === 'beam' ? 1 : 0;
         this.atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, 'blizzard', flip, hitFlash);
       } else if (b.kind === 'eggmobile') {
@@ -3231,7 +3249,7 @@ export class PixelRenderer {
         ctx.fillStyle = '#fff080';
         ctx.fillRect(flip > 0 ? exhaustX : exhaustX - Math.floor(flameLen / 2), by + 7, Math.floor(flameLen / 2), 4);
 
-        const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+        const hitFlash = hitFlashOn(b.hurtTimer, tick);
         const eggFrame = b.state === 'dying' || b.hurtTimer > 0 || b.enraged ? 2 : b.diveTimer > 0 ? 1 : 0;
         if (hitFlash) {
           ctx.save();
@@ -3248,7 +3266,7 @@ export class PixelRenderer {
             // Phase 2 Giganorbi crimson-gold overdrive pulse ring!
             for (let k = 0; k < 8; k++) {
               const a = tick * 0.16 + (k * Math.PI) / 4;
-              ctx.fillStyle = (k + (tick >> 1)) % 2 === 0 ? '#ff3820' : '#ffe848';
+              ctx.fillStyle = (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ff3820' : '#ffe848';
               ctx.fillRect(Math.round(bx + Math.cos(a) * 34) - 1, Math.round(by + Math.sin(a) * 28) - 1, 3, 3);
             }
           }
@@ -3270,7 +3288,7 @@ export class PixelRenderer {
         if (b.state === 'dying') {
           this.atlas.draw(ctx, 'spr_giganorbi_defeated', Math.floor(tick / 5) % 4, bx, by);
         } else {
-          const hitFlash = b.hurtTimer > 0 && Math.floor(tick / 2) % 2 === 0;
+          const hitFlash = hitFlashOn(b.hurtTimer, tick);
           const bodyFrame = b.hurtTimer > 0 || b.enraged ? 2 : b.diveTimer > 0 ? 1 : 0;
           if (hitFlash) {
             ctx.save();
@@ -3353,6 +3371,25 @@ export class PixelRenderer {
     camY: number,
     tick: number
   ): void {
+    // «Riduci lampi»: l'eroe invulnerabile resta semitrasparente invece di lampeggiare.
+    if (accessibility.reduceFlashes && !player.dead && player.invulnTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick);
+      ctx.restore();
+    } else {
+      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick);
+    }
+  }
+
+  private renderPlayerSprite(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    anim: { sprite: SonicAnimName; frame: number },
+    camX: number,
+    camY: number,
+    tick: number
+  ): void {
     // Speed Shoes / Flame Dash / Super Sonic translucent afterimages (CRAM palette-swapped, zero sepia blur!)
     if (!player.dead && player.afterimages.length > 0) {
       ctx.save();
@@ -3369,7 +3406,7 @@ export class PixelRenderer {
       ctx.restore();
     }
 
-    if (!player.dead && player.invulnTimer > 0 && Math.floor(tick / 2) % 2 === 0) {
+    if (!player.dead && player.invulnTimer > 0 && !accessibility.reduceFlashes && Math.floor(tick / 2) % 2 === 0) {
       return;
     }
 
@@ -3420,7 +3457,7 @@ export class PixelRenderer {
     // Tails separate animated Twin Fox Tails / Official 16-bit Helicopter Rotor (`spr_tails_tail_fly`)!
     if (player.character === 'tails' && !player.dead && !player.hurt) {
       if (player.flying) {
-        const flyFrame = Math.floor(tick / (player.flyTired ? 4 : 2)) % 2;
+        const flyFrame = Math.floor(tick / (player.flyTired ? 4 : 2)) % 2; // non è un lampo: la coda gira
         this.atlas.draw(ctx, 'spr_tails_tail_fly', flyFrame, sx, drawY, player.facing);
       } else if (player.spindashing || player.rolling || player.jumping) {
         this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing);
@@ -3441,7 +3478,7 @@ export class PixelRenderer {
           const a = tick * 0.22 + (k * Math.PI * 2) / count;
           const ax = Math.round(sx + Math.cos(a) * auraR);
           const ay = Math.round(sy + Math.sin(a) * auraR);
-          ctx.fillStyle = (k + (tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
+          ctx.fillStyle = (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
           ctx.fillRect(ax - 1, ay - 1, player.superDashTimer > 0 ? 3 : 2, player.superDashTimer > 0 ? 3 : 2);
         }
       }
@@ -3481,7 +3518,7 @@ export class PixelRenderer {
 
     if (player.instaShieldTimer > 0) {
       ctx.save();
-      ctx.strokeStyle = player.instaShieldTimer % 2 === 0 ? '#ffffff' : '#90e8ff';
+      ctx.strokeStyle = blinkOn(player.instaShieldTimer + 1, 2, 1) ? '#90e8ff' : '#ffffff';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(sx, sy, 20 + (8 - player.instaShieldTimer), 0, Math.PI * 2);
@@ -3552,7 +3589,7 @@ export class PixelRenderer {
         const spd = 0.65 + (i % 3) * 0.3;
         const x = wrap(seedX - camX * 0.3 + Math.sin(tick * 0.05 + i * 1.7) * 8, SCREEN_WIDTH);
         const y = wrap(seedY - camY * 0.2 - tick * spd, SCREEN_HEIGHT);
-        ctx.fillStyle = (tick + i * 5) % 12 < 4 ? '#fff498' : i % 2 === 0 ? '#ff8818' : '#ff4010';
+        ctx.fillStyle = !blinkOn(tick + i * 5 + 8, 12, 8) ? '#fff498' : i % 2 === 0 ? '#ff8818' : '#ff4010';
         ctx.fillRect(x, y, i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1);
       }
     } else if (biome === 'neon') {
@@ -3597,7 +3634,7 @@ export class PixelRenderer {
         ctx.fillStyle = i % 3 === 0 ? '#a8c8ff' : '#ff6870';
         ctx.fillRect(x, y, 1, 1);
       }
-      if (tick % 300 >= 296) {
+      if (tick % 300 >= 296 && !accessibility.reduceFlashes) {
         ctx.fillStyle = 'rgba(160, 210, 255, 0.09)';
         ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
       }
@@ -3753,7 +3790,7 @@ export class PixelRenderer {
     this.atlas.draw(ctx, 'spr_gui_hud_lives', livesFrame, 16 + 24, SCREEN_HEIGHT - 16);
     this.drawGenesisDigits(ctx, lives.toString(), 62, SCREEN_HEIGHT - 12);
 
-    if (oneUpTimer > 0 && Math.floor(tick / 4) % 2 === 0) {
+    if (oneUpTimer > 0 && blinkOn(tick, 8, 4)) {
       this.atlas.drawSmallText(ctx, '1UP!', 77, SCREEN_HEIGHT - 18, '#68ff78', 'left');
     }
 
@@ -3765,7 +3802,7 @@ export class PixelRenderer {
     if (player.isSuper) {
       drawBadge(
         player.superFlying ? 'SUPER FLIGHT!' : 'SUPER SONIC',
-        Math.floor(tick / 6) % 2 === 0 ? '#ffe848' : '#ffffff'
+        blinkOn(tick, 12, 6) ? '#ffe848' : '#ffffff'
       );
       if (player.superFlying) {
         drawBadge('SALTA:DASH GIU+S:GIU', '#fff0a0');
@@ -3805,7 +3842,7 @@ export class PixelRenderer {
       const bx = Math.floor(SCREEN_WIDTH / 2 - barW / 2);
       ctx.fillStyle = 'rgba(6, 12, 32, 0.84)';
       ctx.fillRect(bx - 4, 6, barW + 8, 22);
-      ctx.strokeStyle = b.enraged && Math.floor(tick / 6) % 2 === 0 ? '#ff3848' : '#ffd820';
+      ctx.strokeStyle = b.enraged && blinkOn(tick, 12, 6) ? '#ff3848' : '#ffd820';
       ctx.lineWidth = 1;
       ctx.strokeRect(bx - 4, 6, barW + 8, 22);
 

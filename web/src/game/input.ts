@@ -1,4 +1,5 @@
 import { InputState } from '../engine/player';
+import { BINDABLE_ACTIONS, BindableAction, DEFAULT_BINDINGS, KeyBindings, cloneBindings } from './accessibility';
 
 export interface FullInputState extends InputState {
   leftPressed: boolean;
@@ -32,6 +33,13 @@ export class InputManager {
     pause: false,
   };
   gamepadConnected = false;
+  /** Tasti per azione (rimappabili dalle Opzioni). Invio ed Esc restano fissi per i menu. */
+  private bindings: KeyBindings = cloneBindings(DEFAULT_BINDINGS);
+  private boundCodes = new Set<string>();
+  /** Se impostato, il prossimo tasto premuto va qui (schermata TASTI) e non al gioco. */
+  private captureNext?: (code: string) => void;
+  /** Tasti appena catturati: finché restano premuti (ripetizione automatica) non vanno al gioco. */
+  private heldSinceCapture = new Set<string>();
 
   onToggleDebug?: () => void;
   onToggleEditor?: () => void;
@@ -42,13 +50,31 @@ export class InputManager {
   onAnyKey?: () => void;
 
   constructor() {
+    this.setBindings(this.bindings);
     window.addEventListener('keydown', (e) => {
       // Typing in an Editor Inspector field must not pause, mute, respawn or move the game.
       const tgt = e.target as HTMLElement | null;
       if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable)) {
         return;
       }
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'Tab'].includes(e.code)) {
+      if (this.captureNext) {
+        e.preventDefault();
+        // Tenere premuto il tasto che ha aperto l'attesa non conta come scelta.
+        if (e.repeat) return;
+        const cb = this.captureNext;
+        this.captureNext = undefined;
+        this.keys.clear();
+        this.heldSinceCapture.add(e.code);
+        cb(e.code);
+        return;
+      }
+      if (this.heldSinceCapture.has(e.code)) {
+        // Il tasto appena scelto è ancora giù: le ripetizioni non devono riaprire l'attesa o uscire.
+        e.preventDefault();
+        return;
+      }
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'Tab'].includes(e.code) || (plain && this.boundCodes.has(e.code))) {
         e.preventDefault();
       }
       if (e.code === 'F1') {
@@ -80,14 +106,43 @@ export class InputManager {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      this.heldSinceCapture.delete(e.code);
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.heldSinceCapture.clear();
       this.clearTouchState();
     });
 
     this.bindTouchControls();
+  }
+
+  /** Tasti attuali per azione (copia). */
+  getBindings(): KeyBindings {
+    return cloneBindings(this.bindings);
+  }
+
+  setBindings(b: KeyBindings): void {
+    this.bindings = cloneBindings(b);
+    this.boundCodes = new Set(BINDABLE_ACTIONS.flatMap((a) => this.bindings[a]));
+  }
+
+  /** Il prossimo tasto premuto (non ripetuto) chiama `cb` invece di muovere il gioco. */
+  captureNextKey(cb: (code: string) => void): void {
+    this.captureNext = cb;
+  }
+
+  cancelCapture(): void {
+    this.captureNext = undefined;
+  }
+
+  get capturing(): boolean {
+    return this.captureNext !== undefined;
+  }
+
+  private held(action: BindableAction): boolean {
+    return this.bindings[action].some((code) => this.keys.has(code));
   }
 
   private clearTouchState(): void {
@@ -222,19 +277,13 @@ export class InputManager {
   }
 
   poll(): FullInputState {
-    let left = this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.touchState.left;
-    let right = this.keys.has('ArrowRight') || this.keys.has('KeyD') || this.touchState.right;
-    let up = this.keys.has('ArrowUp') || this.keys.has('KeyW') || this.touchState.up;
-    let down = this.keys.has('ArrowDown') || this.keys.has('KeyS') || this.touchState.down;
-    let jumpHeld =
-      this.keys.has('Space') ||
-      this.keys.has('KeyZ') ||
-      this.keys.has('KeyX') ||
-      this.keys.has('KeyK') ||
-      this.keys.has('KeyJ') ||
-      this.touchState.jump;
-    let startHeld = this.keys.has('Enter') || jumpHeld;
-    let pauseHeld = this.keys.has('Escape') || this.keys.has('KeyP') || this.touchState.pause;
+    let left = this.held('left') || this.touchState.left;
+    let right = this.held('right') || this.touchState.right;
+    let up = this.held('up') || this.touchState.up;
+    let down = this.held('down') || this.touchState.down;
+    let jumpHeld = this.held('jump') || this.touchState.jump;
+    let startHeld = this.keys.has('Enter') || this.keys.has('NumpadEnter') || jumpHeld;
+    let pauseHeld = this.keys.has('Escape') || this.held('pause') || this.touchState.pause;
     const tabHeld = this.keys.has('Tab') || this.keys.has('KeyT');
     let levelSelectHeld = this.keys.has('KeyL');
 

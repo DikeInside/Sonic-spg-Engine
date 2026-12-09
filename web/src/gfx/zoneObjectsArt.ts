@@ -1,3 +1,4 @@
+import { blinkOn } from '../game/accessibility';
 import { SCREEN_HEIGHT } from '../engine/constants';
 import type { FlameJetObj, ProjectileObj, ZoneSceneryKind } from '../game/objects';
 
@@ -97,7 +98,7 @@ export function drawNeonPlatform(
   tick: number,
   hue: 'pink' | 'cyan'
 ): void {
-  const lit = state === 'on' || (state === 'warning' && tick % 6 < 3);
+  const lit = state === 'on' || (state === 'warning' && blinkOn(tick, 6, 3));
   const tube = hue === 'pink' ? '#ff4ad8' : '#3cf0ff';
   const core = hue === 'pink' ? '#ffd0f4' : '#d8ffff';
   const glow = hue === 'pink' ? 'rgba(255, 74, 216, 0.28)' : 'rgba(60, 240, 255, 0.28)';
@@ -154,12 +155,12 @@ export function drawLaserGate(
   px(ctx, '#2a2e3a', sx - 6, sy - fj.height - 4, 12, 4);
   px(ctx, phase === 'idle' ? '#802020' : '#ff3030', sx - 2, sy - fj.height, 4, 1);
   if (phase === 'warning') {
-    if (tick % 4 < 2) {
+    if (blinkOn(tick, 4, 2)) {
       for (let y = sy - 8; y > sy - fj.height; y -= 6) px(ctx, 'rgba(255, 60, 60, 0.75)', sx - 1, y - 3, 2, 3);
     }
   } else if (phase === 'active') {
     const top = sy - colH;
-    const w = tick % 2 === 0 ? 8 : 6;
+    const w = blinkOn(tick, 2, 1) ? 8 : 6;
     px(ctx, 'rgba(255, 40, 40, 0.45)', sx - w, top, w * 2, colH - 6);
     px(ctx, '#ff4040', sx - 3, top, 6, colH - 6);
     px(ctx, '#ffffff', sx - 1, top, 2, colH - 6);
@@ -219,7 +220,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
       break;
     }
     case 'scarab': {
-      const leg = Math.floor(tick / 3) % 2;
+      const leg = Math.floor(tick / 3) % 2; // non è un lampo: le zampe si muovono
       px(ctx, '#3a2a10', sx - 6, sy - 3 + leg, 12, 1);
       px(ctx, '#3a2a10', sx - 6, sy + 2 - leg, 12, 1);
       px(ctx, '#1aa098', sx - 4, sy - 4, 8, 8);
@@ -229,7 +230,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
       break;
     }
     case 'neon': {
-      const pink = Math.floor(tick / 4) % 2 === 0;
+      const pink = blinkOn(tick, 8, 4);
       ctx.save();
       ctx.fillStyle = pink ? 'rgba(255, 74, 216, 0.35)' : 'rgba(60, 240, 255, 0.35)';
       ctx.beginPath();
@@ -247,7 +248,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
       break;
     }
     case 'spark': {
-      const on = tick % 4 < 2;
+      const on = blinkOn(tick, 4, 2);
       px(ctx, on ? '#ffffff' : '#ffe860', sx - 1, sy - 5, 2, 10);
       px(ctx, on ? '#ffe860' : '#ffffff', sx - 5, sy - 1, 10, 2);
       px(ctx, '#60c0ff', sx - 3, sy - 3, 2, 2);
@@ -264,7 +265,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
         const a = (k * Math.PI) / 2 + Math.PI / 4;
         px(ctx, '#9aa0b4', sx + Math.cos(a) * (r + 1) - 1, sy + Math.sin(a) * (r + 1) - 1, 2, 2);
       }
-      px(ctx, tick % 10 < 5 ? '#ff3030' : '#601010', sx - 1, sy - 1, 3, 3);
+      px(ctx, blinkOn(tick, 10, 5) ? '#ff3030' : '#601010', sx - 1, sy - 1, 3, 3);
       break;
     }
     case 'missile': {
@@ -272,7 +273,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(a);
-      px(ctx, tick % 4 < 2 ? '#ffd860' : '#ff7a14', -13, -2, 5, 4);
+      px(ctx, blinkOn(tick, 4, 2) ? '#ffd860' : '#ff7a14', -13, -2, 5, 4);
       px(ctx, '#9aa0b4', -8, -3, 12, 6);
       px(ctx, '#c8ccd8', -8, -3, 12, 2);
       px(ctx, '#e83020', 4, -2, 4, 4);
@@ -283,7 +284,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
     }
     case 'glyph': {
       // Sfera runica delle rovine: anello turchese che pulsa con una runa al centro.
-      const pulse = tick % 12 < 6;
+      const pulse = blinkOn(tick, 12, 6);
       px(ctx, '#0b3a44', sx - 5, sy - 3, 10, 6);
       px(ctx, '#0b3a44', sx - 3, sy - 5, 6, 10);
       px(ctx, pulse ? '#7ff6ff' : '#2fd0e0', sx - 4, sy - 2, 8, 4);
@@ -301,12 +302,12 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
       // Scia dietro il lampo, nel verso opposto a quello di marcia.
       px(ctx, 'rgba(255, 79, 216, 0.35)', dir > 0 ? x0 - 6 : x0, sy - 3, len + 6, 6);
       px(ctx, '#ff4fd8', x0, sy - 2, len, 4);
-      px(ctx, tick % 4 < 2 ? '#ffffff' : '#ffd6f4', x0 + 1, sy - 1, len - 2, 2);
+      px(ctx, blinkOn(tick + 2, 4, 2) ? '#ffd6f4' : '#ffffff', x0 + 1, sy - 1, len - 2, 2);
       break;
     }
     case 'shard': {
       // Scheggia di ghiaccio che gira.
-      const f = Math.floor(tick / 3) % 2;
+      const f = Math.floor(tick / 3) % 2; // non è un lampo: la scheggia gira
       if (f === 0) {
         px(ctx, '#0b2a4a', sx - 3, sy - 1, 6, 3);
         px(ctx, '#c8ecff', sx - 2, sy - 1, 4, 2);
@@ -390,7 +391,7 @@ export function drawBiomeBumper(
   }
   if (biome === 'neon') {
     // Cyber Arcade Neon Bumper (pulsing magenta/cyan ring + bright gold core)
-    const swap = (tick >> 3) % 2 === 0;
+    const swap = blinkOn(tick, 16, 8);
     drawOct(r + 1, '#060410');
     drawOct(r, hit ? '#ffffff' : swap ? '#ff24a4' : '#24f4ff');
     drawOct(r - 3, '#140c30');
@@ -403,7 +404,7 @@ export function drawBiomeBumper(
   drawOct(r, '#44546c');
   drawOct(r - 2, '#98aec8');
   drawOct(r - 4, '#121828');
-  drawOct(r - 5, hit ? '#ffffff' : tick % 12 < 6 ? '#ff3038' : '#38ecff');
+  drawOct(r - 5, hit ? '#ffffff' : blinkOn(tick, 12, 6) ? '#ff3038' : '#38ecff');
   px(ctx, '#ffffff', sx - 2, sy - 2, 4, 4);
   return true;
 }
@@ -594,7 +595,7 @@ export function drawZoneScenery(ctx: Ctx, kind: ZoneSceneryKind, sx: number, sy:
       if (on) {
         px(ctx, '#ffd0f0', sx - 20, sy - 86, 40, 1);
         // Animated corner chase bulbs
-        const bulb = (tick >> 3) % 2 === 0;
+        const bulb = blinkOn(tick, 16, 8);
         px(ctx, bulb ? '#ffe030' : '#ffffff', sx - 20, sy - 85, 3, 3);
         px(ctx, bulb ? '#ffffff' : '#ffe030', sx + 17, sy - 85, 3, 3);
         px(ctx, bulb ? '#ffffff' : '#ffe030', sx - 20, sy - 58, 3, 3);

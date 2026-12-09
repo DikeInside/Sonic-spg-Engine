@@ -22,7 +22,7 @@ import {
   switchSoundCheckTab,
   wrapTwoLines,
 } from '../src/game/soundCheck';
-import { OPTIONS_ROWS, OPTIONS_VOLUME_BAR, optionsRowAt, optionsVolumeTap } from '../src/gfx/renderer';
+import { OPTIONS_ROWS, OPTIONS_ROW_STEP, OPTIONS_VOLUME_BAR, optionsRowAt, optionsVolumeTap } from '../src/gfx/renderer';
 
 const FONT_SAFE = /^[A-Z0-9 *.:!+-]+$/;
 const audio = new SoundManager();
@@ -319,7 +319,7 @@ describe('Opzioni', () => {
 
   it('un tocco su una riga sceglie quella riga', () => {
     OPTIONS_ROWS.forEach((_, i) => {
-      const y = 54 + i * 16;
+      const y = 54 + i * OPTIONS_ROW_STEP;
       expect(optionsRowAt(y - 3), String(i)).toBe(i);
     });
     expect(optionsRowAt(20)).toBe(-1);
