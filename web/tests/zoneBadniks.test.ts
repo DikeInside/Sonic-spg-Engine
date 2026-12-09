@@ -10,6 +10,7 @@ import { PLUGIN_PROJECTILE_SKINS, clearCustomPlugins, getBadnikPlugin, pluginCon
 import type { BadnikInstance, BadnikPlugin, BadnikPluginContext, PluginProjectile } from '../src/game/plugins';
 import {
   ICICLE_HALF,
+  ISLAND_ART_DEPTH,
   ICICLE_WARN,
   LURKER_WARN,
   SENTRY_CHARGE,
@@ -304,8 +305,8 @@ describe('Stalattibot (Ice)', () => {
   it('messo subito sotto un\'isola attraversabile si aggancia al suo fondo e cade quando gli passi sotto', () => {
     const h = harness(800, FLOOR_Y - 20);
     island(h.level, 15, 46, 54);
-    // Il fondo dell'isola è 8 px sotto la cima della sua riga
-    const bottom = 15 * TILE_SIZE + 8;
+    // Il fondo disegnato dell'isola è 27 px sotto la cima della sua riga (la collisione solo 8)
+    const bottom = 15 * TILE_SIZE + ISLAND_ART_DEPTH;
     const e = make(icicleDropPlugin, 800, 16 * TILE_SIZE + 8);
     const d = e.data as unknown as IcicleDropData;
     run(icicleDropPlugin, e, h, 1);
@@ -367,7 +368,7 @@ describe('Ragnobot (Jungle)', () => {
     const d = e.data as unknown as ThreadSpiderData;
     let minY = Infinity;
     run(threadSpiderPlugin, e, h, 600, () => (minY = Math.min(minY, e.y)));
-    expect(d.anchorY).toBe(15 * TILE_SIZE + 8);
+    expect(d.anchorY).toBe(15 * TILE_SIZE + ISLAND_ART_DEPTH);
     expect(minY).toBe(300);
   });
 
@@ -376,7 +377,7 @@ describe('Ragnobot (Jungle)', () => {
     const t = h.level.terrain;
     island(h.level, 15, 46, 54);
     ceiling(h.level, 10, 46, 54);
-    expect(hangPointAbove(t, 800, 300)).toBe(15 * TILE_SIZE + 8);
+    expect(hangPointAbove(t, 800, 300)).toBe(15 * TILE_SIZE + ISLAND_ART_DEPTH);
     const g = harness();
     ceiling(g.level, 15, 46, 54);
     island(g.level, 10, 46, 54);

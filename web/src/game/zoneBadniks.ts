@@ -1,5 +1,6 @@
 import { SensorDir, TILE_SIZE } from '../engine/constants';
 import type { TerrainMap } from '../engine/terrain';
+import { TILE } from '../engine/tiles';
 import {
   drawDuneLurker,
   drawGlyphSentry,
@@ -68,16 +69,23 @@ export function ceilingAbove(t: TerrainMap, x: number, y: number, reach = 160): 
   return null;
 }
 
-/** y del fondo di un'isola attraversabile dal basso sopra (x, y) entro `reach` px, o null. */
+/**
+ * Quanto scende il disegno di un'isola (TILE.PLATFORM_GRASS) sotto la cima della sua riga: la collisione è
+ * spessa 8 px, ma il renderer disegna 24 px di blocco più 3 px di bordo scuro. Chi si appende all'isola
+ * parte da qui, altrimenti sembrerebbe infilato dentro.
+ */
+export const ISLAND_ART_DEPTH = 27;
+
+/** y del fondo (disegnato) di un'isola attraversabile dal basso sopra (x, y) entro `reach` px, o null. */
 export function islandUndersideAbove(t: TerrainMap, x: number, y: number, reach = 160): number | null {
   const tx = Math.floor(x / TILE_SIZE);
   if (tx < 0 || tx >= t.width) return null;
   const lx = ((Math.floor(x) % TILE_SIZE) + TILE_SIZE) % TILE_SIZE;
   const lowest = Math.min(t.height - 1, Math.floor((y + 16) / TILE_SIZE));
-  for (let ty = lowest; ty >= 0 && (ty + 1) * TILE_SIZE >= y - reach; ty--) {
+  for (let ty = lowest; ty >= 0 && ty * TILE_SIZE + ISLAND_ART_DEPTH >= y - reach; ty--) {
     const def = t.getTileDefAt(tx, ty, 0);
     if (def.kind !== 'top_only' || def.heightFromTop[lx] === 0) continue;
-    const bottom = ty * TILE_SIZE + def.heightFromTop[lx];
+    const bottom = ty * TILE_SIZE + (def.id === TILE.PLATFORM_GRASS ? ISLAND_ART_DEPTH : def.heightFromTop[lx]);
     if (bottom <= y + 16 && bottom >= y - reach) return bottom;
   }
   return null;

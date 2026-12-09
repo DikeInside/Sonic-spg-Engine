@@ -142,7 +142,9 @@ gli otto nemici e i quattro gimmick di zona.
 | `grav-mine` | Gravimina | fortress | aria | 11 | `accel` 100 (50–200, 10) · `leash` 128 (48–256, 16) · `cycle` 150 (90–300, 10) |
 
 Stalattibot e Ragnobot si appendono a un soffitto solido o al fondo di un'isola attraversabile dal basso,
-il più vicino dei due (`hangPointAbove` in zoneBadniks.ts). Lo Stalattibot si aggancia solo se è subito sopra
+il più vicino dei due (`hangPointAbove` in zoneBadniks.ts). Il fondo di un'isola è quello disegnato, 27 px sotto la
+cima della sua riga (`ISLAND_ART_DEPTH`), non quello della collisione (8 px): così il nemico non sembra infilato
+nel blocco. Lo Stalattibot si aggancia solo se è subito sopra
 (entro 16 px dal centro); altrimenti resta dove lo si mette. Il Ragnobot parte da dove lo si mette (almeno 10 px
 sotto il punto d'aggancio), che è il punto più alto della sua discesa: il filo sale fino al soffitto o all'isola
 entro 160 px, altrimenti è un moncone corto.
