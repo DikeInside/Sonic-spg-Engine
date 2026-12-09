@@ -1,0 +1,526 @@
+/**
+ * Tipi degli oggetti di un livello (anelli, molle, nemici, boss, gimmick…), con le loro costanti
+ * e le funzioni pure che li descrivono. La logica che li fa vivere è in objects.ts, che riesporta
+ * tutto questo modulo: chi importa da "./objects" continua a funzionare.
+ */
+import type { BadnikInstance, GimmickInstance } from './plugins';
+import type { ZoneBossKind } from './zoneBosses';
+
+export interface RingObj {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  collected: boolean;
+  scattered: boolean;
+  life: number;
+  pickupDelay: number;
+}
+
+export interface SpringObj {
+  x: number;
+  y: number;
+  dir: 'up' | 'right' | 'up_right';
+  color: 'red' | 'yellow';
+  animTimer: number;
+}
+
+export interface DashPadObj {
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  cooldown: number;
+}
+
+export interface SpikeObj {
+  x: number;
+  y: number;
+}
+
+export type MonitorKind = 'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility';
+
+export interface MonitorObj {
+  x: number;
+  y: number;
+  kind: MonitorKind;
+  broken: boolean;
+}
+
+export interface CheckpointObj {
+  x: number;
+  y: number;
+  activated: boolean;
+  spinTimer?: number;
+  bonusPortalTimer?: number;
+  bonusUsed?: boolean;
+}
+
+export interface BumperObj {
+  x: number;
+  y: number;
+  hitTimer: number;
+  hitsLeft: number;
+}
+
+export interface PushBlockObj {
+  x: number;
+  y: number; // bottom-center floor Y
+  vx: number;
+  vy: number;
+  pushSfxTick?: number;
+}
+
+export interface RockObj {
+  x: number;
+  y: number;
+}
+
+export interface BreakableWallObj {
+  x: number;
+  y: number; // bottom-center Y
+  broken: boolean;
+}
+
+export interface BridgeObj {
+  x: number; // left edge X
+  y: number; // rest top surface Y
+  logCount: number;
+  logOffsets: number[];
+}
+
+export interface MovingPlatformObj {
+  x: number;
+  y: number;
+  baseX: number;
+  baseY: number;
+  ampX: number;
+  ampY: number;
+  speed: number;
+  phase: number;
+}
+
+export interface CollapsingLedgeObj {
+  x: number; // center X
+  y: number; // top surface Y
+  width: number; // default 64
+  state: 'intact' | 'shaking' | 'collapsed';
+  timer: number;
+  respawnTimer: number;
+}
+
+export interface SwingingPlatformObj {
+  pivotX: number;
+  pivotY: number;
+  chainLinks: number; // e.g. 4..6 links * 16px
+  maxAngle: number;   // radians, e.g. 1.05
+  speed: number;
+  phase: number;
+  x: number;
+  y: number;
+}
+
+export interface SpeedTubeObj {
+  x: number; // center X
+  y: number; // center Y
+  w: number;
+  h: number;
+  exitDir: 1 | -1;
+  boostSpeed: number;
+}
+
+export interface GiantRingObj {
+  x: number;
+  y: number;
+  collected: boolean;
+  flashTimer: number;
+}
+
+export interface AirBubblerObj {
+  x: number;
+  y: number; // floor Y
+  timer: number;
+}
+
+export interface WaterBubbleObj {
+  x: number;
+  y: number;
+  baseX: number;
+  vy: number;
+  phase: number;
+  big: boolean;
+  life: number;
+}
+
+export interface EnemyObj {
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  vx: number;
+  vy?: number;
+  patrolRange: number;
+  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
+  alive: boolean;
+  phase: number;
+  facing?: 1 | -1;
+  cloakAlpha?: number;
+  aiState?: 'roam' | 'hover' | 'fire';
+  aiTimer?: number;
+  fireCooldown?: number;
+  smokeTimer?: number;
+}
+
+/**
+ * Badnik di un plugin (`registerBadnikPlugin`). Nel livello si salvano tipo, posizione e
+ * parametri; l'istanza viva nasce da `create` la prima volta che serve, così un livello caricato
+ * prima che il plugin sia registrato si aggancia da solo appena il plugin arriva.
+ */
+export interface PluginBadnikObj {
+  kind: string;
+  startX: number;
+  startY: number;
+  config: Record<string, number>;
+  inst: BadnikInstance | null;
+}
+
+/** Gimmick di un plugin (`registerGimmickPlugin`): stesso schema dei badnik plugin. */
+export interface PluginGimmickObj {
+  kind: string;
+  startX: number;
+  startY: number;
+  config: Record<string, number>;
+  inst: GimmickInstance | null;
+}
+
+export interface ProjectileObj {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity?: number;
+  life: number;
+  fireball?: boolean;
+  bounceFloor?: boolean;
+  crabOrb?: boolean;
+  coconut?: boolean;
+  plasmaBolt?: boolean;
+  /** Volcano Foundry: falling magma rock that splits into two bouncing fireballs on impact. */
+  magmaBomb?: boolean;
+  /** Volcano Foundry Act 2: rock shaken loose from the ceiling; shatters on the floor. */
+  debris?: boolean;
+  /** Zone 4–8 boss shots: look of the projectile. */
+  skin?: ProjectileSkin;
+  /** Rolls along the floor (giant snowballs) instead of falling through it. */
+  rollFloor?: boolean;
+  /** Breaks on the floor: 'shatter' = debris only, 'seed' = 3 thorns, 'mine' = blast + 2 fireballs. */
+  burst?: 'shatter' | 'seed' | 'mine';
+  /** Steers towards the hero (scarabs, missiles): acceleration in px/f². */
+  homing?: number;
+  /** Hit radius (default 6). */
+  radius?: number;
+  /** Plugin shots: pop in a small puff when they land on the floor. */
+  popOnFloor?: boolean;
+}
+
+export type ProjectileSkin =
+  | 'icicle'
+  | 'snowball'
+  | 'seed'
+  | 'thorn'
+  | 'sand'
+  | 'scarab'
+  | 'neon'
+  | 'spark'
+  | 'mine'
+  | 'missile'
+  /** Plugin: sfera runica delle rovine. */
+  | 'glyph'
+  /** Plugin: lampo laser orizzontale. */
+  | 'laser'
+  /** Plugin: scheggia di ghiaccio. */
+  | 'shard';
+
+/**
+ * Volcano Foundry Act 2 "LA LAVA SALE!": once the hero passes `triggerX` the ground rumbles,
+ * then the act's lava surface climbs towards `topY`; past `stopX` (the shaft exit) it sinks back.
+ */
+export interface LavaRiseObj {
+  triggerX: number;
+  stopX: number;
+  /** Resting lava surface (the act's normal lava level). */
+  baseY: number;
+  /** Highest surface the lava reaches. */
+  topY: number;
+  /** Rising speed in px per frame. */
+  speed: number;
+  /** Warning rumble before the lava starts moving. */
+  rumbleFrames: number;
+  state: 'idle' | 'rumble' | 'rising' | 'sinking' | 'done';
+  timer: number;
+}
+
+/** Sinking speed once the hero has escaped the shaft (px per frame). */
+export const LAVA_SINK_SPEED = 2;
+
+/** Volcano Foundry conveyor belt: one-way solid top that carries whoever stands on it. */
+export interface ConveyorObj {
+  x: number; // center X
+  y: number; // top surface Y
+  width: number;
+  speed: number; // px per frame, negative = leftwards
+  scroll: number; // animation offset
+}
+
+/** Volcano Foundry floor vent that periodically erupts a column of fire. */
+export interface FlameJetObj {
+  x: number; // center X
+  y: number; // floor Y (vent sits on the floor)
+  period: number; // frames per full cycle
+  activeFrames: number; // frames the fire column is lethal
+  height: number; // fire column height in px
+  timer: number;
+  /** Fortress Zone laser gate: same rhythm, but the Flame Shield does not protect from it. */
+  laser?: boolean;
+}
+
+/** Glacier Zone: slippery ice sheet laid on a flat floor (low traction, long skids). */
+export interface IceSheetObj {
+  x: number; // center X
+  y: number; // floor surface Y
+  width: number;
+}
+
+/** Jungle Zone: swinging liana; grab its handle in mid-air, jump off with the swing momentum. */
+export interface VineObj {
+  pivotX: number;
+  pivotY: number;
+  length: number; // px from pivot to handle
+  maxAngle: number; // radians
+  speed: number;
+  phase: number;
+  x: number; // handle X
+  y: number; // handle Y
+}
+
+/** The hero hangs this far below the vine handle (hands on the handle). */
+export const VINE_HANG_OFFSET = 16;
+
+/** Desert Zone: quicksand pool. Standing in it slows the hero and swallows him: jump out in time! */
+export interface QuicksandObj {
+  x: number; // center X
+  y: number; // sand surface Y
+  width: number;
+  /** Runtime: how deep the hero has sunk (px). */
+  sink: number;
+}
+
+/** Depth at which the quicksand swallows the hero. */
+export const QUICKSAND_DEATH_DEPTH = 40;
+
+/** A hero who keeps walking floats this deep: shallow enough to step back onto the bank. */
+export const QUICKSAND_WALK_DEPTH = 6;
+
+/** Quicksand pools sit on a pit this deep (deeper than the death depth plus the floor sensors). */
+export const QUICKSAND_PIT_DEPTH = 64;
+
+/** Neon Zone: neon sign platform that switches on and off on a rhythm (solid only while lit). */
+export interface NeonPlatformObj {
+  x: number; // center X
+  y: number; // top surface Y
+  width: number;
+  period: number; // frames per full cycle
+  onFrames: number; // frames lit (solid)
+  timer: number;
+}
+
+export const NEON_WARNING_FRAMES = 30;
+
+/** Neon platform cycle phase (shared by gameplay, renderer and editor preview). */
+export function neonPlatformState(np: NeonPlatformObj): 'on' | 'warning' | 'off' {
+  if (np.timer >= np.onFrames) return 'off';
+  return np.timer >= np.onFrames - NEON_WARNING_FRAMES ? 'warning' : 'on';
+}
+
+/** Fortress Zone: anti-gravity field, a full-height column where gravity is scaled (floaty jumps). */
+export interface GravityZoneObj {
+  x: number; // center X
+  width: number;
+  scale: number; // gravity multiplier (0.3 .. 1)
+}
+
+export const FLAME_JET_WARNING_FRAMES = 36;
+
+/** Current phase of a flame jet cycle (shared by gameplay, renderer and editor preview). */
+export function flameJetPhase(fj: FlameJetObj): 'idle' | 'warning' | 'active' {
+  const activeStart = fj.period - fj.activeFrames;
+  if (fj.timer >= activeStart) return 'active';
+  if (fj.timer >= activeStart - FLAME_JET_WARNING_FRAMES) return 'warning';
+  return 'idle';
+}
+
+/** Current lethal height of the fire column (grows over the first frames of the eruption). */
+export function flameJetHeight(fj: FlameJetObj): number {
+  if (flameJetPhase(fj) !== 'active') return 0;
+  const t = fj.timer - (fj.period - fj.activeFrames) + 1;
+  return Math.round(fj.height * Math.min(1, t / 6));
+}
+
+/** Boss "EGGMOBILE INFERNO" flamethrower geometry (relative to the hull). */
+export const INFERNO_FLAME_REACH = 108;
+export const INFERNO_FLAME_OFFSET_Y = 12;
+
+/** Boss "EGGMOBILE VULCAN" forge hammer geometry (relative to the hull centre). */
+export const VULCAN_HEAD_W = 44;
+export const VULCAN_HEAD_TOP = 34;
+export const VULCAN_HEAD_BOTTOM = 60;
+/** Hull hit box half-size (wide and flat, so standing next to the wedged hammer is safe). */
+export const VULCAN_HULL_HALF_W = 30;
+export const VULCAN_HULL_HALF_H = 20;
+export const VULCAN_AIM_FRAMES = 46;
+export const VULCAN_AIM_FRAMES_ENRAGED = 30;
+
+export interface BossObj {
+  name: string;
+  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer' | ZoneBossKind;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  arenaMinX: number;
+  arenaMaxX: number;
+  triggerX: number;
+  hp: number;
+  maxHp: number;
+  spikeCount: number;
+  spikeOrbitAngle: number;
+  chainLinks?: number;
+  ballAngle?: number;
+  ballX?: number;
+  ballY?: number;
+  laserState?: 'sweep' | 'aim' | 'beam';
+  laserTimer?: number;
+  laserX?: number;
+  flameState?: 'patrol' | 'charge' | 'blast';
+  flameTimer?: number;
+  bombCount?: number;
+  /** EGGMOBILE VULCAN: patrol → aim (telegraph) → slam → stuck in the floor → rise. */
+  hammerState?: 'patrol' | 'aim' | 'slam' | 'stuck' | 'rise';
+  hammerTimer?: number;
+  /** X where the hammer is going to land (shown on the floor while aiming). */
+  hammerX?: number;
+  /** Zone 4–8 bosses: attack state machine (see zoneBosses.ts). */
+  zState?: string;
+  zTimer?: number;
+  zCount?: number;
+  /** Zone 4–8 bosses: telegraphed target X (and a mirrored second one in phase 2). */
+  aimX?: number;
+  aimX2?: number;
+  /** Zone 4–8 bosses: free-flight velocity (pinball bounce, eruption). */
+  vx?: number;
+  vy?: number;
+  facing?: 1 | -1;
+  enraged?: boolean;
+  phase: number;
+  state: 'sleeping' | 'intro' | 'active' | 'dying' | 'defeated';
+  hurtTimer: number;
+  attackTimer: number;
+  diveTimer: number;
+  defeatTimer: number;
+  dropSignpostOnDefeat: boolean;
+}
+
+export interface CapsuleObj {
+  x: number;
+  y: number; // ground floor Y
+  opened: boolean;
+  openTimer: number;
+}
+
+export interface CritterObj {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  sprite: 'spr_animal_flicky' | 'spr_animal_pocky' | 'spr_animal_ricky';
+  life: number;
+}
+
+export interface SignpostObj {
+  x: number;
+  y: number;
+  groundY?: number;
+  vy?: number;
+  falling?: boolean;
+  hidden?: boolean;
+  triggered: boolean;
+  spinTimer: number;
+}
+
+export interface SceneryProp {
+  x: number;
+  y: number;
+  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack' | ZoneSceneryKind;
+}
+
+/** Zone 4–8 background props (drawn behind the terrain edge like the others). */
+export type ZoneSceneryKind = 'ice_crystal' | 'pine_snow' | 'jungle_fern' | 'jungle_totem' | 'cactus' | 'obelisk' | 'neon_sign' | 'neon_lamp' | 'fortress_pylon' | 'fortress_antenna';
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity?: number;
+  life: number;
+  maxLife?: number;
+  color: string;
+  size: number;
+  kind?: 'dot' | 'score' | 'sprite' | 'card' | 'debris';
+  sprite?: string;
+  startFrame?: number;
+  fixedFrame?: number;
+  frameDelay?: number;
+  facing?: 1 | -1;
+  text?: string;
+}
+
+export type ObjectEvent =
+  | 'ring'
+  | 'spring'
+  | 'dash_pad'
+  | 'bumper'
+  | 'push'
+  | 'bonus_warp'
+  | 'laser_beam'
+  | 'explosion'
+  | 'boss_start'
+  | 'boss_hit'
+  | 'boss_explode'
+  | 'boss_defeated'
+  | 'wall_break'
+  | 'break_ledge'
+  | 'checkpoint'
+  | 'giant_ring'
+  | 'hurt'
+  | 'hurt_spikes'
+  | 'ring_scatter'
+  | 'projectile'
+  | 'act_clear'
+  | 'extra_life'
+  | 'shield_flame'
+  | 'shield_bubble'
+  | 'shield_lightning'
+  | 'flame_jet'
+  | 'lava_rumble'
+  | 'boss_slam';
+
+/** Punteggio, anelli e vite che gli oggetti possono cambiare durante `LevelObjects.update`. */
+export interface ObjectUpdateState {
+  score: number;
+  rings: number;
+  lives?: number;
+  nextLifeRings?: number;
+  respawnX: number;
+  respawnY: number;
+  actClear: boolean;
+}

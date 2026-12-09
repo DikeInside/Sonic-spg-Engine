@@ -30,7 +30,7 @@ import {
   QUICKSAND_PIT_DEPTH,
 } from '../game/objects';
 import { isZoneBossKind } from '../game/zoneBosses';
-import { biomeStyle } from './biomeStyle';
+import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { SoundCheckView, drawSoundCheck } from './soundCheckArt';
 import { drawZoneBoss } from './zoneBossArt';
@@ -2688,6 +2688,89 @@ export class PixelRenderer {
   ): void {
     const style = biomeStyle(biome);
     // 0a. Physical Sagging Log Bridges
+    this.renderBridges(ctx, objects, camX, camY, style);
+
+    // 0b. Moving Floating Island / Temple Platforms
+    this.renderMovingPlatforms(ctx, objects, camX, camY, style);
+
+    // 0c. Collapsing Ledges (shake dramatically right before crumbling!)
+    this.renderCollapsingLedges(ctx, objects, camX, camY, tick);
+
+    // 0d. Swinging Pendulum Platforms (chain links from pivot -> swinging deck!)
+    this.renderSwingingPlatforms(ctx, objects, camX, camY, style);
+
+    // 0e. Solid Rocks
+    this.renderRocks(ctx, objects, camX, camY);
+
+    // 0f. Breakable Checkered / Temple Walls
+    this.renderBreakableWalls(ctx, objects, camX, camY, style);
+
+    // 0g. Authentic 16-bit Animated Dash Pads (spr_dash_pad!) + Turbo Trigger Flash!
+    this.renderDashPads(ctx, objects, camX, camY, tick);
+
+    // 0g2. Pinball / Biome-Themed Bumpers (crystal in Glacier, golden scarab in Desert, cyber in Neon, plasma in Fortress!)
+    this.renderBumpers(ctx, objects, camX, camY, tick, biome);
+
+    // 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz)
+    this.renderPushBlocks(ctx, objects, camX, camY, style);
+
+    // 0h. Underwater Air Bubblers & Rising Breathable Bubbles
+    this.renderAirBubbles(ctx, objects, camX, camY, tick);
+
+    // 0i. Volcano Foundry Conveyor Belts
+    this.renderConveyors(ctx, objects, camX, camY, tick);
+
+    // 0j. Volcano Foundry Flame Jets
+    this.renderFlameJets(ctx, objects, camX, camY, tick);
+
+    // 0k. Zone 4–8 gimmicks: anti-gravity fields, ice sheets, vines, quicksand, neon platforms
+    this.renderZoneGimmicks(ctx, objects, camX, camY, tick);
+
+    // 1. Authentic Genesis Rings
+    this.renderRings(ctx, objects, camX, camY, tick);
+
+    // 1b. Hidden Giant Rings (Special Stage Portal!)
+    this.renderGiantRings(ctx, objects, camX, camY, tick);
+
+    // 2. Springs
+    this.renderSprings(ctx, objects, camX, camY);
+
+    // 3. Spikes
+    this.renderSpikes(ctx, objects, camX, camY);
+
+    // 4. Monitors
+    this.renderMonitors(ctx, objects, camX, camY, tick);
+
+    // 5. Starpost Checkpoints
+    this.renderCheckpoints(ctx, objects, camX, camY, tick);
+
+    // 5b. Gimmick dei plugin
+    drawPluginGimmicks(ctx, objects, camX, camY, tick);
+
+    // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
+    this.renderBadniks(ctx, objects, camX, camY, tick, biome);
+
+    // 6a. Badnik dei plugin
+    drawPluginBadniks(ctx, objects, camX, camY, tick);
+
+    // 6b. Enemy & Boss Projectiles
+    this.renderProjectiles(ctx, objects, camX, camY, tick);
+
+    // 6c. Rescued Critters
+    this.renderCritters(ctx, objects, camX, camY);
+
+    // 6d. Mini-Boss (Multi-Phase Eggmobile Wrecking-Ball OR Giganorbi!)
+    this.renderBoss(ctx, objects, camX, camY, tick);
+
+    // 6e. End-of-Act-2 Animal Capsule
+    this.renderCapsule(ctx, objects, camX, camY);
+
+    // 7. Authentic Spinning Goal Signpost
+    this.renderSignpost(ctx, objects, camX, camY, tick, character);
+  }
+
+  /** 0a. Physical Sagging Log Bridges */
+  private renderBridges(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, style: BiomeStyle): void {
     const bridgeSpr = style.bridge;
     for (const br of objects.bridges) {
       for (let i = 0; i < br.logCount; i++) {
@@ -2697,8 +2780,10 @@ export class PixelRenderer {
         this.atlas.draw(ctx, bridgeSpr, 0, lx, ly);
       }
     }
+  }
 
-    // 0b. Moving Floating Island / Temple Platforms
+  /** 0b. Moving Floating Island / Temple Platforms */
+  private renderMovingPlatforms(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, style: BiomeStyle): void {
     const movingPlatSpr = style.movingPlatform;
     for (const mp of objects.movingPlatforms) {
       const sx = Math.floor(mp.x - camX);
@@ -2706,8 +2791,10 @@ export class PixelRenderer {
       if (sx < -64 || sx > SCREEN_WIDTH + 64) continue;
       this.atlas.draw(ctx, movingPlatSpr, 0, sx, sy);
     }
+  }
 
-    // 0c. Collapsing Ledges (shake dramatically right before crumbling!)
+  /** 0c. Collapsing Ledges (shake dramatically right before crumbling!) */
+  private renderCollapsingLedges(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const cl of objects.collapsingLedges) {
       if (cl.state === 'collapsed') continue;
       const shake = cl.state === 'shaking' ? (tick % 2 === 0 ? 1 : -1) : 0;
@@ -2716,8 +2803,10 @@ export class PixelRenderer {
       if (sx < -72 || sx > SCREEN_WIDTH + 72) continue;
       this.atlas.draw(ctx, 'spr_collapsing_floor', 0, sx, sy);
     }
+  }
 
-    // 0d. Swinging Pendulum Platforms (chain links from pivot -> swinging deck!)
+  /** 0d. Swinging Pendulum Platforms (chain links from pivot -> swinging deck!) */
+  private renderSwingingPlatforms(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, style: BiomeStyle): void {
     const swingChainSpr = style.swingChain;
     const swingDeckSpr = style.swingDeck;
     for (const sw of objects.swingingPlatforms) {
@@ -2734,16 +2823,20 @@ export class PixelRenderer {
       }
       this.atlas.draw(ctx, swingDeckSpr, 0, sx, sy);
     }
+  }
 
-    // 0e. Solid Rocks
+  /** 0e. Solid Rocks */
+  private renderRocks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
     for (const rk of objects.rocks) {
       const sx = Math.floor(rk.x - camX);
       const sy = Math.floor(rk.y - camY);
       if (sx < -60 || sx > SCREEN_WIDTH + 60) continue;
       this.atlas.draw(ctx, 'spr_rock_ghz', 0, sx, sy - 16);
     }
+  }
 
-    // 0f. Breakable Checkered / Temple Walls
+  /** 0f. Breakable Checkered / Temple Walls */
+  private renderBreakableWalls(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, style: BiomeStyle): void {
     const breakWallSpr = style.breakWall;
     const breakWallFrame = style.breakWallFrame;
     for (const bw of objects.breakableWalls) {
@@ -2753,8 +2846,10 @@ export class PixelRenderer {
       if (sx < -40 || sx > SCREEN_WIDTH + 40) continue;
       this.atlas.draw(ctx, breakWallSpr, breakWallFrame, sx, sy - 32);
     }
+  }
 
-    // 0g. Authentic 16-bit Animated Dash Pads (spr_dash_pad!) + Turbo Trigger Flash!
+  /** 0g. Authentic 16-bit Animated Dash Pads (spr_dash_pad!) + Turbo Trigger Flash! */
+  private renderDashPads(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const dp of objects.dashPads) {
       const sx = Math.floor(dp.x - camX);
       const sy = Math.floor(dp.y - camY);
@@ -2767,8 +2862,10 @@ export class PixelRenderer {
       }
       this.atlas.draw(ctx, 'spr_dash_pad', Math.floor(tick / 4) % 4, sx, sy, dp.dir);
     }
+  }
 
-    // 0g2. Pinball / Biome-Themed Bumpers (crystal in Glacier, golden scarab in Desert, cyber in Neon, plasma in Fortress!)
+  /** 0g2. Pinball / Biome-Themed Bumpers (crystal in Glacier, golden scarab in Desert, cyber in Neon, plasma in Fortress!) */
+  private renderBumpers(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId): void {
     for (const bp of objects.bumpers) {
       const sx = Math.floor(bp.x - camX);
       const sy = Math.floor(bp.y - camY);
@@ -2778,8 +2875,10 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_bumper', frame, sx, sy);
       }
     }
+  }
 
-    // 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz)
+  /** 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz) */
+  private renderPushBlocks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, style: BiomeStyle): void {
     const pushBlockSpr = style.pushBlock;
     for (const pb of objects.pushBlocks) {
       const sx = Math.floor(pb.x - camX);
@@ -2787,8 +2886,10 @@ export class PixelRenderer {
       if (sx < -36 || sx > SCREEN_WIDTH + 36) continue;
       this.atlas.draw(ctx, pushBlockSpr, 0, sx, sy - 16);
     }
+  }
 
-    // 0h. Underwater Air Bubblers & Rising Breathable Bubbles
+  /** 0h. Underwater Air Bubblers & Rising Breathable Bubbles */
+  private renderAirBubbles(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const ab of objects.airBubblers) {
       const sx = Math.floor(ab.x - camX);
       const sy = Math.floor(ab.y - camY);
@@ -2801,16 +2902,20 @@ export class PixelRenderer {
       if (sx < -24 || sx > SCREEN_WIDTH + 24) continue;
       this.atlas.draw(ctx, 'spr_bubble', wb.big ? 5 : 1, sx, sy);
     }
+  }
 
-    // 0i. Volcano Foundry Conveyor Belts
+  /** 0i. Volcano Foundry Conveyor Belts */
+  private renderConveyors(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const cv of objects.conveyors) {
       const left = Math.floor(cv.x - cv.width / 2 - camX);
       const top = Math.floor(cv.y - camY);
       if (left > SCREEN_WIDTH + 16 || left + cv.width < -16) continue;
       this.renderConveyor(ctx, left, top, cv.width, cv.scroll, cv.speed, tick);
     }
+  }
 
-    // 0j. Volcano Foundry Flame Jets
+  /** 0j. Volcano Foundry Flame Jets */
+  private renderFlameJets(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const fj of objects.flameJets) {
       const sx = Math.floor(fj.x - camX);
       const sy = Math.floor(fj.y - camY);
@@ -2818,8 +2923,10 @@ export class PixelRenderer {
       if (fj.laser) drawLaserGate(ctx, sx, sy, flameJetPhase(fj), flameJetHeight(fj), fj, tick);
       else this.renderFlameJet(ctx, sx, sy, flameJetPhase(fj), flameJetHeight(fj), fj, tick);
     }
+  }
 
-    // 0k. Zone 4–8 gimmicks: anti-gravity fields, ice sheets, vines, quicksand, neon platforms
+  /** 0k. Zone 4–8 gimmicks: anti-gravity fields, ice sheets, vines, quicksand, neon platforms */
+  private renderZoneGimmicks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const gz of objects.gravityZones) {
       const left = Math.floor(gz.x - gz.width / 2 - camX);
       if (left > SCREEN_WIDTH || left + gz.width < 0) continue;
@@ -2842,8 +2949,10 @@ export class PixelRenderer {
       const hue = Math.floor(np.x / 64) % 2 === 0 ? 'pink' : 'cyan';
       drawNeonPlatform(ctx, left, Math.floor(np.y - camY), np.width, neonPlatformState(np), tick, hue);
     }
+  }
 
-    // 1. Authentic Genesis Rings
+  /** 1. Authentic Genesis Rings */
+  private renderRings(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     const ringFrame = Math.floor(tick / 8) % 4;
     for (const r of objects.rings) {
       if (r.collected) continue;
@@ -2853,8 +2962,10 @@ export class PixelRenderer {
       if (sx < -16 || sx > SCREEN_WIDTH + 16 || sy < -16 || sy > SCREEN_HEIGHT + 16) continue;
       this.atlas.draw(ctx, 'spr_ring', ringFrame, sx, sy);
     }
+  }
 
-    // 1b. Hidden Giant Rings (Special Stage Portal!)
+  /** 1b. Hidden Giant Rings (Special Stage Portal!) */
+  private renderGiantRings(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const gr of objects.giantRings) {
       const sx = Math.floor(gr.x - camX);
       const sy = Math.floor(gr.y - camY);
@@ -2866,8 +2977,10 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_giant_ring_flash', f, sx, sy);
       }
     }
+  }
 
-    // 2. Springs
+  /** 2. Springs */
+  private renderSprings(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
     for (const s of objects.springs) {
       const sx = Math.floor(s.x - camX);
       const sy = Math.floor(s.y - camY);
@@ -2884,16 +2997,20 @@ export class PixelRenderer {
         this.atlas.draw(ctx, spr, frame, sx, sy - 16);
       }
     }
+  }
 
-    // 3. Spikes
+  /** 3. Spikes */
+  private renderSpikes(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
     for (const sp of objects.spikes) {
       const sx = Math.floor(sp.x - camX);
       const sy = Math.floor(sp.y - camY);
       if (sx < -40 || sx > SCREEN_WIDTH + 40) continue;
       this.atlas.draw(ctx, 'spr_spikes_v', 0, sx, sy - 16);
     }
+  }
 
-    // 4. Monitors
+  /** 4. Monitors */
+  private renderMonitors(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const m of objects.monitors) {
       const sx = Math.floor(m.x - camX);
       const sy = Math.floor(m.y - camY);
@@ -2908,8 +3025,10 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_item_card', cardFrame, sx, sy - 19);
       }
     }
+  }
 
-    // 5. Starpost Checkpoints
+  /** 5. Starpost Checkpoints */
+  private renderCheckpoints(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const cp of objects.checkpoints) {
       const sx = Math.floor(cp.x - camX);
       const sy = Math.floor(cp.y - camY);
@@ -2942,11 +3061,10 @@ export class PixelRenderer {
         }
       }
     }
+  }
 
-    // 5b. Gimmick dei plugin
-    drawPluginGimmicks(ctx, objects, camX, camY, tick);
-
-    // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
+  /** 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!) */
+  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId): void {
     for (const e of objects.enemies) {
       if (!e.alive) continue;
       const sx = Math.floor(e.x - camX);
@@ -3017,11 +3135,10 @@ export class PixelRenderer {
         this.atlas.draw(ctx, spr, Math.floor(tick / 4), sx, sy, flip);
       }
     }
+  }
 
-    // 6a. Badnik dei plugin
-    drawPluginBadniks(ctx, objects, camX, camY, tick);
-
-    // 6b. Enemy & Boss Projectiles
+  /** 6b. Enemy & Boss Projectiles */
+  private renderProjectiles(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     for (const pr of objects.projectiles) {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
@@ -3054,8 +3171,10 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_buzz_bomber_projectile_flare', Math.floor(tick / 3) % 2, sx, sy);
       }
     }
+  }
 
-    // 6c. Rescued Critters
+  /** 6c. Rescued Critters */
+  private renderCritters(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
     for (const c of objects.critters) {
       const sx = Math.floor(c.x - camX);
       const sy = Math.floor(c.y - camY);
@@ -3063,8 +3182,10 @@ export class PixelRenderer {
       const frame = c.vy < 0 ? 1 : 2;
       this.atlas.draw(ctx, c.sprite, frame, sx, sy, flip);
     }
+  }
 
-    // 6d. Mini-Boss (Multi-Phase Eggmobile Wrecking-Ball OR Giganorbi!)
+  /** 6d. Mini-Boss (Multi-Phase Eggmobile Wrecking-Ball OR Giganorbi!) */
+  private renderBoss(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
     if (objects.boss && objects.boss.state !== 'sleeping' && objects.boss.state !== 'defeated') {
       const b = objects.boss;
       const bx = Math.floor(b.x - camX);
@@ -3317,8 +3438,10 @@ export class PixelRenderer {
         }
       }
     }
+  }
 
-    // 6e. End-of-Act-2 Animal Capsule
+  /** 6e. End-of-Act-2 Animal Capsule */
+  private renderCapsule(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
     if (objects.capsule) {
       const cap = objects.capsule;
       const sx = Math.floor(cap.x - camX);
@@ -3334,8 +3457,10 @@ export class PixelRenderer {
         }
       }
     }
+  }
 
-    // 7. Authentic Spinning Goal Signpost
+  /** 7. Authentic Spinning Goal Signpost */
+  private renderSignpost(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, character: CharacterId): void {
     if (objects.signpost && !objects.signpost.hidden) {
       const sg = objects.signpost;
       const sx = Math.floor(sg.x - camX);

@@ -5,8 +5,9 @@ import { Player } from './engine/player';
 import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
 import { BonusStage } from './game/bonusStage';
-import { LevelEditor } from './game/editor';
+import type { LevelEditor } from './game/editor';
 import { bindFullscreenButtons, toggleFullscreen } from './game/fullscreen';
+import { LazyLoader } from './game/lazyLoad';
 import { resetBoss } from './game/objects';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
@@ -430,23 +431,35 @@ registerBuiltinPlugins();
 // Gioco offline (solo nella versione pubblicata).
 registerOfflineSupport();
 
-const editor = new LevelEditor(canvas, {
-  onPlaytest: (editedLevel) => {
-    editor.close();
-    returnToEditorAfterTest = true;
-    startCustomStage(editedLevel);
-  },
-  onExitToMenu: () => {
-    editor.close();
-    selectState.hasCustomLevel = hasCustomLevelInStorage();
-    screen = 'select';
-    audio.playMusic('select');
-  },
-  onPlaySfx: (name) => audio.play(name),
-});
+/**
+ * L'editor si scarica solo la prima volta che serve (è un file a parte): il gioco parte più leggero.
+ * Finché non è pronto la sua schermata mostra «CARICAMENTO EDITOR». Due aperture mentre si scarica fanno un solo
+ * scaricamento, e se nel frattempo si è usciti dall'editor non si apre più (vedi LazyLoader).
+ */
+let editor: LevelEditor | null = null;
+const editorLoader = new LazyLoader<LevelEditor>(() =>
+  import('./game/editor').then(({ LevelEditor: Editor }) => {
+    const created: LevelEditor = new Editor(canvas, {
+      onPlaytest: (editedLevel) => {
+        created.close();
+        returnToEditorAfterTest = true;
+        startCustomStage(editedLevel);
+      },
+      onExitToMenu: () => {
+        created.close();
+        selectState.hasCustomLevel = hasCustomLevelInStorage();
+        screen = 'select';
+        audio.playMusic('select');
+      },
+      onPlaySfx: (name) => audio.play(name),
+    });
+    editor = created;
+    return created;
+  }),
+);
 
 function startStage(stageId: BuiltInStageId, keepProgress = false, atBoss = false): void {
-  editor.close();
+  editor?.close();
   isCustomStage = false;
   customSourceTemplate = null;
   returnToEditorAfterTest = false;
@@ -457,7 +470,7 @@ function startStage(stageId: BuiltInStageId, keepProgress = false, atBoss = fals
 }
 
 function startCustomStage(customLevel: LevelData): void {
-  editor.close();
+  editor?.close();
   superTestRun = false;
   bossRushActive = false;
   currentStartAtBoss = false;
@@ -591,7 +604,15 @@ function openEditorOn(source?: LevelData, fromPlaytest = false): void {
   bossRushActive = false;
   screen = 'editor';
   audio.setSpeedShoesRate(false);
-  editor.open(source, { fromPlaytest });
+  editorLoader.request(
+    (ed) => ed.open(source, { fromPlaytest }),
+    // Senza rete l'editor non si scarica; alcuni browser non riprovano finché non si ricarica la pagina
+    (err) =>
+      handleLoopError(
+        new Error(`EDITOR NON DISPONIBILE (RICARICA LA PAGINA): ${err instanceof Error ? err.message : String(err)}`),
+      ),
+    () => screen === 'editor',
+  );
 }
 
 /** Dal gioco all'editor: il livello di partenza, non quello già giocato; dopo un playtest, stessa cronologia. */
@@ -669,7 +690,7 @@ input.onToggleDebug = () => {
 
 input.onToggleEditor = () => {
   if (screen === 'editor') {
-    editor.close();
+    editor?.close();
     selectState.hasCustomLevel = hasCustomLevelInStorage();
     screen = 'select';
     audio.playMusic('select');
@@ -1856,7 +1877,7 @@ function stepFixed(): void {
   } else if (screen === 'controls') {
     stepControls();
   } else if (screen === 'editor') {
-    editor.step();
+    editor?.step();
   } else if (screen === 'special') {
     stepSpecialStage();
   } else if (screen === 'bonus') {
@@ -1910,7 +1931,7 @@ function stepCrashScreen(): void {
   const inp = input.poll();
   if (!inp.startPressed && !inp.jumpPressed && !inp.pausePressed) return;
   crashMessage = null;
-  if (screen === 'editor') editor.close();
+  if (screen === 'editor') editor?.close();
   bossActive = false;
   goToDataSelect();
 }
@@ -1985,7 +2006,11 @@ function renderScreen(): void {
       audioActive: audio.getLevels(soundCheckLevels),
       muted: audio.muted,
     });
-  } else if (screen === 'editor') {
+  } else if (screen === 'editor' && !editor) {
+    ctx.fillStyle = '#040614';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    atlas.drawSmallText(ctx, 'CARICAMENTO EDITOR...', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 4, '#a8c8f8', 'center');
+  } else if (screen === 'editor' && editor) {
     renderer.renderEditorWorld(
       ctx,
       editor.level,

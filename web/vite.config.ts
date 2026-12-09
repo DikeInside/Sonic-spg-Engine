@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { chunkFor } from './src/build/chunks';
 import { buildServiceWorker, offlineManifest } from './src/build/serviceWorker';
 import { UNPUBLISHED_ASSETS } from './src/build/unpublishedAssets';
 
@@ -77,6 +78,14 @@ export default defineConfig({
   base: './',
   publicDir: path.resolve(__dirname, '../assets'),
   plugins: [dropUnpublishedAssets(), offlineServiceWorker()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Il motore in un file a parte (src/build/chunks.ts); l'editor si separa da solo (import dinamico in main.ts)
+        manualChunks: chunkFor,
+      },
+    },
+  },
   server: {
     port: 5173,
     fs: {
