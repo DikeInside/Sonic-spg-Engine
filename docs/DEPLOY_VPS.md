@@ -6,7 +6,7 @@
 
 ## 1. Primo Setup sulla VPS
 
-Requisiti: **Git** e **Node.js 20+** (usato solo in fase di build).
+Requisiti: **Git** e **Node.js 26** o più recente (usato solo in fase di build; la versione è in `.nvmrc`).
 
 ```bash
 git clone https://github.com/DikeInside/Sonic-spg-Engine.git /var/www/sonic-spg-engine

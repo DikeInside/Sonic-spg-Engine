@@ -143,3 +143,27 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 - I plugin di bioma oggi non hanno effetto: un bioma nuovo non si sceglie nell'editor, nei livelli diventa Emerald e il suo stile non viene mai disegnato.
 - Stalattibot e Ragnobot si agganciano solo a soffitti solidi; lo stelo del Pistone non è solido.
 - Nelle fosse di Volcano Foundry restano 65 uscite dal mondo trovate con prove di caduta a tappeto (c'erano già prima).
+
+---
+
+## Milestone 7 — Zone vive e level design *(In corso — dal 09/12/2026)*
+
+Ordine deciso con il proprietario del progetto il 09/12/2026. Ogni punto finito si spunta qui, con il suo commit.
+
+- [x] **CI e sviluppo su Node 26 LTS**: versione in `.nvmrc`, letta anche dal workflow di GitHub Pages; azioni di GitHub aggiornate. (Il deploy di `d07759b` era fallito perché la CI usava Node 20, che non ha `navigator`: corretto in `9f9c44b`.)
+- [ ] **Nemici delle Zone nella campagna**: ognuno degli 8 Badnik plugin nella sua Zona; nell'Act 1 si presenta in un punto sicuro, nell'Act 2 torna in combinazione con il resto della Zona.
+- [ ] **Level design, livello pilota: Zona 1 Act 1** (Emerald Coast). Si studia il livello attuale, si propone un nuovo disegno, lo si approva e poi lo si costruisce; dopo si decide come procedere con gli altri Act.
+- [ ] **Fosse di Volcano Foundry** (65 uscite dal mondo): si correggono quando si rifà la Zona 3.
+- [ ] **Rifiniture**: Stalattibot e Ragnobot anche sotto le isole attraversabili; stelo del Pistone solido; ripetizione del tasto tenuto premuto nei menu.
+- [ ] **Plugin di bioma funzionanti** (più avanti): scelta nell'editor, salvataggio nei livelli, stile e musica usati davvero.
+- Da decidere: i 4 gimmick delle Zone (Pistone, Amaca, Zattera, Anello bussola) nella campagna, probabilmente quando si rifanno i rispettivi Act.
+
+### Principi di level design (proposta, da confermare sul livello pilota)
+Si prendono principi, mai disegni: nessun livello, nemico o grafica copiati da giochi esistenti.
+- **Un'idea alla volta, in quattro tempi** (lo schema descritto da Koichi Hayashida per i Mario 3D): presentarla dove sbagliare non costa, svilupparla, darle una svolta, chiudere.
+- **Percorsi a strati** (i Sonic classici, level design di Hirokazu Yasuhara): la strada alta è più veloce e premia chi gioca bene; chi sbaglia cade su una strada più lenta, non muore.
+- **La velocità è un premio**: tratti lanciati dopo una prova superata; mai un ostacolo invisibile in piena corsa (si vede o si annuncia in tempo).
+- **Act 1 e Act 2 diversi** (come in Sonic Mania): l'Act 2 cambia o capovolge l'idea dell'Act 1, e il boss usa la meccanica della Zona.
+- **Esplorazione ricompensata**: Ring, monitor e scorciatoie fuori dalla linea principale; ogni deviazione riporta in gioco.
+- **Ritmo**: alternare corsa, piattaforme di precisione e pause (Starpost) senza lunghi tratti uguali.
+- Riferimenti da studiare: i Sonic classici, Sonic Mania, Sonic Triple Trouble 16-bit (fan game), Celeste, Freedom Planet.

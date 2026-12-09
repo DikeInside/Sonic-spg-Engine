@@ -22,7 +22,7 @@ Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuc
 
 ## Avvio Rapido
 
-Requisiti: **Node.js 18+** e **npm**.
+Requisiti: **Node.js 26** o più recente (la versione usata è in `.nvmrc`, la stessa della CI) e **npm**.
 
 ```bash
 cd web
@@ -69,7 +69,8 @@ Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. G
 - **GitHub Pages**: workflow automatico in [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) (abilita **Settings → Pages → Source: GitHub Actions**).
 - **Specifica `SonicLevelJSON` v1**: riferimento completo formato livelli e `#level=` share link in [`docs/SONIC_LEVEL_JSON.md`](docs/SONIC_LEVEL_JSON.md).
 - **Plugin**: come si scrivono nemici e gimmick, l'elenco di quelli di serie e i limiti dei plugin di bioma, in [`docs/PLUGINS.md`](docs/PLUGINS.md).
-- **Roadmap Milestone**: stato completo in [`ROADMAP.md`](ROADMAP.md).
+- **Roadmap Milestone**: stato completo e prossimi passi in [`ROADMAP.md`](ROADMAP.md).
+- **Per chi lavora al progetto** (anche agenti AI): comandi, regole e da dove partire in [`AGENTS.md`](AGENTS.md).
 
 ---
 
@@ -327,6 +328,10 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   └── DEPLOY_VPS.md           # Guida deploy statico VPS (Nginx / Caddy)
 ├── scripts/
 │   └── deploy-vps.sh           # Script one-command di aggiornamento & build su VPS
+├── AGENTS.md                   # Comandi e regole per chi lavora al progetto (anche agenti AI)
+├── CLAUDE.md                   # Rimanda ad AGENTS.md (per Claude Code)
+├── ROADMAP.md                  # Milestone fatte e in corso, principi di level design
+├── .nvmrc                      # Versione di Node (26), usata anche dalla CI
 ├── .github/workflows/
 │   └── deploy-pages.yml        # Deploy automatico su GitHub Pages
 ├── src/ & tests/ & Makefile    # Prototipo nativo storico in C/Raylib

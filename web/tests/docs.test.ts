@@ -8,6 +8,7 @@ const FILES = Object.keys(
   import.meta.glob([
     '../../*.md',
     '../../Makefile',
+    '../../.nvmrc',
     '../../docs/**/*',
     '../../scripts/*',
     '../../.github/**/*',
