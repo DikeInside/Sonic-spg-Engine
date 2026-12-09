@@ -29,6 +29,7 @@ import {
 } from './game/levelSerializer';
 import { decodeLevelFromShareCode } from './game/levelShare';
 import { registerBuiltinPlugins } from './game/builtinPlugins';
+import { registerOfflineSupport } from './game/offline';
 import { SpecialStage } from './game/specialStage';
 import {
   SOUND_CHECK_UNLOCK_TRACK,
@@ -386,6 +387,8 @@ let respawnRequested = false;
 
 // Nemici e gimmick di esempio della Plugin API: prima dell'editor, così compaiono nella tavolozza.
 registerBuiltinPlugins();
+// Gioco offline (solo nella versione pubblicata).
+registerOfflineSupport();
 
 const editor = new LevelEditor(canvas, {
   onPlaytest: (editedLevel) => {
