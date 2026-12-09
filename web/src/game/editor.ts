@@ -148,13 +148,20 @@ type PluginToolId = `badnik:${string}` | `gimmick:${string}`;
 const pluginBadnikKind = (tool: EditorToolId): string | null => (tool.startsWith('badnik:') ? tool.slice(7) : null);
 const pluginGimmickKind = (tool: EditorToolId): string | null => (tool.startsWith('gimmick:') ? tool.slice(8) : null);
 
+/** Bioma del nemico, se il plugin lo dichiara: «[❄ GLACIER] ». */
+function biomeTag(biome: string | undefined): string {
+  return biome && Object.prototype.hasOwnProperty.call(BIOME_LABELS, biome)
+    ? `[${BIOME_LABELS[biome as keyof typeof BIOME_LABELS]}] `
+    : '';
+}
+
 /** Pulsanti dei plugin per la scheda: ricalcolati a ogni apertura, così compaiono anche plugin registrati dopo. */
 function pluginToolsForTab(tab: EditorTabId): Array<{ id: EditorToolId; label: string; title: string }> {
   if (tab === 'nemici') {
     return listBadnikPlugins().map((p) => ({
       id: `badnik:${p.kind}` as EditorToolId,
       label: p.label,
-      title: `${p.description ?? `Nemico plugin ${p.label}`} (plugin: ${p.kind})`,
+      title: `${biomeTag(p.biome)}${p.description ?? `Nemico plugin ${p.label}`} (plugin: ${p.kind})`,
     }));
   }
   if (tab === 'gimmick') {

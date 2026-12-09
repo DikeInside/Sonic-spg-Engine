@@ -281,6 +281,43 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
       ctx.restore();
       break;
     }
+    case 'glyph': {
+      // Sfera runica delle rovine: anello turchese che pulsa con una runa al centro.
+      const pulse = tick % 12 < 6;
+      px(ctx, '#0b3a44', sx - 5, sy - 3, 10, 6);
+      px(ctx, '#0b3a44', sx - 3, sy - 5, 6, 10);
+      px(ctx, pulse ? '#7ff6ff' : '#2fd0e0', sx - 4, sy - 2, 8, 4);
+      px(ctx, pulse ? '#7ff6ff' : '#2fd0e0', sx - 2, sy - 4, 4, 8);
+      px(ctx, '#e8ffff', sx - 1, sy - 3, 2, 6);
+      px(ctx, '#e8ffff', sx - 2, sy - 1, 4, 1);
+      px(ctx, 'rgba(127, 246, 255, 0.35)', sx - Math.sign(pr.vx || 1) * 10 - 2, sy - 1, 4, 2);
+      break;
+    }
+    case 'laser': {
+      // Lampo laser: lungo, bianco al centro, magenta ai bordi, con scia.
+      const dir = Math.sign(pr.vx || 1);
+      const len = 16;
+      const x0 = dir > 0 ? sx - len : sx;
+      // Scia dietro il lampo, nel verso opposto a quello di marcia.
+      px(ctx, 'rgba(255, 79, 216, 0.35)', dir > 0 ? x0 - 6 : x0, sy - 3, len + 6, 6);
+      px(ctx, '#ff4fd8', x0, sy - 2, len, 4);
+      px(ctx, tick % 4 < 2 ? '#ffffff' : '#ffd6f4', x0 + 1, sy - 1, len - 2, 2);
+      break;
+    }
+    case 'shard': {
+      // Scheggia di ghiaccio che gira.
+      const f = Math.floor(tick / 3) % 2;
+      if (f === 0) {
+        px(ctx, '#0b2a4a', sx - 3, sy - 1, 6, 3);
+        px(ctx, '#c8ecff', sx - 2, sy - 1, 4, 2);
+        px(ctx, '#ffffff', sx - 2, sy - 1, 1, 1);
+      } else {
+        px(ctx, '#0b2a4a', sx - 1, sy - 3, 3, 6);
+        px(ctx, '#c8ecff', sx - 1, sy - 2, 2, 4);
+        px(ctx, '#ffffff', sx - 1, sy - 2, 1, 1);
+      }
+      break;
+    }
     default:
       break;
   }

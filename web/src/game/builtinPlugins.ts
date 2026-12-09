@@ -1,6 +1,7 @@
 import { PHYS, SensorDir } from '../engine/constants';
 import { getBadnikPlugin, getGimmickPlugin, registerBadnikPlugin, registerGimmickPlugin } from './plugins';
 import type { BadnikPlugin, GimmickPlugin } from './plugins';
+import { ZONE_BADNIK_PLUGINS } from './zoneBadniks';
 
 /**
  * Plugin di esempio inclusi nel gioco, scritti solo con la Plugin API pubblica: servono da modello
@@ -210,5 +211,7 @@ export const updraftFanPlugin: GimmickPlugin = {
 /** Registra i plugin di esempio, senza sostituire un plugin con lo stesso nome già registrato. */
 export function registerBuiltinPlugins(): void {
   if (!getBadnikPlugin(hopbotPlugin.kind)) registerBadnikPlugin(hopbotPlugin);
+  // Gli otto nemici di zona (uno per bioma): schede NEMICI dell'editor.
+  for (const p of ZONE_BADNIK_PLUGINS) if (!getBadnikPlugin(p.kind)) registerBadnikPlugin(p);
   if (!getGimmickPlugin(updraftFanPlugin.kind)) registerGimmickPlugin(updraftFanPlugin);
 }

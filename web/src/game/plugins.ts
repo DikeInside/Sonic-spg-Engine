@@ -24,6 +24,24 @@ export interface PluginConfigField {
   step?: number;
 }
 
+/** Aspetti dei colpi che un plugin può scegliere (`PluginProjectile.skin`). */
+export const PLUGIN_PROJECTILE_SKINS = [
+  'icicle',
+  'snowball',
+  'seed',
+  'thorn',
+  'sand',
+  'scarab',
+  'neon',
+  'spark',
+  'mine',
+  'missile',
+  'glyph',
+  'laser',
+  'shard',
+] as const;
+export type PluginProjectileSkin = (typeof PLUGIN_PROJECTILE_SKINS)[number];
+
 /** Colpo sparato da un badnik plugin: si muove e ferisce come i proiettili dei nemici classici. */
 export interface PluginProjectile {
   x: number;
@@ -35,6 +53,10 @@ export interface PluginProjectile {
   life?: number;
   /** Raggio di contatto (default 6). */
   radius?: number;
+  /** Aspetto del colpo (default: scintilla gialla dei badnik). */
+  skin?: PluginProjectileSkin;
+  /** Se true, mentre scende si rompe sul pavimento invece di attraversarlo. */
+  breakOnFloor?: boolean;
 }
 
 /** Disegno di un plugin: coordinate già sullo schermo, origine al centro dell'oggetto. */
@@ -66,6 +88,10 @@ export interface BadnikInstance {
   vy: number;
   alive: boolean;
   data: Record<string, unknown>;
+  /** true = non tocca e non si fa toccare (sepolto, nascosto, in ricrescita). Lo decide `step`. */
+  intangible?: boolean;
+  /** true = ferisce anche l'eroe che arriva in attacco (punte fuori, metallo rovente); invincibilità e Super lo battono. */
+  armored?: boolean;
 }
 
 export interface BadnikPlugin {
@@ -80,6 +106,8 @@ export interface BadnikPlugin {
   step: (inst: BadnikInstance, ctx: BadnikPluginContext) => void;
   /** Descrizione mostrata come suggerimento sul pulsante dell'editor. */
   description?: string;
+  /** Bioma per cui è pensato (es. 'ice'): l'editor lo indica nel suggerimento. Si può usare ovunque. */
+  biome?: string;
   /** Default 'ground': appoggiato al pavimento, centro a `hitboxRadius` sopra il suolo. */
   placement?: PluginPlacement;
   /** Parametri regolabili nell'Inspector, passati a `create` dentro `config`. */

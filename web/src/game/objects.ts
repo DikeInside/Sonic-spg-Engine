@@ -3,7 +3,7 @@ import { Player, ShieldType } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
 import type { ZoneBossKind } from './zoneBosses';
-import { getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
+import { PLUGIN_PROJECTILE_SKINS, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
 import type { BadnikInstance, GimmickInstance, PluginProjectile } from './plugins';
 
 export interface RingObj {
@@ -257,6 +257,8 @@ export interface ProjectileObj {
   homing?: number;
   /** Hit radius (default 6). */
   radius?: number;
+  /** Plugin shots: pop in a small puff when they land on the floor. */
+  popOnFloor?: boolean;
 }
 
 export type ProjectileSkin =
@@ -269,7 +271,13 @@ export type ProjectileSkin =
   | 'neon'
   | 'spark'
   | 'mine'
-  | 'missile';
+  | 'missile'
+  /** Plugin: sfera runica delle rovine. */
+  | 'glyph'
+  /** Plugin: lampo laser orizzontale. */
+  | 'laser'
+  /** Plugin: scheggia di ghiaccio. */
+  | 'shard';
 
 /**
  * Volcano Foundry Act 2 "LA LAVA SALE!": once the hero passes `triggerX` the ground rumbles,
@@ -2438,6 +2446,14 @@ export class LevelObjects {
           continue;
         }
       }
+      if (pr.popOnFloor && pr.vy > 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + 4, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 0 && hit.distance >= -16) {
+          this.projectiles.splice(i, 1);
+          this.popPluginProjectile(pr.x, pr.y + 4 + hit.distance, pr.skin);
+          continue;
+        }
+      }
       pr.life--;
       if (pr.life <= 0) {
         this.projectiles.splice(i, 1);
@@ -3357,26 +3373,35 @@ export class LevelObjects {
         continue;
       }
       if (!e.alive || player.dead || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+      // Sepolto o nascosto: in questo momento non si tocca.
+      if (e.intangible) continue;
 
       // Stesse regole dei badnik classici: chi arriva in attacco vince, gli altri si fanno male.
+      // Un badnik corazzato (punte fuori, metallo rovente) ferisce anche chi attacca, salvo invincibilità e Super.
       const r = Math.max(4, plugin.hitboxRadius);
-      if (sidekick && sidekick.isAttacking && Math.abs(sidekick.x - e.x) < r + 7 && Math.abs(sidekick.y - e.y) < r + 7) {
+      const armored = e.armored === true;
+      if (!armored && sidekick && sidekick.isAttacking && Math.abs(sidekick.x - e.x) < r + 7 && Math.abs(sidekick.y - e.y) < r + 7) {
         this.defeatPluginBadnik(e, state, 100);
         continue;
       }
       const extra = player.instaShieldTimer > 0 ? 12 : 0;
       const dx = Math.abs(player.x - e.x);
       const dy = Math.abs(player.y - e.y);
+      // Il raggio in più dell'insta-shield allunga solo l'attacco: ci si fa male solo a contatto.
+      const touching = dx < player.widthRadius + r && dy < player.heightRadius + r;
       if (dx < player.widthRadius + r + extra && dy < player.heightRadius + r + extra) {
         const tailsPropellerHit = player.character === 'tails' && player.flying && e.y < player.y + 4;
-        if (player.isAttacking || tailsPropellerHit) {
+        const unstoppable = player.isSuper || player.invincibilityTimer > 0;
+        if (armored && !unstoppable) {
+          if (touching) this.damagePlayer(player, e.x, state, false);
+        } else if (player.isAttacking || tailsPropellerHit || (armored && unstoppable)) {
           const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
           player.comboCount++;
           if (!player.grounded && !player.gliding && !player.flying && player.ysp > 0) {
             player.ysp = -Math.max(4.5, Math.abs(player.ysp));
           }
           this.defeatPluginBadnik(e, state, pts);
-        } else {
+        } else if (touching) {
           this.damagePlayer(player, e.x, state, false);
         }
       }
@@ -3411,8 +3436,28 @@ export class LevelObjects {
       gravity: Number.isFinite(p.gravity) ? p.gravity : undefined,
       life,
       radius: Number.isFinite(p.radius) ? Math.max(2, Math.min(32, p.radius!)) : undefined,
+      skin: typeof p.skin === 'string' && (PLUGIN_PROJECTILE_SKINS as readonly string[]).includes(p.skin) ? p.skin : undefined,
+      popOnFloor: p.breakOnFloor === true ? true : undefined,
     });
     this.events.push('projectile');
+  }
+
+  /** Sbuffo di un colpo dei plugin che tocca terra. */
+  private popPluginProjectile(x: number, floorY: number, skin: ProjectileSkin | undefined): void {
+    const color = skin === 'glyph' ? '#7ff6ff' : skin === 'shard' ? '#cfeeff' : skin === 'laser' ? '#ff4fd8' : '#ffe14a';
+    for (let i = 0; i < 4; i++) {
+      this.particles.push({
+        x: x + (i - 1.5) * 2,
+        y: floorY - 2,
+        vx: (i - 1.5) * 0.5,
+        vy: -1 - (i % 2) * 0.4,
+        gravity: 0.12,
+        life: 14,
+        color,
+        size: 2,
+        kind: 'dot',
+      });
+    }
   }
 
   damagePlayer(
