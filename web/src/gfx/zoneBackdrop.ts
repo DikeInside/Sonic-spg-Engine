@@ -88,6 +88,39 @@ function drawPixelClouds(
   }
 }
 
+/**
+ * Nebulosa lontana: tre veli ellittici inclinati che si sommano verso il centro, con i bordi
+ * sfrangiati a scacchiera (dither), al posto di un rettangolo pieno.
+ */
+export function drawNebula(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
+  const veils: [number, number, string][] = [
+    [62, 15, 'rgba(64, 120, 255, 0.12)'],
+    [42, 10, 'rgba(132, 96, 255, 0.14)'],
+    [20, 5, 'rgba(220, 170, 255, 0.16)'],
+  ];
+  for (const [rx, ry, col] of veils) {
+    ctx.fillStyle = col;
+    for (let dy = -ry; dy <= ry; dy++) {
+      const t = dy / ry;
+      const hw = Math.round(rx * Math.sqrt(1 - t * t) + Math.sin(dy * 1.7 + rx) * 3);
+      if (hw < 6) continue;
+      const y = Math.round(cy + dy);
+      // Le righe alte scivolano a destra: la nube è inclinata
+      const x0 = Math.round(cx - dy * 1.5);
+      ctx.fillRect(x0 - hw + 4, y, 2 * hw - 8, 1);
+      for (let o = dy & 1; o < 4; o += 2) {
+        ctx.fillRect(x0 - hw + o, y, 1, 1);
+        ctx.fillRect(x0 + hw - 1 - o, y, 1, 1);
+      }
+    }
+  }
+  // Due stelle giovani nel cuore della nube
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(Math.round(cx) - 6, Math.round(cy) - 1, 1, 1);
+  ctx.fillStyle = '#d8c8ff';
+  ctx.fillRect(Math.round(cx) + 9, Math.round(cy) + 2, 1, 1);
+}
+
 /** Full-screen 4-5 layer parallax backdrop of a Zone 4-8 biome. */
 export function drawZoneBackdrop(
   ctx: CanvasRenderingContext2D,
@@ -189,8 +222,7 @@ export function drawZoneBackdrop(
     }
   } else if (b === 'fortress' && !night) {
     // Distant cosmic nebula glow
-    ctx.fillStyle = 'rgba(72, 168, 255, 0.14)';
-    ctx.fillRect(260 - ((Math.floor(camX * 0.01) % 300) + 300) % 300, startY + 14, 120, 26);
+    drawNebula(ctx, 320 - (((Math.floor(camX * 0.01) % 300) + 300) % 300), startY + 27);
   }
 
   // Layer 2: Far parallax band (0.05x)

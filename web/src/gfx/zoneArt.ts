@@ -188,232 +188,921 @@ function rivet(ctx: Ctx, x: number, y: number, hi: string, lo: string): void {
 // ---------------------------------------------------------------------------
 // Ground texture (128x128, seamless 16-bit Mega Drive tile patterns)
 // ---------------------------------------------------------------------------
+// Il terreno si fa in due tempi: prima il piano (dove va ogni blocco, di che tipo), poi il disegno.
+// Regole del piano, perché la texture ripetuta non si legga come carta da parati:
+// - murature (ghiaccio, giungla, deserto): file sfalsate con larghezze miste, mai tutte uguali;
+//   i giunti verticali di file vicine non si allineano (almeno 8 px, quando si può 16); un blocco non è dello
+//   stesso tipo del vicino di sinistra né di quelli sopra e sotto; le file a due di distanza hanno lo stesso tipo
+//   al massimo sulla metà delle colonne, anche spostandole di 8 px (altrimenti si vedrebbe un motivo ogni 64 px);
+//   tutto vale anche oltre il bordo della ripetizione;
+// - pannelli (neon, fortezza): un quadrato latino 4x4, quindi ogni fila e ogni colonna ha un modulo
+//   di ogni tipo (niente bande), due moduli vicini non sono mai uguali e nessun modulo sta tutto su una
+//   diagonale della ripetizione (si leggerebbero strisce oblique).
+// Ogni blocco ha il suo seme: la copia di un blocco a cavallo del bordo destro, che rientra a sinistra,
+// è identica all'originale. Ogni blocco disegna solo dentro il suo rettangolo e non tocca la cornice scura.
+
+/** Disegna `draw(x)` e, se il blocco esce dai 128 px a destra, anche la sua copia che rientra a sinistra. */
+function wrapped(x: number, w: number, draw: (x: number) => void): void {
+  draw(x);
+  if (x + w > 128) draw(x - 128);
+}
+
+/** Distanza fra due posizioni sulla texture che si ripete ogni 128 px. */
+function wrapDist(a: number, b: number): number {
+  const d = (((a - b) % 128) + 128) % 128;
+  return Math.min(d, 128 - d);
+}
+
+/** Quanti px orizzontali hanno in comune due blocchi, sulla texture che si ripete. */
+function wrapOverlap(x0: number, w0: number, x1: number, w1: number): number {
+  let best = 0;
+  for (const o of [-128, 0, 128]) best = Math.max(best, Math.min(x0 + w0, x1 + o + w1) - Math.max(x0, x1 + o));
+  return best;
+}
+
+/** Mescola un array con il generatore dato (Fisher-Yates). */
+function shuffled<T>(items: readonly T[], r: () => number): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Larghezze dei blocchi di una fila: pezzi presi da `choices` che sommano esattamente a 128. */
+function rowWidths(r: () => number, choices: readonly number[]): number[] {
+  const min = Math.min(...choices);
+  const out: number[] = [];
+  let left = 128;
+  while (left > 0) {
+    const fit = choices.filter((c) => c <= left && (c === left || left - c >= min));
+    const w = fit.length > 0 ? fit[Math.floor(r() * fit.length)] : left;
+    out.push(w);
+    left -= w;
+  }
+  return out;
+}
+
+/** Spigolo scheggiato nell'angolo `corner` (0 alto-sx, 1 alto-dx, 2 basso-sx, 3 basso-dx). */
+function chip(ctx: Ctx, P: ZonePalette, x: number, y: number, w: number, h: number, corner: number, size: number): void {
+  const right = corner === 1 || corner === 3;
+  const bottom = corner >= 2;
+  // La faccia scheggiata guarda verso l'angolo: in alto a sinistra prende la luce, in basso a destra è in ombra.
+  const edge = [P.blockHi, P.blockMid, P.blockLo, P.blockDeep][corner];
+  for (let k = 0; k < size; k++) {
+    const len = size - k;
+    const yy = bottom ? y + h - 1 - k : y + 1 + k;
+    const x0 = right ? x + w - len : x + 1;
+    px(ctx, x0, yy, len, 1, P.mortar);
+    px(ctx, right ? x0 - 1 : x0 + len, yy, 1, 1, edge);
+  }
+}
+
+/**
+ * Crepa sottile fra minX e maxX: scende in diagonale con qualche scatto, sempre dalla stessa parte e senza
+ * rametti (le S e i rametti la facevano sembrare una lettera). Il labbro di destra prende la luce.
+ */
+function crack(ctx: Ctx, r: () => number, x: number, y: number, len: number, minX: number, maxX: number, dark: string, lit: string): void {
+  const dir = r() < 0.5 ? -1 : 1;
+  let cx = x;
+  for (let i = 0; i < len; i++) {
+    px(ctx, cx + 1, y + i, 1, 1, lit);
+    px(ctx, cx, y + i, 1, 1, dark);
+    if (r() < 0.45) cx = Math.max(minX, Math.min(maxX, cx + dir));
+  }
+}
+
+/** Solchi incisi: prima tutti i bordi chiari (sotto e a destra), poi il fondo scuro, così non si coprono a vicenda. */
+function carve(ctx: Ctx, P: ZonePalette, x: number, y: number, segs: readonly (readonly [number, number, number, number])[]): void {
+  for (const [sx, sy, w, h] of segs) px(ctx, x + sx + 1, y + sy + 1, w, h, P.blockHi);
+  for (const [sx, sy, w, h] of segs) px(ctx, x + sx, y + sy, w, h, P.blockDeep);
+}
+
+/** Sassolini incastonati: 2x2, luce sopra e ombra sotto. */
+function pebbles(ctx: Ctx, P: ZonePalette, r: () => number, x: number, y: number, w: number, h: number, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const sx = x + 3 + Math.floor(r() * Math.max(1, w - 7));
+    const sy = y + 4 + Math.floor(r() * Math.max(1, h - 9));
+    px(ctx, sx, sy, 2, 1, P.blockHi);
+    px(ctx, sx, sy + 1, 2, 1, P.blockLo);
+  }
+}
+
+/**
+ * Usura di un blocco: a volte uno spigolo scheggiato; sui blocchi lisci (`plainFace`) anche una crepa,
+ * che sui blocchi con un motivo finirebbe sopra il disegno.
+ */
+function wear(ctx: Ctx, P: ZonePalette, r: () => number, x: number, y: number, w: number, h: number, dark: string, lit: string, plainFace: boolean): void {
+  if (r() < 0.4) chip(ctx, P, x, y, w, h, Math.floor(r() * 4), 3 + Math.floor(r() * 2));
+  if (plainFace && r() < 0.4 && h >= 16 && w >= 12) {
+    const len = Math.min(h - 6, 5 + Math.floor(r() * 7));
+    crack(ctx, r, x + 4 + Math.floor(r() * (w - 9)), y + 3, len, x + 3, x + w - 4, dark, lit);
+  }
+}
+
+/** Un blocco del piano di una muratura: posizione (0-127), misura, tipo e seme del disegno. */
+export interface MasonryBlock {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind: number;
+  seed: number;
+  /** Variante del disegno scelta dal piano (il geroglifico di un cartiglio), 0 se il tipo non ne ha. */
+  variant: number;
+}
+
+/** Come si costruisce la muratura di un bioma. */
+export interface MasonryStyle {
+  /** Larghezze possibili dei blocchi (le ripetute pesano di più). */
+  widths: readonly number[];
+  /** Quanti tipi di blocco ci sono (0..kinds-1). */
+  kinds: number;
+  /** Il tipo `kind` sta in un blocco largo `w` che parte da `x`? */
+  fits: (kind: number, x: number, w: number) => boolean;
+  /** Tipi con un motivo al centro (medaglioni): due file più in là non devono averne uno nello stesso punto. */
+  medallions: readonly number[];
+  /** Quante varianti ha il tipo (il piano le assegna a turno, così compaiono tutte prima di ripetersi). */
+  variants: (kind: number) => number;
+  /** Disegna un blocco: solo dentro il rettangolo, senza toccare la colonna x e la riga y (malta). */
+  draw: (ctx: Ctx, P: ZonePalette, x: number, y: number, w: number, h: number, kind: number, br: () => number, variant: number) => void;
+}
+
+const ROW_H = 32;
+
+/**
+ * Una fila di prova e i suoi difetti, dal più grave: tipi uguali a contatto, giunti allineati a quelli di una fila
+ * vicina, colonne con lo stesso tipo della fila a due di distanza (contate anche spostando di 8 px), giunti a 8 px
+ * invece di 16.
+ */
+interface RowAttempt {
+  row: MasonryBlock[];
+  clashes: number;
+  gap: number;
+  repeats: number;
+}
+
+/** true se la fila `a` è migliore di `b`. */
+function betterRow(a: RowAttempt, b: RowAttempt | null): boolean {
+  if (!b) return true;
+  if (a.clashes !== b.clashes) return a.clashes < b.clashes;
+  if (Math.min(a.gap, 8) !== Math.min(b.gap, 8)) return a.gap > b.gap;
+  if (a.repeats !== b.repeats) return a.repeats < b.repeats;
+  return Math.min(a.gap, 16) > Math.min(b.gap, 16);
+}
+
+/** Spostamenti con cui si confrontano due file: una copia spostata di 8 px si legge ancora come una copia. */
+const NEAR_SHIFTS = [-8, 0, 8] as const;
+
+/** Una fila di prova: sfasamento e larghezze a caso, poi i tipi, cercati fra le combinazioni. */
+function masonryRowAttempt(
+  r: () => number,
+  style: MasonryStyle,
+  y: number,
+  neighbourRows: readonly MasonryBlock[][],
+  farRow: readonly MasonryBlock[],
+  usedBefore: readonly number[],
+): RowAttempt | null {
+  const shift = Math.floor(r() * 16) * 8;
+  const widths = rowWidths(r, style.widths);
+  if (widths.every((w) => w === widths[0])) return null;
+  const xs: number[] = [];
+  let x = shift;
+  for (const w of widths) {
+    xs.push(x % 128);
+    x += w;
+  }
+  let gap = 128;
+  for (const bx of xs) for (const n of neighbourRows) for (const o of n) gap = Math.min(gap, wrapDist(bx, o.x));
+  const n = xs.length;
+  const K = style.kinds;
+  // Per ogni blocco: i tipi che ci stanno, quelli dei blocchi sopra e sotto (a contatto per almeno 8 px)
+  // e, per ogni tipo, quante colonne avrebbe in comune con blocchi dello stesso tipo due file più in là.
+  const fit = xs.map((bx, i) => {
+    const ok = Array.from({ length: K }, (_, k) => k).filter((k) => style.fits(k, bx, widths[i]));
+    return ok.length > 0 ? ok : [0];
+  });
+  const vertical = xs.map((bx, i) => {
+    const s = new Set<number>();
+    for (const nr of neighbourRows) for (const o of nr) if (wrapOverlap(bx, widths[i], o.x, o.w) >= 8) s.add(o.kind);
+    return s;
+  });
+  const far = xs.map((bx, i) => {
+    const cols = new Array<number>(K).fill(0);
+    for (const o of farRow) for (const s of NEAR_SHIFTS) cols[o.kind] += Math.max(0, wrapOverlap(bx, widths[i], o.x + s, o.w));
+    return cols;
+  });
+  // Ricerca fra le combinazioni di tipi (al massimo 8 blocchi): un tipo uguale a contatto costa 1000, ogni
+  // colonna ripetuta due file più in là costa 1. I tipi si provano dal meno usato, così compaiono tutti.
+  const start = Math.floor(r() * K);
+  const used = [...usedBefore];
+  const kinds = new Array<number>(n).fill(0);
+  let best: number[] = fit.map((f) => f[0]);
+  let bestCost = Infinity;
+  let budget = 6000;
+  const search = (i: number, cost: number): void => {
+    if (cost >= bestCost || budget-- <= 0) return;
+    if (i === n) {
+      best = [...kinds];
+      bestCost = cost;
+      return;
+    }
+    const stepCost = (k: number) => {
+      const touches = vertical[i].has(k) || (i > 0 && kinds[i - 1] === k) || (i === n - 1 && n > 1 && kinds[0] === k);
+      return (touches ? 1000 : 0) + far[i][k];
+    };
+    const order = [...fit[i]].sort(
+      (a, b) => stepCost(a) - stepCost(b) || used[a] - used[b] || ((a - start + K) % K) - ((b - start + K) % K),
+    );
+    for (const k of order) {
+      const c = stepCost(k);
+      kinds[i] = k;
+      used[k]++;
+      search(i + 1, cost + c);
+      used[k]--;
+      if (bestCost === 0) return;
+    }
+  };
+  search(0, 0);
+  const row = xs.map((bx, i) => ({ x: bx, y, w: widths[i], h: ROW_H, kind: best[i], seed: Math.floor(r() * 1e9), variant: 0 }));
+  return { row, clashes: Math.floor(bestCost / 1000), gap, repeats: bestCost % 1000 };
+}
+
+/** File di prova per ogni fila: poche bastano, perché il piano intero si rifà (e così costa meno). */
+const ROW_ATTEMPTS = 30;
+
+/** Le 4 file di un piano di prova, ciascuna la migliore fra molte file di prova. */
+function masonryRows(r: () => number, style: MasonryStyle): { rows: MasonryBlock[][]; clashes: number } {
+  const rows: MasonryBlock[][] = [];
+  const used = new Array<number>(style.kinds).fill(0);
+  let clashes = 0;
+  for (let y = 0; y < 128; y += ROW_H) {
+    const last = y + ROW_H >= 128;
+    const neighbourRows = [rows[rows.length - 1], last ? rows[0] : undefined].filter((n): n is MasonryBlock[] => !!n);
+    let best: RowAttempt | null = null;
+    for (let attempt = 0; attempt < ROW_ATTEMPTS; attempt++) {
+      const a = masonryRowAttempt(r, style, y, neighbourRows, rows[rows.length - 2] ?? [], used);
+      if (a && betterRow(a, best)) best = a;
+      if (best && best.clashes + best.repeats === 0 && best.gap >= 16) break;
+    }
+    if (!best) break;
+    for (const blk of best.row) used[blk.kind]++;
+    clashes += best.clashes;
+    rows.push(best.row);
+  }
+  return { rows, clashes };
+}
+
+/** Il tipo del blocco che copre la colonna x di una fila (la texture si ripete ogni 128 px). */
+function kindAt(row: readonly MasonryBlock[], x: number): number {
+  const xx = ((x % 128) + 128) % 128;
+  for (const k of row) if ((xx - k.x + 128) % 128 < k.w) return k.kind;
+  return -1;
+}
+
+/**
+ * Somiglianza fra due file: la quota più alta di colonne con lo stesso tipo di blocco, confrontandole così come
+ * sono e spostate di 8 px a destra e a sinistra.
+ */
+export function rowSimilarity(a: readonly MasonryBlock[], b: readonly MasonryBlock[]): number {
+  let best = 0;
+  for (const s of NEAR_SHIFTS) {
+    let same = 0;
+    for (let x = 0; x < 128; x++) if (kindAt(a, x) === kindAt(b, x + s)) same++;
+    best = Math.max(best, same / 128);
+  }
+  return best;
+}
+
+/** Oltre questa somiglianza fra le file a due di distanza la texture ripete un motivo ogni 64 px. */
+export const MAX_ROW_SIMILARITY = 0.5;
+/** Somiglianza a cui si punta: sotto questa il piano si accetta subito. */
+const TARGET_ROW_SIMILARITY = 0.4;
+/** Due medaglioni a due file di distanza con i centri più vicini di così si leggono come una colonna di motivi. */
+export const MEDALLION_SPACING = 12;
+
+/**
+ * Medaglioni incolonnati (centri entro MEDALLION_SPACING px, anche oltre il bordo): fra le file a due di distanza
+ * quanti dello stesso tipo e quanti in tutto, poi quanti fra file vicine.
+ */
+function medallionsStacked(rows: readonly MasonryBlock[][], style: MasonryStyle): [number, number, number] {
+  let same = 0;
+  let any = 0;
+  let adjacent = 0;
+  const near = (a: MasonryBlock, b: MasonryBlock) =>
+    style.medallions.includes(a.kind) &&
+    style.medallions.includes(b.kind) &&
+    wrapDist(a.x + a.w / 2, b.x + b.w / 2) <= MEDALLION_SPACING;
+  for (let i = 0; i < 4; i++) {
+    for (const a of rows[i]) {
+      for (const b of rows[(i + 1) % 4]) if (near(a, b)) adjacent++;
+      if (i >= 2) continue;
+      for (const b of rows[i + 2]) {
+        if (!near(a, b)) continue;
+        any++;
+        if (a.kind === b.kind) same++;
+      }
+    }
+  }
+  return [same, any, adjacent];
+}
+
+/** Distanza minima fra i giunti verticali di due file (anche oltre il bordo). */
+function rowGap(a: readonly MasonryBlock[], b: readonly MasonryBlock[]): number {
+  let gap = 128;
+  for (const x of a) for (const y of b) gap = Math.min(gap, wrapDist(x.x, y.x));
+  return gap;
+}
+
+/**
+ * Il piano di una muratura: 4 file alte 32 px. Si rifà il piano intero e si tiene il migliore,
+ * giudicato dal difetto più grave: tipi uguali a contatto, giunti allineati (meno di 8 px), file a due di distanza
+ * troppo simili, tipi mancanti, medaglioni incolonnati, varianti che non fanno in tempo a comparire tutte, file
+ * più simili di quanto si punta; poi, solo per scegliere fra piani imperfetti, medaglioni in file vicine e giunti
+ * a meno di 16 px. Le regole che costerebbero troppi rifacimenti le garantisce il seme (MASONRY_SEEDS). Poi le varianti (i geroglifici) si assegnano a turno.
+ */
+function masonryLayout(r: () => number, style: MasonryStyle): MasonryBlock[] {
+  let best: { rows: MasonryBlock[][]; score: number[] } | null = null;
+  for (let plan = 0; plan < 200; plan++) {
+    const { rows, clashes } = masonryRows(r, style);
+    if (rows.length < 4) continue;
+    const gaps = rows.map((row, i) => rowGap(row, rows[(i + 1) % 4]));
+    const sim = Math.max(rowSimilarity(rows[0], rows[2]), rowSimilarity(rows[1], rows[3]));
+    const blocks = rows.flat();
+    const unused = style.kinds - new Set(blocks.map((k) => k.kind)).size;
+    const [sameMedallion, anyMedallion, adjacentMedallion] = medallionsStacked(rows, style);
+    let fewVariants = 0;
+    for (let k = 0; k < style.kinds; k++) fewVariants += Math.max(0, style.variants(k) - blocks.filter((b) => b.kind === k).length);
+    const score = [
+      clashes,
+      gaps.filter((g) => g < 8).length,
+      Math.max(0, sim - MAX_ROW_SIMILARITY),
+      unused,
+      sameMedallion,
+      anyMedallion,
+      fewVariants,
+      Math.max(0, sim - TARGET_ROW_SIMILARITY),
+      adjacentMedallion,
+      gaps.filter((g) => g < 16).length,
+      sim,
+    ];
+    // Confronto voce per voce, dalla più grave: vince il primo valore più basso
+    const diff = best ? score.findIndex((v, i) => v !== best!.score[i]) : -1;
+    if (!best || (diff >= 0 && score[diff] < best.score[diff])) best = { rows, score };
+    // Il primo piano senza difetti va bene: i giunti a 16 px decidono solo fra piani imperfetti
+    if (score.slice(0, 8).every((v) => v === 0)) break;
+  }
+  const blocks = best ? best.rows.flat() : [];
+  const turn = new Map<number, number>();
+  for (const blk of blocks) {
+    const n = style.variants(blk.kind);
+    if (n <= 1) continue;
+    const t = turn.get(blk.kind) ?? 0;
+    blk.variant = t % n;
+    turn.set(blk.kind, t + 1);
+  }
+  return blocks;
+}
+
+// Spirale a chiave incisa (11x11) delle pietre del tempio nella giungla.
+const JUNGLE_SPIRAL = [
+  [0, 0, 11, 1], [0, 0, 1, 11], [0, 10, 11, 1], [10, 4, 1, 7], [4, 4, 6, 1], [4, 4, 1, 4], [4, 7, 3, 1],
+] as const;
+
+// Rosone inciso (12x12): quattro petali a croce e quattro bottoni in diagonale.
+const JUNGLE_ROSETTE = [
+  [5, 0, 2, 4], [5, 8, 2, 4], [0, 5, 4, 2], [8, 5, 4, 2], [1, 1, 2, 2], [9, 1, 2, 2], [1, 9, 2, 2], [9, 9, 2, 2],
+] as const;
+
+/** Radici della giungla: x di partenza, onde sui 128 px, ampiezza, fase. */
+export const JUNGLE_ROOTS: readonly (readonly [number, number, number, number])[] = [
+  [22, 2, 5, 0],
+  [84, 3, 4, 1.3],
+];
+
+/** Un motivo largo 15 px attorno a `cx` non finisce sotto una radice. */
+function clearOfRoots(cx: number): boolean {
+  return JUNGLE_ROOTS.every(([rx, , amp]) => wrapDist(cx, rx + 0.5) > amp + 10);
+}
+
+const JUNGLE_MASONRY: MasonryStyle = {
+  widths: [16, 32, 32, 48, 64],
+  // 0 lastre sovrapposte, 1 rilievo quadrato, 2 spirale incisa, 3 terra battuta, 4 rosone inciso
+  kinds: 5,
+  medallions: [1, 2, 4],
+  variants: () => 1,
+  fits: (kind, x, w) => kind === 0 || kind === 3 || (w >= 32 && clearOfRoots((x + Math.floor(w / 2)) % 128)),
+  draw: (ctx, P, x, y, w, h, kind, br) => {
+    if (kind === 0) {
+      bevelBlock(ctx, P, x, y, w, 16, 2);
+      bevelBlock(ctx, P, x, y + 16, w, 16, 2);
+      wear(ctx, P, br, x, y + 16, w, 16, P.blockDeep, P.blockMid, true);
+    } else {
+      bevelBlock(ctx, P, x, y, w, h, 2);
+      const cx = x + Math.floor(w / 2);
+      const cy = y + Math.floor(h / 2);
+      if (kind === 1) {
+        px(ctx, cx - 6, cy - 6, 12, 12, P.blockDeep);
+        px(ctx, cx - 5, cy - 5, 10, 10, P.blockLo);
+        px(ctx, cx - 3, cy - 3, 6, 6, P.blockMid);
+        px(ctx, cx - 2, cy - 2, 3, 2, P.blockHi);
+      } else if (kind === 2) {
+        carve(ctx, P, cx - 6, cy - 6, JUNGLE_SPIRAL);
+      } else if (kind === 3) {
+        ditherRect(ctx, x + 3, y + 3, w - 6, 8, P.blockMid, P.block);
+        pebbles(ctx, P, br, x, y, w, h, 1 + Math.floor(br() * 3));
+      } else {
+        carve(ctx, P, cx - 6, cy - 6, JUNGLE_ROSETTE);
+        px(ctx, cx - 1, cy - 1, 2, 2, P.blockHi);
+      }
+      wear(ctx, P, br, x, y, w, h, P.blockDeep, P.blockMid, kind === 3);
+    }
+    // Muschio sul bordo alto, con gocce che pendono di lunghezze diverse
+    if (br() < 0.55) {
+      const x0 = x + 2 + Math.floor(br() * 4);
+      const x1 = Math.min(x + w - 2, x0 + Math.max(6, Math.floor(w * (0.35 + br() * 0.5))));
+      px(ctx, x0, y + 1, x1 - x0, 3, P.accentLo);
+      px(ctx, x0 + 1, y + 1, x1 - x0 - 2, 2, P.accent);
+      px(ctx, x0 + 2, y + 1, Math.max(1, Math.floor((x1 - x0) / 2) - 1), 1, P.accentHi);
+      for (let dx = x0 + 1; dx < x1 - 1; dx += 2 + Math.floor(br() * 3)) {
+        const d = 1 + Math.floor(br() * 6);
+        px(ctx, dx, y + 4, 1, d, P.accentLo);
+        if (d > 2) px(ctx, dx, y + 4, 1, 1, P.accent);
+      }
+    }
+  },
+};
+
+/** Radici nodose che legano le file, con le radichette che corrono lungo i giunti orizzontali. */
+function jungleRoots(ctx: Ctx, P: ZonePalette): void {
+  const rootX = (startX: number, waves: number, amp: number, phase: number, y: number) =>
+    startX + Math.round(Math.sin((y / 128) * Math.PI * 2 * waves + phase) * amp);
+  for (const [startX, waves, amp, phase] of JUNGLE_ROOTS) {
+    for (let y = 0; y < 128; y++) {
+      const rx = rootX(startX, waves, amp, phase, y);
+      wrapPx(ctx, 128, rx - 1, y, 4, 1, P.blockDeep);
+      wrapPx(ctx, 128, rx, y, 2, 1, P.blockMid);
+      if (y % 4 < 2) wrapPx(ctx, 128, rx, y, 1, 1, P.blockHi);
+    }
+    for (const [ry, dir] of [[ROW_H, 1], [ROW_H * 3, -1]] as const) {
+      const rx = rootX(startX, waves, amp, phase, ry);
+      for (let k = 0; k < 8; k++) {
+        const fx = dir > 0 ? rx + 3 + k : rx - 2 - k;
+        wrapPx(ctx, 128, fx, ry, 1, 1, P.blockMid);
+        if (k % 3 === 1) wrapPx(ctx, 128, fx, ry + 1, 1, 1, P.blockDeep);
+      }
+    }
+  }
+}
+
+/** Geroglifico nel riquadro 16x16 di un cartiglio. */
+function desertGlyph(ctx: Ctx, P: ZonePalette, gx: number, gy: number, kind: number): void {
+  if (kind === 0) {
+    // Occhio stilizzato: sopracciglio, palpebre incise, iride di lapislazzuli, lacrima e coda a ricciolo
+    px(ctx, gx + 3, gy + 2, 10, 1, P.blockDeep);
+    px(ctx, gx + 2, gy + 3, 1, 1, P.blockDeep);
+    px(ctx, gx + 2, gy + 6, 12, 3, P.blockHi);
+    px(ctx, gx + 3, gy + 5, 10, 1, P.blockDeep);
+    px(ctx, gx + 1, gy + 6, 1, 1, P.blockDeep);
+    px(ctx, gx + 2, gy + 5, 1, 1, P.blockDeep);
+    px(ctx, gx + 13, gy + 5, 1, 1, P.blockDeep);
+    px(ctx, gx + 14, gy + 6, 1, 2, P.blockDeep);
+    px(ctx, gx + 3, gy + 9, 10, 1, P.blockDeep);
+    px(ctx, gx + 2, gy + 8, 1, 1, P.blockDeep);
+    px(ctx, gx + 13, gy + 8, 1, 1, P.blockDeep);
+    px(ctx, gx + 6, gy + 5, 4, 5, P.accentLo);
+    px(ctx, gx + 6, gy + 6, 4, 3, P.accent);
+    px(ctx, gx + 7, gy + 6, 1, 1, P.accentHi);
+    px(ctx, gx + 6, gy + 10, 1, 4, P.blockDeep);
+    px(ctx, gx + 10, gy + 10, 1, 2, P.blockDeep);
+    px(ctx, gx + 11, gy + 12, 2, 1, P.blockDeep);
+    px(ctx, gx + 13, gy + 11, 1, 1, P.blockDeep);
+  } else if (kind === 1) {
+    // Segno dell'acqua: tre onde turchesi incise
+    for (const row of [3, 7, 11]) {
+      for (let k = 0; k < 14; k++) {
+        const up = k % 4 < 2 ? 0 : 1;
+        px(ctx, gx + 1 + k, gy + row + up, 1, 1, P.accent);
+        px(ctx, gx + 1 + k, gy + row + up + 1, 1, 1, P.accentLo);
+      }
+    }
+  } else if (kind === 2) {
+    // Chiave della vita: anello, traversa e stelo turchesi
+    px(ctx, gx + 5, gy + 1, 6, 6, P.accentLo);
+    px(ctx, gx + 6, gy + 2, 4, 4, P.block);
+    px(ctx, gx + 5, gy + 1, 5, 1, P.accent);
+    px(ctx, gx + 2, gy + 7, 12, 2, P.accent);
+    px(ctx, gx + 2, gy + 9, 12, 1, P.accentLo);
+    px(ctx, gx + 7, gy + 9, 2, 6, P.accent);
+    px(ctx, gx + 9, gy + 9, 1, 6, P.accentLo);
+  } else {
+    // Disco solare con quattro raggi
+    px(ctx, gx + 5, gy + 4, 6, 8, P.blockHi);
+    px(ctx, gx + 4, gy + 5, 8, 6, P.blockHi);
+    px(ctx, gx + 6, gy + 6, 4, 4, P.accentHi);
+    px(ctx, gx + 10, gy + 10, 2, 1, P.blockLo);
+    px(ctx, gx + 11, gy + 6, 1, 4, P.blockLo);
+    px(ctx, gx + 7, gy + 1, 2, 2, P.blockHi);
+    px(ctx, gx + 7, gy + 13, 2, 2, P.blockLo);
+    px(ctx, gx + 1, gy + 7, 2, 2, P.blockHi);
+    px(ctx, gx + 13, gy + 7, 2, 2, P.blockLo);
+  }
+}
+
+const DESERT_MASONRY: MasonryStyle = {
+  widths: [16, 32, 32, 48, 64],
+  // 0 lesena, 1 cartiglio, 2 due corsi a strati, 3 blocco con la sabbia, 4 fregio lungo
+  kinds: 5,
+  medallions: [1],
+  variants: (kind) => (kind === 1 ? 4 : 1),
+  fits: (kind, _x, w) => (kind === 0 ? w === 16 : kind === 1 ? w >= 32 && w <= 48 : kind === 4 ? w >= 48 : w >= 32),
+  draw: (ctx, P, x, y, w, h, kind, br, variant) => {
+    if (kind === 0) {
+      // Lesena con scanalatura verticale
+      bevelBlock(ctx, P, x, y, w, h, 2);
+      carve(ctx, P, x + 6, y + 5, [[0, 0, 2, 21]]);
+    } else if (kind === 1) {
+      // Cartiglio scolpito con un geroglifico
+      bevelBlock(ctx, P, x, y, w, h, 2);
+      const fx = x + Math.floor((w - 20) / 2);
+      px(ctx, fx, y + 6, 20, 20, P.blockDeep);
+      px(ctx, fx + 1, y + 7, 18, 18, P.blockLo);
+      px(ctx, fx + 2, y + 8, 16, 16, P.block);
+      // Il segno lo sceglie il piano, a turno: compaiono tutti prima che uno si ripeta
+      desertGlyph(ctx, P, fx + 2, y + 8, variant);
+      wear(ctx, P, br, x, y, w, h, P.blockDeep, P.blockHi, false);
+    } else if (kind === 2) {
+      // Due corsi di arenaria a strati, a volte con la barra di lapislazzuli
+      bevelBlock(ctx, P, x, y, w, 16, 2);
+      bevelBlock(ctx, P, x, y + 16, w, 16, 2);
+      px(ctx, x + 4, y + 8, w - 8, 1, P.blockLo);
+      px(ctx, x + 4, y + 9, w - 8, 1, P.blockMid);
+      if (br() < 0.5) {
+        const tw = Math.min(w - 12, 12 + Math.floor(br() * 3) * 8);
+        const tx = x + Math.floor((w - tw) / 2);
+        px(ctx, tx, y + 22, tw, 4, P.accentLo);
+        px(ctx, tx + 1, y + 23, tw - 2, 2, P.accent);
+        px(ctx, tx + 2, y + 23, Math.floor(tw / 3), 1, P.accentHi);
+      } else {
+        wear(ctx, P, br, x, y + 16, w, 16, P.blockDeep, P.blockHi, true);
+      }
+    } else if (kind === 3) {
+      // Blocco consumato, con una duna di sabbia ai piedi: la cresta prende la luce, sotto la sabbia è più scura
+      bevelBlock(ctx, P, x, y, w, h, 2);
+      const phase = br() * Math.PI * 2;
+      for (let xx = x + 3; xx < x + w - 3; xx++) {
+        const dune = 3 + Math.round(Math.sin((xx - x) / 7 + phase) * 2);
+        const top = y + h - 4 - dune;
+        px(ctx, xx, top, 1, 1, P.blockMid);
+        for (let yy = top + 1; yy < y + h - 3; yy++) if (((xx + yy) & 1) === 0) px(ctx, xx, yy, 1, 1, P.blockMid);
+      }
+      wear(ctx, P, br, x, y, w, h - 8, P.blockDeep, P.blockHi, true);
+    } else {
+      // Fregio lungo: fascia incassata con lo zig-zag dorato
+      bevelBlock(ctx, P, x, y, w, h, 2);
+      px(ctx, x + 4, y + 9, w - 8, 14, P.blockDeep);
+      px(ctx, x + 5, y + 10, w - 10, 12, P.block);
+      for (let k = 0; x + 6 + k + 2 <= x + w - 6; k += 2) {
+        px(ctx, x + 6 + k, y + 12 + (k % 4 === 0 ? 0 : 3), 2, 2, P.blockHi);
+        px(ctx, x + 6 + k, y + 17 + (k % 4 === 0 ? 2 : 0), 2, 2, P.blockLo);
+      }
+      wear(ctx, P, br, x, y, w, h, P.blockDeep, P.blockHi, false);
+    }
+  },
+};
+
+const ICE_MASONRY: MasonryStyle = {
+  widths: [16, 24, 32, 40, 48],
+  // 0 due lastre, 1 riflesso diagonale, 2 cristallo incastonato, 3 bolle d'aria, 4 ghiaccio a strati
+  kinds: 5,
+  medallions: [2],
+  variants: () => 1,
+  fits: (kind, _x, w) => kind === 0 || kind === 4 || w >= 24,
+  draw: (ctx, P, x, y, w, h, kind, br) => {
+    if (kind === 0) {
+      bevelBlock(ctx, P, x, y, w, 16, 2);
+      bevelBlock(ctx, P, x, y + 16, w, 16, 2);
+      px(ctx, x + 4, y + 4, Math.min(8, w - 8), 2, P.blockHi);
+      px(ctx, x + w - 10, y + 20, Math.min(6, w - 12), 2, P.accent);
+      wear(ctx, P, br, x, y + 16, w, 16, P.blockLo, P.accentHi, true);
+      return;
+    }
+    bevelBlock(ctx, P, x, y, w, h, 2);
+    if (kind === 1) {
+      // Riflesso diagonale sulla faccia del cristallo: le due strisce restano dentro la cornice
+      const sx = x + 4 + Math.floor(br() * Math.max(1, w - 24));
+      const len = Math.min(8 + Math.floor(br() * 8), x + w - 10 - sx, h - 8);
+      for (let d = 0; d < len; d++) {
+        px(ctx, sx + d, y + 4 + d, 3, 1, d < 4 ? P.accentHi : P.blockHi);
+        if (d % 2 === 0) px(ctx, sx + d + 6, y + 4 + d, 2, 1, P.blockMid);
+      }
+      wear(ctx, P, br, x, y, w, h, P.blockLo, P.accentHi, false);
+    } else if (kind === 2) {
+      // Cristallo a diamante incastonato al centro del blocco (lì lo misura la regola dei medaglioni)
+      const cx = x + Math.floor(w / 2) - 1;
+      const cy = y + 16;
+      px(ctx, cx, cy - 6, 2, 12, P.accent);
+      px(ctx, cx - 2, cy - 4, 6, 8, P.accent);
+      px(ctx, cx - 4, cy - 2, 10, 4, P.blockMid);
+      px(ctx, cx - 1, cy - 5, 2, 4, P.accentHi);
+      px(ctx, cx + 2, cy + 1, 2, 3, P.accentLo);
+      wear(ctx, P, br, x, y, w, h, P.blockLo, P.accentHi, false);
+    } else if (kind === 3) {
+      // Bolle d'aria rimaste nel ghiaccio
+      const n = 3 + Math.floor(br() * 3);
+      for (let i = 0; i < n; i++) {
+        const bx = x + 4 + Math.floor(br() * (w - 9));
+        const by = y + 5 + Math.floor(br() * 20);
+        px(ctx, bx, by, 4, 4, P.blockHi);
+        px(ctx, bx + 1, by + 1, 2, 2, P.blockMid);
+        px(ctx, bx, by, 1, 1, P.accentHi);
+      }
+      wear(ctx, P, br, x, y, w, h, P.blockLo, P.accentHi, false);
+    } else {
+      // Ghiaccio a strati: tre venature ondulate, chiare con l'ombra sotto, come gli anni di un ghiacciaio
+      const phase = br() * Math.PI * 2;
+      for (let k = 0; k < 3; k++) {
+        for (let xx = x + 3; xx < x + w - 3; xx++) {
+          const sy = y + 8 + k * 7 + Math.round(Math.sin((xx - x) / 5 + k * 1.7 + phase));
+          px(ctx, xx, sy, 1, 1, P.blockMid);
+          px(ctx, xx, sy + 1, 1, 1, P.blockLo);
+        }
+      }
+      wear(ctx, P, br, x, y, w, h, P.blockLo, P.accentHi, false);
+    }
+  },
+};
+
+/** Stili delle murature, per bioma (usati dal piano e dai test). */
+export const MASONRY_STYLES = { ice: ICE_MASONRY, jungle: JUNGLE_MASONRY, desert: DESERT_MASONRY } as const;
+export type MasonryBiome = keyof typeof MASONRY_STYLES;
+
+function stoneRng(b: ZoneBiome): () => number {
+  return rng(4200 + b.length * 37 + b.charCodeAt(0) * 13);
+}
+
+/**
+ * Seme del piano di ogni bioma, scelto una volta sola fuori dal gioco (scripts/pick-masonry-seeds.ts) fra quelli
+ * che rispettano anche le regole troppo costose da cercare all'avvio: nessuna catena di giunti a 8 px o meno che
+ * attraversa le 4 file (si leggerebbe come una crepa verticale), file a due di distanza uguali al massimo sul 60%
+ * delle colonne a qualunque spostamento, al massimo un medaglione sopra un altro nelle file vicine (nella giungla,
+ * con tre tipi di medaglione su cinque, zero non si raggiunge). Ghiaccio e giungla sono i primi dell'elenco dello
+ * script; per il deserto il primo è il 147, che ha le stesse misure salvo un giunto in più (5 stretti su 14 invece
+ * di 5 su 13), ma all'avvio rifà il piano molte più volte (circa 74 ms contro 13 su questa macchina): si è scelto il 278.
+ */
+export const MASONRY_SEEDS: Record<MasonryBiome, number> = { ice: 126, jungle: 84, desert: 278 };
+
+/**
+ * Il piano della muratura di un bioma, uguale a ogni avvio. Con `seed` se ne ottiene un altro con le stesse regole
+ * (serve ai test, per controllarle su molti piani e non solo su quello del gioco, e alla scelta dei semi).
+ */
+export function masonryPlan(b: MasonryBiome, seed: number = MASONRY_SEEDS[b]): MasonryBlock[] {
+  return masonryLayout(rng(seed), MASONRY_STYLES[b]);
+}
+
+// Quadrato latino 4x4: ogni simbolo una volta per fila e per colonna, e nessun simbolo tutto su una diagonale.
+const LATIN_4 = [
+  [0, 1, 2, 3],
+  [2, 3, 0, 1],
+  [3, 2, 1, 0],
+  [1, 0, 3, 2],
+] as const;
+
+/** Una cella del piano a pannelli: colonna, fila, modulo e quante colonne occupa. */
+export interface PanelCell {
+  col: number;
+  row: number;
+  kind: number;
+  span: 1 | 2;
+}
+
+/** Moduli del neon: 0 diamante magenta, 1 diamante ciano, 2 condotti, 3 barra di LED, 4 griglia, 5 piastra. */
+export const NEON_DIAMONDS: readonly number[] = [0, 1];
+/** Modulo della fortezza che occupa due colonne (piastra lunga con il tubo). */
+export const FORTRESS_WIDE = 6;
+
+/** Un simbolo del quadrato sta tutto su una diagonale della ripetizione ((col - fila) o (col + fila) costante)? */
+export function onTorusDiagonal(cells: readonly (readonly [number, number])[]): boolean {
+  if (cells.length < 2) return false;
+  const d1 = new Set(cells.map(([row, col]) => (col - row + 4) % 4));
+  const d2 = new Set(cells.map(([row, col]) => (col + row) % 4));
+  return d1.size === 1 || d2.size === 1;
+}
+
+/**
+ * Un quadrato latino 4x4 mescolato (file, colonne e simboli). Mescolare file e colonne può portare tutti i
+ * simboli sulle diagonali: si rimescola finché nessuno ci sta. LATIN_4 così com'è non ne ha.
+ */
+function latinSquare(r: () => number): (row: number, col: number) => number {
+  for (let t = 0; t < 200; t++) {
+    const rows = shuffled([0, 1, 2, 3], r);
+    const cols = shuffled([0, 1, 2, 3], r);
+    const syms = shuffled([0, 1, 2, 3], r);
+    const sym = (row: number, col: number) => syms[LATIN_4[rows[row]][cols[col]]];
+    const diagonal = [0, 1, 2, 3].some((v) => {
+      const cells: [number, number][] = [];
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) if (sym(row, col) === v) cells.push([row, col]);
+      return onTorusDiagonal(cells);
+    });
+    if (!diagonal) return sym;
+  }
+  return (row, col) => LATIN_4[row][col];
+}
+
+/** Il piano a pannelli del neon o della fortezza, uguale a ogni avvio. */
+export function panelPlan(b: 'neon' | 'fortress'): PanelCell[] {
+  const r = stoneRng(b);
+  if (b === 'neon') {
+    const sym = latinSquare(r);
+    const cells: PanelCell[] = [];
+    // Simbolo 0 = diamante (magenta e ciano a file alterne), 1 = condotti o LED, 2 = griglia, 3 = piastra
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        const s = sym(row, col);
+        const kind = s === 0 ? row % 2 : s === 1 ? 2 + (row % 2) : s + 2;
+        cells.push({ col, row, kind, span: 1 });
+      }
+    }
+    return cells;
+  }
+  // Fortezza: simbolo 0 = energia, 1 = griglia, 2 = pericolo, 3 = dettaglio (croce, portello e spie, a turno
+  // nell'ordine in cui compaiono). In alcune file due celle diventano una piastra lunga: mai in due file vicine
+  // (con 4 colonne si toccherebbero almeno d'angolo, una scaletta di tubi) e mai sopra un dettaglio.
+  // Si rifà finché c'è almeno una piastra lunga e ci sono tutti i 7 moduli.
+  let cells: PanelCell[] = [];
+  for (let t = 0; t < 100; t++) {
+    const sym = latinSquare(r);
+    const wideCols: number[] = [];
+    cells = [];
+    let detail = 0;
+    for (let row = 0; row < 4; row++) {
+      const nextToWide = [wideCols[row - 1], row === 3 ? wideCols[0] : undefined].some((o) => o !== undefined && o >= 0);
+      const allowed = nextToWide ? [] : [0, 1, 2].filter((c) => sym(row, c) !== 3 && sym(row, c + 1) !== 3);
+      const wide = r() < 0.55 && allowed.length > 0 ? allowed[Math.floor(r() * allowed.length)] : -1;
+      wideCols.push(wide);
+      for (let col = 0; col < 4; col++) {
+        if (col === wide) {
+          cells.push({ col, row, kind: FORTRESS_WIDE, span: 2 });
+          col++;
+          continue;
+        }
+        const s = sym(row, col);
+        cells.push({ col, row, kind: s < 3 ? s : 3 + (detail++ % 3), span: 1 });
+      }
+    }
+    if (wideCols.some((c) => c >= 0) && new Set(cells.map((c) => c.kind)).size === 7) break;
+  }
+  return cells;
+}
+
+function drawNeonModule(ctx: Ctx, P: ZonePalette, x: number, y: number, kind: number): void {
+  bevelBlock(ctx, P, x, y, 32, 32, 2);
+  if (kind <= 1) {
+    // Modulo luminoso a diamante (magenta o ciano)
+    px(ctx, x + 6, y + 6, 20, 20, P.mortar);
+    ditherRect(ctx, x + 7, y + 7, 18, 18, P.blockDeep, P.blockLo);
+    const col1 = kind === 0 ? P.accent : P.accentHi;
+    const col2 = kind === 0 ? '#ffc4ec' : '#d0ffff';
+    px(ctx, x + 8, y + 8, 16, 2, col1);
+    px(ctx, x + 8, y + 22, 16, 2, col1);
+    px(ctx, x + 8, y + 8, 2, 16, col1);
+    px(ctx, x + 22, y + 8, 2, 16, col1);
+    px(ctx, x + 13, y + 13, 6, 6, col1);
+    px(ctx, x + 14, y + 14, 4, 4, col2);
+  } else if (kind === 2) {
+    // Condotti a croce con i LED dorati
+    px(ctx, x + 2, y + 10, 28, 2, P.mortar);
+    px(ctx, x + 2, y + 11, 28, 1, P.accentHi);
+    px(ctx, x + 15, y + 2, 2, 28, P.mortar);
+    px(ctx, x + 15, y + 2, 1, 28, P.accentHi);
+    px(ctx, x + 13, y + 9, 5, 5, '#ffffff');
+    px(ctx, x + 14, y + 10, 3, 3, P.accentHi);
+    for (let i = 0; i < 3; i++) {
+      px(ctx, x + 5 + i * 8, y + 22, 4, 4, P.mortar);
+      px(ctx, x + 6 + i * 8, y + 23, 2, 2, i === 1 ? P.accentLo : P.accentHi);
+    }
+  } else if (kind === 3) {
+    // Barra di LED in una canalina
+    px(ctx, x + 4, y + 12, 24, 8, P.mortar);
+    px(ctx, x + 5, y + 13, 22, 6, P.blockDeep);
+    for (let i = 0; i < 5; i++) {
+      px(ctx, x + 6 + i * 4, y + 14, 3, 3, i % 2 === 0 ? P.accent : P.accentHi);
+      px(ctx, x + 6 + i * 4, y + 14, 1, 1, '#ffffff');
+    }
+    px(ctx, x + 4, y + 22, 24, 1, P.blockHi);
+    px(ctx, x + 6, y + 25, 4, 2, P.accentLo);
+  } else if (kind === 4) {
+    // Griglia di ventilazione con la luce che filtra
+    px(ctx, x + 6, y + 6, 20, 20, P.mortar);
+    for (let v = 0; v < 4; v++) {
+      px(ctx, x + 7, y + 7 + v * 5, 18, 3, P.blockMid);
+      px(ctx, x + 7, y + 7 + v * 5, 18, 1, P.blockHi);
+      px(ctx, x + 7, y + 10 + v * 5, 18, 1, P.accent);
+    }
+  } else {
+    // Piastra liscia con le viti e la targhetta
+    for (const [sx, sy] of [[4, 4], [26, 4], [4, 26], [26, 26]]) {
+      px(ctx, x + sx, y + sy, 2, 2, P.blockHi);
+      px(ctx, x + sx + 1, y + sy + 1, 1, 1, P.mortar);
+    }
+    px(ctx, x + 9, y + 13, 14, 6, P.mortar);
+    px(ctx, x + 10, y + 14, 12, 4, P.blockLo);
+    px(ctx, x + 11, y + 15, 3, 2, P.accentLo);
+    px(ctx, x + 15, y + 15, 6, 1, P.blockHi);
+  }
+}
+
+function drawFortressModule(ctx: Ctx, P: ZonePalette, x: number, y: number, kind: number): void {
+  if (kind === FORTRESS_WIDE) {
+    bevelBlock(ctx, P, x, y, 64, 32, 2);
+    for (const [sx, sy] of [[4, 4], [58, 4], [4, 26], [58, 26]]) rivet(ctx, x + sx, y + sy, P.blockHi, P.mortar);
+    // Tubo orizzontale con due valvole
+    px(ctx, x + 8, y + 12, 48, 8, P.mortar);
+    px(ctx, x + 8, y + 13, 48, 6, P.blockMid);
+    px(ctx, x + 8, y + 13, 48, 1, P.blockHi);
+    px(ctx, x + 8, y + 18, 48, 1, P.blockLo);
+    for (const vx of [18, 42]) {
+      px(ctx, x + vx, y + 10, 4, 12, P.mortar);
+      px(ctx, x + vx + 1, y + 11, 2, 10, P.accentLo);
+    }
+    px(ctx, x + 30, y + 14, 4, 4, P.accent);
+    return;
+  }
+  bevelBlock(ctx, P, x, y, 32, 32, 2);
+  rivet(ctx, x + 4, y + 4, P.blockHi, P.mortar);
+  rivet(ctx, x + 26, y + 4, P.blockHi, P.mortar);
+  rivet(ctx, x + 4, y + 26, P.blockHi, P.mortar);
+  rivet(ctx, x + 26, y + 26, P.blockHi, P.mortar);
+  if (kind === 0) {
+    // Condotto di energia ciano
+    px(ctx, x + 8, y + 10, 16, 12, P.mortar);
+    px(ctx, x + 9, y + 11, 14, 10, '#103854');
+    px(ctx, x + 10, y + 13, 12, 6, P.accentHi);
+    px(ctx, x + 11, y + 15, 10, 2, '#ffffff');
+  } else if (kind === 1) {
+    // Griglia di raffreddamento
+    px(ctx, x + 7, y + 8, 18, 16, P.mortar);
+    for (let v = 0; v < 4; v++) {
+      px(ctx, x + 9, y + 10 + v * 4, 14, 2, P.blockMid);
+      px(ctx, x + 9, y + 10 + v * 4, 14, 1, P.blockHi);
+    }
+  } else if (kind === 2) {
+    // Fascia di pericolo gialla e nera con la spia rossa
+    for (let yy = 0; yy < 6; yy++) {
+      for (let xx = 0; xx < 20; xx++) {
+        px(ctx, x + 6 + xx, y + 13 + yy, 1, 1, ((xx + yy) & 7) < 4 ? P.accentLo : '#141620');
+      }
+    }
+    px(ctx, x + 14, y + 6, 4, 4, P.mortar);
+    px(ctx, x + 15, y + 7, 2, 2, P.accent);
+  } else if (kind === 3) {
+    // Piastra con la croce di rinforzo
+    px(ctx, x + 8, y + 8, 16, 16, P.blockLo);
+    for (let k = 0; k < 14; k++) {
+      px(ctx, x + 9 + k, y + 9 + k, 2, 2, P.blockMid);
+      px(ctx, x + 21 - k, y + 9 + k, 2, 2, P.blockMid);
+    }
+    px(ctx, x + 14, y + 14, 4, 4, P.blockHi);
+  } else if (kind === 4) {
+    // Portello circolare
+    px(ctx, x + 10, y + 8, 12, 16, P.mortar);
+    px(ctx, x + 8, y + 10, 16, 12, P.mortar);
+    px(ctx, x + 11, y + 9, 10, 14, P.blockLo);
+    px(ctx, x + 9, y + 11, 14, 10, P.blockLo);
+    px(ctx, x + 11, y + 9, 10, 1, P.blockMid);
+    px(ctx, x + 9, y + 11, 1, 8, P.blockMid);
+    px(ctx, x + 12, y + 15, 8, 2, P.blockHi);
+    px(ctx, x + 15, y + 12, 2, 8, P.blockHi);
+  } else {
+    // Fila di spie di stato in una canalina
+    px(ctx, x + 6, y + 12, 20, 8, P.mortar);
+    px(ctx, x + 7, y + 13, 18, 6, P.blockDeep);
+    [P.accent, P.accentLo, P.accentHi].forEach((c, i) => {
+      px(ctx, x + 9 + i * 6, y + 14, 3, 3, c);
+      px(ctx, x + 9 + i * 6, y + 14, 1, 1, '#ffffff');
+    });
+    px(ctx, x + 6, y + 22, 20, 1, P.blockHi);
+  }
+}
 
 function buildStone(b: ZoneBiome): HTMLCanvasElement {
   const P = ZONE_PALETTES[b];
   const [c, ctx] = makeCanvas(128, 128);
-  const r = rng(4200 + b.length * 37 + b.charCodeAt(0) * 13);
   px(ctx, 0, 0, 128, 128, P.mortar);
-
-  if (b === 'ice') {
-    // Ice Cap style: faceted asymmetric crystal masonry + glowing aquamarine veins + diagonal shine
-    for (let row = 0; row < 4; row++) {
-      const y = row * 32;
-      const shift = (row % 2) * 32;
-      for (let col = 0; col < 2; col++) {
-        const bx = (col * 64 + shift) % 128;
-        // Wide crystal slab (40x32) + tall vertical crystal block (24x32)
-        for (const o of [0, -128]) {
-          if (bx + o + 40 > 0 && bx + o < 128) {
-            bevelBlock(ctx, P, bx + o, y, 40, 32, 2);
-            // Faceted diagonal specular reflection
-            for (let d = 0; d < 14; d++) {
-              px(ctx, bx + o + 6 + d, y + 5 + d, 3, 1, d < 5 ? P.accentHi : P.blockHi);
-              px(ctx, bx + o + 14 + d, y + 4 + d, 2, 1, P.blockMid);
-            }
-            // Embedded diamond ice crystal in alternating slabs
-            if ((row + col) % 2 === 0) {
-              const cx = bx + o + 28;
-              const cy = y + 16;
-              px(ctx, cx, cy - 6, 2, 12, P.accent);
-              px(ctx, cx - 2, cy - 4, 6, 8, P.accent);
-              px(ctx, cx - 4, cy - 2, 10, 4, P.blockMid);
-              px(ctx, cx - 1, cy - 5, 2, 4, P.accentHi);
-            }
-          }
-          const sx = bx + 40 + o;
-          if (sx + 24 > 0 && sx < 128) {
-            bevelBlock(ctx, P, sx, y, 24, 16, 2);
-            bevelBlock(ctx, P, sx, y + 16, 24, 16, 2);
-            px(ctx, sx + 5, y + 4, 8, 2, P.blockHi);
-            px(ctx, sx + 10, y + 20, 6, 2, P.accent);
-          }
-        }
-      }
-    }
+  if (b === 'neon' || b === 'fortress') {
+    const draw = b === 'neon' ? drawNeonModule : drawFortressModule;
+    for (const cell of panelPlan(b)) draw(ctx, P, cell.col * 32, cell.row * 32, cell.kind);
     return c;
   }
-
-  if (b === 'jungle') {
-    // Angel Island / Mystic Jungle: rich checkerboard earth + carved moss-draped temple blocks + thick tree roots
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 4; col++) {
-        const x = col * 32;
-        const y = row * 32;
-        const alt = (row + col) % 2 === 0;
-        if (alt) {
-          // Warm faceted earth block with checkerboard sub-stones
-          bevelBlock(ctx, P, x, y, 32, 32, 2);
-          ditherRect(ctx, x + 3, y + 3, 12, 12, P.blockMid, P.block);
-          ditherRect(ctx, x + 17, y + 17, 12, 12, P.block, P.blockLo);
-          // Carved golden-moss relief motif
-          px(ctx, x + 10, y + 10, 12, 12, P.blockDeep);
-          px(ctx, x + 11, y + 11, 10, 10, P.blockLo);
-          px(ctx, x + 13, y + 13, 6, 6, P.blockMid);
-          px(ctx, x + 14, y + 14, 3, 2, P.blockHi);
-        } else {
-          // Stacked horizontal temple slabs with creeping emerald moss
-          bevelBlock(ctx, P, x, y, 32, 16, 2);
-          bevelBlock(ctx, P, x, y + 16, 16, 16, 2);
-          bevelBlock(ctx, P, x + 16, y + 16, 16, 16, 2);
-          // Lush moss clinging along seams
-          px(ctx, x + 3, y + 1, 14, 3, P.accentLo);
-          px(ctx, x + 4, y + 1, 10, 2, P.accent);
-          px(ctx, x + 6, y + 1, 4, 1, P.accentHi);
-          px(ctx, x + 18, y + 16, 10, 3, P.accentLo);
-          px(ctx, x + 19, y + 16, 7, 2, P.accent);
-        }
-      }
-    }
-    // Winding gnarled jungle roots tying the tile together vertically
-    for (const startX of [22, 86]) {
-      let rx = startX;
-      for (let y = 0; y < 128; y++) {
-        rx = startX + Math.round(Math.sin((y / 128) * Math.PI * 4) * 5);
-        wrapPx(ctx, 128, rx - 1, y, 4, 1, P.blockDeep);
-        wrapPx(ctx, 128, rx, y, 2, 1, P.blockMid);
-        if (y % 4 < 2) wrapPx(ctx, 128, rx, y, 1, 1, P.blockHi);
-      }
-    }
-    return c;
-  }
-
-  if (b === 'desert') {
-    // Sandopolis Zone: sculpted sandstone masonry with inlaid turquoise lapis tiles & golden hieroglyphs
-    for (let row = 0; row < 4; row++) {
-      const y = row * 32;
-      const off = (row % 2) * 32;
-      for (let col = 0; col < 2; col++) {
-        const bx = (col * 64 + off) % 128;
-        for (const o of [0, -128]) {
-          // Tall carved pyramid block (32x32)
-          if (bx + o + 32 > 0 && bx + o < 128) {
-            bevelBlock(ctx, P, bx + o, y, 32, 32, 2);
-            // Recessed sandstone cartouche frame
-            px(ctx, bx + o + 6, y + 6, 20, 20, P.blockDeep);
-            px(ctx, bx + o + 7, y + 7, 18, 18, P.blockLo);
-            px(ctx, bx + o + 8, y + 8, 16, 16, P.block);
-            // Turquoise lapis-lazuli eye/ankh jewel inlay
-            if ((row + col) % 2 === 0) {
-              px(ctx, bx + o + 12, y + 10, 8, 8, P.accentLo);
-              px(ctx, bx + o + 13, y + 11, 6, 6, P.accent);
-              px(ctx, bx + o + 14, y + 12, 3, 2, P.accentHi);
-              px(ctx, bx + o + 15, y + 18, 2, 6, P.blockHi);
-              px(ctx, bx + o + 11, y + 20, 10, 2, P.blockHi);
-            } else {
-              // Stepped gold zigzag frieze
-              for (let k = 0; k < 14; k += 2) {
-                px(ctx, bx + o + 9 + k, y + 12 + (k % 4 === 0 ? 0 : 3), 2, 2, P.blockHi);
-                px(ctx, bx + o + 9 + k, y + 18 + (k % 4 === 0 ? 2 : 0), 2, 2, P.blockDeep);
-              }
-            }
-          }
-          // Twin horizontal strata bricks (32x16 x 2)
-          const sx = bx + 32 + o;
-          if (sx + 32 > 0 && sx < 128) {
-            bevelBlock(ctx, P, sx, y, 32, 16, 2);
-            bevelBlock(ctx, P, sx, y + 16, 32, 16, 2);
-            px(ctx, sx + 4, y + 8, 24, 1, P.blockLo);
-            px(ctx, sx + 4, y + 9, 24, 1, P.blockMid);
-            // Inlaid lapis trim bar
-            px(ctx, sx + 8, y + 22, 16, 4, P.accentLo);
-            px(ctx, sx + 9, y + 23, 14, 2, P.accent);
-            px(ctx, sx + 10, y + 23, 6, 1, P.accentHi);
-          }
-        }
-      }
-    }
-    return c;
-  }
-
-  if (b === 'neon') {
-    // Studiopolis / Stardust Speedway: deep violet-steel panels, glowing neon circuit rails & gold casino studs
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 4; col++) {
-        const x = col * 32;
-        const y = row * 32;
-        bevelBlock(ctx, P, x, y, 32, 32, 2);
-        const checker = (row + col) % 2 === 0;
-        if (checker) {
-          // Recessed neon diamond light module
-          px(ctx, x + 6, y + 6, 20, 20, P.mortar);
-          ditherRect(ctx, x + 7, y + 7, 18, 18, P.blockDeep, P.blockLo);
-          const col1 = row % 2 === 0 ? P.accent : P.accentHi;
-          const col2 = row % 2 === 0 ? '#ffc4ec' : '#d0ffff';
-          px(ctx, x + 8, y + 8, 16, 2, col1);
-          px(ctx, x + 8, y + 22, 16, 2, col1);
-          px(ctx, x + 8, y + 8, 2, 16, col1);
-          px(ctx, x + 22, y + 8, 2, 16, col1);
-          px(ctx, x + 13, y + 13, 6, 6, col1);
-          px(ctx, x + 14, y + 14, 4, 4, col2);
-        } else {
-          // Brushed circuit conduits + gold arcade indicator LEDs
-          const rail = col % 2 === 0 ? P.accentHi : P.accent;
-          px(ctx, x + 2, y + 10, 28, 2, P.mortar);
-          px(ctx, x + 2, y + 11, 28, 1, rail);
-          px(ctx, x + 15, y + 2, 2, 28, P.mortar);
-          px(ctx, x + 15, y + 2, 1, 28, rail);
-          px(ctx, x + 13, y + 9, 5, 5, '#ffffff');
-          px(ctx, x + 14, y + 10, 3, 3, rail);
-          for (let i = 0; i < 3; i++) {
-            px(ctx, x + 5 + i * 8, y + 22, 4, 4, P.mortar);
-            px(ctx, x + 6 + i * 8, y + 23, 2, 2, i === 1 ? P.accentLo : P.accentHi);
-          }
-        }
-      }
-    }
-    return c;
-  }
-
-  // Orbital Fortress (Death Egg): riveted titanium armor plating, hazard bars, vents & reactor conduits
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      const x = col * 32;
-      const y = row * 32;
-      bevelBlock(ctx, P, x, y, 32, 32, 2);
-      rivet(ctx, x + 4, y + 4, P.blockHi, P.mortar);
-      rivet(ctx, x + 26, y + 4, P.blockHi, P.mortar);
-      rivet(ctx, x + 4, y + 26, P.blockHi, P.mortar);
-      rivet(ctx, x + 26, y + 26, P.blockHi, P.mortar);
-
-      const mode = (row * 3 + col) % 4;
-      if (mode === 0) {
-        // Glowing cyan energy core conduit
-        px(ctx, x + 8, y + 10, 16, 12, P.mortar);
-        px(ctx, x + 9, y + 11, 14, 10, '#103854');
-        px(ctx, x + 10, y + 13, 12, 6, P.accentHi);
-        px(ctx, x + 11, y + 15, 10, 2, '#ffffff');
-      } else if (mode === 1) {
-        // Cooling vent grille
-        px(ctx, x + 7, y + 8, 18, 16, P.mortar);
-        for (let v = 0; v < 4; v++) {
-          px(ctx, x + 9, y + 10 + v * 4, 14, 2, P.blockMid);
-          px(ctx, x + 9, y + 10 + v * 4, 14, 1, P.blockHi);
-        }
-      } else if (mode === 2) {
-        // Diagonal yellow-black hazard strip + red status light
-        for (let yy = 0; yy < 6; yy++) {
-          for (let xx = 0; xx < 20; xx++) {
-            const on = ((xx + yy) & 7) < 4;
-            px(ctx, x + 6 + xx, y + 13 + yy, 1, 1, on ? P.accentLo : '#141620');
-          }
-        }
-        px(ctx, x + 14, y + 6, 4, 4, P.mortar);
-        px(ctx, x + 15, y + 7, 2, 2, P.accent);
-      } else {
-        // Cross-braced X-girder armor plate
-        px(ctx, x + 8, y + 8, 16, 16, P.blockLo);
-        for (let k = 0; k < 14; k++) {
-          px(ctx, x + 9 + k, y + 9 + k, 2, 2, P.blockMid);
-          px(ctx, x + 21 - k, y + 9 + k, 2, 2, P.blockMid);
-        }
-        px(ctx, x + 14, y + 14, 4, 4, P.blockHi);
-      }
-      // Consume rng slightly for future determinism parity
-      r();
-    }
-  }
+  for (const blk of masonryPlan(b)) wrapped(blk.x, blk.w, (x) => drawMasonryBlock(ctx, b, blk, x));
+  if (b === 'jungle') jungleRoots(ctx, P);
   return c;
+}
+
+/** Disegna un blocco del piano di una muratura a partire dalla colonna `x` (la sua, o la copia che rientra). */
+export function drawMasonryBlock(ctx: Ctx, b: MasonryBiome, blk: MasonryBlock, x = blk.x): void {
+  MASONRY_STYLES[b].draw(ctx, ZONE_PALETTES[b], x, blk.y, blk.w, blk.h, blk.kind, rng(blk.seed), blk.variant);
 }
 
 // ---------------------------------------------------------------------------
