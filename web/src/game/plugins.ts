@@ -115,16 +115,39 @@ export interface BadnikPlugin {
   draw?: PluginDraw<BadnikInstance>;
 }
 
+/** Effetti sonori del gioco che un gimmick può suonare. */
+export const PLUGIN_SOUNDS = ['spring', 'dash_pad', 'bumper', 'push', 'break_ledge', 'flame_jet', 'projectile'] as const;
+export type PluginSound = (typeof PLUGIN_SOUNDS)[number];
+
 export interface GimmickPluginContext {
   player: Player;
   terrain: TerrainMap;
   tick: number;
+  /** Tails guidato dal computer, se c'è nel livello. */
+  sidekick?: Player;
+  /** Suona uno degli effetti in `PLUGIN_SOUNDS`. */
+  playSound?: (sound: PluginSound) => void;
+}
+
+/** Piano su cui si sta in piedi: il gioco ci appoggia eroe e Tails e li porta con sé. */
+export interface GimmickSolidTop {
+  /** Mezza larghezza del piano, in px. */
+  halfW: number;
+  /** y del piano (dove poggiano i piedi). */
+  topY: number;
+  /** Spostamento del piano in questo frame: chi ci sta sopra si muove con lui. */
+  dx?: number;
+  dy?: number;
 }
 
 export interface GimmickInstance {
   x: number;
   y: number;
   data: Record<string, unknown>;
+  /** Se c'è, il gimmick è una piattaforma: impostarlo in `step` a ogni frame (null = non solida). */
+  solid?: GimmickSolidTop | null;
+  /** Lo scrive il gioco: quanti personaggi stavano sul piano nel frame precedente. */
+  carrying?: number;
 }
 
 export interface GimmickPlugin {
@@ -133,13 +156,31 @@ export interface GimmickPlugin {
   create: (x: number, y: number, config?: Record<string, unknown>) => GimmickInstance;
   step: (inst: GimmickInstance, ctx: GimmickPluginContext) => void;
   description?: string;
+  /** Bioma per cui è pensato (es. 'neon'): l'editor lo indica nel suggerimento. Si può usare ovunque. */
+  biome?: string;
   /** Default 'ground': la base dell'oggetto poggia sul pavimento. */
   placement?: PluginPlacement;
   /** Mezza larghezza e mezza altezza del riquadro di selezione nell'editor (default 16). */
   size?: number;
+  /**
+   * Riquadro di selezione nell'editor rispetto al punto d'appoggio, per oggetti non quadrati
+   * (larghi, alti o che cambiano misura coi parametri). Se manca si usa `size`.
+   */
+  editorBox?: (config: Record<string, number>) => PluginEditorBox;
   config?: PluginConfigField[];
   draw?: PluginDraw<GimmickInstance>;
 }
+
+/** Bordi del riquadro di selezione, in px rispetto al punto d'appoggio (left e top di solito negativi). */
+export interface PluginEditorBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Limite dei bordi di `editorBox`: oltre, il riquadro viene ristretto. */
+export const PLUGIN_EDITOR_BOX_MAX = 256;
 
 /** Valori iniziali dei parametri di un plugin, poi sovrascritti da quelli salvati nel livello. */
 export function pluginConfigDefaults(fields: PluginConfigField[] | undefined): Record<string, number> {

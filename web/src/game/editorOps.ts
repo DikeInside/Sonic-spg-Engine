@@ -2,8 +2,8 @@ import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
-import { clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin } from './plugins';
-import type { PluginConfigField } from './plugins';
+import { PLUGIN_EDITOR_BOX_MAX, clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
+import type { GimmickPlugin, PluginConfigField, PluginEditorBox } from './plugins';
 import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
 /**
@@ -342,9 +342,29 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
     case 'pluginGimmick': {
       const g = o.pluginGimmicks[sel.index];
       if (!g) return null;
-      const r = Math.max(10, Math.min(64, getGimmickPlugin(g.kind)?.size ?? 16));
+      const plugin = getGimmickPlugin(g.kind);
+      const box = plugin ? pluginEditorBox(plugin, g.config) : null;
+      if (box) return { x: g.startX + box.left, y: g.startY + box.top, w: box.right - box.left, h: box.bottom - box.top };
+      const r = Math.max(10, Math.min(64, plugin?.size ?? 16));
       return { x: g.startX - r, y: g.startY - r, w: r * 2, h: r * 2 };
     }
+  }
+}
+
+/** Riquadro `editorBox` del plugin, ristretto a misure sensate; null se manca o non è valido. */
+function pluginEditorBox(plugin: GimmickPlugin, config: Record<string, number>): PluginEditorBox | null {
+  if (!plugin.editorBox) return null;
+  try {
+    const b = plugin.editorBox({ ...pluginConfigDefaults(plugin.config), ...config });
+    const lim = (v: unknown) => Math.max(-PLUGIN_EDITOR_BOX_MAX, Math.min(PLUGIN_EDITOR_BOX_MAX, Number(v)));
+    const left = lim(b?.left);
+    const top = lim(b?.top);
+    const right = lim(b?.right);
+    const bottom = lim(b?.bottom);
+    if (![left, top, right, bottom].every(Number.isFinite) || right - left < 8 || bottom - top < 8) return null;
+    return { left, top, right, bottom };
+  } catch {
+    return null;
   }
 }
 

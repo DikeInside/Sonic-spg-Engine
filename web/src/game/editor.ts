@@ -148,7 +148,7 @@ type PluginToolId = `badnik:${string}` | `gimmick:${string}`;
 const pluginBadnikKind = (tool: EditorToolId): string | null => (tool.startsWith('badnik:') ? tool.slice(7) : null);
 const pluginGimmickKind = (tool: EditorToolId): string | null => (tool.startsWith('gimmick:') ? tool.slice(8) : null);
 
-/** Bioma del nemico, se il plugin lo dichiara: «[❄ GLACIER] ». */
+/** Bioma del nemico o del gimmick, se il plugin lo dichiara: «[❄ GLACIER] ». */
 function biomeTag(biome: string | undefined): string {
   return biome && Object.prototype.hasOwnProperty.call(BIOME_LABELS, biome)
     ? `[${BIOME_LABELS[biome as keyof typeof BIOME_LABELS]}] `
@@ -168,7 +168,7 @@ function pluginToolsForTab(tab: EditorTabId): Array<{ id: EditorToolId; label: s
     return listGimmickPlugins().map((p) => ({
       id: `gimmick:${p.kind}` as EditorToolId,
       label: p.label,
-      title: `${p.description ?? `Gimmick plugin ${p.label}`} (plugin: ${p.kind})`,
+      title: `${biomeTag(p.biome)}${p.description ?? `Gimmick plugin ${p.label}`} (plugin: ${p.kind})`,
     }));
   }
   return [];

@@ -3,7 +3,7 @@ import { Player, ShieldType } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
 import type { ZoneBossKind } from './zoneBosses';
-import { PLUGIN_PROJECTILE_SKINS, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
+import { PLUGIN_PROJECTILE_SKINS, PLUGIN_SOUNDS, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
 import type { BadnikInstance, GimmickInstance, PluginProjectile } from './plugins';
 
 export interface RingObj {
@@ -2386,7 +2386,7 @@ export class LevelObjects {
 
     // 6a. Badnik e gimmick dei plugin
     this.pluginTick++;
-    this.updatePluginGimmicks(player, terrain);
+    this.updatePluginGimmicks(player, terrain, sidekick);
     this.updatePluginBadniks(player, terrain, state, sidekick);
 
     // 6b. Enemy & Boss Projectiles
@@ -3334,17 +3334,49 @@ export class LevelObjects {
     }
   }
 
-  private updatePluginGimmicks(player: Player, terrain: TerrainMap): void {
+  private updatePluginGimmicks(player: Player, terrain: TerrainMap, sidekick?: Player): void {
+    const actors = sidekick ? [player, sidekick] : [player];
     for (const g of this.pluginGimmicks) {
       const plugin = getGimmickPlugin(g.kind);
       const inst = plugin ? ensurePluginGimmick(g) : null;
       if (!plugin || !inst || disabledGimmicks.has(inst)) continue;
       try {
-        plugin.step(inst, { player, terrain, tick: this.pluginTick });
+        plugin.step(inst, {
+          player,
+          terrain,
+          tick: this.pluginTick,
+          sidekick,
+          playSound: (sound) => {
+            if ((PLUGIN_SOUNDS as readonly string[]).includes(sound)) this.events.push(sound);
+          },
+        });
       } catch (err) {
         reportPluginFailure(`gimmick:${g.kind}`, err);
         disabledGimmicks.add(inst);
+        continue;
       }
+      // Piattaforme dei plugin: stessa regola delle piattaforme mobili del gioco.
+      const solid = inst.solid;
+      let carrying = 0;
+      if (solid && Number.isFinite(solid.topY) && Number.isFinite(solid.halfW) && solid.halfW > 0) {
+        // Limiti di sicurezza: un piano largo al massimo 512 px, che si sposta al massimo di 32 px per frame.
+        const halfW = Math.min(256, solid.halfW);
+        const dx = Number.isFinite(solid.dx) ? Math.max(-32, Math.min(32, solid.dx as number)) : 0;
+        const dy = Number.isFinite(solid.dy) ? Math.max(-32, Math.min(32, solid.dy as number)) : 0;
+        // Lo spostamento vale per questo frame soltanto: un plugin che non lo riscrive non trascina nessuno.
+        solid.dx = 0;
+        solid.dy = 0;
+        for (const a of actors) {
+          // Chi stava sopra prima che il piano si muovesse: si controlla sulla posizione vecchia.
+          if (!this.isStandingOnSolidTop(a, inst.x - dx, solid.topY - dy, halfW, Math.max(0, dy))) continue;
+          carrying++;
+          // Fermo e già appoggiato al terreno alla stessa altezza (piano a filo del pavimento): non serve agganciarlo.
+          if (dx === 0 && dy === 0 && a.grounded && !a.standingOnObject && Math.abs(a.y + a.heightRadius - solid.topY) < 0.5) continue;
+          a.x += dx;
+          a.landOnSolidObject(solid.topY);
+        }
+      }
+      inst.carrying = carrying;
     }
   }
 
