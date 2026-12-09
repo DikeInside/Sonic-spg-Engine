@@ -141,7 +141,7 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 ### Rimasto aperto
 - Nel Sound Check la ripetizione del tasto tenuto premuto (tastiera e gamepad) manca, come in tutti gli altri menu.
 - I plugin di bioma oggi non hanno effetto: un bioma nuovo non si sceglie nell'editor, nei livelli diventa Emerald e il suo stile non viene mai disegnato.
-- Stalattibot e Ragnobot si agganciano solo a soffitti solidi; lo stelo del Pistone non è solido.
+- Lo stelo del Pistone non è solido. (Stalattibot e Ragnobot sotto le isole: fatto nella Milestone 7.)
 - Nelle fosse di Volcano Foundry restano 65 uscite dal mondo trovate con prove di caduta a tappeto (c'erano già prima).
 
 ---
@@ -154,7 +154,8 @@ Ordine deciso con il proprietario del progetto il 09/12/2026. Ogni punto finito 
 - [ ] **Nemici delle Zone nella campagna**: ognuno degli 8 Badnik plugin nella sua Zona; nell'Act 1 si presenta in un punto sicuro, nell'Act 2 torna in combinazione con il resto della Zona.
 - [ ] **Level design, livello pilota: Zona 1 Act 1** (Emerald Coast). Si studia il livello attuale, si propone un nuovo disegno, lo si approva e poi lo si costruisce; dopo si decide come procedere con gli altri Act.
 - [ ] **Fosse di Volcano Foundry** (65 uscite dal mondo): si correggono quando si rifà la Zona 3.
-- [ ] **Rifiniture**: Stalattibot e Ragnobot anche sotto le isole attraversabili; stelo del Pistone solido; ripetizione del tasto tenuto premuto nei menu.
+- [ ] **Rifiniture**: stelo del Pistone solido; ripetizione del tasto tenuto premuto nei menu.
+- [x] **Stalattibot e Ragnobot anche sotto le isole attraversabili** (si appendono al più vicino fra soffitto e fondo dell'isola): serve per metterli nelle Zone 4 e 5, dove i soffitti solidi bassi quasi non ci sono.
 - [ ] **Plugin di bioma funzionanti** (più avanti): scelta nell'editor, salvataggio nei livelli, stile e musica usati davvero.
 - Da decidere: i 4 gimmick delle Zone (Pistone, Amaca, Zattera, Anello bussola) nella campagna, probabilmente quando si rifanno i rispettivi Act.
 

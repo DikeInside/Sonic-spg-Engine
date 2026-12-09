@@ -9,6 +9,7 @@ import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { PLUGIN_PROJECTILE_SKINS, clearCustomPlugins, getBadnikPlugin, pluginConfigDefaults } from '../src/game/plugins';
 import type { BadnikInstance, BadnikPlugin, BadnikPluginContext, PluginProjectile } from '../src/game/plugins';
 import {
+  ICICLE_HALF,
   ICICLE_WARN,
   LURKER_WARN,
   SENTRY_CHARGE,
@@ -22,6 +23,7 @@ import {
   duneLurkerPlugin,
   glyphSentryPlugin,
   gravMinePlugin,
+  hangPointAbove,
   icicleDropPlugin,
   mineSafeEnd,
   skimmerPlugin,
@@ -77,6 +79,11 @@ function run(plugin: BadnikPlugin, e: BadnikInstance, h: Harness, frames: number
     plugin.step(e, h.ctx);
     each?.();
   }
+}
+
+/** Isola attraversabile dal basso (spessa 8 px) sulla riga `ty`, dalle colonne tx0 a tx1. */
+function island(level: LevelData, ty: number, tx0: number, tx1: number): void {
+  for (let tx = tx0; tx <= tx1; tx++) level.terrain.setTile(tx, ty, TILE.PLATFORM_GRASS, 'solid');
 }
 
 /** Soffitto di tile pieni sulla riga `ty`, dalle colonne tx0 a tx1. */
@@ -294,6 +301,20 @@ describe('Stalattibot (Ice)', () => {
     expect(e.intangible).toBe(false);
   });
 
+  it('messo subito sotto un\'isola attraversabile si aggancia al suo fondo e cade quando gli passi sotto', () => {
+    const h = harness(800, FLOOR_Y - 20);
+    island(h.level, 15, 46, 54);
+    // Il fondo dell'isola è 8 px sotto la cima della sua riga
+    const bottom = 15 * TILE_SIZE + 8;
+    const e = make(icicleDropPlugin, 800, 16 * TILE_SIZE + 8);
+    const d = e.data as unknown as IcicleDropData;
+    run(icicleDropPlugin, e, h, 1);
+    expect(d.anchorY).toBe(bottom + ICICLE_HALF);
+    expect(e.y).toBe(d.anchorY);
+    run(icicleDropPlugin, e, h, 1 + ICICLE_WARN);
+    expect(d.state).toBe('fall');
+  });
+
   it('lontano dal soffitto resta dove l\'editor lo mostra', () => {
     const h = harness(5000, FLOOR_Y - 20);
     ceiling(h.level, 15, 46, 54);
@@ -337,6 +358,33 @@ describe('Ragnobot (Jungle)', () => {
     expect(d.anchorY).toBe(16 * TILE_SIZE);
     expect(minY).toBe(300);
     expect(maxY).toBe(FLOOR_Y - 10);
+  });
+
+  it('sotto un\'isola attraversabile il filo arriva al fondo dell\'isola', () => {
+    const h = harness();
+    island(h.level, 15, 46, 54);
+    const e = make(threadSpiderPlugin, 800, 300, { length: 400 });
+    const d = e.data as unknown as ThreadSpiderData;
+    let minY = Infinity;
+    run(threadSpiderPlugin, e, h, 600, () => (minY = Math.min(minY, e.y)));
+    expect(d.anchorY).toBe(15 * TILE_SIZE + 8);
+    expect(minY).toBe(300);
+  });
+
+  it('fra un soffitto e un\'isola si appende al più vicino', () => {
+    const h = harness();
+    const t = h.level.terrain;
+    island(h.level, 15, 46, 54);
+    ceiling(h.level, 10, 46, 54);
+    expect(hangPointAbove(t, 800, 300)).toBe(15 * TILE_SIZE + 8);
+    const g = harness();
+    ceiling(g.level, 15, 46, 54);
+    island(g.level, 10, 46, 54);
+    expect(hangPointAbove(g.level.terrain, 800, 300)).toBe(16 * TILE_SIZE);
+    // Un'isola oltre la portata non conta
+    const far = harness();
+    island(far.level, 5, 46, 54);
+    expect(hangPointAbove(far.level.terrain, 800, 300, 160)).toBeNull();
   });
 
   it('senza soffitto e con il filo corto sale e scende dal punto in cui è messo', () => {

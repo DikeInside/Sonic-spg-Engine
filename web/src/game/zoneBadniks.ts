@@ -68,6 +68,33 @@ export function ceilingAbove(t: TerrainMap, x: number, y: number, reach = 160): 
   return null;
 }
 
+/** y del fondo di un'isola attraversabile dal basso sopra (x, y) entro `reach` px, o null. */
+export function islandUndersideAbove(t: TerrainMap, x: number, y: number, reach = 160): number | null {
+  const tx = Math.floor(x / TILE_SIZE);
+  if (tx < 0 || tx >= t.width) return null;
+  const lx = ((Math.floor(x) % TILE_SIZE) + TILE_SIZE) % TILE_SIZE;
+  const lowest = Math.min(t.height - 1, Math.floor((y + 16) / TILE_SIZE));
+  for (let ty = lowest; ty >= 0 && (ty + 1) * TILE_SIZE >= y - reach; ty--) {
+    const def = t.getTileDefAt(tx, ty, 0);
+    if (def.kind !== 'top_only' || def.heightFromTop[lx] === 0) continue;
+    const bottom = ty * TILE_SIZE + def.heightFromTop[lx];
+    if (bottom <= y + 16 && bottom >= y - reach) return bottom;
+  }
+  return null;
+}
+
+/**
+ * Dove si appende un nemico sopra (x, y) entro `reach` px: il soffitto solido o il fondo di un'isola
+ * attraversabile dal basso, il più vicino dei due; null se sopra non c'è niente.
+ */
+export function hangPointAbove(t: TerrainMap, x: number, y: number, reach = 160): number | null {
+  const solid = ceilingAbove(t, x, y, reach);
+  const island = islandUndersideAbove(t, x, y, reach);
+  if (solid === null) return island;
+  if (island === null) return solid;
+  return Math.max(solid, island);
+}
+
 /** true se c'è un muro a `reach` px davanti (le piattaforme attraversabili non contano). */
 function wallAhead(t: TerrainMap, x: number, y: number, facing: number, reach: number): boolean {
   const s = t.castSensor(x + facing * reach, y, facing > 0 ? SensorDir.RIGHT : SensorDir.LEFT, 0, true);
@@ -415,7 +442,7 @@ export const ICICLE_WARN = 24;
 /** Vita delle schegge: arrivano al massimo a circa 25 px dall'impatto. */
 export const SHARD_LIFE = 14;
 /** Metà altezza dello sprite: dal centro alla piastra sul soffitto. */
-const ICICLE_HALF = 8;
+export const ICICLE_HALF = 8;
 
 export interface IcicleDropData {
   width: number;
@@ -431,7 +458,7 @@ export const icicleDropPlugin: BadnikPlugin = {
   label: 'Stalattibot',
   biome: 'ice',
   description:
-    'Cristallo appeso: messo subito sotto un soffitto ci si aggancia, altrimenti resta dove lo metti. Quando gli passi sotto apre l\'occhio e trema, poi cade e si frantuma in poche schegge che volano a pochi passi. Ricresce dopo un po\'.',
+    'Cristallo appeso: messo subito sotto un soffitto o un\'isola ci si aggancia, altrimenti resta dove lo metti. Quando gli passi sotto apre l\'occhio e trema, poi cade e si frantuma in poche schegge che volano a pochi passi. Ricresce dopo un po\'.',
   hitboxRadius: 8,
   placement: 'air',
   config: ICICLE_FIELDS,
@@ -449,8 +476,8 @@ export const icicleDropPlugin: BadnikPlugin = {
     const p = ctx.player;
     switch (d.state) {
       case 'find': {
-        // Si aggancia al soffitto solo se è appena sopra: resta dove l'editor lo mostra.
-        const ceil = ceilingAbove(ctx.terrain, e.x, e.y, ICICLE_HALF + 8);
+        // Si aggancia al soffitto o sotto un'isola solo se è appena sopra: resta dove l'editor lo mostra.
+        const ceil = hangPointAbove(ctx.terrain, e.x, e.y, ICICLE_HALF + 8);
         d.anchorY = ceil !== null ? ceil + ICICLE_HALF : e.y;
         e.y = d.anchorY;
         d.state = 'hang';
@@ -531,7 +558,7 @@ const SPIDER_FIELDS: PluginConfigField[] = [
   { key: 'pause', label: 'Pausa frame', default: 40, min: 0, max: 120, step: 10 },
 ];
 const SP = fieldsOf(SPIDER_FIELDS);
-/** Filo minimo sopra il ragno quando sopra non c'è un soffitto. */
+/** Filo minimo sopra il ragno quando sopra non c'è un soffitto né un'isola. */
 const SPIDER_STUB = 24;
 /** Avviso (zampe raccolte, occhi che lampeggiano) prima di lasciarsi cadere. */
 export const SPIDER_ALERT = 20;
@@ -542,7 +569,7 @@ export interface ThreadSpiderData {
   length: number;
   speed: number;
   pause: number;
-  /** Dove è appeso il filo (soffitto o moncone sopra il punto di partenza). */
+  /** Dove è appeso il filo (soffitto, fondo di un'isola o moncone sopra il punto di partenza). */
   anchorY: number;
   /** Punto più alto del ragno: quello in cui l'editor lo mostra. */
   topY: number;
@@ -579,8 +606,8 @@ export const threadSpiderPlugin: BadnikPlugin = {
     const d = e.data as unknown as ThreadSpiderData;
     const p = ctx.player;
     if (d.state === 'find') {
-      // Il punto di partenza è il punto più alto; il filo sale fino al soffitto, se c'è.
-      const ceil = ceilingAbove(ctx.terrain, e.x, e.y, 160);
+      // Il punto di partenza è il punto più alto; il filo sale fino al soffitto o al fondo di un'isola, se c'è.
+      const ceil = hangPointAbove(ctx.terrain, e.x, e.y, 160);
       if (ceil !== null) {
         d.anchorY = ceil;
         e.y = Math.max(e.y, ceil + 10);

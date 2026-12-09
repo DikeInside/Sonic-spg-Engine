@@ -141,10 +141,11 @@ gli otto nemici e i quattro gimmick di zona.
 | `strobe-drone` | Strobodrone | neon | aria | 10 | `patrol` 96 (0–192, 8) · `reload` 90 (45–180, 15) · `laser` 5 (3–8, 1) |
 | `grav-mine` | Gravimina | fortress | aria | 11 | `accel` 100 (50–200, 10) · `leash` 128 (48–256, 16) · `cycle` 150 (90–300, 10) |
 
-Lo Stalattibot si aggancia a un soffitto solido solo se è subito sopra (entro 16 px dal centro); altrimenti
-resta dove lo si mette. Il Ragnobot parte da dove lo si mette (almeno 10 px sotto il soffitto), che è il punto più alto
-della sua discesa: il filo sale fino a un soffitto solido entro 160 px, altrimenti è un moncone corto. Un'isola
-attraversabile dal basso non conta come soffitto per nessuno dei due.
+Stalattibot e Ragnobot si appendono a un soffitto solido o al fondo di un'isola attraversabile dal basso,
+il più vicino dei due (`hangPointAbove` in zoneBadniks.ts). Lo Stalattibot si aggancia solo se è subito sopra
+(entro 16 px dal centro); altrimenti resta dove lo si mette. Il Ragnobot parte da dove lo si mette (almeno 10 px
+sotto il punto d'aggancio), che è il punto più alto della sua discesa: il filo sale fino al soffitto o all'isola
+entro 160 px, altrimenti è un moncone corto.
 
 ### Gimmick
 
