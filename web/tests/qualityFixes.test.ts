@@ -7,7 +7,7 @@ import { isZoneBossKind } from '../src/game/zoneBosses';
 import { ResizeReport, decodeLevelFromShareCode, resizeLevelWidth } from '../src/game/levelShare';
 import { SonicLevelJSON, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
-import { resetBoss } from '../src/game/objects';
+import { LevelObjects, resetBoss } from '../src/game/objects';
 import { STAGES, buildStage } from '../src/game/stages';
 
 const NO_INPUT: InputState = {
@@ -210,5 +210,77 @@ describe('Salto coyote uguale al salto da terra', () => {
     p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
     expect(p.jumping).toBe(true);
     expect(p.ysp).toBeCloseTo(-PHYS.JMP * PHYS.QUICKSAND_JMP_FACTOR, 5);
+  });
+});
+
+type ObjectUpdateState = Parameters<LevelObjects['update']>[2];
+
+describe('Spine accanto a un muro', () => {
+  // Pavimento alla riga 26, muro pieno fino alla riga 20 sulle colonne 0–20, spina a 12 px dal muro
+  // (la sua base tocca il muro, come nei fossi stretti).
+  const WALL_RIGHT = 21 * TILE_SIZE;
+  const FLOOR_Y = 26 * TILE_SIZE;
+  function setup(): { t: TerrainMap; objs: LevelObjects; state: ObjectUpdateState } {
+    const t = new TerrainMap(60, 40);
+    for (let tx = 0; tx < 60; tx++) {
+      for (let ty = 26; ty < 40; ty++) t.setTile(tx, ty, ty === 26 ? TILE.GRASS_FLAT : TILE.DIRT_FULL, 'solid');
+    }
+    for (let tx = 0; tx <= 20; tx++) for (let ty = 20; ty < 26; ty++) t.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
+    const objs = new LevelObjects();
+    objs.spikes.push({ x: WALL_RIGHT + 12, y: FLOOR_Y });
+    const state: ObjectUpdateState = { score: 0, rings: 10, lives: 3, respawnX: 0, respawnY: 0, actClear: false };
+    return { t, objs, state };
+  }
+
+  it('chi è già stato colpito atterra sulle punte (come nell\'originale) e non entra nel muro', () => {
+    for (const xsp of [-2, -1, 0, 1, 2]) {
+      const { t, objs, state } = setup();
+      const p = new Player(WALL_RIGHT + 12, 0, 'sonic');
+      // Piedi 8 px sopra le punte.
+      p.y = FLOOR_Y - 32 - p.heightRadius - 8;
+      p.hurt = true;
+      p.xsp = xsp;
+      p.ysp = 1;
+      let landedOnTips = false;
+      for (let f = 0; f < 90; f++) {
+        p.step(NO_INPUT, t);
+        objs.update(p, t, state);
+        if (p.grounded && p.y + p.heightRadius === FLOOR_Y - 32) landedOnTips = true;
+        expect(p.x, `xsp ${xsp}, frame ${f}`).toBeGreaterThanOrEqual(WALL_RIGHT);
+        expect(p.y + p.heightRadius, `xsp ${xsp}, frame ${f}`).toBeLessThanOrEqual(FLOOR_Y);
+      }
+      expect(landedOnTips, `xsp ${xsp}`).toBe(true);
+      expect(p.hurt).toBe(false);
+      expect(p.invulnTimer).toBeGreaterThan(0);
+    }
+  });
+
+  it('chi finisce dentro la spina dal lato del muro viene spinto dall\'altra parte, non nel terreno', () => {
+    const { t, objs, state } = setup();
+    // Eroe a terra fra il muro e la spina (per esempio dopo una caduta velocissima).
+    const p = new Player(WALL_RIGHT + 9, FLOOR_Y - PHYS.STAND_HEIGHT_RADIUS, 'sonic');
+    p.grounded = true;
+    p.invulnTimer = 60;
+    p.step(NO_INPUT, t);
+    objs.update(p, t, state);
+    expect(p.x).toBe(WALL_RIGHT + 12 + 14 + p.widthRadius);
+    for (let f = 0; f < 60; f++) {
+      p.step(NO_INPUT, t);
+      objs.update(p, t, state);
+    }
+    expect(p.y + p.heightRadius).toBe(FLOOR_Y);
+    expect(p.dead).toBe(false);
+  });
+
+  it('lontano dai muri la spinta laterale resta quella di sempre', () => {
+    const { t, objs, state } = setup();
+    const sx = WALL_RIGHT + 12;
+    objs.spikes[0].x = sx + 200;
+    const p = new Player(sx + 200 - 10, FLOOR_Y - PHYS.STAND_HEIGHT_RADIUS, 'sonic');
+    p.grounded = true;
+    p.invulnTimer = 60;
+    p.step(NO_INPUT, t);
+    objs.update(p, t, state);
+    expect(p.x).toBe(sx + 200 - 14 - p.widthRadius);
   });
 });

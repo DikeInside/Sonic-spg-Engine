@@ -8,6 +8,7 @@ import { BiomeId } from './biome';
 import { LevelData } from './levelEmeraldCoast';
 import { FOUNDRY_LAVA_TY } from './levelVolcanoFoundry';
 import { BuiltInStageId, STAGES, buildStage, stageInfo } from './stages';
+import { DEMO_LEVELS } from './demoLevels';
 import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind } from './zoneBosses';
 import { drawZoneBossPreview } from '../gfx/zoneBossArt';
 import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVine, drawZoneScenery } from '../gfx/zoneObjectsArt';
@@ -715,11 +716,7 @@ export class LevelEditor {
     this.active = true;
     // Sul touch il trascinamento serve all'Editor, non allo scorrimento della pagina.
     this.canvas.style.touchAction = 'none';
-    this.camX = Math.max(0, Math.floor(this.level.spawnX - 120));
-    this.camY = Math.max(
-      0,
-      Math.min(this.level.terrain.pixelHeight - SCREEN_HEIGHT, Math.floor(this.level.spawnY - 140))
-    );
+    this.frameSpawn();
     if (this.toolbarEl) this.toolbarEl.hidden = false;
     this.syncToolbarUI();
     this.renderSlotsPanel();
@@ -805,6 +802,23 @@ export class LevelEditor {
     if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) this.camY -= speed;
     if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) this.camY += speed;
 
+    this.clampCamera();
+  }
+
+  /** Menu TEMPLATE: sostituisce il livello (si può annullare) e porta la vista sul punto di partenza. */
+  private loadTemplate(level: LevelData, toast: string): void {
+    this.pushUndo();
+    this.level = level;
+    this.frameSpawn();
+    this.activeSlotId = null;
+    this.syncToolbarUI();
+    this.showToast(toast);
+  }
+
+  /** Inquadra il punto di partenza (stessa vista all'apertura dell'editor e al caricamento di un template). */
+  private frameSpawn(): void {
+    this.camX = Math.floor(this.level.spawnX - 120);
+    this.camY = Math.floor(this.level.spawnY - 140);
     this.clampCamera();
   }
 
@@ -933,23 +947,30 @@ export class LevelEditor {
     );
     const tplSelect = document.createElement('select');
     tplSelect.className = 'ed-btn ed-tpl';
-    tplSelect.title = 'Carica un Act della campagna come template';
+    tplSelect.title = 'Carica un Act della campagna o un livello di prova come template (la campagna non cambia)';
     tplSelect.appendChild(new Option('TEMPLATE ▾', ''));
+    const campaignGroup = document.createElement('optgroup');
+    campaignGroup.label = 'CAMPAGNA';
     for (const st of STAGES) {
-      tplSelect.appendChild(new Option(`Z${st.zoneNumber} ${st.zone} ACT ${st.act}`, st.id));
+      campaignGroup.appendChild(new Option(`Z${st.zoneNumber} ${st.zone} ACT ${st.act}`, st.id));
     }
+    tplSelect.appendChild(campaignGroup);
+    const demoGroup = document.createElement('optgroup');
+    demoGroup.label = 'LIVELLI DI PROVA';
+    for (const demo of DEMO_LEVELS) demoGroup.appendChild(new Option(demo.label, demo.id));
+    tplSelect.appendChild(demoGroup);
     tplSelect.addEventListener('change', () => {
-      const id = tplSelect.value as BuiltInStageId;
+      const value = tplSelect.value;
       tplSelect.value = '';
-      if (!id) return;
+      if (!value) return;
+      const demo = DEMO_LEVELS.find((d) => d.id === value);
+      if (demo) {
+        this.loadTemplate(demo.build(), `CARICATO ${demo.label} - PREMI PLAYTEST`);
+        return;
+      }
+      const id = value as BuiltInStageId;
       const info = stageInfo(id);
-      this.pushUndo();
-      this.level = buildStage(id);
-      this.camX = 0;
-      this.activeSlotId = null;
-      this.clampCamera();
-      this.syncToolbarUI();
-      this.showToast(`CARICATO TEMPLATE ${info.zone} ACT ${info.act} (BOSS ${info.boss})`);
+      this.loadTemplate(buildStage(id), `CARICATO TEMPLATE ${info.zone} ACT ${info.act} (BOSS ${info.boss})`);
     });
     rowTop.appendChild(tplSelect);
     rowTop.appendChild(

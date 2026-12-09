@@ -1222,12 +1222,15 @@ export class Player {
 
     // 6-9. High-speed Sub-Stepped Ground Movement (bulletproof 360° loops even with Speed Shoes at 16px/f!)
     if (this.standingOnObject) {
-      this.xsp = this.gsp;
-      this.ysp = 0;
-      this.x += this.xsp;
-      this.standingOnObject = false;
       this.angle = 0;
       this.mode = CollisionMode.FLOOR;
+      this.xsp = this.gsp;
+      this.ysp = 0;
+      // Anche sopra un oggetto (spine, monitor, rocce, blocchi) i muri del terreno fermano l'eroe:
+      // prima ci entrava, per esempio camminando sulle punte di una spina accanto a un muro.
+      this.checkGroundWalls(terrain, this.xsp);
+      this.x += this.xsp;
+      this.standingOnObject = false;
     } else {
       const subSteps = Math.max(1, Math.min(3, Math.ceil(Math.abs(this.gsp) / 5.5)));
       for (let s = 0; s < subSteps; s++) {

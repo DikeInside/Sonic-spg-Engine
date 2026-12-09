@@ -2022,7 +2022,10 @@ export class LevelObjects {
         feetY >= topY - 3 &&
         feetY <= topY + 12
       ) {
+        // Chi è già stato colpito (rimbalzo all'indietro) atterra sulle punte come su un blocco,
+        // come nell'originale: prima ci passava attraverso e finiva dentro la spina.
         if (
+          !player.hurt &&
           player.instaShieldTimer === 0 &&
           player.invulnTimer === 0 &&
           player.invincibilityTimer === 0 &&
@@ -2037,7 +2040,33 @@ export class LevelObjects {
         const overlapX = player.widthRadius + halfW - Math.abs(dx);
         const overlapY = player.heightRadius + halfH - Math.abs(dy);
         if (overlapX > 0 && overlapY > 0 && feetY > topY + 6) {
-          if (dx < 0) {
+          // Una spina contro un muro non spinge l'eroe dentro il terreno (cadrebbe fuori dal mondo):
+          // lo spinge dall'altra parte, oppure, se è chiuso da tutte e due, lo posa sulle punte.
+          const intoWall = (side: -1 | 1) => {
+            const hit = terrain.castSensor(
+              sx + side * (halfW + player.widthRadius),
+              player.y,
+              side === 1 ? SensorDir.RIGHT : SensorDir.LEFT,
+              player.layer,
+              true
+            );
+            return hit.found && hit.distance < 0;
+          };
+          let pushLeft = dx < 0;
+          if (intoWall(pushLeft ? -1 : 1)) pushLeft = !pushLeft;
+          if (intoWall(pushLeft ? -1 : 1)) {
+            if (
+              !player.hurt &&
+              player.instaShieldTimer === 0 &&
+              player.invulnTimer === 0 &&
+              player.invincibilityTimer === 0 &&
+              !player.isSuper
+            ) {
+              this.damagePlayer(player, sx, state, true);
+            } else {
+              player.landOnSolidObject(topY);
+            }
+          } else if (pushLeft) {
             player.x = sx - halfW - player.widthRadius;
             if (player.gsp > 0) {
               player.gsp = 0;
