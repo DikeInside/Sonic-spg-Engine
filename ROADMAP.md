@@ -111,7 +111,7 @@ Suite Vitest salita a **248 test** (valutazione critica interna **8.6 / 10** ris
 Suite Vitest: **252 test** (`8` file) + build produzione pulita.
 
 - **Core `engine/` zero-DOM & riusabile** ([web/src/engine/index.ts](web/src/engine/index.ts)): l'intera simulazione SPG a 60 Hz (`Player`, `TerrainMap`, `Camera`, `SonicAnimator`, `TailsSidekick`, `TILE`, `PHYS`) non ha alcuna dipendenza DOM/browser ed è esportata da un unico entry-point pulito.
-- **Plugin API modulare** ([web/src/game/plugins.ts](web/src/game/plugins.ts)): registrazione runtime tipizzata di **Biomi** (`registerBiomePlugin`, risolti automaticamente da `biomeStyle()`), **Badnik** (`registerBadnikPlugin`) e **Gimmick** (`registerGimmickPlugin`) in file autonomi.
+- **Plugin API modulare** ([web/src/game/plugins.ts](web/src/game/plugins.ts)): registrazione runtime tipizzata di **Biomi** (`registerBiomePlugin`, risolti automaticamente da `biomeStyle()`; oggi senza effetto nel gioco, vedi «Rimasto aperto» della Milestone 6), **Badnik** (`registerBadnikPlugin`) e **Gimmick** (`registerGimmickPlugin`) in file autonomi.
   - *08/12/2026*: badnik e gimmick dei plugin, che prima si registravano soltanto, ora sono collegati a gioco (aggiornamento, collisioni, proiettili), disegno, editor (tavolozza, anteprima, Inspector, gomma), salvataggi, link condivisi e validazione. Esempi inclusi: Hopbot e Ventola ([web/src/game/builtinPlugins.ts](web/src/game/builtinPlugins.ts)).
   - *08/12/2026*: asset alleggeriti. Il build toglie da `web/dist` i file che il gioco non carica (sorgenti degli strumenti, tracce FM non collegate): il sito pubblicato passa da 68 a 39 MB, con un test che impedisce di escludere un file usato ([web/src/build/unpublishedAssets.ts](web/src/build/unpublishedAssets.ts)). Le musiche decodificate in memoria sono al massimo 3 (prima restavano tutte), e gli effetti che condividono un file lo scaricano una volta sola. Poi musiche ed effetti sono stati ricompressi in OGG Vorbis qualità 5 (da 34 a 10,6 MB, stessi campioni): il sito scende a circa 15 MB (da 68).
 - **Specifica documentata `SonicLevelJSON`**: riferimento completo del formato v1, RLE terreno e share link `#level=` in [docs/SONIC_LEVEL_JSON.md](docs/SONIC_LEVEL_JSON.md).
@@ -119,3 +119,27 @@ Suite Vitest: **252 test** (`8` file) + build produzione pulita.
   - Asset URL relativi (`base: './'` + `assetUrl()` su `import.meta.env.BASE_URL`) per funzionare sia su root dominio sia su sottopercorso.
   - Workflow automatico GitHub Actions → GitHub Pages in [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml).
   - Guida deploy statico VPS (Nginx / Caddy) e script one-command in [docs/DEPLOY_VPS.md](docs/DEPLOY_VPS.md) e [scripts/deploy-vps.sh](scripts/deploy-vps.sh).
+
+---
+
+## Milestone 6 — Strumenti, contenuti originali e qualità *(Completata — 09/12/2026)*
+
+Suite Vitest: **551 test** (`23` file) + build produzione pulita. Ogni punto è un commit a sé.
+
+- **Asset alleggeriti** (`e8a0583`): il build pubblica solo i file usati, l'audio è in OGG Vorbis q5, al massimo 3 musiche decodificate in memoria. Sito pubblicato da 68 a 15 MB.
+- **Sound Check** (`9516dde`): nelle Opzioni si ascoltano tutte le 26 musiche e i 51 effetti, con spettro dell'audio, durata e loop. Tocco e clic ora corrispondono anche in modalità 4:3, nei menu e nell'editor.
+- **Editor: trascina, seleziona, copia e incolla** (`4ec3399`): ogni oggetto si trascina; una zona di tile si seleziona e si sposta, copia, taglia, incolla o svuota, e ogni modifica è un solo passo di Undo.
+- **8 Badnik originali delle Zone** (`f39d279`), uno per bioma, scritti solo con la Plugin API: Gabbiadrone, Sentinella runica, Rotolascorie, Stalattibot, Ragnobot, Squalo delle dune, Strobodrone, Gravimina. Ognuno segnala l'attacco e lascia un momento chiaro per colpirlo.
+- **4 gimmick originali delle Zone** (`5d2c2ee`): Pistone, Amaca, Zattera, Anello bussola. La Plugin API ora permette piani solidi, suoni e riquadri non quadrati nell'editor.
+- **Livello di prova «Officina dei plugin»** (`82e40f7`), fuori dalla campagna: presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro, poi con una variante. Due correzioni del motore, verificate sui 16 Act della campagna: le spine non spingono più dentro il terreno, e chi sta sopra un oggetto rispetta i muri (unica differenza in campagna: in fondo a una fossa di lava di Volcano Foundry Act 2 l'eroe attraversava un muro).
+- **Gioco offline** (`ca47185`): un service worker generato al build salva i file del gioco e scarica in sottofondo musiche ed effetti.
+- **Accessibilità** (`519b20a`): tasti rimappabili (fino a 6 per azione) e opzione «riduci lampi e scossoni», che segue la preferenza di sistema.
+- **Pixel art delle Zone 3–8** (`7206cbc`): murature con 5 tipi di blocco per ghiaccio, giungla e deserto, pannelli a quadrato latino per neon e fortezza, piastre e crepe di magma più varie nella Zona 3, nebulosa a dithering nella Zona 8. Le regole del piano (giunti, vicini, somiglianza fra file, medaglioni, crepe di giunti) sono coperte da test; il seme di ogni bioma si sceglie con `web/scripts/pick-masonry-seeds.ts`.
+- **Riordino del codice** (`c5b2b4f`): i tipi degli oggetti in `objectTypes.ts`, l'aggiornamento degli oggetti diviso in circa 30 metodi e il loro disegno in 25, l'editor caricato solo alla prima apertura (`LazyLoader`: più aperture fanno un solo scaricamento, e dopo un errore si riprova) e il motore in un file a parte nel build (gioco 460 kB, editor 80 kB, motore 55 kB). Stato e disegno identici a prima sui 16 Act.
+- **Documentazione**: guida ai plugin in [docs/PLUGINS.md](docs/PLUGINS.md), README aggiornato.
+
+### Rimasto aperto
+- Nel Sound Check la ripetizione del tasto tenuto premuto (tastiera e gamepad) manca, come in tutti gli altri menu.
+- I plugin di bioma oggi non hanno effetto: un bioma nuovo non si sceglie nell'editor, nei livelli diventa Emerald e il suo stile non viene mai disegnato.
+- Stalattibot e Ragnobot si agganciano solo a soffitti solidi; lo stelo del Pistone non è solido.
+- Nelle fosse di Volcano Foundry restano 65 uscite dal mondo trovate con prove di caduta a tappeto (c'erano già prima).

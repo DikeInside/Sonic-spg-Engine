@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare**, **deploy GitHub Pages / VPS** e **283 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **551 test automatizzati**.
 
 ---
 
@@ -36,8 +36,8 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (283 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin collegati, validazione livelli condivisi, asset pubblicati)
-npm run build   # Verifica TypeScript (tsc) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts)
+npm test        # Esegue la suite completa Vitest (551 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
 ### Deploy su VPS Linux (Nginx / Caddy — 100% Statico)
@@ -68,6 +68,7 @@ Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. G
 ### Altre Risorse & Deploy GitHub Pages
 - **GitHub Pages**: workflow automatico in [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) (abilita **Settings → Pages → Source: GitHub Actions**).
 - **Specifica `SonicLevelJSON` v1**: riferimento completo formato livelli e `#level=` share link in [`docs/SONIC_LEVEL_JSON.md`](docs/SONIC_LEVEL_JSON.md).
+- **Plugin**: come si scrivono nemici e gimmick, l'elenco di quelli di serie e i limiti dei plugin di bioma, in [`docs/PLUGINS.md`](docs/PLUGINS.md).
 - **Roadmap Milestone**: stato completo in [`ROADMAP.md`](ROADMAP.md).
 
 ---
@@ -109,6 +110,8 @@ Tutti i livelli sono progettati su **3 percorsi verticali** (Alto / Medio / Bass
 
 Ogni Act delle Zone 4–8 ha i 3 percorsi (Alto, Medio, Basso), 2 loop 360°, 3 Starpost e un solo Giant Ring sul percorso alto.
 
+**Terreno disegnato in codice** (Zone 3–8): ogni bioma ha la sua muratura, con 5 tipi di blocco (lastre, cristalli e ghiaccio a strati; rilievi, spirali e rosoni incisi; cartigli con 4 geroglifici, fregi e pilastri) o pannelli (diamanti e condotti al neon; griglie, portelli, spie e piastre lunghe nella fortezza). Il piano di ogni muratura segue regole precise: giunti sfalsati, nessun blocco a contatto con uno uguale, file a due di distanza mai copie l'una dell'altra, motivi mai uno sopra l'altro fra file a due di distanza (in file vicine al massimo una volta), nessuna fila di giunti quasi allineati che attraversa tutte e quattro le file. Il seme delle tre murature si sceglie con `web/scripts/pick-masonry-seeds.ts`. Nella Zona 3 le piastre d'acciaio non si toccano e le crepe di magma cambiano lunghezza e pendenza; lo sfondo della Zona 8 ha una nebulosa a dithering.
+
 **Campagna continua**: dopo il conteggio di fine Act, il passaggio Act 1 → Act 2 di ogni Zona avviene senza dissolvenza al nero (stile *Sonic 3 & Knuckles / Mania*): Ring e Scudo si conservano e la Title Card appare in sovrimpressione sul gioco già in corsa. Alla fine dell'Act 2 si passa con una dissolvenza alla Zona successiva; completato Orbital Fortress Act 2 parte la **schermata finale**, con variante dedicata (musica degli Smeraldi) se si possiedono tutti e **7 i Chaos Emerald**.
 
 Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 1 schermata (`424×240`)**, allineando i limiti fisici dell'arena ai bordi dello schermo come nei giochi originali Mega Drive.
@@ -116,6 +119,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 ### Badnik
 - **Classici**: MotoBug, Crabmeat, Buzz Bomber, Chopper.
 - **Nuovi**: **Coconuts** (scimmia sulle palme che lancia noci paraboliche), **Newtron** (camaleonte mimetico che si materializza e spara), **Sol** (sfera con 4 palle di fuoco orbitanti), **Masher** (piranha che salta fuori dall'acqua).
+- **Delle Zone** (originali, scritti solo con la Plugin API, uno per bioma): **Gabbiadrone** (pattuglia in volo, avvisa e si tuffa), **Sentinella runica** (si sveglia e sputa glifi dritti o ad arco), **Rotolascorie** (rotola nella sua zona, corazzato quando è rovente), **Stalattibot** (cristallo appeso che trema, cade e si frantuma), **Ragnobot** (scende sul filo, poi resta stordito: è lì che si colpisce), **Squalo delle dune** (pinna sotto la sabbia, salta fuori da vicino), **Strobodrone** (carica e spara un laser all'altezza dell'eroe), **Gravimina** (mina al guinzaglio con punte a tempo). Ognuno segnala l'attacco, lascia un momento chiaro per colpirlo e ha tre parametri nell'Inspector.
 
 ### Gimmick Pinball
 - **Pinball Bumper** con rimbalzo radiale `7.0 px/f` e SFX dedicato.
@@ -135,6 +139,15 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **Campo anti-gravità** (Zona 8): colonna a tutta altezza in cui la gravità è ridotta (30–90%). Larghezza e gravità regolabili.
 - **Barriera laser** (Zona 8): ha il ritmo dei getti di fiamma ma lo Scudo Fuoco non protegge. Nell'Inspector si passa da fiamma a laser.
 
+### Gimmick plugin delle Zone
+Originali, scritti solo con la Plugin API:
+- **Pistone** (Foundry): botola a strisce a filo del pavimento; ci si sale, sibila e solleva chi ci sta sopra, si ferma sotto i soffitti.
+- **Amaca** (Jungle): ogni rimbalzo di fila va più in alto, e la serie continua da un'amaca all'altra; la rete riporta al centro.
+- **Zattera** (Desert): barca che galleggia e parte quando ci si sale, si ferma ai muri (anche all'altezza della testa) e torna indietro vuota.
+- **Anello bussola** (Neon): lancia dove punta la freccia; con «Giro» la freccia ruota a scatti di 45° e lampeggia prima di ogni scatto.
+
+Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVELLI DI PROVA», fuori dalla campagna) presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro e poi con una variante.
+
 ### Pinball Bonus Stage
 - Toccando uno **Starpost con ≥ 25 Ring** appare per alcuni secondi il cerchio di stelle: entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost) per guadagnare Ring e Scudi Elementali.
 - **Pad-Flipper attivi**: premi **`Salto`** al rimbalzo su un Floor Pad per un **Super-Launch** potenziato che **non danneggia** il pad!
@@ -146,9 +159,11 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 - **8 ondate coreografate**: muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)** che attivano il **Turbo Smash** per distruggere le bombe attraversandole (+1 Ring!).
 
 ### Level Editor Visuale Integrato (`F2`)
-- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
+- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**, e i gimmick plugin **Ventola, Pistone, Amaca, Zattera, Anello bussola**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**, e i badnik plugin: **Hopbot** e gli 8 delle Zone), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
 - **Boss dall'Editor**: arena bloccata esatta di 1 schermata, linea di trigger, finale a scelta tra **cartello nascosto** e **Animal Capsule**, avviso se lo spawn cade nell'arena.
 - **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma e tipo fiamma/laser, parametri di ghiaccio, liane, sabbie mobili, piattaforme neon e campi anti-gravità); senza selezione mostra **nome del livello**, zona, **altezza della lava** e, se il livello ha la lava che sale, **tetto e velocità della salita**.
+- **Trascina, seleziona, copia e incolla**: con `↖ SELEZIONA` si trascina qualunque oggetto (Ring, spine, Badnik, spawn, cartello, boss, capsule, loop, colonne anti-gravità); un riquadro seleziona una zona di tile da spostare, copiare (`Ctrl+C`), tagliare (`Ctrl+X`), incollare (`Ctrl+V`) o svuotare (`Canc`). La copia incollata resta sospesa sopra il livello finché non la si posa, e ogni modifica si annulla con un solo Undo.
+- **Caricato solo quando serve**: l'editor è un file a parte che si scarica alla prima apertura (`F2`), così il gioco parte più leggero.
 - **Guardia anti-interramento e smart floor-snap** con anteprima ghost sprite sotto il cursore.
 - **Template di partenza** per tutti e 16 gli Act ufficiali, da un menu a tendina (dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress).
 - **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma** tra gli 8 biomi (`EMERALD`, `RUINS`, `FOUNDRY`, `GLACIER`, `JUNGLE`, `DESERT`, `NEON`, `FORTRESS`), **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Lava ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**.
@@ -164,9 +179,13 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
   - **Slot 3 (`EDITOR` / `CUSTOM`)** e **Slot 4 (`OPTIONS`)**.
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
+- **Sound Check** (nelle Opzioni): ascolto di tutte le musiche (26) e di tutti gli effetti (51), con spettro dell'audio in uscita, durata e loop; funziona anche al tocco.
+- **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti.
+- **Riduci lampi e scossoni** (Opzioni): segue la preferenza di sistema «riduci movimento» finché non si sceglie. Niente tremolio della telecamera, dissolvenze nere invece che bianche, nessun lampeggio più veloce di 3 al secondo.
+- **Gioco offline**: il sito pubblicato installa un service worker (`sw.js`, generato al build) che salva i file del gioco, poi scarica in sottofondo musiche ed effetti. Senza connessione il gioco si apre e si gioca; dopo un aggiornamento le schede già aperte restano sulla versione precedente.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.ogg` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad grande (40% del lato corto dello schermo, il dito può uscire dal bordo senza perdere la direzione), Salto, Pausa e **Schermo intero** traslucidi, mostrati solo sui dispositivi touch. Su Android lo schermo intero gira il gioco in orizzontale; su iPhone, dove il browser non lo consente, il gioco si apre senza barre se aggiunto alla schermata Home.
-- **Nemici e gimmick come plugin**: un nemico nuovo si scrive in un file a parte con `registerBadnikPlugin` (`create`, `step`, `draw`, parametri per l'Inspector) e un oggetto interattivo con `registerGimmickPlugin`. Una volta registrati compaiono nelle schede **NEMICI** e **GIMMICK** dell'editor, si muovono e colpiscono in gioco con le stesse regole dei badnik classici (chi arriva in attacco li distrugge, gli altri si fanno male), si salvano nei livelli e nei link condivisi. Un plugin che va in errore si spegne senza fermare il gioco. Esempi pronti da copiare in [`web/src/game/builtinPlugins.ts`](web/src/game/builtinPlugins.ts): **Hopbot**, robot a molla che salta verso l'eroe, e **Ventola**, corrente d'aria che spinge in alto.
+- **Nemici e gimmick come plugin**: un nemico nuovo si scrive in un file a parte con `registerBadnikPlugin` (`create`, `step`, `draw`, parametri per l'Inspector) e un oggetto interattivo con `registerGimmickPlugin`. Una volta registrati compaiono nelle schede **NEMICI** e **GIMMICK** dell'editor, si muovono e colpiscono in gioco con le stesse regole dei badnik classici (chi arriva in attacco li distrugge, gli altri si fanno male), si salvano nei livelli e nei link condivisi. Un plugin che va in errore si spegne senza fermare il gioco. Esempi pronti da copiare in [`web/src/game/builtinPlugins.ts`](web/src/game/builtinPlugins.ts): **Hopbot**, robot a molla che salta verso l'eroe, e **Ventola**, corrente d'aria che spinge in alto. Guida completa in [`docs/PLUGINS.md`](docs/PLUGINS.md).
 - **Installabile come web app**: manifest (`assets/manifest.webmanifest`) con icone normali e maskable, schermata di avvio e screenshot per la finestra di installazione. Su Android (Chrome, Edge, Samsung Internet) si installa dal menu del browser con **Installa app** / **Aggiungi a schermata Home** e si apre a tutto schermo in orizzontale, senza barre del browser; anche Chrome ed Edge su computer mostrano l'icona di installazione. Le icone sono disegnate da codice: per rigenerarle `node web/scripts/make-app-icons.mjs`.
 
 ---
@@ -176,7 +195,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 | Azione | Tastiera | Gamepad |
 |---|---|---|
 | Muovi / Sterza / Accovacciati / Guarda su | `Frecce` o `W A S D` | D-Pad / Stick SX |
-| Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` | A / B |
+| Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` / `K` / `J` | A / B |
 | Super Peel-Out (Sonic, da fermo) | `Su` + `Salto` (tieni `Su` 0.5s, rilascia) | Su + A |
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
@@ -192,6 +211,8 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 | Muta / Riattiva Musica | `M` | — |
 | Schermo intero (anche pulsante ⛶ touch e nella barra comandi) | `F` | — |
 
+Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia solo `P`: `Esc` mette sempre in pausa, `Enter` conferma sempre nei menu.
+
 ---
 
 ## Struttura del Repository
@@ -201,7 +222,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 ├── web/                        # Motore Web principale (TypeScript + Vite + Vitest)
 │   ├── index.html              # Viewport 424x240, stili CRT/4:3 e barra Editor
 │   ├── src/
-│   │   ├── main.ts             # Game loop 60Hz, menu, audio routing, #level= loader
+│   │   ├── main.ts             # Game loop 60Hz, menu, audio routing, #level= loader, editor caricato a richiesta
 │   │   ├── engine/             # Core SPG zero-DOM deterministico a 60Hz (esportato da index.ts)
 │   │   │   ├── index.ts        # Barrel libreria core riutilizzabile senza dipendenze DOM
 │   │   │   ├── constants.ts    # Costanti fisiche SPG 1:1 (inclusi Coyote Time & Jump Buffer)
@@ -210,11 +231,16 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
 │   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
+│   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock
 │   │   ├── game/
-│   │   │   ├── plugins.ts      # Plugin API modulare per Biomi, Badnik e Gimmick custom
+│   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom (i Biomi si registrano, ma non si usano ancora)
 │   │   │   ├── builtinPlugins.ts # Plugin di esempio: nemico Hopbot e gimmick Ventola
-│   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule
+│   │   │   ├── zoneBadniks.ts  # Gli 8 Badnik plugin delle Zone (uno per bioma)
+│   │   │   ├── zoneGimmicks.ts # I 4 gimmick plugin delle Zone (Pistone, Amaca, Zattera, Anello bussola)
+│   │   │   ├── demoLevels.ts   # Livello di prova «Officina dei plugin» (fuori dalla campagna)
+│   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule (aggiornamento)
+│   │   │   ├── objectTypes.ts  # Tipi e costanti degli oggetti (ri-esportati da objects.ts)
 │   │   │   ├── levelEmeraldCoast.ts      # Zone 1 Act 1
 │   │   │   ├── levelEmeraldCoastAct2.ts  # Zone 1 Act 2 (Tramonto + Laguna)
 │   │   │   ├── levelHydroRuins.ts        # Zone 2 Act 1 Hydro Ruins (Tempio Sommerso)
@@ -230,26 +256,45 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
 │   │   │   ├── editor.ts                 # Level Editor visuale completo
 │   │   │   ├── editorOps.ts              # Boss/Capsule, selezione e Inspector (logica pura, testata)
+│   │   │   ├── editorRegion.ts           # Trascinamento, selezione a riquadro, copia/taglia/incolla
+│   │   │   ├── levelValidation.ts        # Controllo dei livelli caricati da file o link
 │   │   │   ├── levelSlots.ts             # Slot di salvataggio multipli con miniatura
 │   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE
 │   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
 │   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria)
+│   │   │   ├── soundCheck.ts             # Schermata Sound Check (musiche ed effetti)
+│   │   │   ├── controlsScreen.ts         # Schermata TASTI (rimappatura)
+│   │   │   ├── accessibility.ts          # Tasti salvati e opzione «riduci lampi e scossoni»
+│   │   │   ├── offline.ts                # Registrazione del service worker
+│   │   │   ├── lazyLoad.ts               # Caricamento alla prima richiesta (l'editor)
+│   │   │   ├── fullscreen.ts             # Schermo intero e orientamento
 │   │   │   └── input.ts                  # Tastiera + Gamepad API + controlli Touch
 │   │   ├── build/
-│   │   │   └── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
+│   │   │   ├── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
+│   │   │   ├── serviceWorker.ts          # Genera dist/sw.js con l'elenco dei file pubblicati
+│   │   │   └── chunks.ts                 # Il motore in un file a parte nel build
 │   │   └── gfx/
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati
 │   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
-│   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry
-│   │       ├── zoneArt.ts      # Texture di terreno e piattaforme delle Zone 4–8
-│   │       ├── zoneBackdrop.ts # Parallax delle Zone 4–8
+│   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry (mattoni, piastre, crepe di magma)
+│   │       ├── zoneArt.ts      # Texture di terreno e piattaforme delle Zone 4–8 (piani delle murature e dei pannelli)
+│   │       ├── zoneBackdrop.ts # Parallax delle Zone 4–8 (nebulosa a dithering nella Zona 8)
+│   │       ├── zoneBadnikArt.ts # Pixel-art degli 8 Badnik delle Zone
+│   │       ├── zoneGimmickArt.ts # Pixel-art dei 4 gimmick delle Zone
+│   │       ├── pluginArt.ts    # Disegno dei plugin e dei loro proiettili
+│   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
 │   │       ├── zoneBossArt.ts  # Sprite e segnali d'attacco dei 10 boss nuovi
 │   │       └── renderer.ts     # Renderer 16-bit pixel-art (8 biomi, lava, HUD, Intro)
+│   ├── scripts/
+│   │   ├── pick-masonry-seeds.ts  # Sceglie il seme delle murature delle Zone 4–6
+│   │   ├── make-app-icons.mjs     # Icone della web app
+│   │   └── generate_fm_ost.py     # Tracce FM originali
 │   └── tests/
 │       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick (32 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
+│       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (31 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
@@ -257,6 +302,17 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer, climb_ledge, Special/Bonus, Boss Ph2 (14 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
+│       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (38 test)
+│       ├── zoneGimmicks.test.ts   # I 4 gimmick delle Zone (34 test)
+│       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
+│       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)
+│       ├── qualityFixes.test.ts   # Correzioni del motore (spine, oggetti contro i muri) (13 test)
+│       ├── soundCheck.test.ts     # Sound Check (28 test)
+│       ├── accessibility.test.ts  # Tasti rimappabili e riduci lampi (32 test)
+│       ├── offline.test.ts        # Service worker e gioco offline (27 test)
+│       ├── codeSplit.test.ts      # Editor caricato a richiesta, motore a parte, tipi degli oggetti (5 test)
+│       ├── lazyLoad.test.ts       # Caricamento dell'editor: aperture ripetute, uscita, nuovo tentativo (5 test)
+│       ├── docs.test.ts           # Link e file citati nella documentazione, cartelle dell'albero (5 test)
 │       ├── assetPublishing.test.ts # Nessun asset usato escluso dal build, nessun asset escluso nominato (5 test)
 │       └── audioCache.test.ts     # Cache delle musiche limitata a 3 tracce (4 test)
 ├── assets/
@@ -267,6 +323,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 ├── docs/
 │   ├── screenshots/            # Screenshot gameplay 848×480 per README & SAGE Expo
 │   ├── SONIC_LEVEL_JSON.md     # Specifica formato livelli & URL #level=
+│   ├── PLUGINS.md              # Come si scrivono nemici e gimmick; plugin di serie
 │   └── DEPLOY_VPS.md           # Guida deploy statico VPS (Nginx / Caddy)
 ├── scripts/
 │   └── deploy-vps.sh           # Script one-command di aggiornamento & build su VPS
@@ -280,7 +337,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 
 ## Note sugli Asset e Licenza
 
-- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm`). Texture e sprite di Volcano Foundry sono generati in codice (`web/src/gfx/foundryArt.ts`).
+- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm`). Texture e sprite di Volcano Foundry e le texture del terreno delle Zone 4–8 sono generati in codice (`web/src/gfx/foundryArt.ts`, `web/src/gfx/zoneArt.ts`), come i Badnik e i gimmick delle Zone.
 - **Audio compresso in OGG Vorbis qualità 5** (08/12/2026): musiche ed effetti passano da 34 a 10,6 MB, con lo stesso numero di campioni degli originali (i loop restano senza stacchi). I file prima della conversione sono nella cronologia git. Per aggiungere un suono nuovo, convertilo così e punta `web/src/game/audio.ts` al file `.ogg`:
   ```bash
   ffmpeg -i nuovo.wav -map_metadata -1 -c:a libvorbis -q:a 5 nuovo.ogg

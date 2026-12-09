@@ -1,0 +1,197 @@
+# Plugin: nemici e gimmick
+
+Un plugin aggiunge al gioco un nemico (badnik) o un oggetto (gimmick) senza toccare il motore.
+L'API è in [web/src/game/plugins.ts](../web/src/game/plugins.ts); i plugin di serie si registrano in
+[web/src/game/builtinPlugins.ts](../web/src/game/builtinPlugins.ts), da `registerBuiltinPlugins()`, all'avvio,
+prima che si carichi un livello. L'API ha anche i plugin di bioma, che però oggi non hanno effetto nel gioco
+(vedi [Biomi](#biomi-oggi-senza-effetto)).
+
+Un badnik o un gimmick registrato è collegato a tutto il gioco:
+
+- si aggiorna a ogni frame, dopo il movimento dell'eroe (`step`);
+- si disegna (`draw`; se manca, il gioco mostra un segnaposto);
+- compare nelle schede NEMICI e GIMMICK dell'editor, con i parametri regolabili nell'Inspector;
+- si salva nei livelli, nei link condivisi e nei file esportati, e passa dalla validazione dei livelli condivisi.
+
+Un livello che usa un plugin non registrato si carica lo stesso: quegli oggetti restano fermi, l'editor li
+mostra come segnaposto e il salvataggio li conserva. Se `step` lancia un errore, l'oggetto viene fermato
+(il badnik sparisce) e l'errore compare una sola volta nella console: il resto del livello continua.
+
+## Nomi
+
+`kind` (badnik e gimmick) e `id` (biomi) usano da 2 a 40 caratteri fra lettere minuscole, cifre, `-` e `_`.
+Registrare di nuovo lo stesso nome sostituisce il plugin precedente.
+
+## Badnik
+
+```ts
+registerBadnikPlugin({
+  kind, label, hitboxRadius,
+  create(x, y, config) { return { x, y, vx: 0, vy: 0, alive: true, data: {} }; },
+  step(inst, ctx) { /* muove inst.x, inst.y; può ferire, dare punti, sparare */ },
+  draw(ctx, inst, screenX, screenY, tick) { /* origine al centro dell'oggetto */ },
+  // facoltativi: description, biome, placement, config
+});
+```
+
+| Campo | Significato |
+| --- | --- |
+| `hitboxRadius` | Raggio di contatto in px (minimo 4). |
+| `placement` | `'ground'` (predefinito): l'editor lo appoggia sul pavimento, con il centro a `hitboxRadius` sopra il suolo. `'air'`: resta dove si clicca. |
+| `biome` | Bioma per cui è pensato, mostrato nel suggerimento dell'editor. Il nemico si può usare ovunque. |
+| `description` | Suggerimento sul pulsante dell'editor. |
+| `config` | Parametri regolabili (vedi sotto), passati a `create`. |
+
+Regole di contatto, uguali a quelle dei badnik classici:
+
+- l'eroe che arriva in attacco (salto, rotolata, spindash) lo distrugge, con i punti della combo e il rimbalzo;
+  anche Tails in volo (da sotto) e la spalla in attacco lo abbattono;
+- l'eroe che lo tocca senza attaccare viene ferito;
+- `inst.intangible = true` (sepolto, nascosto, in ricrescita): non tocca e non si fa toccare;
+- `inst.armored = true` (punte fuori, metallo rovente): ferisce anche chi attacca; invincibilità e Super lo battono;
+- `inst.alive = false` lo toglie dal livello (lo può fare anche `step`).
+
+Il contesto di `step` contiene `player`, `terrain`, `tick` e tre funzioni:
+
+- `damagePlayer(sourceX, isSpike?)`: ferisce l'eroe come un nemico (o come una punta);
+- `awardScore(points, x, y)`: dà punti, con la scritta sul posto;
+- `spawnProjectile(p)`: spara un colpo nemico con posizione, velocità, `gravity`, `life` (frame, predefinito 120),
+  `radius` (predefinito 6), `breakOnFloor` e un aspetto `skin` fra
+  `icicle snowball seed thorn sand scarab neon spark mine missile glyph laser shard`.
+
+## Gimmick
+
+```ts
+registerGimmickPlugin({
+  kind, label,
+  create(x, y, config) { return { x, y, data: {} }; },
+  step(inst, ctx) { /* ctx: player, terrain, tick, sidekick, playSound */ },
+  draw(ctx, inst, screenX, screenY, tick) {},
+  // facoltativi: description, biome, placement, size, editorBox, config
+});
+```
+
+- **Piano solido.** Se in `step` si imposta `inst.solid = { halfW, topY, dx?, dy? }`, il gimmick è una piattaforma
+  centrata su `inst.x`, larga `2 × halfW`, con il piano alla y del mondo `topY` (dove poggiano i piedi):
+  eroe e Tails ci si appoggiano e, se il piano si sposta di `dx`/`dy` in quel frame, vengono portati con lui.
+  Limiti: larghezza fino a 512 px, spostamento fino a 32 px per frame. `dx` e `dy` valgono un frame solo:
+  vanno riscritti a ogni `step`. `null` = non solido. Il gioco scrive in `inst.carrying` quanti personaggi
+  stavano sopra nel frame precedente.
+- **Suoni.** `ctx.playSound(nome)` con un nome fra `spring dash_pad bumper push break_ledge flame_jet projectile`.
+- **Riquadro nell'editor.** `size` è la mezza misura del riquadro di selezione (predefinita 16).
+  Per oggetti larghi o alti si usa `editorBox(config)`, che restituisce `{ left, top, right, bottom }`
+  in px rispetto al punto d'appoggio (ogni bordo al massimo 256).
+- `placement` vale come per i badnik: `'ground'` mette la base dell'oggetto sul pavimento.
+
+## Parametri (`config`)
+
+Ogni campo è `{ key, label, default, min, max, step? }`. L'editor mostra `label` nell'Inspector; il valore
+viene arrotondato al passo (contando da `min`) e tenuto fra `min` e `max`. Un parametro mancante prende
+`default`. Nel livello si salvano solo numeri, al massimo 16 chiavi per oggetto.
+
+## Nel file del livello
+
+Gli oggetti dei plugin stanno in due elenchi facoltativi del formato
+[SonicLevelJSON](SONIC_LEVEL_JSON.md):
+
+```json
+{
+  "pluginBadniks": [
+    { "kind": "strobe-drone", "x": 1480, "y": 312, "config": { "patrol": 128, "reload": 75 } }
+  ],
+  "pluginGimmicks": [
+    { "kind": "sand-skiff", "x": 2240, "y": 400, "config": { "distance": 512, "dir": 0 } }
+  ]
+}
+```
+
+`x` e `y` sono in pixel del mondo; `config` si può omettere.
+
+## Biomi: oggi senza effetto
+
+`registerBiomePlugin({ id, label, style })` salva uno stile di tile, piattaforme e ponti che solo `biomeStyle(id)`
+restituisce: nel gioco non compare mai. Infatti:
+
+- l'editor sceglie solo fra gli 8 biomi di serie;
+- un livello con un `biome` sconosciuto si carica, e si salva, come `emerald` (anche dai link), quindi il
+  renderer e l'editor chiedono sempre lo stile di un bioma di serie;
+- un plugin con l'id di un bioma di serie (per esempio `ice`) non ne sostituisce lo stile;
+- `defaultMusic` non viene usato.
+
+Un bioma completo richiede ancora di toccare il motore (`BIOME_IDS` e `parseBiome` in
+[web/src/game/biome.ts](../web/src/game/biome.ts)).
+
+## Plugin di serie
+
+I due esempi (Hopbot e Ventola), gli otto nemici di zona (uno per bioma) e i quattro gimmick di zona.
+Il livello di prova «Officina dei plugin» (nell'editor: TEMPLATE → LIVELLI DI PROVA → OFFICINA DEI PLUGIN (PROVA)) mette in fila
+gli otto nemici e i quattro gimmick di zona.
+
+### Badnik
+
+| `kind` | Nome | Bioma | Posizione | Raggio | Parametri: default (min–max, passo) |
+| --- | --- | --- | --- | --- | --- |
+| `hopbot` | Hopbot | — | terra | 12 | `hop` 48 (16–112, 8) · `patrol` 64 (0–192, 8) · `wait` 50 (20–140, 5) |
+| `skimmer` | Gabbiadrone | emerald | aria | 10 | `patrol` 64 (0–192, 8) · `dive` 80 (32–160, 8) · `speed` 100 (50–200, 10) |
+| `glyph-sentry` | Sentinella | ruins | terra | 11 | `range` 160 (64–256, 16) · `every` 110 (60–240, 10) · `mode` 0 (0–2, 1): 0 dritti, 1 ad arco, 2 misti |
+| `slag-roller` | Rotolascorie | foundry | terra | 9 | `speed` 100 (50–200, 10) · `cycle` 240 (120–480, 20) · `patrol` 192 (48–640, 16) |
+| `icicle-drop` | Stalattibot | ice | aria | 8 | `width` 96 (32–192, 16) · `regrow` 180 (0–600, 30; 0 = mai) · `shards` 1 (0–1) |
+| `thread-spider` | Ragnobot | jungle | aria | 9 | `length` 96 (32–192, 8) · `speed` 100 (50–200, 10) · `pause` 40 (0–120, 10) |
+| `dune-lurker` | Squalo dune | desert | terra | 12 | `sniff` 200 (64–320, 16) · `leap` 64 (32–112, 8) · `patrol` 160 (32–320, 16) |
+| `strobe-drone` | Strobodrone | neon | aria | 10 | `patrol` 96 (0–192, 8) · `reload` 90 (45–180, 15) · `laser` 5 (3–8, 1) |
+| `grav-mine` | Gravimina | fortress | aria | 11 | `accel` 100 (50–200, 10) · `leash` 128 (48–256, 16) · `cycle` 150 (90–300, 10) |
+
+Lo Stalattibot si aggancia a un soffitto solido solo se è subito sopra (entro 16 px dal centro); altrimenti
+resta dove lo si mette. Il Ragnobot parte da dove lo si mette (almeno 10 px sotto il soffitto), che è il punto più alto
+della sua discesa: il filo sale fino a un soffitto solido entro 160 px, altrimenti è un moncone corto. Un'isola
+attraversabile dal basso non conta come soffitto per nessuno dei due.
+
+### Gimmick
+
+| `kind` | Nome | Bioma | Posizione | Parametri: default (min–max, passo) |
+| --- | --- | --- | --- | --- |
+| `updraft_fan` | Ventola | — | terra | `height` 112 (48–256, 8) · `power` 35 (10–80, 5) |
+| `steam-piston` | Pistone | foundry | terra | `rise` 96 (32–256, 8) · `speed` 100 (50–200, 10) · `wait` 60 (0–240, 10) |
+| `vine-hammock` | Amaca | jungle | terra | `power` 100 (60–160, 10) · `levels` 3 (1–3, 1) · `width` 40 (32–64, 8) |
+| `sand-skiff` | Zattera | desert | aria | `distance` 256 (64–960, 16) · `speed` 100 (50–200, 10) · `dir` 0 (0 destra, 1 sinistra) |
+| `boost-hoop` | Anello bussola | neon | aria | `angle` 0 (0–315, 45) · `sweep` 0 (0–180, 45; 0 = fisso) · `speed` 10 (6–16, 1) · `size` 14 (10–24, 2) |
+
+Del Pistone è solido solo il piano in cima: lo stelo si attraversa.
+
+## Esempio minimo
+
+Un nemico che oscilla in aria a destra e a sinistra del punto in cui lo si mette, in un file nuovo
+`web/src/game/pendolo.ts`:
+
+```ts
+import { registerBadnikPlugin } from './plugins';
+
+export const registerPendolo = () => registerBadnikPlugin({
+  kind: 'pendolo',
+  label: 'Pendolo',
+  hitboxRadius: 10,
+  placement: 'air',
+  description: 'Sfera che oscilla: passa quando è dall\'altra parte.',
+  config: [{ key: 'swing', label: 'Ampiezza px', default: 48, min: 16, max: 128, step: 8 }],
+  create: (x, y, config) => ({ x, y, vx: 0, vy: 0, alive: true, data: { cx: x, swing: Number(config?.swing ?? 48) } }),
+  step: (inst, ctx) => {
+    inst.x = (inst.data.cx as number) + Math.sin(ctx.tick / 40) * (inst.data.swing as number);
+  },
+  draw: (ctx, inst, sx, sy) => {
+    ctx.fillStyle = '#201018';
+    ctx.fillRect(sx - 8, sy - 8, 16, 16);
+    ctx.fillStyle = '#e04848';
+    ctx.fillRect(sx - 7, sy - 7, 14, 14);
+    ctx.fillStyle = '#ffd0c8';
+    ctx.fillRect(sx - 5, sy - 5, 4, 3);
+  },
+});
+```
+
+Un file che nessuno importa non parte mai: per attivarlo, importa `registerPendolo` in
+[web/src/game/builtinPlugins.ts](../web/src/game/builtinPlugins.ts) e chiamalo dentro `registerBuiltinPlugins()`.
+Da lì il Pendolo compare nella scheda NEMICI dell'editor.
+
+Buone regole: `step` non usa il DOM né numeri casuali non ripetibili (usa `ctx.tick` o un seme in `data`),
+così la partita resta uguale a ogni prova; `draw` disegna in pixel interi attorno a `(screenX, screenY)`;
+un avviso al giocatore (lampo, tremito) arriva prima del pericolo.
