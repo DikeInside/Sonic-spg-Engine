@@ -287,7 +287,8 @@ export class InputManager {
     const tabHeld = this.keys.has('Tab') || this.keys.has('KeyT');
     let levelSelectHeld = this.keys.has('KeyL');
 
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    // Senza `navigator` (Node 20, nei test della CI) non ci sono gamepad
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     let activePad = false;
     for (const pad of pads) {
       if (!pad) continue;

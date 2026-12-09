@@ -349,6 +349,19 @@ describe('Cattura del tasto (InputManager)', () => {
     else delete g.window;
   });
 
+  it('funziona anche dove `navigator` non esiste (Node 20, usato dalla CI)', () => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    delete (globalThis as { navigator?: unknown }).navigator;
+    try {
+      expect(typeof navigator).toBe('undefined');
+      const input = setup();
+      fire('keydown', 'Space');
+      expect(input.poll().jumpPressed).toBe(true);
+    } finally {
+      if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+    }
+  });
+
   it('il tasto appena scelto, tenuto premuto, non arriva al gioco finché non si rilascia', () => {
     const input = setup();
     const got: string[] = [];

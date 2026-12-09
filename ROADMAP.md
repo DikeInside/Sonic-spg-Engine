@@ -124,7 +124,7 @@ Suite Vitest: **252 test** (`8` file) + build produzione pulita.
 
 ## Milestone 6 — Strumenti, contenuti originali e qualità *(Completata — 09/12/2026)*
 
-Suite Vitest: **551 test** (`23` file) + build produzione pulita. Ogni punto è un commit a sé.
+Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è un commit a sé.
 
 - **Asset alleggeriti** (`e8a0583`): il build pubblica solo i file usati, l'audio è in OGG Vorbis q5, al massimo 3 musiche decodificate in memoria. Sito pubblicato da 68 a 15 MB.
 - **Sound Check** (`9516dde`): nelle Opzioni si ascoltano tutte le 26 musiche e i 51 effetti, con spettro dell'audio, durata e loop. Tocco e clic ora corrispondono anche in modalità 4:3, nei menu e nell'editor.
