@@ -4,6 +4,7 @@ import { Player, type InputState } from '../src/engine/player';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import {
   CAMPAIGN_BADNIKS,
+  REDESIGNED_ACTS,
   ZONE_BADNIK_TIERS,
   campaignBadnikConfig,
   encounterBody,
@@ -126,11 +127,18 @@ function padSpot(raw: LevelData, b: CampaignBadnik, pad: { x: number; y: number 
 }
 
 describe('Badnik delle Zone nella campagna', () => {
-  it('ogni Act ha il Badnik della sua Zona, da uno a tre incontri (Neon e Fortress Act 1 nessuno)', () => {
+  it('ogni Act ha il Badnik della sua Zona, da uno a tre incontri (Neon e Fortress Act 1 nessuno, gli Act ridisegnati da quattro a sei)', () => {
     let total = 0;
     for (const st of STAGES) {
       const list = CAMPAIGN_BADNIKS[st.id];
       total += list.length;
+      if (REDESIGNED_ACTS.includes(st.id)) {
+        // Il disegno lascia liberi i posti: niente ritocchi, niente nemici sostituiti, niente mensole aggiunte
+        expect(list.length, st.id).toBeGreaterThanOrEqual(4);
+        expect(list.length, st.id).toBeLessThanOrEqual(6);
+        for (const b of list) expect([b.clear, b.replaces, b.ledge], `${st.id} ${b.x}`).toEqual([undefined, undefined, undefined]);
+        continue;
+      }
       // Neon Metropolis Act 1 e Orbital Fortress Act 1 non hanno un posto giusto per la presentazione con piccoli
       // ritocchi: la Zona presenta il suo Badnik nell'Act 2 (si rivede quando si rifanno i livelli)
       expect(list.length, st.id).toBeGreaterThanOrEqual(INTRO_IN_ACT2.includes(st.id) ? 0 : 1);
@@ -141,7 +149,7 @@ describe('Badnik delle Zone nella campagna', () => {
         list.map((b) => [b.kind, b.x, b.y, campaignBadnikConfig(b)])
       );
     }
-    expect(total).toBeGreaterThanOrEqual(33);
+    expect(total).toBeGreaterThanOrEqual(38);
   });
 
   it('il primo incontro della Zona è la presentazione, poi i parametri normali; l\'Act 2 usa la variante difficile', () => {

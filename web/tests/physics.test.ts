@@ -126,8 +126,9 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
 
   it('completes a full 360-degree vertical loop in Emerald Coast Act 1', () => {
     const level = buildEmeraldCoastAct1();
-    // Place Sonic on the runway right before Loop #1 (centered at tx=72 -> x=1152)
-    const p = new Player(58 * 16, 26 * 16 - 20);
+    // Place Sonic on the runway right before Loop #1 (14 tiles before its center)
+    const loop = level.loops![0];
+    const p = new Player((loop.centerTx - 14) * 16, loop.bottomFloorTy * 16 - 20);
     for (let i = 0; i < 10; i++) p.step(NO_INPUT, level.terrain);
     expect(p.grounded).toBe(true);
 
@@ -150,24 +151,25 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(seenModes.has(CollisionMode.LEFT_WALL)).toBe(true);
     // Must have switched to Plane B at the apex and exited cleanly past the loop!
     expect(sawLayerB).toBe(true);
-    expect(p.x).toBeGreaterThan(84 * 16);
+    expect(p.x).toBeGreaterThan((loop.centerTx + 12) * 16);
   });
 
   it('treats rocks as solid obstacles and breaks monitors cleanly when rolling/jumping', () => {
     const level = buildEmeraldCoastAct1();
     const state = { score: 0, rings: 0, respawnX: 64, respawnY: 390, actClear: false };
 
-    // 1. Solid rock stops Sonic walking into it from the left (rock is at x=185)
-    const p1 = new Player(150, 26 * 16 - 20);
+    // 1. Solid rock stops Sonic walking into it from the left
+    const rock = level.objects.rocks[0];
+    const p1 = new Player(rock.x - 35, rock.y - 20);
     for (let i = 0; i < 60; i++) {
       p1.step({ ...NO_INPUT, right: true }, level.terrain);
       level.objects.update(p1, level.terrain, state);
     }
-    expect(p1.x).toBeLessThan(185);
+    expect(p1.x).toBeLessThan(rock.x);
     expect(p1.pushing).toBe(true);
 
-    // 2. Jumping straight down onto Monitor #0 from above ALWAYS smashes it (never lands harmlessly on top!)
-    const m0 = level.objects.monitors[0];
+    // 2. Jumping straight down onto a Lightning Shield monitor from above ALWAYS smashes it (never lands harmlessly on top!)
+    const m0 = level.objects.monitors.find((m) => m.kind === 'lightning')!;
     const pJump = new Player(m0.x, m0.y - 30 - 24);
     pJump.jumping = true;
     pJump.rolling = true;
@@ -182,9 +184,11 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(pJump.ysp).toBeLessThan(0); // bounces upward off smashed monitor!
   });
 
-  it('never falls through solid ground when dropping fast onto the loop exit shoulder (x=1297)', () => {
+  it('never falls through solid ground when dropping fast onto the loop exit shoulder', () => {
     const level = buildEmeraldCoastAct1();
-    const p = new Player(1297, 260);
+    const loop = level.loops![0];
+    const floorY = loop.bottomFloorTy * 16;
+    const p = new Player(loop.centerTx * 16 + 145, floorY - 156);
     p.ysp = 12;
     p.grounded = false;
     p.layer = 0;
@@ -193,7 +197,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
       p.step(NO_INPUT, level.terrain);
     }
     expect(p.grounded).toBe(true);
-    expect(p.y).toBeLessThanOrEqual(26 * 16);
+    expect(p.y).toBeLessThanOrEqual(floorY);
   });
 
   it('treats spike sides as solid safe walls and only damages when landing on the top tips', () => {
@@ -224,6 +228,8 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
 
   it('physically sags the log bridge under Sonic weight and holds Sonic cleanly', () => {
     const level = buildEmeraldCoastAct1();
+    // Solo il ponte: niente pesci che saltano dalla pozza
+    level.objects.enemies.length = 0;
     const state = { score: 0, rings: 0, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
     const bridge = level.objects.bridges[0];
     const midX = bridge.x + (bridge.logCount * 16) / 2;
@@ -296,7 +302,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(level.objects.signpost!.hidden).toBe(true);
 
     // Cross boss triggerX
-    const p = new Player(boss.triggerX + 10, 26 * 16 - 20);
+    const p = new Player(boss.triggerX + 10, level.objects.signpost!.groundY! - 20);
     level.objects.update(p, level.terrain, state);
     expect(level.objects.events).toContain('boss_start');
     expect(boss.state).toBe('intro');
@@ -383,7 +389,8 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
 
   it('traverses a 360-degree loop cleanly even at Speed Shoes top speed (gsp = 15.0)', () => {
     const level = buildEmeraldCoastAct1();
-    const p = new Player(58 * 16, 26 * 16 - 20);
+    const loop = level.loops![0];
+    const p = new Player((loop.centerTx - 14) * 16, loop.bottomFloorTy * 16 - 20);
     for (let i = 0; i < 10; i++) p.step(NO_INPUT, level.terrain);
     p.speedShoesTimer = 900;
     p.gsp = 15.0;
@@ -399,7 +406,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(seenModes.has(CollisionMode.CEILING)).toBe(true);
     expect(seenModes.has(CollisionMode.LEFT_WALL)).toBe(true);
     expect(sawLayerB).toBe(true);
-    expect(p.x).toBeGreaterThan(84 * 16);
+    expect(p.x).toBeGreaterThan((loop.centerTx + 12) * 16);
   });
 
   it('supports 1:1 Tails Helicopter Flight (mid-air lift, 8s stamina fatigue, and landing)', () => {
@@ -570,24 +577,26 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(ledge.state).toBe('collapsed');
 
     // 2. Super Sonic transformation with 3 Emeralds + 50+ Rings!
-    const pSup = new Player(64, 26 * 16 - 20, 'sonic');
+    const floorY = act1.spawnY + 22;
+    const floorTy = floorY / 16;
+    const pSup = new Player(64, floorY - 20, 'sonic');
     expect(pSup.tryTransformSuper(55, 3)).toBe(true);
     expect(pSup.isSuper).toBe(true);
     expect(pSup.applyHurt(80)).toBe(false);
 
     // 3. Tails AI Sidekick rescues via flight when separated!
-    const sk = new TailsSidekick(64, 26 * 16 - 20);
-    const farLeader = new Player(600, 26 * 16 - 20, 'sonic');
+    const sk = new TailsSidekick(64, floorY - 20);
+    const farLeader = new Player(600, floorY - 20, 'sonic');
     sk.step(farLeader, NO_INPUT, act1.terrain, false);
     expect(sk.player.flying).toBe(true);
 
     // 4. Editor Anti-Burial Guard blocks placing Monitor inside solid dirt & auto-snaps above ground!
-    const buried = validateEditorPlacement(act1, 'monitor', 5, 28); // ty=28 is solid underground dirt!
+    const buried = validateEditorPlacement(act1, 'monitor', 5, floorTy + 2); // solid underground dirt!
     expect(buried.valid).toBe(false);
-    const hovered = validateEditorPlacement(act1, 'monitor', 5, 23); // 2 tiles above grass at ty=26
+    const hovered = validateEditorPlacement(act1, 'monitor', 5, floorTy - 3); // 2 tiles above the grass
     expect(hovered.valid).toBe(true);
     expect(hovered.snapped).toBe(true);
-    expect(hovered.ty).toBe(25);
+    expect(hovered.ty).toBe(floorTy - 1);
   });
 
   it('executes Sonic CD / Mania Super Peel-Out (hold UP + Jump 30f -> release UP launches at 12.0 px/f upright)', () => {
@@ -650,7 +659,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     const boss = act1.objects.boss!;
     expect(boss.kind).toBe('eggmobile');
 
-    const p = new Player(boss.triggerX + 12, 26 * 16 - 20, 'sonic');
+    const p = new Player(boss.triggerX + 12, act1.objects.signpost!.groundY! - 20, 'sonic');
     const state = { score: 0, rings: 20, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
 
     // Trigger intro & wait until active

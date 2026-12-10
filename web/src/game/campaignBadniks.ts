@@ -7,7 +7,8 @@ import { SKIMMER_SIGHT, STROBE_SIGHT } from './zoneBadniks';
 
 /**
  * Badnik delle Zone nella campagna: ogni Act incontra il nemico della sua Zona, da una a tre volte (Neon
- * Metropolis Act 1 e Orbital Fortress Act 1 nessuna: vedi sotto).
+ * Metropolis Act 1 e Orbital Fortress Act 1 nessuna: vedi sotto). Gli Act ridisegnati (`REDESIGNED_ACTS`) hanno
+ * i posti pensati per il loro Badnik: da quattro a sei incontri, senza ritocchi.
  *
  * - La presentazione apre la Zona: è il primo incontro dell'Act 1, con i parametri più dolci, in un tratto
  *   dove si arriva a terra e piano (al più 9 px/frame). Gli altri incontri dell'Act 1 usano i parametri
@@ -29,7 +30,8 @@ import { SKIMMER_SIGHT, STROBE_SIGHT } from './zoneBadniks';
  * - nessun oggetto spostato scavalca un segnapunti: chi riparte da un segnapunti trova il tratto seguente con
  *   gli stessi oggetti di prima (i monitor rotti non tornano, e il boss si riprova da lì);
  * - respingenti e nemici classici si tolgono.
- * Quando i livelli verranno ridisegnati, ogni Zona avrà i suoi posti pensati per il suo Badnik.
+ * Quando un livello viene ridisegnato, i suoi incontri non hanno più bisogno di ritocchi: il disegno lascia i posti
+ * liberi (oggi Emerald Coast Act 1, il livello pilota della Milestone 7).
  *
  * Regole per ogni incontro (le ricontrolla `web/tests/campaignBadniks.test.ts`, sul livello già ritoccato):
  * - nessuna trappola: attorno all'incontro niente che fermi l'eroe o lo rimandi indietro (monitor, muri,
@@ -56,6 +58,9 @@ import { SKIMMER_SIGHT, STROBE_SIGHT } from './zoneBadniks';
  */
 
 export type ZoneBadnikTier = 'intro' | 'normal' | 'hard';
+
+/** Act ridisegnati con i posti pensati per il Badnik della Zona: da quattro a sei incontri, nessun ritocco. */
+export const REDESIGNED_ACTS: readonly BuiltInStageId[] = ['act1'];
 
 /** Parametri per livello di difficoltà (presentazione, normale, Act 2), per ogni Badnik delle Zone. */
 export const ZONE_BADNIK_TIERS: Record<string, Record<ZoneBadnikTier, Record<string, number>>> = {
@@ -125,8 +130,14 @@ export interface CampaignBadnik {
 }
 
 export const CAMPAIGN_BADNIKS: Record<BuiltInStageId, readonly CampaignBadnik[]> = {
+  // Emerald Coast Act 1 è ridisegnato (levelEmeraldCoastAct1.ts): i posti sono pensati per il Gabbiadrone
   act1: [
-    { kind: 'skimmer', x: 6416, y: 300, tier: 'intro', config: { patrol: 64 }, replaces: ['crabmeat', 6416] },
+    { kind: 'skimmer', x: 2608, y: 568, tier: 'intro', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 4288, y: 568, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 6176, y: 568, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 7840, y: 392, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 8768, y: 584, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 10400, y: 568, tier: 'normal', config: { patrol: 64 } },
   ],
   act2: [
     { kind: 'skimmer', x: 5069, y: 312, tier: 'hard', config: { patrol: 64 }, clear: [['dashPad', 4992, null]] },
