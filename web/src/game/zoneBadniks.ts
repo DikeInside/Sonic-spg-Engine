@@ -120,6 +120,8 @@ const SKIMMER_FIELDS: PluginConfigField[] = [
 ];
 const SK = fieldsOf(SKIMMER_FIELDS);
 export const SKIMMER_WARN = 18;
+/** Distanza orizzontale a cui il Gabbiadrone si accorge di chi gli passa sotto. */
+export const SKIMMER_SIGHT = 60;
 const SKIMMER_DIVE = 60;
 const SKIMMER_COOLDOWN = 90;
 
@@ -175,7 +177,7 @@ export const skimmerPlugin: BadnikPlugin = {
       e.y += clamp(ty - e.y, -1.2, 1.2);
       if (Math.abs(dx) > 0.05) d.facing = dx > 0 ? 1 : -1;
       const below = p.y - e.y;
-      if (d.cooldown === 0 && !p.dead && Math.abs(p.x - e.x) < 60 && below > 16 && below < d.dive + 48) {
+      if (d.cooldown === 0 && !p.dead && Math.abs(p.x - e.x) < SKIMMER_SIGHT && below > 16 && below < d.dive + 48) {
         d.state = 'warn';
         d.t = SKIMMER_WARN;
         d.facing = p.x >= e.x ? 1 : -1;
@@ -827,6 +829,8 @@ const STROBE_FIELDS: PluginConfigField[] = [
 const ST = fieldsOf(STROBE_FIELDS);
 export const STROBE_CHARGE = 30;
 const STROBE_TURN = 16;
+/** Fin dove lo Strobodrone vede l'eroe (in orizzontale) e si prepara a sparare. */
+export const STROBE_SIGHT = 180;
 
 export interface StrobeDroneData {
   homeX: number;
@@ -867,7 +871,7 @@ export const strobeDronePlugin: BadnikPlugin = {
     const d = e.data as unknown as StrobeDroneData;
     const p = ctx.player;
     const dx = p.x - e.x;
-    const lined = !p.dead && Math.abs(p.y - e.y) < 28 && Math.abs(dx) < 180;
+    const lined = !p.dead && Math.abs(p.y - e.y) < 28 && Math.abs(dx) < STROBE_SIGHT;
     switch (d.state) {
       case 'patrol': {
         if (d.cooldown > 0) d.cooldown--;

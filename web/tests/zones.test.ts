@@ -113,10 +113,12 @@ function jumpsOnto(
 
 /**
  * A "hold right" player: runs right the whole act; when stuck it alternates a spindash and a jump,
- * lets go of vines while they swing forward. Enemies are removed (this checks the level geometry).
+ * lets go of vines while they swing forward. Classic enemies are removed; the Zone Badniks stay, but the player is
+ * invulnerable (this checks the level geometry).
  */
 function runToBoss(id: ZoneCourseId, char: CharacterId, maxFrames = 14000): { reached: boolean; frames: number; x: number; y: number } {
-  const { lvl } = course(id);
+  // The real campaign act, with its Zone Badniks and their ledges (campaignBadniks.ts)
+  const lvl = buildStage(id);
   lvl.objects.enemies.length = 0;
   const b = lvl.objects.boss!;
   const p = new Player(lvl.spawnX, lvl.spawnY, char);

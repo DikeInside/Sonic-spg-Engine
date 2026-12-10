@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **555 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–680 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **602 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (555 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (602 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -120,7 +120,7 @@ Durante ogni boss la telecamera scivola dolcemente e si **blocca esattamente su 
 ### Badnik
 - **Classici**: MotoBug, Crabmeat, Buzz Bomber, Chopper.
 - **Nuovi**: **Coconuts** (scimmia sulle palme che lancia noci paraboliche), **Newtron** (camaleonte mimetico che si materializza e spara), **Sol** (sfera con 4 palle di fuoco orbitanti), **Masher** (piranha che salta fuori dall'acqua).
-- **Delle Zone** (originali, scritti solo con la Plugin API, uno per bioma): **Gabbiadrone** (pattuglia in volo, avvisa e si tuffa), **Sentinella runica** (si sveglia e sputa glifi dritti o ad arco), **Rotolascorie** (rotola nella sua zona, corazzato quando è rovente), **Stalattibot** (cristallo appeso che trema, cade e si frantuma), **Ragnobot** (scende sul filo, poi resta stordito: è lì che si colpisce), **Squalo delle dune** (pinna sotto la sabbia, salta fuori da vicino), **Strobodrone** (carica e spara un laser all'altezza dell'eroe), **Gravimina** (mina al guinzaglio con punte a tempo). Ognuno segnala l'attacco, lascia un momento chiaro per colpirlo e ha tre parametri nell'Inspector.
+- **Delle Zone** (originali, scritti solo con la Plugin API, uno per bioma): **Gabbiadrone** (pattuglia in volo, avvisa e si tuffa), **Sentinella runica** (si sveglia e sputa glifi dritti o ad arco), **Rotolascorie** (rotola nella sua zona, corazzato quando è rovente), **Stalattibot** (cristallo appeso che trema, cade e si frantuma), **Ragnobot** (scende sul filo, poi resta stordito: è lì che si colpisce), **Squalo delle dune** (pinna sotto la sabbia, salta fuori da vicino), **Strobodrone** (carica e spara un laser all'altezza dell'eroe), **Gravimina** (mina al guinzaglio con punte a tempo). Ognuno segnala l'attacco, lascia un momento chiaro per colpirlo e ha tre parametri nell'Inspector. Nella campagna il Badnik della Zona compare da una a tre volte in quasi ogni Act ([`campaignBadniks.ts`](web/src/game/campaignBadniks.ts)): il primo incontro della Zona lo presenta, con i parametri più dolci, in un tratto dove si arriva a terra e piano, di solito nell'Act 1; Neon Metropolis e Orbital Fortress non hanno un posto giusto nell'Act 1 e lo presentano nell'Act 2. L'Act 2 usa la variante più difficile. Attorno all'incontro non c'è niente che fermi o lanci l'eroe (monitor, molle, acceleratori, anelli giganti, altri nemici): per liberare i posti alcuni Act hanno piccoli ritocchi, al più due oggetti per incontro (tre per la presentazione) spostati di poco o tolti, e nessun oggetto spostato scavalca un segnapunti. Un giocatore automatico controlla che ogni Act si attraversi fino al boss come nel livello originale: nessun blocco o salto avanti nuovo, nessun tratto di 400 px più lento di 1,5 s; da vulnerabile, che nessun ritocco lo porti contro un nemico che non vede (lanciandolo o facendolo atterrare addosso). Nelle Zone 4 e 5 alcuni sono appesi a piccole mensole attraversabili, abbastanza basse da restare nell'inquadratura.
 
 ### Gimmick Pinball
 - **Pinball Bumper** con rimbalzo radiale `7.0 px/f` e SFX dedicato.
@@ -238,6 +238,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom (i Biomi si registrano, ma non si usano ancora)
 │   │   │   ├── builtinPlugins.ts # Plugin di esempio: nemico Hopbot e gimmick Ventola
 │   │   │   ├── zoneBadniks.ts  # Gli 8 Badnik plugin delle Zone (uno per bioma)
+│   │   │   ├── campaignBadniks.ts # Dove compaiono i Badnik delle Zone nei 16 Act della campagna
 │   │   │   ├── zoneGimmicks.ts # I 4 gimmick plugin delle Zone (Pistone, Amaca, Zattera, Anello bussola)
 │   │   │   ├── demoLevels.ts   # Livello di prova «Officina dei plugin» (fuori dalla campagna)
 │   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule (aggiornamento)
@@ -304,6 +305,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
+│       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
 │       ├── zoneGimmicks.test.ts   # I 4 gimmick delle Zone (34 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
 │       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)

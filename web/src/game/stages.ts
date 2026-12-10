@@ -2,6 +2,7 @@ import { TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import type { MusicTrack } from './audio';
 import { BiomeId } from './biome';
+import { placeCampaignBadniks } from './campaignBadniks';
 import { LevelData, buildEmeraldCoastAct1 } from './levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from './levelHydroRuins';
@@ -171,8 +172,12 @@ export function otherActPick(id: BuiltInStageId): BuiltInStageId {
   return other ? other.id : id;
 }
 
+/** Costruisce un Act della campagna, con i Badnik della sua Zona (campaignBadniks.ts). */
 export function buildStage(id: BuiltInStageId): LevelData {
-  return stageInfo(id).build();
+  const info = stageInfo(id);
+  const level = info.build();
+  placeCampaignBadniks(info.id, level);
+  return level;
 }
 
 export type LevelSelectRow =
