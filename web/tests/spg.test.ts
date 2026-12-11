@@ -11,9 +11,12 @@ import { NO_INPUT } from './kit';
  * portano «aperto» e il punto della ROADMAP (Milestone 8) che le correggerà: il test controlla che la differenza ci
  * sia ancora, così quando il punto la corregge il test fallisce e chiede di togliere il segno.
  *
- * Angoli in byte (256 = giro intero), nel verso del motore: da 1 a 63 la salita verso destra.
- * Valori da riscontrare sulla SPG (scritti a memoria: il sito blocca le letture automatiche): la soglia di 13/256
- * della pendenza da fermi, l'attrito durante il blocco dei comandi, la spinta di 0,5 nella fascia di scivolamento.
+ * Angoli in byte (256 = giro intero), nel verso del motore e dei gradi della SPG: da 1 a 63 la salita verso destra
+ * (byte × 1,40625 = gradi). Attenzione: i valori esadecimali tra parentesi nella SPG sono nel verso opposto
+ * (esadecimale = 256 − byte del motore).
+ * Fonte: le pagine «Slope Physics» e «Special Abilities» della SPG, incollate dal proprietario l'11/12/2026 (il sito
+ * blocca le letture automatiche); il resto a memoria. Resta da riscontrare solo se l'attrito di rotolata agisce già
+ * nel fotogramma del rilascio dello spindash.
  */
 
 const T = TILE_SIZE;
@@ -216,6 +219,16 @@ describe('SPG — scivolamento e distacco (sotto 2,5 di velocità)', () => {
       },
     },
     { regola: '56,25° a velocità 3: nessun blocco', spg: 0, misura: () => groundStep(40, NO_INPUT, { gsp: 3 }).controlLock },
+    {
+      regola: 'il blocco dei comandi scende solo a terra: in aria resta',
+      spg: 10,
+      misura: () => {
+        const { p, t } = inAir(0, 1, { set: (q) => (q.controlLock = 10) });
+        p.step(NO_INPUT, t);
+        return p.controlLock;
+      },
+      aperto: 'punto 3',
+    },
   ]);
 });
 
@@ -236,8 +249,9 @@ describe('SPG — atterraggio (velocità a terra presa da quella in aria)', () =
     return { gsp: p.gsp, hit };
   };
   table([
+    // Fasce (byte del motore): piana fino a 16 (22,5°), di pendenza da 17 a 32 (45° compreso), ripida oltre
     { regola: 'piano: la velocità orizzontale', spg: 0, misura: () => land(0, 0, 6).gsp },
-    { regola: '16,9° (fascia piana, fino a 22,5°): la velocità orizzontale', spg: 0, misura: () => land(12, 0, 6).gsp },
+    { regola: '16,9° (fascia piana): la velocità orizzontale', spg: 0, misura: () => land(12, 0, 6).gsp },
     {
       regola: '26,7° (fascia di pendenza): metà della verticale, verso valle',
       spg: -1,
@@ -248,10 +262,18 @@ describe('SPG — atterraggio (velocità a terra presa da quella in aria)', () =
       aperto: 'punto 3',
     },
     {
-      regola: '45° (fascia ripida, da 45°): tutta la verticale, verso valle',
+      regola: '45° (ancora fascia di pendenza): metà della verticale, verso valle',
       spg: -1,
       misura: () => {
         const r = land(32, 0, 6);
+        return r.gsp / (r.hit * 0.5);
+      },
+    },
+    {
+      regola: '56,25° (fascia ripida): tutta la verticale, verso valle',
+      spg: -1,
+      misura: () => {
+        const r = land(40, 0, 6);
         return r.gsp / r.hit;
       },
       aperto: 'punto 3',
@@ -300,8 +322,8 @@ describe('SPG — salto', () => {
 
 describe('SPG — spindash', () => {
   /** Accovacciato, poi lo spindash e `presses` cariche (un fotogramma ciascuna), poi rilascio: velocità di partenza. */
-  const spindash = (presses: number) => {
-    const { p, t } = onGround(0);
+  const spindash = (presses: number, s: Setup = {}) => {
+    const { p, t } = onGround(0, s);
     const down = { ...NO_INPUT, down: true };
     const rev = { ...down, jumpPressed: true, jumpHeld: true };
     p.step(down, t);
@@ -318,6 +340,7 @@ describe('SPG — spindash', () => {
     { regola: 'due cariche (3,94): partenza 9,5', spg: 9.5, misura: () => spindash(2), cifre: 1, aperto: 'punto 4' },
     { regola: 'tre cariche (5,82): partenza 10,5', spg: 10.5, misura: () => spindash(3), cifre: 1, aperto: 'punto 4' },
     { regola: 'carica piena (8): partenza 12', spg: 12, misura: () => spindash(8), cifre: 1 },
+    { regola: 'sott\'acqua la partenza non cambia: una carica, 9', spg: 9, misura: () => spindash(1, { set: (p) => (p.underwater = true) }), cifre: 1 },
   ]);
 });
 
@@ -404,6 +427,138 @@ describe('SPG — Super Sonic e scarpe veloci', () => {
     { regola: 'scarpe: decelerazione 0,5', spg: 2.5, misura: () => groundStep(0, LEFT, { ...shoes, gsp: 3 }).gsp },
     { regola: 'scarpe: velocità massima 12', spg: 12, misura: () => groundStep(0, RIGHT, { ...shoes, gsp: 11.95 }).gsp },
     { regola: 'scarpe: accelerazione in aria 0,1875', spg: 0.1875, misura: () => airRight(shoes) },
+  ]);
+});
+
+describe('SPG — abilità', () => {
+  const press = { ...NO_INPUT, jumpPressed: true, jumpHeld: true };
+  const hold = { ...NO_INPUT, jumpHeld: true };
+  /** Sonic in palla sopra un piano: preme di nuovo il salto in aria, lo tiene e atterra con `xsp`; velocità a terra. */
+  const dropDash = (xsp: number) => {
+    const t = ramp(0);
+    const p = new Player(X0, BASE - 180, 'sonic');
+    p.grounded = false;
+    p.jumping = p.rolling = true;
+    p.widthRadius = 7;
+    p.heightRadius = 14;
+    p.xsp = xsp;
+    p.step(press, t);
+    for (let f = 0; f < 120 && !p.grounded; f++) p.step(hold, t);
+    if (!p.grounded || !p.rolling) throw new Error('drop dash mancato');
+    return p.gsp;
+  };
+  /** Tails o Knuckles saltano nel cielo vuoto e premono di nuovo il salto: volo o planata. */
+  const ability = (character: CharacterId, ysp: number) => {
+    const { p, t } = inAir(0, ysp, { character, set: (q) => (q.jumping = q.rolling = true) });
+    p.step(press, t);
+    return { p, t };
+  };
+  table([
+    { regola: 'drop dash in avanti da 4: 4/4 + 8 = 9', spg: 9, misura: () => dropDash(4), aperto: 'punto 4' },
+    { regola: 'drop dash in avanti da 10: 10/4 + 8 = 10,5', spg: 10.5, misura: () => dropDash(10), aperto: 'punto 4' },
+    { regola: 'drop dash in avanti da 18: al massimo 12', spg: 12, misura: () => dropDash(18), aperto: 'punto 4' },
+    { regola: 'drop dash all\'indietro su un piano: 8 verso dove guarda', spg: 8, misura: () => dropDash(-4) },
+    {
+      regola: 'Insta-Shield attivo per 14 fotogrammi',
+      spg: 14,
+      misura: () => {
+        const { p, t } = inAir(0, -2, { set: (q) => (q.jumping = true) });
+        p.step(press, t);
+        let n = 0;
+        while (p.instaShieldTimer > 0 && n < 100) n++, p.step(hold, t);
+        return n;
+      },
+      aperto: 'punto 4',
+    },
+    { regola: 'Tails, inizio del volo cadendo: la velocità verticale non cambia', spg: 2, misura: () => ability('tails', 2).p.ysp, cifre: 1, aperto: 'punto 4' },
+    {
+      regola: 'Tails in volo: gravità 0,03125',
+      spg: 0.03125,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        const before = p.ysp;
+        p.step(NO_INPUT, t);
+        return p.ysp - before;
+      },
+      aperto: 'punto 4',
+    },
+    {
+      regola: 'Tails in volo, premendo: la gravità diventa −0,125',
+      spg: -0.125,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        p.step(NO_INPUT, t);
+        const before = p.ysp;
+        p.step(press, t);
+        return p.ysp - before;
+      },
+      aperto: 'punto 4',
+    },
+    {
+      regola: 'Tails in volo: accelerazione in aria 0,09375',
+      spg: 0.09375,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        const before = p.xsp;
+        p.step(RIGHT, t);
+        return p.xsp - before;
+      },
+    },
+    {
+      regola: 'Tails: 480 fotogrammi di volo prima della stanchezza',
+      spg: 480,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        let n = 1;
+        while (!p.flyTired && n < 2000) n++, p.step(NO_INPUT, t);
+        return n;
+      },
+      cifre: 0,
+    },
+    { regola: 'Knuckles, planata: velocità iniziale 4', spg: 4, misura: () => Math.abs(ability('knuckles', -1).p.xsp), cifre: 1 },
+    {
+      regola: 'Knuckles, planata: accelerazione 0,015625',
+      spg: 0.015625,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        const before = Math.abs(p.xsp);
+        p.step(hold, t);
+        return Math.abs(p.xsp) - before;
+      },
+      aperto: 'punto 4',
+    },
+    {
+      regola: 'Knuckles, planata: velocità massima 24',
+      spg: 24,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        p.glideSpeed = 23.99;
+        p.step(hold, t);
+        return Math.abs(p.xsp);
+      },
+      aperto: 'punto 4',
+    },
+    {
+      regola: 'Knuckles, planata: la discesa va verso 0,5 di 0,125 al fotogramma',
+      spg: 1.875,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        p.ysp = 2;
+        p.step(hold, t);
+        return p.ysp;
+      },
+    },
+    {
+      regola: 'Knuckles, planata lasciata: xsp × 0,25',
+      spg: 1,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        p.glideSpeed = 4;
+        p.xsp = 4;
+        p.step(NO_INPUT, t);
+        return Math.abs(p.xsp);
+      },
+    },
   ]);
 });
 
