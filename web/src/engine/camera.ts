@@ -1,5 +1,6 @@
 import { PHYS, SCREEN_HEIGHT, SCREEN_WIDTH } from './constants';
 import { Player } from './player';
+import { SeededRandom } from './rng';
 
 /**
  * Exact Sonic 3 A.I.R. / Mania Camera Box
@@ -23,6 +24,8 @@ export class Camera {
   lockMinX = 0;
   lockMaxX: number | null = null;
   lockTargetY: number | null = null;
+  /** Numeri casuali con seme del tremolio dello schermo. */
+  readonly random = new SeededRandom(2);
 
   private historyX: number[] = [];
   private historyY: number[] = [];
@@ -99,8 +102,8 @@ export class Camera {
       if (this.shakeTimer > 0) {
         this.shakeTimer--;
         const mag = Math.min(4, Math.ceil(this.shakeTimer / 3));
-        this.shakeX = (Math.random() - 0.5) * mag * 2;
-        this.shakeY = (Math.random() - 0.5) * mag * 2;
+        this.shakeX = (this.random.next() - 0.5) * mag * 2;
+        this.shakeY = (this.random.next() - 0.5) * mag * 2;
       } else {
         this.shakeX = 0;
         this.shakeY = 0;
@@ -173,8 +176,8 @@ export class Camera {
     if (this.shakeTimer > 0) {
       this.shakeTimer--;
       const mag = Math.min(4, Math.ceil(this.shakeTimer / 3));
-      this.shakeX = (Math.random() - 0.5) * mag * 2;
-      this.shakeY = (Math.random() - 0.5) * mag * 2;
+      this.shakeX = (this.random.next() - 0.5) * mag * 2;
+      this.shakeY = (this.random.next() - 0.5) * mag * 2;
     } else {
       this.shakeX = 0;
       this.shakeY = 0;

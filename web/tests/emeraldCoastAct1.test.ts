@@ -7,6 +7,7 @@ import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { EMERALD_ACT1, buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoastAct1';
 import type { SpringObj } from '../src/game/objectTypes';
 import { buildStage } from '../src/game/stages';
+import { StageSim, freshStageState } from '../src/game/stageSim';
 
 /**
  * Emerald Coast Act 1, il livello pilota della Milestone 7: strada alta, spiaggia e grotte, in quattro tempi. Questi
@@ -155,12 +156,11 @@ describe('Emerald Coast Act 1 — il disegno', () => {
           for (let f = 0; f < 10; f++) p.step(NO, level.terrain);
           p.gsp = v;
         }
-        const state = { score: 0, rings: 10, respawnX: 0, respawnY: 0, actClear: false };
+        const sim = new StageSim({ level, player: p, state: freshStageState(level, 10) });
         let up = false;
         let landed: number | undefined;
         for (let f = 0; f < 300 && landed === undefined; f++) {
-          p.step({ ...NO, right }, level.terrain);
-          o.update(p, level.terrain, state);
+          sim.step({ ...NO, right });
           if (!p.grounded && p.ysp < -4) up = true;
           if (up && p.grounded) landed = p.y + p.heightRadius;
         }
@@ -269,7 +269,9 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
     const sx = from?.x ?? level.spawnX;
     const sy = from?.y ?? level.spawnY;
     const p = new Player(sx, sy, hero);
-    const state = { score: 0, rings: 50, lives: 3, nextLifeRings: 100, respawnX: sx, respawnY: sy, actClear: false };
+    const state = { ...freshStageState(level, 50), respawnX: sx, respawnY: sy };
+    // Il passo vero del gioco (acqua, oggetti, caduta fuori dal mondo)
+    const sim = new StageSim({ level, player: p, state });
     const script: InputState[] = Array.from({ length: delay }, () => ({ ...NO }));
     const run: Run = { reached: false, frames: 0, deaths: 0, warps: 0, checkpoints: [], met: new Set(), feet: 0 };
     let bestX = p.x;
@@ -289,14 +291,10 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
         inp = { ...NO, right: true, jumpPressed: true, jumpHeld: true };
         for (let i = 0; i < 24; i++) script.push({ ...NO, right: true, jumpHeld: true });
       }
-      p.step(inp, level.terrain);
-      if (!p.dead) o.update(p, level.terrain, state, level.waterLevelY, undefined, 1);
+      sim.step(inp);
       if (p.dead) {
         run.deaths++;
-        p.dead = false;
-        p.x = state.respawnX;
-        p.y = state.respawnY;
-        p.xsp = p.ysp = p.gsp = 0;
+        sim.respawn(50);
       }
       const feet = p.y + p.heightRadius;
       for (const [i, b] of CAMPAIGN_BADNIKS.act1.entries()) {
@@ -388,14 +386,13 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
             const level = buildStage('act1');
             const o = level.objects;
             const p = new Player(z * T, ty * T - 20);
-            const state = { score: 0, rings: 50, lives: 3, nextLifeRings: 100, respawnX: 0, respawnY: 0, actClear: false };
+            const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
             // L'attesa sposta i nemici lungo la loro pattuglia
             for (let f = 0; f < wait + 10; f++) {
               p.x = z * T;
               p.xsp = p.gsp = 0;
               p.invulnTimer = 5;
-              p.step(NO, level.terrain);
-              o.update(p, level.terrain, state);
+              sim.step(NO);
             }
             p.invulnTimer = 0;
             p.gsp = p.xsp = v;
@@ -403,8 +400,7 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
             let landed = -1;
             for (let f = 0; f < 240 && (landed < 0 || f - landed <= 40); f++) {
               const was = p.hurt;
-              p.step({ ...NO, right: right || f < 2 }, level.terrain);
-              o.update(p, level.terrain, state, level.waterLevelY, undefined, 1);
+              sim.step({ ...NO, right: right || f < 2 });
               if (!p.grounded) left = true;
               if (left && landed < 0 && p.grounded) landed = f;
               if (left && p.hurt && !was) {

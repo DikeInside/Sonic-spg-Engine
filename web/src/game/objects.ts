@@ -1,5 +1,6 @@
 import { PHYS, SensorDir } from '../engine/constants';
 import { Player, ShieldType } from '../engine/player';
+import { SeededRandom } from '../engine/rng';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
 import { PLUGIN_PROJECTILE_SKINS, PLUGIN_SOUNDS, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
@@ -190,6 +191,8 @@ export class LevelObjects {
   signpost: SignpostObj | null = null;
 
   events: ObjectEvent[] = [];
+  /** Numeri casuali con seme di particelle, animali e bolle d'aria (la simulazione lo reimposta a ogni Act). */
+  readonly random = new SeededRandom(1);
   private skidDustTick = 0;
 
   addBumper(x: number, y: number): void {
@@ -516,8 +519,8 @@ export class LevelObjects {
     this.particles.push({
       x,
       y,
-      vx: (Math.random() - 0.5) * 0.4,
-      vy: (Math.random() - 0.5) * 0.4 - 0.15,
+      vx: (this.random.next() - 0.5) * 0.4,
+      vy: (this.random.next() - 0.5) * 0.4 - 0.15,
       life: 18,
       maxLife: 18,
       color: '#ffe848',
@@ -562,12 +565,12 @@ export class LevelObjects {
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       this.particles.push({
-        x: x + (Math.random() - 0.5) * 10,
+        x: x + (this.random.next() - 0.5) * 10,
         y: feetY - 2,
-        vx: side * (0.6 + Math.random() * 1.4),
-        vy: -(0.8 + Math.random() * 1.6),
+        vx: side * (0.6 + this.random.next() * 1.4),
+        vy: -(0.8 + this.random.next() * 1.6),
         gravity: 0.11,
-        life: 16 + Math.floor(Math.random() * 8),
+        life: 16 + Math.floor(this.random.next() * 8),
         maxLife: 24,
         color: i % 2 === 0 ? colA : colB,
         size: i % 3 === 0 ? 3 : 2,
@@ -711,12 +714,12 @@ export class LevelObjects {
 
   spawnCritter(x: number, y: number): void {
     const types: CritterObj['sprite'][] = ['spr_animal_flicky', 'spr_animal_pocky', 'spr_animal_ricky'];
-    const sprite = types[Math.floor(Math.random() * types.length)];
-    const dir = Math.random() < 0.5 ? -1 : 1;
+    const sprite = types[Math.floor(this.random.next() * types.length)];
+    const dir = this.random.next() < 0.5 ? -1 : 1;
     this.critters.push({
       x,
       y,
-      vx: dir * (1.2 + Math.random() * 0.8),
+      vx: dir * (1.2 + this.random.next() * 0.8),
       vy: -4.2,
       sprite,
       life: 240,
@@ -754,8 +757,8 @@ export class LevelObjects {
         this.particles.push({
           x: x - 8 + col * 16,
           y: yBottom - 8 - row * 16,
-          vx: pushDir * (2.2 + col * 1.4 + Math.random() * 1.2),
-          vy: -2.0 - row * 0.8 - Math.random() * 1.2,
+          vx: pushDir * (2.2 + col * 1.4 + this.random.next() * 1.2),
+          vy: -2.0 - row * 0.8 - this.random.next() * 1.2,
           gravity: 0.22,
           life: 55,
           color: colors[(row + col) % colors.length],
@@ -1199,7 +1202,7 @@ export class LevelObjects {
             y: ab.y - 8,
             baseX: ab.x,
             vy: -0.65,
-            phase: Math.random() * 6,
+            phase: this.random.next() * 6,
             big: false,
             life: 260,
           });
@@ -1210,7 +1213,7 @@ export class LevelObjects {
             y: ab.y - 10,
             baseX: ab.x,
             vy: -0.75,
-            phase: Math.random() * 6,
+            phase: this.random.next() * 6,
             big: true,
             life: 320,
           });
@@ -2702,8 +2705,8 @@ export class LevelObjects {
         b.y += 0.35;
         if (b.defeatTimer % 10 === 0) {
           this.spawnExplosion(
-            b.x + (Math.random() - 0.5) * 56,
-            b.y + (Math.random() - 0.5) * 48
+            b.x + (this.random.next() - 0.5) * 56,
+            b.y + (this.random.next() - 0.5) * 48
           );
           this.events.push('boss_explode');
         }
@@ -2760,7 +2763,7 @@ export class LevelObjects {
           state.score += 1000;
           state.actClear = true;
           for (let i = 0; i < 12; i++) {
-            this.spawnCritter(cx + (Math.random() - 0.5) * 40, cap.y - 36 - Math.random() * 20);
+            this.spawnCritter(cx + (this.random.next() - 0.5) * 40, cap.y - 36 - this.random.next() * 20);
           }
           this.events.push('boss_explode');
           this.events.push('act_clear');
@@ -2808,8 +2811,8 @@ export class LevelObjects {
         sg.spinTimer--;
         if (sg.spinTimer % 8 === 0) {
           this.spawnRingSparkle(
-            sg.x + (Math.random() - 0.5) * 44,
-            sg.y - 32 + (Math.random() - 0.5) * 32
+            sg.x + (this.random.next() - 0.5) * 44,
+            sg.y - 32 + (this.random.next() - 0.5) * 32
           );
         }
       }

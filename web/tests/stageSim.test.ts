@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { Player, type InputState } from '../src/engine/player';
+import { SeededRandom } from '../src/engine/rng';
+import { StageSim } from '../src/game/stageSim';
+import { buildStage, moveSpawnToBoss } from '../src/game/stages';
+
+const SOURCES = import.meta.glob(['../src/**/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+
+const NO: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+
+/** Corre a destra e salta ogni 40 fotogrammi (tenendo il salto per 20). */
+function script(f: number): InputState {
+  return { ...NO, right: true, jumpPressed: f % 40 === 0, jumpHeld: f % 40 < 20 };
+}
+
+/** Quello che deve tornare identico fra due partite con lo stesso seme. */
+function snapshot(sim: StageSim) {
+  const p = sim.player;
+  const o = sim.level.objects;
+  return {
+    hero: [p.x, p.y, p.xsp, p.ysp, p.gsp, p.angle, p.grounded, p.dead, p.airTimer],
+    tails: sim.sidekick ? [sim.sidekick.player.x, sim.sidekick.player.y] : null,
+    state: { ...sim.state },
+    particles: o.particles.map((q) => [q.x, q.y, q.vx, q.vy]),
+    bubbles: o.waterBubbles.map((b) => [b.x, b.y, b.phase]),
+    camera: [sim.camera.x, sim.camera.y, sim.camera.shakeX, sim.camera.shakeY],
+  };
+}
+
+function play(stage: 'act1' | 'act2' | 'ruins', seed: number, frames: number) {
+  const sim = StageSim.start(buildStage(stage), { character: 'sonic', sidekick: true, seed });
+  let particlesSeen = 0;
+  let shakes = 0;
+  for (let f = 0; f < frames; f++) {
+    // Ogni tanto lo schermo trema, come sui colpi forti: anche il caso della camera va provato
+    if (f % 300 === 150) sim.camera.triggerShake(20);
+    sim.step(script(f));
+    particlesSeen = Math.max(particlesSeen, sim.level.objects.particles.length);
+    if (sim.camera.shakeX !== 0) shakes++;
+    if (sim.player.dead) break;
+  }
+  return { sim, particlesSeen, shakes };
+}
+
+describe('StageSim — il passo di gioco senza grafica', () => {
+  it('numeri casuali con seme: stessa sequenza con lo stesso seme, diversa con un altro', () => {
+    const a = new SeededRandom(7);
+    const b = new SeededRandom(7);
+    const c = new SeededRandom(8);
+    const sa = Array.from({ length: 50 }, () => a.next());
+    expect(Array.from({ length: 50 }, () => b.next())).toEqual(sa);
+    expect(Array.from({ length: 50 }, () => c.next())).not.toEqual(sa);
+    for (const v of sa) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
+    a.reseed(7);
+    expect(a.next()).toBe(sa[0]);
+  });
+
+  it('due partite con lo stesso seme e gli stessi tasti finiscono identiche (eroe, Tails, particelle, bolle, camera)', () => {
+    for (const stage of ['act1', 'act2', 'ruins'] as const) {
+      const one = play(stage, 1, 1500);
+      const two = play(stage, 1, 1500);
+      expect(one.particlesSeen, stage).toBeGreaterThan(0);
+      expect(one.shakes, stage).toBeGreaterThan(0);
+      expect(two.shakes, stage).toBe(one.shakes);
+      expect(snapshot(two.sim), stage).toEqual(snapshot(one.sim));
+    }
+  });
+
+  it('il seme cambia il caso delle particelle; in un tratto senz\'acqua l\'eroe fa la stessa strada', () => {
+    const one = play('act1', 1, 400);
+    const two = play('act1', 99, 400);
+    expect(two.sim.player.x).toBe(one.sim.player.x);
+    expect(two.sim.player.y).toBe(one.sim.player.y);
+    // I pezzi di un muro rotto volano a caso: con semi diversi in modo diverso
+    const dust = (seed: number) => {
+      const sim = StageSim.start(buildStage('act1'), { character: 'sonic', seed });
+      sim.level.objects.spawnWallDebris(500, 600, 1);
+      return sim.level.objects.particles.map((q) => [q.vx, q.vy]);
+    };
+    expect(dust(1).length).toBeGreaterThan(0);
+    expect(dust(1)).toEqual(dust(1));
+    expect(dust(99)).not.toEqual(dust(1));
+  });
+
+  it('il gioco non usa Math.random (solo grafica, audio e i nomi degli slot dell\'editor possono)', () => {
+    const offenders = Object.entries(SOURCES)
+      .filter(([path]) => !path.startsWith('../src/gfx/') && !/\/(audio|levelSlots)\.ts$/.test(path))
+      .filter(([, src]) => src.split('\n').some((line) => line.includes('Math.random(') && !/^(\/\/|\/?\*)/.test(line.trim())))
+      .map(([path]) => path);
+    expect(offenders).toEqual([]);
+  });
+
+  it('il gioco usa lo stesso passo: main.ts non muove da sé eroe, Tails e oggetti', () => {
+    const main = SOURCES['../src/main.ts'];
+    expect(main).toContain('sim.step(');
+    expect(main).not.toMatch(/player\.step\(|sidekick\.step\(|objects\.update\(/);
+  });
+
+  it('chi cade sotto il livello muore, e la rinascita lo riporta all\'ultimo segnapunti', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic' });
+    const { player, state } = sim;
+    state.respawnX = 900;
+    state.respawnY = sim.level.spawnY;
+    player.y = sim.level.terrain.pixelHeight + 40;
+    player.grounded = false;
+    expect(sim.step(NO)).toBe('dead');
+    expect(player.dead).toBe(true);
+    expect(sim.cues).toContainEqual({ kind: 'death', name: 'death' });
+    state.rings = 40;
+    sim.respawn();
+    expect(player.dead).toBe(false);
+    expect(player.x).toBe(900);
+    expect(state.rings).toBe(0);
+    expect(sim.camera.arenaLocked).toBe(false);
+    // Nel Super test e nella Boss Rush si rinasce con qualche anello
+    sim.respawn(50);
+    expect(state.rings).toBe(50);
+  });
+
+  it('da morti gli eventi dell\'ultimo aggiornamento degli oggetti non si ripetono', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic' });
+    for (let f = 0; f < 30; f++) sim.step(NO);
+    sim.player.die();
+    // Come se l'ultimo aggiornamento avesse preso un anello e fatto esplodere un nemico
+    sim.level.objects.events.push('ring', 'explosion');
+    const results = Array.from({ length: 30 }, () => sim.step(NO));
+    expect(results.every((r) => r === 'dead')).toBe(true);
+    expect(sim.cues).toEqual([]);
+    expect(sim.hitstopFrames).toBe(0);
+    expect(sim.player.deathTimer).toBe(30);
+  });
+
+  it('una simulazione nuova centra la camera sull\'eroe', () => {
+    const level = buildStage('act1');
+    const sim = new StageSim({ level, player: new Player(3000, level.spawnY, 'sonic') });
+    expect(Math.abs(sim.camera.x + 212 - 3000)).toBeLessThan(1);
+  });
+
+  it('a comandi bloccati (cartello del titolo) l\'eroe non parte', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic' });
+    for (let f = 0; f < 30; f++) sim.step(NO);
+    const x = sim.player.x;
+    for (let f = 0; f < 30; f++) sim.step({ ...NO, right: true }, true);
+    expect(sim.player.x).toBe(x);
+    for (let f = 0; f < 30; f++) sim.step({ ...NO, right: true });
+    expect(sim.player.x).toBeGreaterThan(x);
+  });
+
+  it('durante il fermo sui colpi forti nulla si muove, e il salto premuto intanto vale subito dopo', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic' });
+    for (let f = 0; f < 30; f++) sim.step(NO);
+    expect(sim.player.grounded).toBe(true);
+    const y = sim.player.y;
+    sim.hitstopFrames = 2;
+    expect(sim.step({ ...NO, jumpPressed: true, jumpHeld: true })).toBe('hitstop');
+    expect(sim.step({ ...NO, jumpHeld: true })).toBe('hitstop');
+    expect(sim.player.y).toBe(y);
+    expect(sim.step({ ...NO, jumpHeld: true })).toBe('ok');
+    expect(sim.player.grounded).toBe(false);
+    expect(sim.player.ysp).toBeLessThan(0);
+  });
+
+  it('il risveglio del boss chiude l\'arena e lo segnala alla presentazione', () => {
+    const level = buildStage('act1');
+    expect(moveSpawnToBoss(level)).toBe(true);
+    const sim = StageSim.start(level, { character: 'sonic' });
+    let started = false;
+    for (let f = 0; f < 400 && !started; f++) {
+      sim.step({ ...NO, right: f > 30 });
+      started = sim.cues.some((c) => c.kind === 'boss_start');
+    }
+    expect(started).toBe(true);
+    expect(sim.bossActive).toBe(true);
+    expect(sim.camera.arenaLocked).toBe(true);
+  });
+
+  it('Tails guidato dal computer segue l\'eroe', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic', sidekick: true });
+    for (let f = 0; f < 240; f++) sim.step({ ...NO, right: true });
+    const tails = sim.sidekick!.player;
+    expect(sim.player.x - sim.level.spawnX).toBeGreaterThan(300);
+    expect(Math.abs(tails.x - sim.player.x)).toBeLessThan(160);
+    expect(tails.x).toBeGreaterThan(sim.level.spawnX + 100);
+  });
+});

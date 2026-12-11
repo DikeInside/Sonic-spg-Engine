@@ -146,7 +146,7 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 
 ---
 
-## Milestone 7 — Zone vive e level design *(In corso — dal 09/12/2026)*
+## Milestone 7 — Zone vive e level design *(In pausa dal 10/12/2026: si riprende dopo la Milestone 8)*
 
 Ordine deciso con il proprietario del progetto il 09/12/2026; il 10/12/2026, dopo il livello pilota, ha deciso di passare prima all'infrastruttura del motore e di riprendere il level design dopo. Ogni punto finito si spunta qui, con il suo commit.
 
@@ -166,10 +166,10 @@ Ordine deciso con il proprietario del progetto il 09/12/2026; il 10/12/2026, dop
 - [x] **Level design, livello pilota: Zona 1 Act 1** (Emerald Coast, `783ba6c`; disegno approvato il 10/12/2026). Nuovo costruttore in `levelEmeraldCoastAct1.ts`, 886 tile invece di 520, con le misure in `EMERALD_ACT1` (strati, tempi, isole, grotte, pozze) usate anche dalla campagna e dai test. L'idea è «salire e restare in alto», con le strade a strati: la strada alta sulle scogliere nei primi tre tempi, tenuta unita da ponti fino alla collina (acceleratori, il loop alto, l'anello gigante sulla sporgenza del cielo, che dalla spiaggia non si raggiunge), a cui si arriva saltando su piedistalli larghi con una molla in fondo, così chi tiene destra resta sulla spiaggia; la spiaggia ondulata, la strada principale; nel secondo tempo due grotte sotto la spiaggia, lente, con un muro da rompere, monitor e una molla in fondo contro il muro che riporta su da ogni velocità. Chi sbaglia scende di uno strato e non muore: nessuna fossa senza fondo. Quattro tempi: presentazione (la conca con il primo loop, il primo Gabbiadrone sulla spiaggia in piano al 18% dell'Act, con la scogliera sopra), sviluppo (i tre strati insieme, mensole che crollano), svolta (altalene sopra la caletta con pozze e un Chopper, tre molle per risalire, un acceleratore per chi è rimasto in alto), chiusura (l'ultimo Gabbiadrone ai piedi della collina con un ponte sopra per chi è in alto, la lunga discesa, l'ultimo loop, una conca e un colle con una sporgenza per chi salta, una breve pausa prima del boss). Sei incontri con il Gabbiadrone nei posti pensati dal disegno (`REDESIGNED_ACTS` in `campaignBadniks.ts`: per gli Act ridisegnati da quattro a sei incontri, nessun ritocco). Segnapunti dove l'eroe passa a terra, anche sulla strada alta e nella caletta (chi sale dalla molla di un piedistallo o salta a piena velocità ne sorvola qualcuno, mai tutti quelli di un tempo). I test (`emeraldCoastAct1.test.ts`) controllano tempi, strati, fosse, tratti piani (al più 40 tile), molle prese da ferme e di corsa, anello gigante, loop, densità (per tempo almeno 45 anelli, 3 nemici e 2 monitor; nessun anello dentro il terreno), Gabbiadroni, l'attraversamento con i tre eroi passando dalla presentazione e da un segnapunti per tempo, l'uscita dalle grotte, le cadute da ogni bordo della strada alta (nessuna addosso a un Gabbiadrone). Due revisioni indipendenti hanno rimandato indietro il lavoro, corretto prima del commit: la prima per le uscite delle grotte, la molla della chiusura, la caletta, la presentazione fuori dal percorso e il terreno troppo piano; la seconda per nemici dove si atterra dalle molle e dai bordi (Newtron, Buzz Bomber, Chopper, il Gabbiadrone della caletta sotto un varco), segnapunti che chi passa non toccava, la strada alta interrotta e più lenta della caletta, un finale piatto. Una terza revisione, breve, ha trovato ancora un Newtron che colpiva chi usciva da una grotta, un Crabmeat dove si atterra saltando un buco e un segnapunti alto della svolta che si sorvolava: spostati. Con gli script del revisore la strada alta risulta più veloce della spiaggia del 24% nel primo tempo, del 14% nel secondo e del 3% nel terzo.
   **Giudizio del proprietario (10/12/2026)**: il livello è un po' migliorato, ma il level design resta molto scarso rispetto a un livello originale. Decisione: prima si lavora sull'infrastruttura (il motore, fino a renderlo perfetto o quasi), poi si torna al level design, ripartendo da questo pilota.
   **Aperto**: il level design di questo Act e degli altri (vedi sopra); nel terzo tempo le molle della caletta riportano in alto quasi tutti, e la strada alta guadagna poco; la strada alta chiede salti sui bordi, e il giocatore automatico dei test (che salta solo quando si blocca) la lascia presto: va provata giocando, a velocità piena (nel pannello del browser, con la finestra non in vista, il gioco va a 2 fotogrammi al secondo e la prova di questa versione è stata parziale); il terreno usa ancora solo pendenze a 14° e 26° e nessun gimmick della Zona.
-- [ ] **Fosse di Volcano Foundry** (65 uscite dal mondo): si correggono quando si rifà la Zona 3.
-- [ ] **Rifiniture**: stelo del Pistone solido; ripetizione del tasto tenuto premuto nei menu.
+- [ ] **Fosse di Volcano Foundry** (65 uscite dal mondo): si correggono quando si rifà la Zona 3 (prima si riprovano dopo le correzioni della fisica, Milestone 8 punto 3).
+- **Rifiniture** (stelo del Pistone solido, ripetizione del tasto tenuto premuto nei menu): spostate nella Milestone 8, punti 11 e 14.
 - [x] **Stalattibot e Ragnobot anche sotto le isole attraversabili** (`a270e71`; si appendono al più vicino fra soffitto e fondo dell'isola): serve per metterli nelle Zone 4 e 5, dove i soffitti solidi bassi quasi non ci sono.
-- [ ] **Plugin di bioma funzionanti** (più avanti): scelta nell'editor, salvataggio nei livelli, stile e musica usati davvero.
+- **Plugin di bioma funzionanti**: spostati nella Milestone 8, punto 13.
 - Da decidere: i 4 gimmick delle Zone (Pistone, Amaca, Zattera, Anello bussola) nella campagna, probabilmente quando si rifanno i rispettivi Act.
 
 ### Principi di level design (proposta, da confermare sul livello pilota)
@@ -181,3 +181,36 @@ Si prendono principi, mai disegni: nessun livello, nemico o grafica copiati da g
 - **Esplorazione ricompensata**: Ring, monitor e scorciatoie fuori dalla linea principale; ogni deviazione riporta in gioco.
 - **Ritmo**: alternare corsa, piattaforme di precisione e pause (Starpost) senza lunghi tratti uguali.
 - Riferimenti da studiare: i Sonic classici, Sonic Mania, Sonic Triple Trouble 16-bit (fan game), Celeste, Freedom Planet.
+
+---
+
+## Milestone 8 — Motore: infrastruttura prima del level design *(In corso — dal 10/12/2026)*
+
+Piano approvato dal proprietario del progetto il 10/12/2026, dopo il livello pilota: prima il motore, «perfetto o quasi», poi il level design (Milestone 7). Nasce da due verifiche del codice (fisica e terreno; editor, oggetti e architettura). Riferimento per la fisica: Sonic 3 & Knuckles secondo la Sonic Physics Guide (SPG), con il drop dash di Sonic Mania; coyote time e buffer del salto (aggiunte moderne, oggi sempre attive) diventano opzioni, attive di default. Le fasi B e C cambiano la sensazione di gioco: ogni correzione si riprova con i giocatori automatici su tutti i 16 Act. Ogni punto finito si spunta qui, con il suo commit.
+
+**A. Fondamenta**
+- [x] 1. **Simulazione senza grafica** separata da `main.ts`. Il passo di gioco (fermo sui colpi, comandi bloccati, Super, eroe e acqua, Tails, caduta fuori dal mondo, oggetti, effetti degli eventi, camera) sta in `StageSim` (`web/src/game/stageSim.ts`); `main.ts` la chiama e traduce i suoi segnali in suoni, musica e schermate (cronometro, vite, Game Over e conteggio di fine Act restano al gioco). La usano il gioco (quindi anche il playtest dell'editor) e i giri di prova dei test (attraversamenti delle Zone e della campagna, Officina dei plugin, molle e cadute del pilota), che prima rifacevano un passo ridotto senza acqua, caduta fuori dal mondo e fermo sui colpi. Al posto di `Math.random` (oggetti, camera, scintille di Super) un generatore con seme (`SeededRandom`, `web/src/engine/rng.ts`): due partite con gli stessi tasti finiscono identiche, e un test controlla che il gioco non usi `Math.random` (restano grafica, audio e i nomi degli slot). Corretto un difetto che c'era già: da morti gli eventi dell'ultimo aggiornamento degli oggetti si ripetevano a ogni fotogramma (suoni doppi, e un fermo sui colpi che allungava la morte). Revisione indipendente: «va bene»; il confronto con il vecchio passo dà lo stesso stato a ogni fotogramma su 9 Act.
+  **Aperto**: `main.ts` tiene ancora livello, eroe, Tails e camera accanto alla simulazione (oggi allineati a ogni inizio Act); l'attraversamento automatico dall'editor è il punto 9.
+- [ ] 2. **Test numerici della SPG**, una tabella per regola, e prove di caduta a tappeto su tutti gli Act.
+
+**B. Fisica**
+- [ ] 3. **Correzioni del nucleo**: fasce di atterraggio (oggi le soglie sono in gradi ma l'angolo è in byte: cadendo dritti su una pendenza di 26° la velocità a terra è 0 invece di circa 6); scivolamento e distacco dalle pendenze (con destra tenuta si risale da fermi una pendenza di 45° a dente di sega); attrito durante il blocco dei comandi; sensori di spinta ruotati con la modalità; tolleranza dell'atterraggio in aria (oggi l'eroe può essere tirato su fino a 51 px; forse è anche la causa delle uscite dal mondo di Volcano Foundry); sensori dei muri in aria anche da fermi.
+- [ ] 4. **Valori per personaggio e per stato**: altezza di Tails, decelerazione e uscita dall'acqua, Super, formula dello spindash, drop dash come in Mania; coyote time e buffer del salto come opzioni.
+
+**C. Terreno**
+- [ ] 5. **Modello degli angoli**: angolo «segnalato» per i blocchi pieni, scatto all'angolo cardinale, tile capovolti in orizzontale e in verticale. Oggi muri e soffitti fatti di tile non si percorrono (solo i loop), e le pendenze sotto un soffitto valgono come soffitti piani.
+- [ ] 6. **Tile con maschere proprie** nel formato dei livelli; generatori di curve di raggio qualsiasi, quarter pipe, half-pipe, rampe di lancio e loop di più misure; strati A/B e cambi di strato posabili a mano.
+- [ ] 7. **Libreria di blocchi riusabili** (gruppi di tile salvati e riposati).
+
+**D. Campagna come dati, editor per progettare**
+- [ ] 8. **Campagna in file JSON** caricati da `stages.ts`; l'editor, in sviluppo, salva un Act della campagna. Il formato salva anche `phase` e `cloakAlpha` dei nemici; larghezza e altezza libere (oggi da 120 a 400 tile; il pilota ne ha 886); id dei tile corretti in [docs/SONIC_LEVEL_JSON.md](docs/SONIC_LEVEL_JSON.md).
+- [ ] 9. **Editor**: strumenti descritti in una tabella (oggi tre `switch`), zoom, strumenti per pendenze (anche 14°) e curve, playtest dal cursore o da un segnapunti, traiettorie di salto disegnate, attraversamento automatico con la strada percorsa disegnata.
+
+**E. Oggetti**
+- [ ] 10. **Registro unico degli oggetti** (oggi un oggetto nuovo tocca circa 10 file) e Plugin API estesa: solidi a scatola, collegamenti fra oggetti (interruttore → porta), livello di disegno davanti o dietro l'eroe, funzione chiamata alla rinascita, più suoni.
+- [ ] 11. **Gimmick nuovi**: molle in 8 direzioni e solide, piattaforme su un percorso, tubi con un percorso, cavatappi, interruttori e porte, correnti d'acqua; stelo del Pistone solido.
+
+**F. Camera, grafica, rifiniture**
+- [ ] 12. **Camera**: confini per zona, distanze dello sguardo in alto e in basso, disegno interpolato sugli schermi oltre 60 Hz.
+- [ ] 13. **Renderer**: menu separati dal mondo; stile dei biomi descritto da dati, così i plugin di bioma funzionano (scelta nell'editor, salvataggio, stile e musica); musiche con introduzione e punto di ripartenza del loop.
+- [ ] 14. **Rifiniture**: ripetizione del tasto tenuto premuto nei menu.

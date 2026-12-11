@@ -4,6 +4,7 @@ import { TILE } from '../src/engine/tiles';
 import { Player } from '../src/engine/player';
 import type { InputState } from '../src/engine/player';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
+import { StageSim, freshStageState } from '../src/game/stageSim';
 import { DEMO_LEVELS, buildPluginWorkshop } from '../src/game/demoLevels';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
@@ -42,7 +43,8 @@ function sim(x: number, y: number, withBadniks = false): Sim {
   const level = buildPluginWorkshop();
   if (!withBadniks) level.objects.pluginBadniks = [];
   const player = new Player(x, y, 'sonic');
-  const state = { score: 0, rings: 10, lives: 3, respawnX: x, respawnY: y, actClear: false };
+  // Il passo vero del gioco (acqua, oggetti, caduta fuori dal mondo)
+  const stage = new StageSim({ level, player, state: { ...freshStageState(level, 10), respawnX: x, respawnY: y } });
   let hurts = 0;
   return {
     level,
@@ -51,8 +53,7 @@ function sim(x: number, y: number, withBadniks = false): Sim {
       for (let f = 0; f < frames; f++) {
         const inp = input(f, player);
         const wasHurt = player.hurt;
-        player.step(inp, level.terrain);
-        level.objects.update(player, level.terrain, state, level.waterLevelY, undefined, inp.right ? 1 : inp.left ? -1 : 0);
+        stage.step(inp);
         if (player.hurt && !wasHurt) hurts++;
         if (until?.(player)) return f + 1;
       }

@@ -12,3 +12,4 @@ export * from './player';
 export * from './camera';
 export * from './animator';
 export * from './sidekick';
+export * from './rng';

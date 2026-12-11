@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **616 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **628 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (616 test: fisica SPG, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (628 test: fisica SPG, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -77,7 +77,7 @@ Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. G
 ## Caratteristiche Principali
 
 ### Motore Fisico 1:1 Sonic Physics Guide (SPG)
-- **Simulation step fisso a 60 Hz** (`FIXED_DT = 1/60`) completamente deterministico.
+- **Simulation step fisso a 60 Hz** (`FIXED_DT = 1/60`) completamente deterministico: il passo di gioco (eroe, Tails, oggetti, camera) sta in `StageSim` (`web/src/game/stageSim.ts`), senza grafica né suono, e lo usano sia il gioco sia i test; i numeri casuali hanno un seme (`SeededRandom`), così una partita con gli stessi tasti si rifà identica.
 - **4 modalità di collisione** (`FLOOR`, `RIGHT_WALL`, `CEILING`, `LEFT_WALL`) con sensori a height-map 16×16 e angoli a 256 step (`0..255`).
 - **Giri della morte 360° dual-plane (Layer A / B)** con plane switcher anti-overlap e archi in primo piano.
 - **Mosse classiche & Mania**:
@@ -223,7 +223,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 ├── web/                        # Motore Web principale (TypeScript + Vite + Vitest)
 │   ├── index.html              # Viewport 424x240, stili CRT/4:3 e barra Editor
 │   ├── src/
-│   │   ├── main.ts             # Game loop 60Hz, menu, audio routing, #level= loader, editor caricato a richiesta
+│   │   ├── main.ts             # Game loop 60Hz, menu, audio routing, #level= loader, editor caricato a richiesta (il passo di gioco è in game/stageSim.ts)
 │   │   ├── engine/             # Core SPG zero-DOM deterministico a 60Hz (esportato da index.ts)
 │   │   │   ├── index.ts        # Barrel libreria core riutilizzabile senza dipendenze DOM
 │   │   │   ├── constants.ts    # Costanti fisiche SPG 1:1 (inclusi Coyote Time & Jump Buffer)
@@ -231,6 +231,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── terrain.ts      # Sensori dual-plane A/B + stampLoop 360°
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
 │   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry
+│   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock
@@ -254,6 +255,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── levelZones.ts             # Le 10 ricette degli Act delle Zone 4–8
 │   │   │   ├── zoneBosses.ts             # I 10 boss delle Zone 4–8 (macchine a stati, Fase 2)
 │   │   │   ├── stages.ts                 # Registro degli Act (Level Select, ordine della campagna) + partenza davanti al boss
+│   │   │   ├── stageSim.ts               # Passo di gioco senza grafica (eroe, Tails, oggetti, camera): lo usano gioco e test
 │   │   │   ├── biome.ts                  # Gli 8 biomi (emerald, ruins, foundry, ice, jungle, desert, neon, fortress)
 │   │   │   ├── specialStage.ts           # Special Stage pseudo-3D ("Emerald Rush")
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
@@ -302,6 +304,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
+│       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera (12 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer, climb_ledge, Special/Bonus, Boss Ph2 (14 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)

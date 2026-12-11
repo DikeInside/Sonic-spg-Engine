@@ -17,6 +17,7 @@ import {
   neonPlatformState,
 } from '../src/game/objects';
 import { STAGES, buildStage, stageInfo } from '../src/game/stages';
+import { StageSim, StageState } from '../src/game/stageSim';
 import {
   PHARAOH_PILLAR_ACTIVE,
   ZONE_BOSS_INFO,
@@ -41,8 +42,8 @@ const ZONE_PIECES: Record<string, SetPiece[]> = {
   fortress: ['grav_wall', 'grav_gap', 'laser_hall'],
 };
 
-function freshState(rings = 20) {
-  return { score: 0, rings, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 600, actClear: false };
+function freshState(rings = 20): StageState {
+  return { score: 0, rings, lives: 3, nextLifeRings: 100, timeFrames: 0, respawnX: 64, respawnY: 600, actClear: false };
 }
 
 function standOn(p: Player, surfaceY: number): void {
@@ -71,10 +72,23 @@ function groundTy(terrain: TerrainMap, tx: number): number {
   return -1;
 }
 
-/** One frame of the real game loop: player physics, then the objects (gimmicks, hazards, boss). */
-function frame(lvl: LevelData, p: Player, input: InputState, state = freshState()): void {
-  p.step(input, lvl.terrain);
-  if (!p.dead) lvl.objects.update(p, lvl.terrain, state);
+/** Una simulazione per eroe (e livello), come nel gioco: la stessa per tutti i passi di una prova. */
+const sims = new WeakMap<Player, StageSim>();
+
+/**
+ * One frame of the real game loop (`StageSim`, the same step the game runs): player physics, water, objects (gimmicks,
+ * hazards, boss), falling out of the world. The first call for a hero decides its state object: a different one later
+ * is an error (the simulation would ignore it).
+ */
+function frame(lvl: LevelData, p: Player, input: InputState, state?: StageState): void {
+  let sim = sims.get(p);
+  if (!sim || sim.level !== lvl) {
+    sim = new StageSim({ level: lvl, player: p, state: state ?? freshState() });
+    sims.set(p, sim);
+  } else if (state && state !== sim.state) {
+    throw new Error('frame(): this hero already plays with another state object');
+  }
+  sim.step(input);
 }
 
 /**

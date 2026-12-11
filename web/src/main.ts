@@ -1,6 +1,6 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
 import { Camera } from './engine/camera';
-import { FIXED_DT, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
+import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
 import { Player } from './engine/player';
 import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
@@ -8,7 +8,6 @@ import { BonusStage } from './game/bonusStage';
 import type { LevelEditor } from './game/editor';
 import { bindFullscreenButtons, toggleFullscreen } from './game/fullscreen';
 import { LazyLoader } from './game/lazyLoad';
-import { resetBoss } from './game/objects';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
@@ -49,6 +48,7 @@ import {
   tickControls,
 } from './game/controlsScreen';
 import { SpecialStage } from './game/specialStage';
+import { StageSim, StageState } from './game/stageSim';
 import {
   SOUND_CHECK_UNLOCK_TRACK,
   buildMusicEntries,
@@ -401,7 +401,7 @@ onSystemReducedMotionChange(() => {
 });
 camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
 
-const gameState = {
+const gameState: StageState = {
   score: 0,
   rings: 0,
   lives: 3,
@@ -412,17 +412,20 @@ const gameState = {
   actClear: false,
 };
 
+/** L'Act in corso senza grafica né suono (eroe, Tails, oggetti, camera): qui intorno ci sono menu, suoni e disegno. */
+function createStageSim(): StageSim {
+  return new StageSim({ level, player, sidekick, camera, state: gameState, emeralds: effectiveEmeralds });
+}
+let sim = createStageSim();
+
 let titleCardTimer = 0;
 let seamlessTitleCard = false;
 let gameOverTimer = 0;
 let oneUpTimer = 0;
-let bossActive = false;
 let actClearTally: ActClearTallyState | null = null;
 const pauseState: PauseMenuState = { active: false, selectedIndex: 0 };
 let tick = 0;
 let lastSkidSfxTick = -30;
-let hitstopFrames = 0;
-let hitstopJumpBuffer = false;
 /** Il tasto R arriva fuori dal passo fisso: lo registriamo e lo applica `stepPlaying`. */
 let respawnRequested = false;
 
@@ -503,9 +506,6 @@ function beginStageCommon(keepProgress: boolean): void {
   actClearTally = null;
   pauseState.active = false;
   pauseState.selectedIndex = 0;
-  bossActive = false;
-  hitstopFrames = 0;
-  hitstopJumpBuffer = false;
   respawnRequested = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
@@ -524,6 +524,7 @@ function beginStageCommon(keepProgress: boolean): void {
   } else {
     sidekick = null;
   }
+  sim = createStageSim();
 
   const stageKey = isCustomStage ? 'custom' : currentStageId;
   ghostRecorder.startRun(stageKey, charId);
@@ -562,9 +563,6 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   actClearTally = null;
   pauseState.active = false;
   pauseState.selectedIndex = 0;
-  bossActive = false;
-  hitstopFrames = 0;
-  hitstopJumpBuffer = false;
   respawnRequested = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
@@ -587,6 +585,7 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   } else {
     sidekick = null;
   }
+  sim = createStageSim();
 
   ghostRecorder.startRun(currentStageId, charId);
   camera.unlockArena();
@@ -600,7 +599,7 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
 
 function openEditorOn(source?: LevelData, fromPlaytest = false): void {
   pauseState.active = false;
-  bossActive = false;
+  sim.bossActive = false;
   bossRushActive = false;
   screen = 'editor';
   audio.setSpeedShoesRate(false);
@@ -633,26 +632,11 @@ function respawnPlayer(fullReset = false): void {
     }
     return;
   }
-  gameState.rings = superTestRun ? 50 : bossRushActive ? 10 : 0;
   pauseState.active = false;
-  level.objects.resetLavaRise();
-  level.objects.resetZoneGimmicks();
-  // Un boss già battuto (anche se sta ancora esplodendo) resta battuto; gli altri ripartono da capo.
-  const boss = level.objects.boss;
-  if (boss && boss.state !== 'defeated' && boss.state !== 'dying') {
-    resetBoss(boss);
-    level.objects.projectiles.length = 0;
-  }
-  bossActive = false;
-  hitstopFrames = 0;
-  hitstopJumpBuffer = false;
-  camera.unlockArena();
   player.dropDashEnabled = settings.dropDash;
   player.peelOutEnabled = settings.peelOut;
-  player.reset(gameState.respawnX, gameState.respawnY, true);
-  if (sidekick) sidekick.reset(gameState.respawnX, gameState.respawnY);
+  sim.respawn(superTestRun ? 50 : bossRushActive ? 10 : 0);
   animator.reset();
-  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
   audio.setSpeedShoesRate(false);
   audio.playMusic(stageTrackFor(level));
 }
@@ -997,7 +981,7 @@ function openLevelSelect(returnTo: 'title' | 'select'): void {
   levelSelectState.emeralds = settings.emeralds;
   levelSelectState.records = loadRecords();
   pauseState.active = false;
-  bossActive = false;
+  sim.bossActive = false;
   audio.setSpeedShoesRate(false);
   screen = 'levelselect';
   audio.playMusic('select');
@@ -1423,7 +1407,7 @@ function stepPlaying(): void {
     } else if (item === 'level_select') {
       audio.play('menu_confirm');
       pauseState.active = false;
-      bossActive = false;
+      sim.bossActive = false;
       audio.setSpeedShoesRate(false);
       transitionTo(() => openLevelSelect('select'));
     } else if (item === 'editor') {
@@ -1434,7 +1418,7 @@ function stepPlaying(): void {
       audio.play('menu_move');
     } else if (item === 'data_select') {
       pauseState.active = false;
-      bossActive = false;
+      sim.bossActive = false;
       audio.setSpeedShoesRate(false);
       transitionTo(() => goToDataSelect());
     }
@@ -1455,204 +1439,27 @@ function stepPlaying(): void {
   }
   if (oneUpTimer > 0) oneUpTimer--;
 
-  // Crisp 2-3 frame Sonic Mania / Celeste tactile hitstop on heavy impacts (buffers jumpPressed so no input is lost!)
-  if (hitstopFrames > 0) {
-    if (inp.jumpPressed) hitstopJumpBuffer = true;
-    hitstopFrames--;
-    camera.update(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
-    return;
-  }
-
-  const controlsLocked = (!seamlessTitleCard && titleCardTimer > 95) || gameState.actClear || player.dead;
-  const bufferedJump = inp.jumpPressed || hitstopJumpBuffer;
-  hitstopJumpBuffer = false;
-  const effectiveInput = controlsLocked
-    ? { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false }
-    : { ...inp, jumpPressed: bufferedJump };
-
-  // Super Sonic transformation check! (Sonic mid-air jump press with >= 3 Emeralds & >= 50 Rings)
-  if (
-    !controlsLocked &&
-    player.character === 'sonic' &&
-    !player.isSuper &&
-    player.jumping &&
-    effectiveInput.jumpPressed &&
-    effectiveEmeralds() >= 3 &&
-    gameState.rings >= 50
-  ) {
-    player.tryTransformSuper(gameState.rings, effectiveEmeralds());
-  }
-
-  const wasGrounded = player.grounded;
-  const preStepYsp = player.ysp;
-  player.step(effectiveInput, level.terrain);
-  player.updateWater(level.waterLevelY, level.terrain);
-  if (!wasGrounded && player.grounded && preStepYsp >= 4.2 && !player.underwater && !player.skimmingWater) {
-    level.objects.spawnLandDust(player.x, player.y + player.heightRadius);
-    level.objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 5);
-  }
-
-  // Super Sonic ring drain (1/sec grounded, faster ~1.7/sec in active flight) + world-space star trail!
-  if (player.isSuper && !player.dead && !gameState.actClear) {
-    player.superRingTick--;
-    if (player.superRingTick <= 0) {
-      player.superRingTick = player.superFlying ? PHYS.SUPER_FLY_RING_TICKS : 60;
-      if (gameState.rings > 0) {
-        gameState.rings--;
-      }
-      if (gameState.rings <= 0) {
-        player.isSuper = false;
-        player.superFlying = false;
-        player.superDashTimer = 0;
-      }
-    }
-    // Keep flying Super Sonic inside the locked boss arena viewport ceiling
-    if (player.superFlying && camera.arenaLocked) {
-      const minY = camera.y + 24;
-      if (player.y < minY) {
-        player.y = minY;
-        if (player.ysp < 0) player.ysp = 0;
-      }
-    }
-    // Authentic S3&K world-space trailing golden sparkles
-    const sparkleStep = player.superFlying ? (player.superDashTimer > 0 ? 2 : 5) : 9;
-    if (player.superTransformTimer === 0 && tick % sparkleStep === 0) {
-      level.objects.spawnSuperSparkle(
-        player.x + (Math.random() - 0.5) * 16,
-        player.y + (Math.random() - 0.5) * 16
-      );
-    }
-  }
-
-  if (sidekick && !player.dead) {
-    sidekick.step(player, effectiveInput, level.terrain, gameState.actClear);
-    sidekick.player.updateWater(level.waterLevelY, level.terrain);
-    sidekick.player.airTimer = 1080; // Tails AI never drowns!
-    if (sidekick.carryingLeader) {
-      for (const sev of sidekick.player.events) {
-        if (sev === 'flight' || sev === 'flight_tired') audio.play(sev);
-      }
-    }
-  }
-
-  if (!player.dead && player.y > level.terrain.pixelHeight + 32) {
-    player.y = level.terrain.pixelHeight + 24;
-    player.die();
-  }
-
-  if (!player.dead) {
-    const pushInputDir: -1 | 0 | 1 =
-      effectiveInput.right && !effectiveInput.left
-        ? 1
-        : effectiveInput.left && !effectiveInput.right
-          ? -1
-          : 0;
-    level.objects.update(player, level.terrain, gameState, level.waterLevelY, sidekick?.player, pushInputDir);
-    // Volcano Foundry Act 2: the climbing lava keeps the ground trembling
-    if (level.objects.lavaRise?.state === 'rising' && tick % 30 === 0) camera.triggerShake(5);
-  }
-
-  for (const ev of player.events) {
-    if (ev === 'death' || ev === 'drown') {
-      audio.stopMusic();
-      audio.play(ev);
-    } else if (ev === 'spindash_rev') {
-      audio.play('spindash_rev', 1.0 + player.spindashRev * 0.065);
-    } else if (ev === 'drop_dash') {
-      level.objects.spawnDropDashDust(player.x, player.y + player.heightRadius, player.facing);
-      level.objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 6);
-      audio.play('drop_dash');
-    } else if (ev === 'splash') {
-      if (level.waterLevelY !== undefined) {
-        level.objects.spawnWaterSplash(player.x, level.waterLevelY);
-      }
-      audio.play('splash');
-    } else if (ev === 'lightning_jump') {
-      level.objects.spawnLightningSparks(player.x, player.y);
-      audio.play('lightning_jump');
-    } else if (ev === 'skid') {
-      if (tick % 4 === 0) {
-        level.objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 2);
-      }
+  // Il passo di gioco vero e proprio (eroe, Tails, oggetti, camera) sta in StageSim; qui suoni, musica e schermate.
+  const locked = !seamlessTitleCard && titleCardTimer > 95;
+  const result = sim.step(inp, locked);
+  if (result === 'hitstop') return;
+  for (const cue of sim.cues) {
+    if (cue.kind === 'sfx') {
+      audio.play(cue.name, cue.rate);
+    } else if (cue.kind === 'skid') {
       if (tick - lastSkidSfxTick > 18) {
         audio.play('skid');
         lastSkidSfxTick = tick;
       }
-    } else if (ev === 'super_fly') {
-      level.objects.spawnSuperDashBurst(player.x, player.y);
-      audio.play('dash_pad', 1.18);
-    } else if (ev === 'super_dash') {
-      if (gameState.rings > PHYS.SUPER_DASH_RING_COST) {
-        gameState.rings -= PHYS.SUPER_DASH_RING_COST;
-      } else {
-        gameState.rings = 0;
-        player.isSuper = false;
-        player.superFlying = false;
-        player.superDashTimer = 0;
-      }
-      level.objects.spawnSuperDashBurst(player.x, player.y);
-      camera.triggerShake(6);
-      audio.play('dash_pad', 1.38);
-    } else if (ev === 'water_trail') {
-      audio.play('water_trail');
-    } else {
-      audio.play(ev);
-    }
-  }
-
-  for (const ev of level.objects.events) {
-    if (ev === 'boss_start' && level.objects.boss) {
-      const b = level.objects.boss;
-      bossActive = true;
-      camera.lockArena(b.arenaMinX, b.arenaMaxX, Math.max(0, b.homeY - 76));
+    } else if (cue.kind === 'death') {
+      audio.stopMusic();
+      audio.play(cue.name);
+    } else if (cue.kind === 'boss_start') {
       audio.setSpeedShoesRate(false);
       audio.playMusic('boss');
-    } else if (ev === 'boss_hit') {
-      hitstopFrames = 3;
-      camera.triggerShake(8);
-      audio.play('boss_hit');
-    } else if (ev === 'explosion') {
-      hitstopFrames = Math.max(hitstopFrames, 2);
-      audio.play('explosion');
-    } else if (ev === 'boss_explode') {
-      camera.triggerShake(12);
-      audio.play('boss_explode');
-    } else if (ev === 'boss_defeated') {
-      bossActive = false;
-      camera.unlockArena();
+    } else if (cue.kind === 'boss_defeated') {
       audio.playMusic(stageTrackFor(level));
-    } else if (ev === 'giant_ring') {
-      audio.play('giant_ring');
-      audio.play('warp_enter');
-      transitionTo(() => {
-        specialStage.start(player.character, settings.emeralds);
-        screen = 'special';
-        audio.playMusic('special');
-      }, 'white');
-      return;
-    } else if (ev === 'bonus_warp') {
-      audio.play('warp_enter');
-      transitionTo(() => {
-        bonusStage.start(player.character);
-        screen = 'bonus';
-        audio.playMusic('bonus');
-      }, 'white');
-      return;
-    } else if (ev === 'laser_beam') {
-      camera.triggerShake(6);
-      audio.play('lightning_jump');
-    } else if (ev === 'boss_slam') {
-      camera.triggerShake(12);
-      audio.play('wall_break');
-    } else if (ev === 'lava_rumble') {
-      camera.triggerShake(50);
-      audio.play('boss_explode');
-    } else if (ev === 'bumper') {
-      audio.play('bumper');
-    } else if (ev === 'push') {
-      audio.play('push');
-    } else if (ev === 'act_clear') {
-      bossActive = false;
+    } else if (cue.kind === 'act_clear') {
       audio.setSpeedShoesRate(false);
       audio.playActClear();
       ghostRecorder.finishRunAndMaybeSave(gameState.timeFrames);
@@ -1667,19 +1474,28 @@ function stepPlaying(): void {
         totalAdded: 0,
         done: false,
       };
-    } else if (ev === 'wall_break' || ev === 'break_ledge') {
-      if (ev === 'wall_break') hitstopFrames = Math.max(hitstopFrames, 2);
-      camera.triggerShake(8);
-      audio.play(ev);
-    } else if (ev === 'extra_life') {
+    } else if (cue.kind === 'extra_life') {
       oneUpTimer = 140;
       audio.play('extra_life');
-    } else {
-      audio.play(ev);
+    } else if (cue.kind === 'warp') {
+      if (cue.to === 'special') {
+        transitionTo(() => {
+          specialStage.start(player.character, settings.emeralds);
+          screen = 'special';
+          audio.playMusic('special');
+        }, 'white');
+      } else {
+        transitionTo(() => {
+          bonusStage.start(player.character);
+          screen = 'bonus';
+          audio.playMusic('bonus');
+        }, 'white');
+      }
+      return;
     }
   }
 
-  if (!player.dead && !gameState.actClear && !bossActive) {
+  if (!player.dead && !gameState.actClear && !sim.bossActive) {
     audio.setSpeedShoesRate(player.speedShoesTimer > 0);
     const drowningDanger =
       player.underwater && !player.isSuper && player.shield !== 'bubble' && player.airTimer <= 600;
@@ -1837,8 +1653,6 @@ function stepPlaying(): void {
   } else if (player.speedShoesTimer === 0 && player.flameDashTimer === 0 && !player.isSuper && player.afterimages.length > 0) {
     player.afterimages.shift();
   }
-
-  camera.update(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
 }
 
 function stepFixed(): void {
@@ -1932,7 +1746,7 @@ function stepCrashScreen(): void {
   if (!inp.startPressed && !inp.jumpPressed && !inp.pausePressed) return;
   crashMessage = null;
   if (screen === 'editor') editor?.close();
-  bossActive = false;
+  sim.bossActive = false;
   goToDataSelect();
 }
 

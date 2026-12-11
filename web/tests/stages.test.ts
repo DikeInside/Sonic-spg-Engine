@@ -5,6 +5,7 @@ import { TailsSidekick } from '../src/engine/sidekick';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { LEVEL_SELECT_ROWS, STAGES, bossStartPoint, buildStage, moveSpawnToBoss, nextCampaignStep } from '../src/game/stages';
+import { StageSim } from '../src/game/stageSim';
 
 const IDLE = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
 const RIGHT = { ...IDLE, right: true };
@@ -101,19 +102,13 @@ describe('Level Select — start in front of the boss', () => {
       expect(lvl.spawnX).toBe(p0.x);
       expect(lvl.spawnY).toBe(p0.y);
 
-      const state = { score: 0, rings: 0, lives: 3, nextLifeRings: 100, respawnX: p0.x, respawnY: p0.y, actClear: false };
-      const p = new Player(lvl.spawnX, lvl.spawnY, 'sonic');
-      for (let i = 0; i < 30; i++) {
-        p.step(IDLE, lvl.terrain);
-        lvl.objects.update(p, lvl.terrain, state, lvl.waterLevelY);
-      }
+      const sim = StageSim.start(lvl, { character: 'sonic' });
+      const p = sim.player;
+      for (let i = 0; i < 30; i++) sim.step(IDLE);
       expect(p.grounded).toBe(true);
       expect(b.state).toBe('sleeping');
 
-      for (let i = 0; i < 240 && b.state === 'sleeping'; i++) {
-        p.step(RIGHT, lvl.terrain);
-        lvl.objects.update(p, lvl.terrain, state, lvl.waterLevelY);
-      }
+      for (let i = 0; i < 240 && b.state === 'sleeping'; i++) sim.step(RIGHT);
       expect(b.state).not.toBe('sleeping');
       expect(p.dead).toBe(false);
     });

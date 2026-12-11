@@ -17,6 +17,7 @@ import {
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { getBadnikPlugin, pluginConfigDefaults, type BadnikPlugin } from '../src/game/plugins';
 import { STAGES, buildStage } from '../src/game/stages';
+import { StageSim, freshStageState } from '../src/game/stageSim';
 import {
   ICICLE_HALF,
   ISLAND_ART_DEPTH,
@@ -518,7 +519,9 @@ describe('Badnik delle Zone nella campagna', () => {
       const sx = from?.x ?? level.spawnX;
       const sy = from?.y ?? level.spawnY;
       const p = new Player(sx, sy, 'sonic');
-      const state = { score: 0, rings: 50, lives: 3, nextLifeRings: 100, respawnX: sx, respawnY: sy, actClear: false };
+      const state = { ...freshStageState(level, 50), respawnX: sx, respawnY: sy };
+      // Il passo vero del gioco (acqua, oggetti, caduta fuori dal mondo)
+      const sim = new StageSim({ level, player: p, state });
       const script: InputState[] = Array.from({ length: delay }, () => ({ ...NO }));
       const run: Run = { reached: false, deaths: 0, warps: 0, stalls: [], marks: [], activated: [], path: [], hits: [], speed: new Map() };
       let bestX = p.x, stuck = 0, attempt = 0, wasHurt = false, wasGrounded = p.grounded, landedAt = 0;
@@ -539,8 +542,7 @@ describe('Badnik delle Zone nella campagna', () => {
         if (p.grounded && !wasGrounded) landedAt = f;
         wasGrounded = p.grounded;
         const air = !p.grounded;
-        p.step(inp, level.terrain);
-        if (!p.dead) o.update(p, level.terrain, state, level.waterLevelY, undefined, 1);
+        sim.step(inp);
         if (p.hurt && !wasHurt) {
           const cause =
             o.enemies.find((e) => Math.hypot(e.x - p.x, e.y - p.y) < 64)?.kind ??
@@ -551,10 +553,7 @@ describe('Badnik delle Zone nella campagna', () => {
         if (!run.speed.has(Math.floor(p.x / 32))) run.speed.set(Math.floor(p.x / 32), Math.hypot(p.xsp, p.ysp));
         if (p.dead) {
           run.deaths++;
-          p.dead = false;
-          p.x = state.respawnX;
-          p.y = state.respawnY;
-          p.xsp = p.ysp = p.gsp = 0;
+          sim.respawn(50);
         }
         const last = run.path[run.path.length - 1];
         const feet = p.y + p.heightRadius;
@@ -733,7 +732,8 @@ describe('Badnik delle Zone nella campagna', () => {
             const jet = l.objects.flameJets.find((j) => j.x === first)!;
             const p = new Player(x0, jet.y - 32, 'sonic');
             p.y = (groundBelow(l.terrain, x0, jet.y - 64, 128) ?? jet.y) - p.heightRadius - 1;
-            const s = { score: 0, rings: 10, lives: 3, nextLifeRings: 100, respawnX: x0, respawnY: p.y, actClear: false };
+            const s = { ...freshStageState(l, 10), respawnX: x0, respawnY: p.y };
+            const sim = new StageSim({ level: l, player: p, state: s });
             let script: InputState[] = [];
             let hit = false;
             for (let f = 0; f < w + 200 && p.x < x1; f++) {
@@ -743,8 +743,7 @@ describe('Badnik delle Zone nella campagna', () => {
                 inp = { ...NO, right: true, jumpPressed: true, jumpHeld: true };
                 script = Array.from({ length: 40 }, () => ({ ...NO, right: true, jumpHeld: true }));
               }
-              p.step(inp, l.terrain);
-              l.objects.update(p, l.terrain, s, l.waterLevelY, undefined, 1);
+              sim.step(inp);
               if (p.hurt || p.dead) {
                 hit = true;
                 break;
