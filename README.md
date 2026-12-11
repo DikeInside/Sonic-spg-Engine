@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **779 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **798 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (779 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (798 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -227,8 +227,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   ├── engine/             # Core SPG zero-DOM deterministico a 60Hz (esportato da index.ts)
 │   │   │   ├── index.ts        # Barrel libreria core riutilizzabile senza dipendenze DOM
 │   │   │   ├── constants.ts    # Costanti fisiche SPG 1:1 (inclusi Coyote Time & Jump Buffer)
-│   │   │   ├── tiles.ts        # Height-map 16x16, angoli 0..255 e maschere loop
-│   │   │   ├── terrain.ts      # Sensori dual-plane A/B + stampLoop 360°
+│   │   │   ├── tiles.ts        # Height-map 16x16, angoli 0..255, angolo segnalato dei blocchi pieni, tile capovolte e maschere loop
+│   │   │   ├── terrain.ts      # Sensori dual-plane A/B + stampLoop 360° (ogni tile con l'angolo della faccia che espone)
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
 │   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry
 │   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
@@ -298,8 +298,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   └── generate_fm_ost.py     # Tracce FM originali
 │   └── tests/
 │       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick (32 test)
-│       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità comprese; una differenza aperta porta il punto che la correggerà (115 test)
-│       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso (34 test)
+│       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità comprese; una differenza aperta porta il punto che la correggerà (134 test)
+│       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi, strati, molle, fosse, loop, densità, Gabbiadroni, attraversamento con tre eroi, presentazione del Gabbiadrone, segnapunti, uscita dalle grotte, cadute dalla strada alta (14 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (31 test)
