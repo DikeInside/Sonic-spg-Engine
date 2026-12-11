@@ -1,0 +1,438 @@
+import { describe, expect, it } from 'vitest';
+import { TILE_SIZE, angleToMode, byteAngleToRad } from '../src/engine/constants';
+import { type CharacterId, type InputState, Player } from '../src/engine/player';
+import { TerrainMap } from '../src/engine/terrain';
+import { TILE, TileRegistry } from '../src/engine/tiles';
+import { NO_INPUT } from './kit';
+
+/**
+ * Regole numeriche della fisica, una tabella per regola, confrontate con la Sonic Physics Guide (SPG) per Sonic 3 &
+ * Knuckles: ogni riga fa girare l'eroe vero su un terreno costruito apposta e misura. Le righe che oggi non tornano
+ * portano «aperto» e il punto della ROADMAP (Milestone 8) che le correggerà: il test controlla che la differenza ci
+ * sia ancora, così quando il punto la corregge il test fallisce e chiede di togliere il segno.
+ *
+ * Angoli in byte (256 = giro intero), nel verso del motore: da 1 a 63 la salita verso destra.
+ * Valori da riscontrare sulla SPG (scritti a memoria: il sito blocca le letture automatiche): la soglia di 13/256
+ * della pendenza da fermi, l'attrito durante il blocco dei comandi, la spinta di 0,5 nella fascia di scivolamento.
+ */
+
+const T = TILE_SIZE;
+const X0 = 48 * T;
+const BASE = 32 * T;
+const RIGHT: InputState = { ...NO_INPUT, right: true };
+const LEFT: InputState = { ...NO_INPUT, left: true };
+const sin = (a: number) => Math.sin(byteAngleToRad(a));
+
+/** Terreno di prova: una retta di angolo `angle` che passa per (X0, BASE), pieno sotto; i tile portano quell'angolo. */
+function ramp(angle: number): TerrainMap {
+  const reg = new TileRegistry();
+  const t = new TerrainMap(96, 64, reg);
+  const k = Math.tan(byteAngleToRad(angle));
+  const solid = (x: number, y: number) => y + 0.5 >= BASE - (x + 0.5 - X0) * k;
+  const ids = new Map<string, number>();
+  for (let tx = 0; tx < t.width; tx++) {
+    for (let ty = 0; ty < t.height; ty++) {
+      const mask = new Uint8Array(T * T);
+      let n = 0;
+      for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (solid(tx * T + x, ty * T + y)) (mask[y * T + x] = 1), n++;
+      if (n === 0) continue;
+      const aboveFull = solid(tx * T, ty * T - T) && solid(tx * T + T - 1, ty * T - T);
+      if (n === T * T && aboveFull) {
+        t.setTile(tx, ty, TILE.DIRT_FULL);
+        continue;
+      }
+      const key = mask.join('');
+      if (!ids.has(key)) ids.set(key, reg.registerCustomTile(mask, angle));
+      t.setTile(tx, ty, ids.get(key)!);
+    }
+  }
+  return t;
+}
+
+/** Cielo vuoto, per le prove in aria. */
+const sky = () => new TerrainMap(64, 64);
+
+interface Setup {
+  character?: CharacterId;
+  gsp?: number;
+  rolling?: boolean;
+  set?: (p: Player) => void;
+}
+
+/** Eroe a terra sulla retta di `ramp(angle)`, nel punto (X0, BASE). */
+function onGround(angle: number, s: Setup = {}): { p: Player; t: TerrainMap } {
+  const t = ramp(angle);
+  const p = new Player(X0, BASE, s.character ?? 'sonic');
+  if (s.rolling) {
+    p.rolling = true;
+    p.widthRadius = 7;
+    p.heightRadius = 14;
+  }
+  const th = byteAngleToRad(angle);
+  p.x = X0 - Math.sin(th) * p.heightRadius;
+  p.y = BASE - Math.cos(th) * p.heightRadius;
+  p.grounded = true;
+  p.angle = angle;
+  p.mode = angleToMode(angle);
+  p.gsp = s.gsp ?? 0;
+  s.set?.(p);
+  return { p, t };
+}
+
+/** Eroe in aria nel cielo vuoto. */
+function inAir(xsp: number, ysp: number, s: Setup = {}): { p: Player; t: TerrainMap } {
+  const t = sky();
+  const p = new Player(512, 300, s.character ?? 'sonic');
+  p.grounded = false;
+  p.xsp = xsp;
+  p.ysp = ysp;
+  s.set?.(p);
+  return { p, t };
+}
+
+/** Un passo a terra; se l'eroe non resta sulla retta con il suo angolo la misura non vale. */
+function groundStep(angle: number, input: InputState, s: Setup = {}): Player {
+  const { p, t } = onGround(angle, s);
+  p.step(input, t);
+  if (!p.grounded || p.angle !== angle) throw new Error(`l'eroe non è rimasto sulla retta (a terra ${p.grounded}, angolo ${p.angle})`);
+  return p;
+}
+
+interface Row {
+  regola: string;
+  spg: number;
+  misura: () => number;
+  /** Punto della Milestone 8 che correggerà la differenza di oggi. */
+  aperto?: string;
+  /** Cifre decimali del confronto (di serie 4). */
+  cifre?: number;
+}
+
+function table(rows: Row[]): void {
+  it.each(rows.map((r) => [r.aperto ? `${r.regola} — aperto, ${r.aperto}` : r.regola, r] as const))('%s', (_name, r) => {
+    const got = r.misura();
+    if (r.aperto) {
+      expect(got, `la differenza non c'è più: togliere «aperto» dalla riga (SPG ${r.spg})`).not.toBeCloseTo(r.spg, r.cifre ?? 4);
+    } else {
+      expect(got).toBeCloseTo(r.spg, r.cifre ?? 4);
+    }
+  });
+}
+
+describe('SPG — corsa in piano', () => {
+  table([
+    { regola: 'accelerazione: +0,046875 al fotogramma tenendo avanti', spg: 0.046875, misura: () => groundStep(0, RIGHT).gsp },
+    {
+      regola: 'velocità massima 6 in 128 fotogrammi da fermi',
+      spg: 128,
+      misura: () => {
+        const { p, t } = onGround(0);
+        let f = 0;
+        while (p.gsp < 6 && f < 500) p.step(RIGHT, t), f++;
+        return f;
+      },
+    },
+    { regola: 'sopra la massima, tenendo avanti, la velocità resta', spg: 8, misura: () => groundStep(0, RIGHT, { gsp: 8 }).gsp },
+    { regola: 'decelerazione: −0,5 tenendo indietro', spg: 2.5, misura: () => groundStep(0, LEFT, { gsp: 3 }).gsp },
+    { regola: 'inversione: frenando oltre lo zero si riparte a −0,5', spg: -0.5, misura: () => groundStep(0, LEFT, { gsp: 0.3 }).gsp },
+    { regola: 'attrito: −0,046875 senza tasti', spg: 3 - 0.046875, misura: () => groundStep(0, NO_INPUT, { gsp: 3 }).gsp },
+    { regola: 'attrito: sotto 0,046875 si ferma', spg: 0, misura: () => groundStep(0, NO_INPUT, { gsp: 0.04 }).gsp },
+    { regola: 'sbandata se dopo la frenata la velocità è ancora almeno 4', spg: 1, misura: () => +groundStep(0, LEFT, { gsp: 4.5 }).skidding },
+    { regola: 'niente sbandata sotto 4', spg: 0, misura: () => +groundStep(0, LEFT, { gsp: 4.4 }).skidding },
+    {
+      regola: 'comandi bloccati, nessun tasto: l\'attrito agisce',
+      spg: 3 - 0.046875,
+      misura: () => groundStep(0, NO_INPUT, { gsp: 3, set: (p) => (p.controlLock = 10) }).gsp,
+      aperto: 'punto 3',
+    },
+  ]);
+});
+
+describe('SPG — pendenze', () => {
+  const a26 = 19;
+  table([
+    {
+      regola: 'di corsa su 26,7°: −0,125·sin(angolo), poi l\'attrito',
+      spg: 3 - 0.125 * sin(a26) - 0.046875,
+      misura: () => groundStep(a26, NO_INPUT, { gsp: 3 }).gsp,
+    },
+    {
+      regola: 'di corsa su 45°: −0,125·sin(angolo), poi l\'attrito',
+      spg: 4 - 0.125 * sin(32) - 0.046875,
+      misura: () => groundStep(32, NO_INPUT, { gsp: 4 }).gsp,
+    },
+    {
+      regola: 'in palla in salita: −0,078125·sin(angolo), poi l\'attrito di rotolata',
+      spg: 3 - 0.078125 * sin(a26) - 0.0234375,
+      misura: () => groundStep(a26, NO_INPUT, { gsp: 3, rolling: true }).gsp,
+    },
+    {
+      regola: 'in palla in discesa: −0,3125·sin(angolo), poi l\'attrito di rotolata',
+      spg: -3 - 0.3125 * sin(a26) + 0.0234375,
+      misura: () => groundStep(a26, NO_INPUT, { gsp: -3, rolling: true }).gsp,
+    },
+    {
+      regola: 'fermi su 22,5°: la pendenza (0,048) è sotto 13/256 e l\'eroe resta fermo (px percorsi in 60 fotogrammi)',
+      spg: 0,
+      misura: () => {
+        const { p, t } = onGround(16);
+        for (let f = 0; f < 60; f++) p.step(NO_INPUT, t);
+        return Math.abs(p.x - (X0 - sin(16) * p.heightRadius));
+      },
+      cifre: 1,
+      aperto: 'punto 3',
+    },
+  ]);
+});
+
+describe('SPG — scivolamento e distacco (sotto 2,5 di velocità)', () => {
+  table([
+    { regola: '39,4° (fascia di scivolamento): comandi bloccati 30 fotogrammi', spg: 30, misura: () => groundStep(28, NO_INPUT).controlLock, aperto: 'punto 3' },
+    {
+      regola: '39,4°: spinta di 0,5 verso valle',
+      spg: -0.125 * sin(28) + 0.046875 - 0.5,
+      misura: () => groundStep(28, NO_INPUT).gsp,
+      aperto: 'punto 3',
+    },
+    { regola: '56,25°: comandi bloccati 30 fotogrammi', spg: 30, misura: () => groundStep(40, NO_INPUT).controlLock },
+    { regola: '56,25°: spinta di 0,5 verso valle', spg: -0.125 * sin(40) + 0.046875 - 0.5, misura: () => groundStep(40, NO_INPUT).gsp, aperto: 'punto 3' },
+    {
+      regola: '66,1°: ancora nella fascia di scivolamento, resta a terra',
+      spg: 1,
+      misura: () => {
+        const { p, t } = onGround(47);
+        p.step(NO_INPUT, t);
+        return +p.grounded;
+      },
+      aperto: 'punto 3',
+    },
+    {
+      regola: '78,75° (fascia di distacco): si stacca',
+      spg: 0,
+      misura: () => {
+        const { p, t } = onGround(56);
+        p.step(NO_INPUT, t);
+        return +p.grounded;
+      },
+    },
+    { regola: '56,25° a velocità 3: nessun blocco', spg: 0, misura: () => groundStep(40, NO_INPUT, { gsp: 3 }).controlLock },
+  ]);
+});
+
+describe('SPG — atterraggio (velocità a terra presa da quella in aria)', () => {
+  /** Cade dritto sulla retta: velocità a terra all'atterraggio e velocità verticale con cui ha toccato. */
+  const land = (angle: number, xsp: number, ysp: number) => {
+    const t = ramp(angle);
+    const p = new Player(X0, BASE - 19 - 6, 'sonic');
+    p.grounded = false;
+    p.xsp = xsp;
+    p.ysp = ysp;
+    let hit = 0;
+    for (let f = 0; f < 10 && !p.grounded; f++) {
+      hit = Math.min(16, p.ysp + 0.21875);
+      p.step(NO_INPUT, t);
+    }
+    if (!p.grounded || p.angle !== angle) throw new Error(`atterraggio mancato (angolo ${p.angle})`);
+    return { gsp: p.gsp, hit };
+  };
+  table([
+    { regola: 'piano: la velocità orizzontale', spg: 0, misura: () => land(0, 0, 6).gsp },
+    { regola: '16,9° (fascia piana, fino a 22,5°): la velocità orizzontale', spg: 0, misura: () => land(12, 0, 6).gsp },
+    {
+      regola: '26,7° (fascia di pendenza): metà della verticale, verso valle',
+      spg: -1,
+      misura: () => {
+        const r = land(19, 0, 6);
+        return r.gsp / (r.hit * 0.5);
+      },
+      aperto: 'punto 3',
+    },
+    {
+      regola: '45° (fascia ripida, da 45°): tutta la verticale, verso valle',
+      spg: -1,
+      misura: () => {
+        const r = land(32, 0, 6);
+        return r.gsp / r.hit;
+      },
+      aperto: 'punto 3',
+    },
+    { regola: 'su qualsiasi pendenza, se l\'orizzontale è più forte: l\'orizzontale', spg: 6, misura: () => land(19, 6, 3).gsp },
+  ]);
+});
+
+describe('SPG — in aria', () => {
+  const air = (xsp: number, ysp: number, input: InputState = NO_INPUT, s: Setup = {}) => {
+    const { p, t } = inAir(xsp, ysp, s);
+    p.step(input, t);
+    return p;
+  };
+  table([
+    { regola: 'accelerazione in aria: +0,09375', spg: 0.09375, misura: () => air(0, 1, RIGHT).xsp },
+    { regola: 'sopra la massima, tenendo avanti, la velocità resta', spg: 8, misura: () => air(8, 1, RIGHT).xsp },
+    { regola: 'attrito dell\'aria salendo piano (−4 < ysp < 0): xsp −= ⌊xsp/0,125⌋/256', spg: 4 - 32 / 256, misura: () => air(4, -2).xsp },
+    { regola: 'niente attrito dell\'aria salendo forte', spg: 4, misura: () => air(4, -5).xsp },
+    { regola: 'gravità: +0,21875', spg: 0.21875, misura: () => air(0, 0).ysp },
+    { regola: 'velocità di caduta massima: 16', spg: 16, misura: () => air(0, 15.9).ysp },
+    { regola: 'salto lasciato: la salita si taglia a −4 (poi la gravità)', spg: -4 + 0.21875, misura: () => air(0, -6, NO_INPUT, { set: (p) => (p.jumping = true) }).ysp },
+  ]);
+});
+
+describe('SPG — salto', () => {
+  const jump = (character: CharacterId, s: Setup = {}, angle = 0) => groundJump(angle, { ...s, character });
+  function groundJump(angle: number, s: Setup): Player {
+    const { p, t } = onGround(angle, s);
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
+    if (p.grounded) throw new Error('salto mancato');
+    return p;
+  }
+  table([
+    { regola: 'Sonic: 6,5', spg: -6.5, misura: () => jump('sonic').ysp },
+    { regola: 'Tails: 6,5', spg: -6.5, misura: () => jump('tails').ysp },
+    { regola: 'Knuckles: 6', spg: -6, misura: () => jump('knuckles').ysp },
+    { regola: 'Super Sonic: 8', spg: -8, misura: () => jump('sonic', { set: (p) => (p.isSuper = true) }).ysp },
+    { regola: 'sott\'acqua: 3,5', spg: -3.5, misura: () => jump('sonic', { set: (p) => (p.underwater = true) }).ysp },
+    { regola: 'Knuckles sott\'acqua: 3', spg: -3, misura: () => jump('knuckles', { set: (p) => (p.underwater = true) }).ysp },
+    // Il salto parte prima della pendenza: da fermi la velocità a terra è ancora 0
+    { regola: 'su 45°, da fermi: xsp = −6,5·sin(angolo)', spg: -6.5 * sin(32), misura: () => groundJump(32, {}).xsp, aperto: 'punto 3' },
+    { regola: 'su 45°, da fermi: ysp = −6,5·cos(angolo)', spg: -6.5 * Math.cos(byteAngleToRad(32)), misura: () => groundJump(32, {}).ysp, aperto: 'punto 3' },
+  ]);
+});
+
+describe('SPG — spindash', () => {
+  /** Accovacciato, poi lo spindash e `presses` cariche (un fotogramma ciascuna), poi rilascio: velocità di partenza. */
+  const spindash = (presses: number) => {
+    const { p, t } = onGround(0);
+    const down = { ...NO_INPUT, down: true };
+    const rev = { ...down, jumpPressed: true, jumpHeld: true };
+    p.step(down, t);
+    p.step(rev, t);
+    for (let i = 0; i < presses; i++) p.step(rev, t);
+    p.step(NO_INPUT, t);
+    return p.gsp;
+  };
+  // La carica cresce di 2 (fino a 8) e cala di ⌊carica·8⌋/256 a ogni fotogramma; la partenza è 8 + ⌊carica⌋/2.
+  // Confronto a una cifra: il motore toglie già nel fotogramma del rilascio l'attrito di rotolata (0,0234375); da
+  // riscontrare se la SPG lo fa solo dal fotogramma dopo.
+  table([
+    { regola: 'una carica (2): partenza 9', spg: 9, misura: () => spindash(1), cifre: 1 },
+    { regola: 'due cariche (3,94): partenza 9,5', spg: 9.5, misura: () => spindash(2), cifre: 1, aperto: 'punto 4' },
+    { regola: 'tre cariche (5,82): partenza 10,5', spg: 10.5, misura: () => spindash(3), cifre: 1, aperto: 'punto 4' },
+    { regola: 'carica piena (8): partenza 12', spg: 12, misura: () => spindash(8), cifre: 1 },
+  ]);
+});
+
+describe('SPG — sott\'acqua', () => {
+  const water = { set: (p: Player) => (p.underwater = true) };
+  table([
+    { regola: 'accelerazione: 0,0234375', spg: 0.0234375, misura: () => groundStep(0, RIGHT, water).gsp },
+    { regola: 'decelerazione: 0,25', spg: 1.75, misura: () => groundStep(0, LEFT, { ...water, gsp: 2 }).gsp, aperto: 'punto 4' },
+    { regola: 'attrito: 0,0234375', spg: 2 - 0.0234375, misura: () => groundStep(0, NO_INPUT, { ...water, gsp: 2 }).gsp },
+    { regola: 'velocità massima: 3', spg: 3, misura: () => groundStep(0, RIGHT, { ...water, gsp: 2.99 }).gsp },
+    {
+      regola: 'accelerazione in aria: 0,046875',
+      spg: 0.046875,
+      misura: () => {
+        const { p, t } = inAir(0, 1, water);
+        p.step(RIGHT, t);
+        return p.xsp;
+      },
+    },
+    {
+      regola: 'gravità: 0,0625',
+      spg: 0.0625,
+      misura: () => {
+        const { p, t } = inAir(0, 0, water);
+        p.step(NO_INPUT, t);
+        return p.ysp;
+      },
+    },
+    {
+      regola: 'salto lasciato: la salita si taglia a −2',
+      spg: -2 + 0.0625,
+      misura: () => {
+        const { p, t } = inAir(0, -3, { set: (q) => ((q.underwater = true), (q.jumping = true)) });
+        p.step(NO_INPUT, t);
+        return p.ysp;
+      },
+    },
+    {
+      regola: 'entrando in acqua: xsp a metà',
+      spg: 2,
+      misura: () => {
+        const { p } = inAir(4, 4);
+        p.updateWater(p.y - 1);
+        return p.xsp;
+      },
+    },
+    {
+      regola: 'entrando in acqua: ysp a un quarto',
+      spg: 1,
+      misura: () => {
+        const { p } = inAir(4, 4);
+        p.updateWater(p.y - 1);
+        return p.ysp;
+      },
+    },
+    {
+      regola: 'uscendo dall\'acqua: ysp raddoppia',
+      spg: -6,
+      misura: () => {
+        const { p } = inAir(0, -3, water);
+        p.updateWater(p.y + 1);
+        return p.ysp;
+      },
+      aperto: 'punto 4',
+    },
+  ]);
+});
+
+describe('SPG — Super Sonic e scarpe veloci', () => {
+  const superS = { set: (p: Player) => (p.isSuper = true) };
+  const shoes = { set: (p: Player) => (p.speedShoesTimer = 600) };
+  const airRight = (s: Setup) => {
+    const { p, t } = inAir(0, 1, s);
+    p.step(RIGHT, t);
+    return p.xsp;
+  };
+  table([
+    { regola: 'Super: accelerazione 0,1875', spg: 0.1875, misura: () => groundStep(0, RIGHT, superS).gsp },
+    { regola: 'Super: decelerazione 1', spg: 2, misura: () => groundStep(0, LEFT, { ...superS, gsp: 3 }).gsp, aperto: 'punto 4' },
+    { regola: 'Super: velocità massima 10', spg: 10, misura: () => groundStep(0, RIGHT, { ...superS, gsp: 9.9 }).gsp },
+    { regola: 'Super: accelerazione in aria 0,375', spg: 0.375, misura: () => airRight(superS), aperto: 'punto 4' },
+    { regola: 'scarpe: accelerazione 0,09375', spg: 0.09375, misura: () => groundStep(0, RIGHT, shoes).gsp },
+    { regola: 'scarpe: attrito 0,09375', spg: 3 - 0.09375, misura: () => groundStep(0, NO_INPUT, { ...shoes, gsp: 3 }).gsp },
+    { regola: 'scarpe: decelerazione 0,5', spg: 2.5, misura: () => groundStep(0, LEFT, { ...shoes, gsp: 3 }).gsp },
+    { regola: 'scarpe: velocità massima 12', spg: 12, misura: () => groundStep(0, RIGHT, { ...shoes, gsp: 11.95 }).gsp },
+    { regola: 'scarpe: accelerazione in aria 0,1875', spg: 0.1875, misura: () => airRight(shoes) },
+  ]);
+});
+
+describe('SPG — corpo (raggi della scatola di collisione)', () => {
+  const stand = (c: CharacterId) => new Player(0, 0, c);
+  const curled = () => {
+    const { p, t } = onGround(0);
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
+    return p;
+  };
+  table([
+    { regola: 'Sonic in piedi: larghezza 9', spg: 9, misura: () => stand('sonic').widthRadius },
+    { regola: 'Sonic in piedi: altezza 19', spg: 19, misura: () => stand('sonic').heightRadius },
+    { regola: 'in palla: larghezza 7', spg: 7, misura: () => curled().widthRadius },
+    { regola: 'in palla: altezza 14', spg: 14, misura: () => curled().heightRadius },
+    { regola: 'Knuckles in piedi: altezza 19', spg: 19, misura: () => stand('knuckles').heightRadius },
+    { regola: 'Tails in piedi: altezza 15', spg: 15, misura: () => stand('tails').heightRadius, aperto: 'punto 4' },
+  ]);
+});
+
+describe('SPG — muri in aria', () => {
+  it('fermo in aria, 1 px dentro un muro: il muro lo spinge fuori (i sensori dei muri lavorano anche a xsp 0) — aperto, punto 3', () => {
+    const t = ramp(0);
+    for (let ty = 0; ty < 32; ty++) t.setTile(40, ty, TILE.DIRT_FULL);
+    const wallRight = 41 * T;
+    const p = new Player(wallRight + 9, BASE - 200, 'sonic');
+    p.grounded = false;
+    p.step(NO_INPUT, t);
+    const inside = Math.max(0, wallRight + 10 - p.x);
+    expect(inside, 'la differenza non c\'è più: togliere «aperto»').toBeGreaterThan(0);
+  });
+});
