@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SonicAnimator } from '../src/engine/animator';
 import { PHYS, TILE_SIZE } from '../src/engine/constants';
-import { InputState, Player } from '../src/engine/player';
+import { Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoast';
@@ -15,15 +15,8 @@ import { ZONE_COURSES, ZoneCourseId } from '../src/game/levelZones';
 import { LevelObjects } from '../src/game/objects';
 import { SpecialStage } from '../src/game/specialStage';
 import { BonusStage } from '../src/game/bonusStage';
+import { NO_INPUT } from './kit';
 
-const NO_INPUT: InputState = {
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  jumpHeld: false,
-  jumpPressed: false,
-};
 
 function makeFlatTerrain(w = 120, h = 40, floorTy = 26): TerrainMap {
   const t = new TerrainMap(w, h);

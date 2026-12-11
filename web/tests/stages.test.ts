@@ -6,8 +6,9 @@ import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { LEVEL_SELECT_ROWS, STAGES, bossStartPoint, buildStage, moveSpawnToBoss, nextCampaignStep } from '../src/game/stages';
 import { StageSim } from '../src/game/stageSim';
+import { NO_INPUT } from './kit';
 
-const IDLE = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+const IDLE = NO_INPUT;
 const RIGHT = { ...IDLE, right: true };
 
 describe('Level Select — stage registry', () => {

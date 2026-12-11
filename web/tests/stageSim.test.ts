@@ -3,10 +3,11 @@ import { Player, type InputState } from '../src/engine/player';
 import { SeededRandom } from '../src/engine/rng';
 import { StageSim } from '../src/game/stageSim';
 import { buildStage, moveSpawnToBoss } from '../src/game/stages';
+import { NO_INPUT } from './kit';
 
 const SOURCES = import.meta.glob(['../src/**/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
-const NO: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+const NO = NO_INPUT;
 
 /** Corre a destra e salta ogni 40 fotogrammi (tenendo il salto per 20). */
 function script(f: number): InputState {

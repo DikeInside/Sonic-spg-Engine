@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHYS, TILE_SIZE } from '../src/engine/constants';
-import { InputState, Player } from '../src/engine/player';
+import { Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { isZoneBossKind } from '../src/game/zoneBosses';
@@ -9,15 +9,8 @@ import { SonicLevelJSON, deserializeLevel, serializeLevel } from '../src/game/le
 import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
 import { LevelObjects, resetBoss } from '../src/game/objects';
 import { STAGES, buildStage } from '../src/game/stages';
+import { NO_INPUT } from './kit';
 
-const NO_INPUT: InputState = {
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  jumpHeld: false,
-  jumpPressed: false,
-};
 
 function toShareCode(json: unknown): string {
   const bytes = new TextEncoder().encode(JSON.stringify(json));

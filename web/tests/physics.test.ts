@@ -21,15 +21,8 @@ import {
   resizeLevelWidth,
 } from '../src/game/levelShare';
 import { SpecialStage } from '../src/game/specialStage';
+import { NO_INPUT } from './kit';
 
-const NO_INPUT: InputState = {
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  jumpHeld: false,
-  jumpPressed: false,
-};
 
 function makeFlatTerrain(w = 60, h = 20): TerrainMap {
   const t = new TerrainMap(w, h);

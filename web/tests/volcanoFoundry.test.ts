@@ -16,12 +16,10 @@ import {
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { FOUNDRY_LAVA_TY, buildVolcanoFoundryAct1 } from '../src/game/levelVolcanoFoundry';
 import { LevelObjects, flameJetPhase } from '../src/game/objects';
+import { freshState } from './kit';
 
 const FLOOR_Y = 26 * 16; // createBlankCustomLevel() ground surface
 
-function freshState(rings = 20) {
-  return { score: 0, rings, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
-}
 
 /** Empty 60×40 map: only the objects under test matter. */
 function emptyTerrain(): TerrainMap {

@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CollisionMode, TILE_SIZE } from '../src/engine/constants';
-import { Player, type InputState } from '../src/engine/player';
+import { Player } from '../src/engine/player';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { CAMPAIGN_BADNIKS } from '../src/game/campaignBadniks';
-import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { EMERALD_ACT1, buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoastAct1';
 import type { SpringObj } from '../src/game/objectTypes';
 import { buildStage } from '../src/game/stages';
 import { StageSim, freshStageState } from '../src/game/stageSim';
+import { NO_INPUT, firstSolid, runBot } from './kit';
 
 /**
  * Emerald Coast Act 1, il livello pilota della Milestone 7: strada alta, spiaggia e grotte, in quattro tempi. Questi
@@ -18,16 +18,10 @@ import { StageSim, freshStageState } from '../src/game/stageSim';
 
 const T = TILE_SIZE;
 const L = EMERALD_ACT1;
-const NO: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+const NO = NO_INPUT;
 type Hero = 'sonic' | 'tails' | 'knuckles';
 const HEROES: Hero[] = ['sonic', 'tails', 'knuckles'];
 
-/** Riga del primo tile pieno dall'alto nella colonna, a partire da `from` (H se non ce n'è). */
-const firstSolid = (level: LevelData, tx: number, from = 0): number => {
-  let ty = from;
-  while (ty < level.terrain.height && level.terrain.getTileDefAt(tx, ty, 0).kind === 'empty') ty++;
-  return ty;
-};
 
 const beatOf = (x: number) => L.beats.findIndex((b) => x >= b.tx0 * T && x < (b.tx1 + 1) * T);
 
@@ -257,87 +251,36 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
   }
 
   /**
-   * Il giocatore automatico dei test di campagna: tiene destra, salta i monitor, se si blocca prova spindash, salto
-   * e rincorsa; dopo otto tentativi salta avanti (e lo conta). Salta solo da terra (non vola e non plana). Prende i
-   * colpi di nemici e Badnik, ma gli anelli non finiscono: muore solo cadendo o schiacciato. Parte dalla partenza o
-   * da `from`, e si ferma all'arena del boss o quando `done` lo dice.
+   * Il giocatore automatico comune (`runBot` in kit.ts): prende i colpi di nemici e Badnik, ma gli anelli non finiscono.
+   * Parte dalla partenza o da `from`, e si ferma all'arena del boss o quando `done` lo dice. Conta gli incontri con il
+   * Gabbiadrone in cui passa a terra sul suo pavimento.
    */
   const cross = (hero: Hero, delay: number, from?: { x: number; y: number }, done?: (p: Player) => boolean): Run => {
     const level = buildStage('act1');
-    const o = level.objects;
-    const trigger = o.boss!.triggerX;
-    const sx = from?.x ?? level.spawnX;
-    const sy = from?.y ?? level.spawnY;
-    const p = new Player(sx, sy, hero);
-    const state = { ...freshStageState(level, 50), respawnX: sx, respawnY: sy };
-    // Il passo vero del gioco (acqua, oggetti, caduta fuori dal mondo)
-    const sim = new StageSim({ level, player: p, state });
-    const script: InputState[] = Array.from({ length: delay }, () => ({ ...NO }));
-    const run: Run = { reached: false, frames: 0, deaths: 0, warps: 0, checkpoints: [], met: new Set(), feet: 0 };
-    let bestX = p.x;
-    let stuck = 0;
-    let attempt = 0;
-    for (let f = 0; f < 6000 && run.deaths <= 5; f++) {
-      run.frames = f;
-      state.rings = 50;
-      let inp: InputState = { ...NO, right: true };
-      if (script.length > 0) {
-        inp = script.shift()!;
-        if (inp.jumpPressed && !p.grounded) inp = { ...inp, jumpPressed: false };
-      } else if (
-        p.grounded &&
-        o.monitors.some((m) => !m.broken && m.x - p.x > 8 && m.x - p.x < 20 + Math.abs(p.gsp) * 6 && Math.abs(m.y - (p.y + p.heightRadius)) < 12)
-      ) {
-        inp = { ...NO, right: true, jumpPressed: true, jumpHeld: true };
-        for (let i = 0; i < 24; i++) script.push({ ...NO, right: true, jumpHeld: true });
-      }
-      sim.step(inp);
-      if (p.dead) {
-        run.deaths++;
-        sim.respawn(50);
-      }
-      const feet = p.y + p.heightRadius;
-      for (const [i, b] of CAMPAIGN_BADNIKS.act1.entries()) {
-        if (p.grounded && Math.abs(p.x - b.x) < 60 && Math.abs(feet - (b.y + 104)) < 16) run.met.add(i);
-      }
-      if (done ? done(p) : p.x >= trigger) {
-        run.reached = true;
-        run.feet = feet;
-        break;
-      }
-      if (p.x > bestX + 4) {
-        bestX = p.x;
-        stuck = 0;
-        attempt = 0;
-      } else if (attempt >= 8 && p.grounded) {
-        const nx = bestX + 256;
-        p.x = nx;
-        p.y = firstSolid(level, Math.floor(nx / T)) * T - p.heightRadius - 1;
-        p.xsp = p.ysp = p.gsp = 0;
-        bestX = nx;
-        attempt = stuck = 0;
-        run.warps++;
-      } else if (++stuck > 45 && script.length === 0 && p.grounded) {
-        stuck = 0;
-        attempt++;
-        if (attempt % 3 === 0) {
-          for (let i = 0; i < 50; i++) script.push({ ...NO, left: true });
-          for (let i = 0; i < 20; i++) script.push({ ...NO });
-        } else if (attempt % 3 === 1) {
-          script.push({ ...NO, right: true });
-          for (let i = 0; i < 4; i++) script.push({ ...NO, down: true });
-          for (let r = 0; r < 4; r++) {
-            script.push({ ...NO, down: true, jumpPressed: true, jumpHeld: true });
-            script.push({ ...NO, down: true }, { ...NO, down: true });
-          }
-        } else {
-          script.push({ ...NO, right: true, jumpPressed: true, jumpHeld: true });
-          for (let i = 0; i < 40; i++) script.push({ ...NO, right: true, jumpHeld: true });
+    const met = new Set<number>();
+    const bot = runBot(level, {
+      character: hero,
+      delay,
+      from,
+      until: done,
+      maxFrames: 6000,
+      afterStep: ({ player: p }) => {
+        const feet = p.y + p.heightRadius;
+        for (const [i, b] of CAMPAIGN_BADNIKS.act1.entries()) {
+          if (p.grounded && Math.abs(p.x - b.x) < 60 && Math.abs(feet - (b.y + 104)) < 16) met.add(i);
         }
-      }
-    }
-    run.checkpoints = o.checkpoints.filter((c) => c.activated).map((c) => c.x);
-    return run;
+      },
+    });
+    const p = bot.sim.player;
+    return {
+      reached: bot.reached,
+      frames: bot.frames,
+      deaths: bot.deaths,
+      warps: bot.warps,
+      checkpoints: level.objects.checkpoints.filter((c) => c.activated).map((c) => c.x),
+      met,
+      feet: bot.reached ? p.y + p.heightRadius : 0,
+    };
   };
 
   for (const hero of HEROES) {

@@ -23,6 +23,7 @@ import {
   loadLevelSlot,
   saveLevelSlot,
 } from '../src/game/levelSlots';
+import { freshState } from './kit';
 
 const FLOOR_Y = 26 * 16; // createBlankCustomLevel() ground surface
 
@@ -37,9 +38,6 @@ function memoryStorage(): StorageLike & { data: Map<string, string> } {
   };
 }
 
-function freshState() {
-  return { score: 0, rings: 20, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
-}
 
 describe('Level Editor v3 — Boss & Animal Capsule placement', () => {
   it('places a boss with an exact 1-screen arena, trigger line and hidden signpost ending', () => {

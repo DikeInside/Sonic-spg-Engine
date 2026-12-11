@@ -322,7 +322,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── lazyLoad.test.ts       # Caricamento dell'editor: aperture ripetute, uscita, nuovo tentativo (5 test)
 │       ├── docs.test.ts           # Link e file citati nella documentazione, cartelle dell'albero (5 test)
 │       ├── assetPublishing.test.ts # Nessun asset usato escluso dal build, nessun asset escluso nominato (5 test)
-│       └── audioCache.test.ts     # Cache delle musiche limitata a 3 tracce (4 test)
+│       ├── audioCache.test.ts     # Cache delle musiche limitata a 3 tracce (4 test)
+│       └── kit.ts                 # Attrezzi comuni dei test: tasti, stato, passo di gioco (StageSim), giocatore automatico
 ├── assets/
 │   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, busti Title Screen, biomi, boss, UI)
 │   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (OGG Vorbis)

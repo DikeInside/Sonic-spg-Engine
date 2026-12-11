@@ -18,6 +18,7 @@ import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { getBadnikPlugin, pluginConfigDefaults, type BadnikPlugin } from '../src/game/plugins';
 import { STAGES, buildStage } from '../src/game/stages';
 import { StageSim, freshStageState } from '../src/game/stageSim';
+import { NO_INPUT, runBot } from './kit';
 import {
   ICICLE_HALF,
   ISLAND_ART_DEPTH,
@@ -480,7 +481,7 @@ describe('Badnik delle Zone nella campagna', () => {
     // (Volcano Foundry Act 2 ne ha bisogno già nel livello originale: le fosse, da rifare con la Zona 3).
     // Parte anche con 11 e 23 frame di ritardo: i gimmick a tempo trovano l'eroe in un altro momento, e un
     // ritocco che funziona solo per caso (un acceleratore spostato, per esempio) si vede.
-    const NO: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+    const NO = NO_INPUT;
     interface Run {
       reached: boolean;
       deaths: number;
@@ -508,95 +509,52 @@ describe('Badnik delle Zone nella campagna', () => {
       feet: number;
     }
     /**
-     * Il bot parte dalla partenza dell'Act (o da `from`) e corre fino all'arena del boss (o fino a `from.to`).
-     * Da vulnerabile tiene i nemici classici, toglie i Badnik delle Zone e conta i colpi.
+     * Il giocatore automatico comune (`runBot` in kit.ts) parte dalla partenza dell'Act (o da `from`) e corre fino
+     * all'arena del boss (o fino a `from.to`). Da vulnerabile tiene i nemici classici, toglie i Badnik delle Zone e conta
+     * i colpi; altrimenti è invulnerabile e senza nemici classici.
      */
     const cross = (level: LevelData, delay: number, from?: { x: number; y: number; to: number }, vulnerable = false): Run => {
       const o = level.objects;
       if (vulnerable) o.pluginBadniks.length = 0;
       else o.enemies.length = 0;
       const trigger = from?.to ?? o.boss?.triggerX ?? level.terrain.width * TILE_SIZE - 600;
-      const sx = from?.x ?? level.spawnX;
-      const sy = from?.y ?? level.spawnY;
-      const p = new Player(sx, sy, 'sonic');
-      const state = { ...freshStageState(level, 50), respawnX: sx, respawnY: sy };
-      // Il passo vero del gioco (acqua, oggetti, caduta fuori dal mondo)
-      const sim = new StageSim({ level, player: p, state });
-      const script: InputState[] = Array.from({ length: delay }, () => ({ ...NO }));
       const run: Run = { reached: false, deaths: 0, warps: 0, stalls: [], marks: [], activated: [], path: [], hits: [], speed: new Map() };
-      let bestX = p.x, stuck = 0, attempt = 0, wasHurt = false, wasGrounded = p.grounded, landedAt = 0;
-      for (let f = 0; f < 20000 && run.deaths <= 5; f++) {
-        if (!vulnerable) p.invulnTimer = Math.max(p.invulnTimer, 2);
-        state.rings = 50;
-        let inp: InputState = { ...NO, right: true };
-        if (script.length > 0) inp = script.shift()!;
-        else if (p.vineHold) inp = { ...NO, right: true, jumpPressed: p.vineHold.vx > 2.4, jumpHeld: true };
-        else if (
-          p.grounded &&
-          o.monitors.some((m) => !m.broken && m.x - p.x > 8 && m.x - p.x < 20 + Math.abs(p.gsp) * 6 && Math.abs(m.y - (p.y + p.heightRadius)) < 12)
-        ) {
-          inp = { ...NO, right: true, jumpPressed: true, jumpHeld: true };
-          for (let i = 0; i < 24; i++) script.push({ ...NO, right: true, jumpHeld: true });
-        }
-        const v = Math.hypot(p.xsp, p.ysp);
-        if (p.grounded && !wasGrounded) landedAt = f;
-        wasGrounded = p.grounded;
-        const air = !p.grounded;
-        sim.step(inp);
-        if (p.hurt && !wasHurt) {
-          const cause =
-            o.enemies.find((e) => Math.hypot(e.x - p.x, e.y - p.y) < 64)?.kind ??
-            (o.projectiles.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40) ? 'proiettile' : o.flameJets.some((j) => Math.abs(j.x - p.x) < 48) ? 'getto' : 'pericolo');
-          run.hits.push({ x: Math.round(p.x), v, cause, landed: air ? 0 : f - landedAt, feet: Math.round(p.y + p.heightRadius) });
-        }
-        wasHurt = p.hurt;
-        if (!run.speed.has(Math.floor(p.x / 32))) run.speed.set(Math.floor(p.x / 32), Math.hypot(p.xsp, p.ysp));
-        if (p.dead) {
-          run.deaths++;
-          sim.respawn(50);
-        }
-        const last = run.path[run.path.length - 1];
-        const feet = p.y + p.heightRadius;
-        if (!last || Math.abs(p.x - last[0]) >= 4 || Math.abs(feet - last[1]) >= 8) run.path.push([Math.round(p.x), Math.round(feet)]);
-        while (run.marks.length <= Math.floor(p.x / 400)) run.marks.push(f);
-        if (p.x >= trigger) {
-          run.reached = true;
-          break;
-        }
-        if (p.x > bestX + 4) {
-          bestX = p.x;
-          stuck = 0;
-          attempt = 0;
-        } else if (attempt >= 8 && p.grounded) {
-          const nx = bestX + 256;
-          let ny = 0;
-          while (ny < level.terrain.height && level.terrain.getTileDefAt(Math.floor(nx / TILE_SIZE), ny, 0).kind === 'empty') ny++;
-          p.x = nx;
-          p.y = ny * TILE_SIZE - p.heightRadius - 1;
-          p.xsp = p.ysp = p.gsp = 0;
-          bestX = nx;
-          attempt = stuck = 0;
-          run.warps++;
-        } else if (++stuck > 45 && script.length === 0 && p.grounded) {
-          stuck = 0;
-          attempt++;
-          run.stalls.push(Math.round(p.x));
-          if (attempt % 3 === 0) {
-            for (let i = 0; i < 50; i++) script.push({ ...NO, left: true });
-            for (let i = 0; i < 20; i++) script.push({ ...NO });
-          } else if (attempt % 3 === 1) {
-            script.push({ ...NO, right: true });
-            for (let i = 0; i < 4; i++) script.push({ ...NO, down: true });
-            for (let r = 0; r < 4; r++) {
-              script.push({ ...NO, down: true, jumpPressed: true, jumpHeld: true });
-              script.push({ ...NO, down: true }, { ...NO, down: true });
-            }
-          } else {
-            script.push({ ...NO, right: true, jumpPressed: true, jumpHeld: true });
-            for (let i = 0; i < 40; i++) script.push({ ...NO, right: true, jumpHeld: true });
+      let wasHurt = false;
+      let wasGrounded = false;
+      let landedAt = 0;
+      let v = 0;
+      let air = false;
+      const bot = runBot(level, {
+        delay,
+        from,
+        until: (p) => p.x >= trigger,
+        invulnerable: !vulnerable,
+        beforeStep: ({ player: p }, f) => {
+          if (f === 0) wasGrounded = p.grounded;
+          v = Math.hypot(p.xsp, p.ysp);
+          if (p.grounded && !wasGrounded) landedAt = f;
+          wasGrounded = p.grounded;
+          air = !p.grounded;
+        },
+        afterStep: ({ player: p }, f) => {
+          if (p.hurt && !wasHurt) {
+            const cause =
+              o.enemies.find((e) => Math.hypot(e.x - p.x, e.y - p.y) < 64)?.kind ??
+              (o.projectiles.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40) ? 'proiettile' : o.flameJets.some((j) => Math.abs(j.x - p.x) < 48) ? 'getto' : 'pericolo');
+            run.hits.push({ x: Math.round(p.x), v, cause, landed: air ? 0 : f - landedAt, feet: Math.round(p.y + p.heightRadius) });
           }
-        }
-      }
+          wasHurt = p.hurt;
+          if (!run.speed.has(Math.floor(p.x / 32))) run.speed.set(Math.floor(p.x / 32), Math.hypot(p.xsp, p.ysp));
+          const last = run.path[run.path.length - 1];
+          const feet = p.y + p.heightRadius;
+          if (!last || Math.abs(p.x - last[0]) >= 4 || Math.abs(feet - last[1]) >= 8) run.path.push([Math.round(p.x), Math.round(feet)]);
+          while (run.marks.length <= Math.floor(p.x / 400)) run.marks.push(f);
+        },
+      });
+      run.reached = bot.reached;
+      run.deaths = bot.deaths;
+      run.warps = bot.warps;
+      run.stalls = bot.stalls;
       run.activated = o.checkpoints.filter((c) => c.activated).map((c) => c.x);
       return run;
     };

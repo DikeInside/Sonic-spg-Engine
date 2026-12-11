@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHYS, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants';
-import { CharacterId, InputState, Player } from '../src/engine/player';
+import { CharacterId, Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { applyInspectorField, bossFloorY, describeSelection, placeBoss } from '../src/game/editorOps';
@@ -12,12 +12,10 @@ import {
   buildVolcanoFoundryAct2,
 } from '../src/game/levelVolcanoFoundryAct2';
 import { LAVA_SINK_SPEED, LevelObjects, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_W } from '../src/game/objects';
+import { NO_INPUT, freshState } from './kit';
 
 const T = TILE_SIZE;
 
-function freshState(rings = 20) {
-  return { score: 0, rings, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
-}
 
 function standOn(p: Player, surfaceY: number): void {
   p.y = surfaceY - p.heightRadius;
@@ -34,7 +32,6 @@ function groundTy(terrain: TerrainMap, tx: number): number {
   return -1;
 }
 
-const NO_INPUT: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
 
 /**
  * Real physics: stand on `from`, run towards `to`, jump at the edge holding jump and the direction,

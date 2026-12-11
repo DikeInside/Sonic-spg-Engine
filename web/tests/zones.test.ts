@@ -17,7 +17,7 @@ import {
   neonPlatformState,
 } from '../src/game/objects';
 import { STAGES, buildStage, stageInfo } from '../src/game/stages';
-import { StageSim, StageState } from '../src/game/stageSim';
+import { NO_INPUT, frame, freshState as kitState, runBot } from './kit';
 import {
   PHARAOH_PILLAR_ACTIVE,
   ZONE_BOSS_INFO,
@@ -31,7 +31,6 @@ import {
 const T = TILE_SIZE;
 const FLOOR_Y = KIT_FLOOR * T;
 const COURSE_IDS = Object.keys(ZONE_COURSES) as ZoneCourseId[];
-const NO_INPUT: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
 
 /** Gimmick set pieces of each zone (biome → pieces that showcase it). */
 const ZONE_PIECES: Record<string, SetPiece[]> = {
@@ -42,9 +41,8 @@ const ZONE_PIECES: Record<string, SetPiece[]> = {
   fortress: ['grav_wall', 'grav_gap', 'laser_hall'],
 };
 
-function freshState(rings = 20): StageState {
-  return { score: 0, rings, lives: 3, nextLifeRings: 100, timeFrames: 0, respawnX: 64, respawnY: 600, actClear: false };
-}
+/** Stato di partenza dei test delle Zone: rinascita in (64, 600). */
+const freshState = (rings = 20) => kitState(rings, 64, 600);
 
 function standOn(p: Player, surfaceY: number): void {
   p.y = surfaceY - p.heightRadius;
@@ -72,24 +70,6 @@ function groundTy(terrain: TerrainMap, tx: number): number {
   return -1;
 }
 
-/** Una simulazione per eroe (e livello), come nel gioco: la stessa per tutti i passi di una prova. */
-const sims = new WeakMap<Player, StageSim>();
-
-/**
- * One frame of the real game loop (`StageSim`, the same step the game runs): player physics, water, objects (gimmicks,
- * hazards, boss), falling out of the world. The first call for a hero decides its state object: a different one later
- * is an error (the simulation would ignore it).
- */
-function frame(lvl: LevelData, p: Player, input: InputState, state?: StageState): void {
-  let sim = sims.get(p);
-  if (!sim || sim.level !== lvl) {
-    sim = new StageSim({ level: lvl, player: p, state: state ?? freshState() });
-    sims.set(p, sim);
-  } else if (state && state !== sim.state) {
-    throw new Error('frame(): this hero already plays with another state object');
-  }
-  sim.step(input);
-}
 
 /**
  * Real physics + objects: stand on `from`, run towards `to`, jump at the edge holding jump and the direction,
@@ -126,51 +106,18 @@ function jumpsOnto(
 }
 
 /**
- * A "hold right" player: runs right the whole act; when stuck it alternates a spindash and a jump,
- * lets go of vines while they swing forward. Classic enemies are removed; the Zone Badniks stay, but the player is
- * invulnerable (this checks the level geometry).
+ * The shared test player (`runBot` in kit.ts), invulnerable, on the real campaign act with its Zone Badniks and their
+ * ledges (campaignBadniks.ts) and without classic enemies (this checks the level geometry). It counts as arrived only
+ * without deaths and without jumps forward.
  */
 function runToBoss(id: ZoneCourseId, char: CharacterId, maxFrames = 14000): { reached: boolean; frames: number; x: number; y: number } {
-  // The real campaign act, with its Zone Badniks and their ledges (campaignBadniks.ts)
   const lvl = buildStage(id);
   lvl.objects.enemies.length = 0;
-  const b = lvl.objects.boss!;
-  const p = new Player(lvl.spawnX, lvl.spawnY, char);
-  const state = freshState(50);
-  let bestX = p.x;
-  let stuck = 0;
-  let attempt = 0;
-  let script: InputState[] = [];
-  for (let f = 0; f < maxFrames; f++) {
-    p.invulnTimer = Math.max(p.invulnTimer, 2);
-    state.rings = 50;
-    let inp: InputState;
-    if (script.length > 0) inp = script.shift()!;
-    else if (p.vineHold) inp = { ...NO_INPUT, right: true, jumpPressed: p.vineHold.vx > 2.4, jumpHeld: true };
-    else inp = { ...NO_INPUT, right: true };
-    frame(lvl, p, inp, state);
-    if (p.dead) return { reached: false, frames: f, x: p.x, y: p.y };
-    if (p.x >= b.triggerX) return { reached: true, frames: f, x: p.x, y: p.y };
-    if (p.x > bestX + 4) {
-      bestX = p.x;
-      stuck = 0;
-    } else if (++stuck > 45 && script.length === 0 && p.grounded) {
-      stuck = 0;
-      attempt++;
-      if (attempt % 2 === 1) {
-        for (let i = 0; i < 4; i++) script.push({ ...NO_INPUT, down: true });
-        for (let r = 0; r < 4; r++) {
-          script.push({ ...NO_INPUT, down: true, jumpPressed: true, jumpHeld: true });
-          script.push({ ...NO_INPUT, down: true });
-          script.push({ ...NO_INPUT, down: true });
-        }
-      } else {
-        script.push({ ...NO_INPUT, right: true, jumpPressed: true, jumpHeld: true });
-        for (let i = 0; i < 40; i++) script.push({ ...NO_INPUT, right: true, jumpHeld: true });
-      }
-    }
-  }
-  return { reached: false, frames: maxFrames, x: p.x, y: p.y };
+  // Come il vecchio bot delle Zone: ritenta senza saltare avanti, e i monitor li rompe con lo spindash (Knuckles in
+  // Neon Metropolis Act 1 e Orbital Fortress Act 2 risale certe conche solo con le scarpe veloci del monitor)
+  const bot = runBot(lvl, { character: char, invulnerable: true, maxFrames, maxDeaths: 0, warpAfter: Infinity, jumpMonitors: false });
+  const p = bot.sim.player;
+  return { reached: bot.reached && bot.deaths === 0 && bot.warps === 0, frames: bot.frames, x: p.x, y: p.y };
 }
 
 // ---------------------------------------------------------------------------

@@ -24,8 +24,15 @@ build a ogni push su `main`: un test che fallisce blocca la pubblicazione del si
 ## Regole
 - **Un commit per punto**, messaggio in inglese come quelli già nel repository (`feat(…)`, `fix(…)`, `docs:`,
   `refactor:`, `perf(…)`). Il push lo decide il proprietario del progetto.
-- **Ogni punto**: test nuovi, poi `tsc`, `npm test`, `npm run build` e una prova nel browser. Per i lavori grandi,
-  una revisione indipendente (un secondo agente che prova il lavoro e lo rimanda indietro se non basta).
+- **Ogni punto**: test nuovi, poi `tsc`, `npm test`, `npm run build` e una prova nel browser.
+- **Revisione indipendente** (un secondo agente che prova il lavoro e lo rimanda indietro se non basta): solo per i
+  punti a rischio alto, cioè fisica e collisione, modello del terreno, formato dei livelli e salvataggi, grandi
+  rifattorizzazioni (`main.ts`, `objects.ts`, renderer, editor) e level design della campagna. Per gli altri punti basta
+  la verifica qui sopra. La revisione guarda il diff (`git diff`), non tutto il repository; riceve domande precise su
+  cosa può rompersi, non la conclusione di chi ha lavorato; risponde in un rapporto breve (al massimo ~400 parole) con
+  esito netto. Un solo giro: un secondo solo se il primo trova un difetto grave.
+- **Test**: bot, stato di partenza e passo di gioco comuni stanno in `web/tests/kit.ts` (il passo è `StageSim`, lo
+  stesso del gioco); un test nuovo li usa invece di rifarli.
 - **Solo design originali**: nemici, gimmick, livelli, grafica e musica nuovi non copiano giochi esistenti. Ci si
   ispira ai principi (vedi la ROADMAP), non ai disegni.
 - **Campagna**: i livelli si possono cambiare per i punti della milestone in corso; ogni Act cambiato va riprovato

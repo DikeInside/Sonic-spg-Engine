@@ -9,13 +9,13 @@ import { sanitizeLevelJSON } from '../src/game/levelValidation';
 import { LevelObjects } from '../src/game/objects';
 import { clearCustomPlugins, getBadnikPlugin, getGimmickPlugin, registerBadnikPlugin, registerGimmickPlugin } from '../src/game/plugins';
 import type { BadnikPlugin } from '../src/game/plugins';
+import { freshState as kitState } from './kit';
 
 /** Pavimento del livello vuoto: riga di tile 26. */
 const FLOOR_Y = 26 * TILE_SIZE;
 
-function freshState() {
-  return { score: 0, rings: 5, lives: 3, respawnX: 0, respawnY: 0, actClear: false };
-}
+/** Stato dei test dei plugin: 5 anelli, rinascita in (0, 0). */
+const freshState = () => kitState(5, 0, 0);
 
 /** Badnik di prova che va a sinistra di 1 px a frame e conta i passi. */
 function walkerPlugin(overrides: Partial<BadnikPlugin> = {}): BadnikPlugin {
