@@ -1,5 +1,6 @@
 import { SonicAnimName } from '../engine/animator';
 import {
+  PHYS,
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
   TILE_SIZE,
@@ -195,6 +196,8 @@ export const OPTIONS_ROWS = [
   'sfx',
   'dropDash',
   'peelOut',
+  'coyote',
+  'jumpBuffer',
   'ghost',
   'crt',
   'aspect',
@@ -206,11 +209,11 @@ export const OPTIONS_ROWS = [
 ] as const;
 export type OptionsRow = (typeof OPTIONS_ROWS)[number];
 /** Distanza fra le righe delle Opzioni (la prima è a quota 54). */
-export const OPTIONS_ROW_STEP = 13;
+export const OPTIONS_ROW_STEP = 11;
 
 /** Riga delle Opzioni sotto un tocco a quota `py` (coordinate schermo), o -1. */
 export function optionsRowAt(py: number): number {
-  const i = Math.floor((py - 54 + 9) / OPTIONS_ROW_STEP);
+  const i = Math.floor((py - 54 + 8) / OPTIONS_ROW_STEP);
   return i >= 0 && i < OPTIONS_ROWS.length ? i : -1;
 }
 
@@ -233,6 +236,9 @@ export interface OptionsScreenState {
   sfxVolume: number;
   dropDash: boolean;
   peelOut: boolean;
+  /** Coyote time e buffer del salto: aggiunte moderne, attive di serie. */
+  coyote: boolean;
+  jumpBuffer: boolean;
   timeAttackGhost: boolean;
   crtScanlines: boolean;
   aspect43: boolean;
@@ -1047,6 +1053,8 @@ export class PixelRenderer {
       sfx: { label: 'SFX VOLUME', value: `${Math.round(opts.sfxVolume * 100)}%`, bar: opts.sfxVolume },
       dropDash: { label: 'MANIA DROP DASH', value: onOff(opts.dropDash) },
       peelOut: { label: 'MANIA PEEL-OUT', value: onOff(opts.peelOut) },
+      coyote: { label: 'COYOTE TIME', value: onOff(opts.coyote) },
+      jumpBuffer: { label: 'BUFFER DEL SALTO', value: onOff(opts.jumpBuffer) },
       ghost: { label: 'TIME ATTACK GHOST', value: onOff(opts.timeAttackGhost) },
       crt: { label: 'CRT SCANLINES', value: onOff(opts.crtScanlines) },
       aspect: { label: 'ASPECT RATIO', value: opts.aspect43 ? '< 4:3 GENESIS >' : '< 16:9 WIDE >' },
@@ -1064,7 +1072,7 @@ export class PixelRenderer {
       const active = i === opts.selectedIndex;
       if (active) {
         ctx.fillStyle = 'rgba(40, 100, 230, 0.35)';
-        ctx.fillRect(52, y - 9, SCREEN_WIDTH - 104, 13);
+        ctx.fillRect(52, y - 8, SCREEN_WIDTH - 104, OPTIONS_ROW_STEP);
         this.atlas.draw(ctx, 'spr_ring', ringFrame, 64, y - 3);
       }
 
@@ -3575,7 +3583,7 @@ export class PixelRenderer {
       if (player.flying || player.hurt || player.dead || player.rolling || player.jumping) {
         drawY = sy;
       } else {
-        drawY = sy + 3;
+        drawY = sy - 1;
       }
     }
 
@@ -3641,12 +3649,14 @@ export class PixelRenderer {
       this.atlas.draw(ctx, 'spr_countdown_bubble', frameIdx, sx, sy - 30);
     }
 
-    if (player.instaShieldTimer > 0) {
+    // Insta-Shield: attivo 14 fotogrammi, se ne vedono i primi 6 (SPG); il cerchio arriva al raggio 24
+    const instaAge = PHYS.INSTA_SHIELD_FRAMES - player.instaShieldTimer;
+    if (player.instaShieldTimer > 0 && instaAge < PHYS.INSTA_SHIELD_ANIM_FRAMES) {
       ctx.save();
       ctx.strokeStyle = blinkOn(player.instaShieldTimer + 1, 2, 1) ? '#90e8ff' : '#ffffff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(sx, sy, 20 + (8 - player.instaShieldTimer), 0, Math.PI * 2);
+      ctx.arc(sx, sy, 19 + instaAge, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }

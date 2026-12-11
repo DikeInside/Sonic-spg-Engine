@@ -74,6 +74,9 @@ export interface StageStartOptions {
   seed?: number;
   dropDash?: boolean;
   peelOut?: boolean;
+  /** Coyote time e buffer del salto (opzioni del menu, attive di serie). */
+  coyote?: boolean;
+  jumpBuffer?: boolean;
 }
 
 /**
@@ -119,6 +122,8 @@ export class StageSim {
     const player = new Player(level.spawnX, level.spawnY, options.character);
     player.dropDashEnabled = options.dropDash ?? player.dropDashEnabled;
     player.peelOutEnabled = options.peelOut ?? player.peelOutEnabled;
+    player.coyoteEnabled = options.coyote ?? player.coyoteEnabled;
+    player.jumpBufferEnabled = options.jumpBuffer ?? player.jumpBufferEnabled;
     const sidekick = options.sidekick ? new TailsSidekick(level.spawnX, level.spawnY) : null;
     return new StageSim({
       level,

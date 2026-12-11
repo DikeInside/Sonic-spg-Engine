@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_SIZE } from '../src/engine/constants';
+import { PHYS, TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
 import type { TerrainMap } from '../src/engine/terrain';
 import { type BuiltInStageId, STAGES, buildStage } from '../src/game/stages';
 import { NO_INPUT } from './kit';
 
 /**
- * Prove di caduta a tappeto su tutti gli Act: l'eroe cade (a piedi e in palla; dritto, verso destra e verso sinistra)
- * su ogni pavimento che ha almeno 4 tile d'aria sopra, partendo da fermo con il corpo libero. Solo il terreno: niente
+ * Prove di caduta a tappeto su tutti gli Act: l'eroe cade (Sonic a piedi e in palla, Tails a piedi; dritto, verso destra
+ * e verso sinistra) su ogni pavimento che ha almeno 4 tile d'aria sopra, partendo da fermo con il corpo libero. Solo il terreno: niente
  * oggetti. Deve atterrare sul pavimento (dritto: sul primo pixel pieno sotto i piedi, con 2 px di tolleranza), mai
  * dentro il terreno né attraverso un pavimento; può uscire dal mondo solo in una fossa senza fondo. Le partenze con un
  * fianco 1–2 px dentro un muro valgono anche loro: il muro lo spinge fuori (prima attraversava il pavimento).
  *
  * Corse a tappeto: l'eroe parte a terra su un pavimento ogni 6 colonne e corre per 150 fotogrammi a sinistra e a
- * destra, a piedi a 4 e 8 tenendo la direzione e in palla a 8. Il centro non finisce mai dentro il terreno (sul suo
+ * destra, a piedi a 4 e 8 tenendo la direzione e in palla a 8 (Sonic), e a piedi a 6 (Tails). Il centro non finisce mai dentro il terreno (sul suo
  * strato) e si esce dal mondo solo nelle fosse di Volcano Foundry. Trovano le fessure più strette dell'eroe: lì i due
  * piedi toccano i fianchi, più dentro della tolleranza dell'atterraggio, e contando solo il più alto si passava sotto il
  * pavimento.
@@ -34,9 +34,9 @@ function solidPx(t: TerrainMap, x: number, y: number, layer: 0 | 1, topOnly: boo
   return d.mask[(Math.floor(y) - ty * T) * T + (Math.floor(x) - tx * T)] === 1;
 }
 
-/** Primo pixel pieno (anche dei pavimenti attraversabili) sotto `y0` nella colonna `x`. */
+/** Prima superficie (anche dei pavimenti attraversabili: un pixel pieno con il vuoto sopra) da `y0` in giù nella colonna `x`. */
 function surfaceBelow(t: TerrainMap, x: number, y0: number): number {
-  for (let y = Math.ceil(y0); y < t.pixelHeight; y++) if (solidPx(t, x, y, 0, true)) return y;
+  for (let y = Math.ceil(y0); y < t.pixelHeight; y++) if (solidPx(t, x, y, 0, true) && !solidPx(t, x, y - 1, 0, true)) return y;
   return Infinity;
 }
 
@@ -52,11 +52,12 @@ interface Sweep {
 
 function sweep(t: TerrainMap): Sweep {
   const r: Sweep = { drops: 0, problems: [], loopTops: 0, pits: 0 };
-  for (const ball of [false, true]) {
+  // Sonic a piedi e in palla, e Tails a piedi (più basso: raggio 15)
+  for (const [ball, character] of [[false, 'sonic'], [true, 'sonic'], [false, 'tails']] as const) {
     for (const xsp of [0, 4, -4]) {
       for (let tx = 2; tx < t.width - 2; tx++) {
-        // A piedi e dritto su ogni colonna; le altre cadute una colonna sì e una no, alternate
-        if ((ball || xsp !== 0) && (tx + (ball ? 1 : 0)) % 2 === 1) continue;
+        // Sonic a piedi e dritto su ogni colonna; le altre cadute una colonna sì e una no, alternate
+        if ((ball || xsp !== 0 || character === 'tails') && (tx + (ball ? 1 : 0)) % 2 === 1) continue;
         for (let ty = 4; ty < t.height; ty++) {
           if (t.getTileDefAt(tx, ty, 0).kind === 'empty') continue;
           if (![1, 2, 3, 4].every((k) => t.getTileDefAt(tx, ty - k, 0).kind === 'empty')) continue;
@@ -70,7 +71,7 @@ function sweep(t: TerrainMap): Sweep {
           if (hits([-8, 0, 8])) continue;
           const nearWall = hits([-10, -9, 9, 10]);
           if (nearWall && (ball || xsp !== 0)) continue;
-          const p = new Player(x, y, 'sonic');
+          const p = new Player(x, y, character);
           p.grounded = false;
           p.xsp = xsp;
           if (ball) {
@@ -78,10 +79,12 @@ function sweep(t: TerrainMap): Sweep {
             p.widthRadius = 7;
             p.heightRadius = 14;
           }
-          const where = `${ball ? 'palla' : 'piedi'} xsp ${xsp}${nearWall ? ' vicino a un muro' : ''}, tile ${tx},${ty}`;
+          const where = `${character === 'tails' ? 'Tails ' : ''}${ball ? 'palla' : 'piedi'} xsp ${xsp}${nearWall ? ' vicino a un muro' : ''}, tile ${tx},${ty}`;
           const feet0 = y + p.heightRadius;
           const wr = p.widthRadius;
-          const floorAt = (cx: number) => Math.min(surfaceBelow(t, cx - wr, feet0), surfaceBelow(t, cx + wr, feet0));
+          // Un pavimento attraversabile fino a 8 px sopra i piedi del via conta: l'atterraggio lo prende (tolleranza
+          // ysp + 8, SPG). Succede a Tails, più basso, che parte con i piedi pochi pixel sotto la cima di una piattaforma.
+          const floorAt = (cx: number) => Math.min(surfaceBelow(t, cx - wr, feet0 - 8), surfaceBelow(t, cx + wr, feet0 - 8));
           r.drops++;
           let result = 'non atterra';
           for (let f = 0; f < 120; f++) {
@@ -144,8 +147,10 @@ function runs(t: TerrainMap): Runs {
       let y = ty * T - 40;
       while (!solidPx(t, x, y + 19, 0, false) && y < ty * T + T) y++;
       for (const dir of [-1, 1] as const) {
-        for (const [speed, ball] of [[4, false], [8, false], [8, true]] as const) {
-          const p = new Player(x, y);
+        for (const [speed, ball, character] of [[4, false, 'sonic'], [8, false, 'sonic'], [8, true, 'sonic'], [6, false, 'tails']] as const) {
+          const p = new Player(x, y, character);
+          // Tails è più basso: piedi allo stesso posto
+          p.y += PHYS.STAND_HEIGHT_RADIUS - p.heightRadius;
           p.layer = 0;
           p.grounded = true;
           p.gsp = speed * dir;
@@ -159,7 +164,7 @@ function runs(t: TerrainMap): Runs {
             p.heightRadius = 14;
           }
           r.runs++;
-          const where = `${ball ? 'palla' : 'piedi'} ${dir < 0 ? 'a sinistra' : 'a destra'} a ${speed}, tile ${tx},${ty}`;
+          const where = `${character === 'tails' ? 'Tails ' : ''}${ball ? 'palla' : 'piedi'} ${dir < 0 ? 'a sinistra' : 'a destra'} a ${speed}, tile ${tx},${ty}`;
           for (let i = 0; i < 150; i++) {
             p.step({ ...NO_INPUT, left: !ball && dir < 0, right: !ball && dir > 0 }, t);
             if (p.y > t.pixelHeight + 64) {

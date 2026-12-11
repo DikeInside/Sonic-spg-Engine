@@ -166,7 +166,7 @@ describe('Reset di boss e giocatore', () => {
       else if (v === null) rec[key] = { vx: 1, vy: 1 };
     }
     p.reset(100, 200, true);
-    const keep = new Set(['character', 'dropDashEnabled', 'peelOutEnabled']);
+    const keep = new Set(['character', 'dropDashEnabled', 'peelOutEnabled', 'coyoteEnabled', 'jumpBufferEnabled']);
     for (const key of Object.keys(rec)) {
       if (keep.has(key)) continue;
       expect(rec[key], key).toEqual((fresh as unknown as Record<string, unknown>)[key]);

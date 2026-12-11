@@ -340,8 +340,8 @@ describe('SPG — spindash', () => {
   // riscontrare se la SPG lo fa solo dal fotogramma dopo.
   table([
     { regola: 'una carica (2): partenza 9', spg: 9, misura: () => spindash(1), cifre: 1 },
-    { regola: 'due cariche (3,94): partenza 9,5', spg: 9.5, misura: () => spindash(2), cifre: 1, aperto: 'punto 4' },
-    { regola: 'tre cariche (5,82): partenza 10,5', spg: 10.5, misura: () => spindash(3), cifre: 1, aperto: 'punto 4' },
+    { regola: 'due cariche (3,94): partenza 9,5', spg: 9.5, misura: () => spindash(2), cifre: 1 },
+    { regola: 'tre cariche (5,82): partenza 10,5', spg: 10.5, misura: () => spindash(3), cifre: 1 },
     { regola: 'carica piena (8): partenza 12', spg: 12, misura: () => spindash(8), cifre: 1 },
     { regola: 'sott\'acqua la partenza non cambia: una carica, 9', spg: 9, misura: () => spindash(1, { set: (p) => (p.underwater = true) }), cifre: 1 },
   ]);
@@ -351,8 +351,9 @@ describe('SPG — sott\'acqua', () => {
   const water = { set: (p: Player) => (p.underwater = true) };
   table([
     { regola: 'accelerazione: 0,0234375', spg: 0.0234375, misura: () => groundStep(0, RIGHT, water).gsp },
-    { regola: 'decelerazione: 0,25', spg: 1.75, misura: () => groundStep(0, LEFT, { ...water, gsp: 2 }).gsp, aperto: 'punto 4' },
+    { regola: 'decelerazione: 0,25', spg: 1.75, misura: () => groundStep(0, LEFT, { ...water, gsp: 2 }).gsp },
     { regola: 'attrito: 0,0234375', spg: 2 - 0.0234375, misura: () => groundStep(0, NO_INPUT, { ...water, gsp: 2 }).gsp },
+    { regola: 'attrito in palla: 0,01171875', spg: 4 - 0.01171875, misura: () => groundStep(0, NO_INPUT, { ...water, rolling: true, gsp: 4 }).gsp },
     { regola: 'velocità massima: 3', spg: 3, misura: () => groundStep(0, RIGHT, { ...water, gsp: 2.99 }).gsp },
     {
       regola: 'accelerazione in aria: 0,046875',
@@ -407,7 +408,24 @@ describe('SPG — sott\'acqua', () => {
         p.updateWater(p.y + 1);
         return p.ysp;
       },
-      aperto: 'punto 4',
+    },
+    {
+      regola: 'uscendo dall\'acqua da colpiti: ysp non raddoppia',
+      spg: -3,
+      misura: () => {
+        const { p } = inAir(0, -3, { set: (q) => ((q.underwater = true), (q.hurt = true)) });
+        p.updateWater(p.y + 1);
+        return p.ysp;
+      },
+    },
+    {
+      regola: 'uscendo dall\'acqua veloci: al massimo −16',
+      spg: -16,
+      misura: () => {
+        const { p } = inAir(0, -10, water);
+        p.updateWater(p.y + 1);
+        return p.ysp;
+      },
     },
   ]);
 });
@@ -422,30 +440,41 @@ describe('SPG — Super Sonic e scarpe veloci', () => {
   };
   table([
     { regola: 'Super: accelerazione 0,1875', spg: 0.1875, misura: () => groundStep(0, RIGHT, superS).gsp },
-    { regola: 'Super: decelerazione 1', spg: 2, misura: () => groundStep(0, LEFT, { ...superS, gsp: 3 }).gsp, aperto: 'punto 4' },
+    { regola: 'Super: decelerazione 1', spg: 2, misura: () => groundStep(0, LEFT, { ...superS, gsp: 3 }).gsp },
     { regola: 'Super: velocità massima 10', spg: 10, misura: () => groundStep(0, RIGHT, { ...superS, gsp: 9.9 }).gsp },
-    { regola: 'Super: accelerazione in aria 0,375', spg: 0.375, misura: () => airRight(superS), aperto: 'punto 4' },
+    { regola: 'Super: accelerazione in aria 0,375', spg: 0.375, misura: () => airRight(superS) },
+    { regola: 'Super: attrito in palla 0,09375', spg: 4 - 0.09375, misura: () => groundStep(0, NO_INPUT, { ...superS, rolling: true, gsp: 4 }).gsp },
+    {
+      regola: 'Super sott\'acqua: decelerazione 0,5',
+      spg: 2.5,
+      misura: () => groundStep(0, LEFT, { gsp: 3, set: (p) => ((p.isSuper = true), (p.underwater = true)) }).gsp,
+    },
     { regola: 'scarpe: accelerazione 0,09375', spg: 0.09375, misura: () => groundStep(0, RIGHT, shoes).gsp },
     { regola: 'scarpe: attrito 0,09375', spg: 3 - 0.09375, misura: () => groundStep(0, NO_INPUT, { ...shoes, gsp: 3 }).gsp },
     { regola: 'scarpe: decelerazione 0,5', spg: 2.5, misura: () => groundStep(0, LEFT, { ...shoes, gsp: 3 }).gsp },
     { regola: 'scarpe: velocità massima 12', spg: 12, misura: () => groundStep(0, RIGHT, { ...shoes, gsp: 11.95 }).gsp },
     { regola: 'scarpe: accelerazione in aria 0,1875', spg: 0.1875, misura: () => airRight(shoes) },
+    { regola: 'scarpe: attrito in palla 0,046875', spg: 4 - 0.046875, misura: () => groundStep(0, NO_INPUT, { ...shoes, rolling: true, gsp: 4 }).gsp },
   ]);
 });
 
 describe('SPG — abilità', () => {
   const press = { ...NO_INPUT, jumpPressed: true, jumpHeld: true };
   const hold = { ...NO_INPUT, jumpHeld: true };
-  /** Sonic in palla sopra un piano: preme di nuovo il salto in aria, lo tiene e atterra con `xsp`; velocità a terra. */
-  const dropDash = (xsp: number) => {
-    const t = ramp(0);
+  /**
+   * Sonic in palla sopra la retta di `ramp(angle)`: preme di nuovo il salto in aria (Super Sonic con giù tenuto), lo tiene
+   * e atterra con `xsp`; velocità a terra.
+   */
+  const dropDash = (xsp: number, angle = 0, isSuper = false) => {
+    const t = ramp(angle);
     const p = new Player(X0, BASE - 180, 'sonic');
     p.grounded = false;
     p.jumping = p.rolling = true;
+    p.isSuper = isSuper;
     p.widthRadius = 7;
     p.heightRadius = 14;
     p.xsp = xsp;
-    p.step(press, t);
+    p.step(isSuper ? { ...press, down: true } : press, t);
     for (let f = 0; f < 120 && !p.grounded; f++) p.step(hold, t);
     if (!p.grounded || !p.rolling) throw new Error('drop dash mancato');
     return p.gsp;
@@ -457,10 +486,26 @@ describe('SPG — abilità', () => {
     return { p, t };
   };
   table([
-    { regola: 'drop dash in avanti da 4: 4/4 + 8 = 9', spg: 9, misura: () => dropDash(4), aperto: 'punto 4' },
-    { regola: 'drop dash in avanti da 10: 10/4 + 8 = 10,5', spg: 10.5, misura: () => dropDash(10), aperto: 'punto 4' },
-    { regola: 'drop dash in avanti da 18: al massimo 12', spg: 12, misura: () => dropDash(18), aperto: 'punto 4' },
+    { regola: 'drop dash in avanti da 4: 4/4 + 8 = 9', spg: 9, misura: () => dropDash(4) },
+    { regola: 'drop dash in avanti da 10: 10/4 + 8 = 10,5', spg: 10.5, misura: () => dropDash(10) },
+    { regola: 'drop dash in avanti da 18: al massimo 12', spg: 12, misura: () => dropDash(18) },
     { regola: 'drop dash all\'indietro su un piano: 8 verso dove guarda', spg: 8, misura: () => dropDash(-4) },
+    // Su 22,5° l'atterraggio è ancora piano (velocità a terra = −4), ma l'angolo non è 0: −4/2 + 8
+    { regola: 'drop dash all\'indietro in pendenza: velocità/2 + 8 = 6', spg: 6, misura: () => dropDash(-4, 16) },
+    { regola: 'Super Sonic, drop dash all\'indietro su un piano: 12', spg: 12, misura: () => dropDash(-4, 0, true) },
+    { regola: 'Super Sonic, drop dash in avanti da 8: 8/4 + 12 = 14, al massimo 13', spg: 13, misura: () => dropDash(8, 0, true) },
+    {
+      regola: 'drop dash pronto 20 fotogrammi dopo la seconda pressione, tenendo il tasto',
+      spg: 20,
+      misura: () => {
+        const { p, t } = inAir(0, -2, { set: (q) => (q.jumping = q.rolling = true) });
+        p.step(press, t);
+        let n = 0;
+        while (!p.dropDashReady && n < 100) n++, p.step(hold, t);
+        return n;
+      },
+      cifre: 0,
+    },
     {
       regola: 'Insta-Shield attivo per 14 fotogrammi',
       spg: 14,
@@ -471,9 +516,8 @@ describe('SPG — abilità', () => {
         while (p.instaShieldTimer > 0 && n < 100) n++, p.step(hold, t);
         return n;
       },
-      aperto: 'punto 4',
     },
-    { regola: 'Tails, inizio del volo cadendo: la velocità verticale non cambia', spg: 2, misura: () => ability('tails', 2).p.ysp, cifre: 1, aperto: 'punto 4' },
+    { regola: 'Tails, inizio del volo cadendo: la velocità verticale non cambia', spg: 2, misura: () => ability('tails', 2).p.ysp, cifre: 1 },
     {
       regola: 'Tails in volo: gravità 0,03125',
       spg: 0.03125,
@@ -483,7 +527,6 @@ describe('SPG — abilità', () => {
         p.step(NO_INPUT, t);
         return p.ysp - before;
       },
-      aperto: 'punto 4',
     },
     {
       regola: 'Tails in volo, premendo: la gravità diventa −0,125',
@@ -495,7 +538,43 @@ describe('SPG — abilità', () => {
         p.step(press, t);
         return p.ysp - before;
       },
-      aperto: 'punto 4',
+    },
+    {
+      regola: 'Tails in volo, premendo con una salita già oltre 1: non cambia nulla (gravità 0,03125)',
+      spg: 0.03125,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        p.ysp = -1.5;
+        p.step(NO_INPUT, t);
+        const before = p.ysp;
+        p.step(press, t);
+        return p.ysp - before;
+      },
+    },
+    {
+      regola: 'Tails in volo: superata la salita di 1, la gravità torna 0,03125',
+      spg: 0.03125,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        p.step(NO_INPUT, t);
+        p.ysp = -0.95;
+        p.step(press, t);
+        const before = p.ysp;
+        p.step(NO_INPUT, t);
+        return p.ysp - before;
+      },
+    },
+    {
+      regola: 'Tails stanco: premendo non si sale (gravità 0,03125)',
+      spg: 0.03125,
+      misura: () => {
+        const { p, t } = ability('tails', 2);
+        p.flyTimer = 1;
+        p.step(NO_INPUT, t);
+        const before = p.ysp;
+        p.step(press, t);
+        return p.flyTired ? p.ysp - before : NaN;
+      },
     },
     {
       regola: 'Tails in volo: accelerazione in aria 0,09375',
@@ -528,7 +607,6 @@ describe('SPG — abilità', () => {
         p.step(hold, t);
         return Math.abs(p.xsp) - before;
       },
-      aperto: 'punto 4',
     },
     {
       regola: 'Knuckles, planata: velocità massima 24',
@@ -539,7 +617,6 @@ describe('SPG — abilità', () => {
         p.step(hold, t);
         return Math.abs(p.xsp);
       },
-      aperto: 'punto 4',
     },
     {
       regola: 'Knuckles, planata: la discesa va verso 0,5 di 0,125 al fotogramma',
@@ -550,6 +627,62 @@ describe('SPG — abilità', () => {
         p.step(hold, t);
         return p.ysp;
       },
+    },
+    {
+      regola: 'Knuckles, planata: la virata dura 64 fotogrammi',
+      spg: 64,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        let n = 0;
+        while (p.glideAngle !== 128 && n < 200) n++, p.step({ ...hold, left: true }, t);
+        return n;
+      },
+      cifre: 0,
+    },
+    {
+      regola: 'Knuckles, planata: dopo la virata la velocità è la stessa, nell\'altro verso (da 6 a −6)',
+      spg: -6,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        p.glideSpeed = 6;
+        for (let f = 0; f < 64; f++) p.step({ ...hold, left: true }, t);
+        return p.xsp;
+      },
+    },
+    {
+      regola: 'Knuckles, planata: a metà virata la velocità orizzontale è 0',
+      spg: 0,
+      misura: () => {
+        const { p, t } = ability('knuckles', -1);
+        p.glideSpeed = 6;
+        for (let f = 0; f < 32; f++) p.step({ ...hold, left: true }, t);
+        return p.xsp;
+      },
+    },
+    {
+      regola: 'Knuckles, planata lasciata: atterrando la velocità a terra è 0',
+      spg: 0,
+      misura: () => {
+        const t = ramp(0);
+        const p = new Player(X0, BASE - 120, 'knuckles');
+        p.grounded = false;
+        p.jumping = p.rolling = true;
+        p.step(press, t);
+        for (let f = 0; f < 10; f++) p.step(hold, t);
+        for (let f = 0; f < 200 && !p.grounded; f++) p.step(NO_INPUT, t);
+        if (!p.grounded || Math.abs(p.xsp) < 0.5) throw new Error('atterraggio mancato');
+        return p.gsp;
+      },
+    },
+    {
+      regola: 'Knuckles, scivolata: attrito 0,125 tenendo il tasto',
+      spg: 5 - 0.125,
+      misura: () => groundStep(0, { ...NO_INPUT, jumpHeld: true }, { character: 'knuckles', gsp: 5, set: (p) => (p.glideSliding = true) }).gsp,
+    },
+    {
+      regola: 'Knuckles, scivolata: lasciando il tasto ci si ferma',
+      spg: 0,
+      misura: () => groundStep(0, NO_INPUT, { character: 'knuckles', gsp: 5, set: (p) => (p.glideSliding = true) }).gsp,
     },
     {
       regola: 'Knuckles, planata lasciata: xsp × 0,25',
@@ -567,8 +700,8 @@ describe('SPG — abilità', () => {
 
 describe('SPG — corpo (raggi della scatola di collisione)', () => {
   const stand = (c: CharacterId) => new Player(0, 0, c);
-  const curled = () => {
-    const { p, t } = onGround(0);
+  const curled = (character: CharacterId = 'sonic') => {
+    const { p, t } = onGround(0, { character });
     p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
     return p;
   };
@@ -578,7 +711,19 @@ describe('SPG — corpo (raggi della scatola di collisione)', () => {
     { regola: 'in palla: larghezza 7', spg: 7, misura: () => curled().widthRadius },
     { regola: 'in palla: altezza 14', spg: 14, misura: () => curled().heightRadius },
     { regola: 'Knuckles in piedi: altezza 19', spg: 19, misura: () => stand('knuckles').heightRadius },
-    { regola: 'Tails in piedi: altezza 15', spg: 15, misura: () => stand('tails').heightRadius, aperto: 'punto 4' },
+    { regola: 'Tails in piedi: altezza 15', spg: 15, misura: () => stand('tails').heightRadius },
+    { regola: 'Tails in palla: altezza 14', spg: 14, misura: () => curled('tails').heightRadius },
+    {
+      regola: 'Tails in palla e di nuovo in piedi: i piedi restano sul pavimento',
+      spg: BASE,
+      misura: () => {
+        const { p, t } = onGround(0, { character: 'tails', gsp: 3 });
+        p.step({ ...NO_INPUT, down: true }, t);
+        if (!p.rolling) throw new Error('rotolata mancata');
+        for (let f = 0; f < 200 && p.rolling; f++) p.step(NO_INPUT, t);
+        return p.y + p.heightRadius;
+      },
+    },
   ]);
 });
 

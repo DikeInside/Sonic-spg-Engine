@@ -61,13 +61,14 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     for (let i = 0; i < 4; i++) {
       p.step({ ...NO_INPUT, down: true, jumpHeld: true, jumpPressed: true }, terrain);
     }
-    expect(p.spindashRev).toBeGreaterThan(6);
+    expect(p.spindashRev).toBeGreaterThan(7);
+    expect(p.spindashRev).toBeLessThan(8);
 
-    // Release down -> launches at 8 + floor(rev/2) = 11.0, minus 1 frame of ROLL_FRC!
+    // Rilascio: 8 + ⌊carica⌋ / 2 = 11,5 (SPG), meno un fotogramma di attrito in palla
     p.step(NO_INPUT, terrain);
     expect(p.spindashing).toBe(false);
     expect(p.rolling).toBe(true);
-    expect(p.gsp).toBeCloseTo(11.0 - PHYS.ROLL_FRC, 5);
+    expect(p.gsp).toBeCloseTo(11.5 - PHYS.ROLL_FRC, 5);
   });
 
   it('supports Sonic 3&K Insta-Shield and all 3 Elemental Shield air actions', () => {
@@ -889,6 +890,13 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(objs.events).toContain('bumper');
     expect(state.score).toBe(10);
     expect(pBump.xsp).toBeLessThan(-5.0);
+    // Knuckles che cade da una planata lasciata, respinto da un bumper, non atterra più fermo
+    const kBump = new Player(125, 120, 'knuckles');
+    kBump.grounded = false;
+    kBump.glideFalling = true;
+    objs.bumpers[0].hitTimer = 0;
+    objs.update(kBump, terrain, state);
+    expect(kBump.glideFalling).toBe(false);
 
     // 2. Pushable Block slides right when pushing (pushInputDir = 1) and STOPS IMMEDIATELY on release (pushInputDir = 0)!
     objs.addPushBlock(240, 12 * 16);

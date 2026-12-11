@@ -105,6 +105,9 @@ interface SavedSettings {
   sfxVolume: number;
   dropDash: boolean;
   peelOut: boolean;
+  /** Coyote time e buffer del salto (aggiunte moderne, attive di serie). */
+  coyote: boolean;
+  jumpBuffer: boolean;
   timeAttackGhost: boolean;
   crtScanlines: boolean;
   aspect43: boolean;
@@ -134,6 +137,8 @@ function loadSettings(): SavedSettings {
         sfxVolume: typeof p.sfxVolume === 'number' ? Math.max(0, Math.min(1, p.sfxVolume)) : 0.7,
         dropDash: p.dropDash !== undefined ? Boolean(p.dropDash) : true,
         peelOut: p.peelOut !== undefined ? Boolean(p.peelOut) : true,
+        coyote: p.coyote !== undefined ? Boolean(p.coyote) : true,
+        jumpBuffer: p.jumpBuffer !== undefined ? Boolean(p.jumpBuffer) : true,
         timeAttackGhost: p.timeAttackGhost !== undefined ? Boolean(p.timeAttackGhost) : true,
         crtScanlines: Boolean(p.crtScanlines),
         aspect43: Boolean(p.aspect43),
@@ -151,6 +156,8 @@ function loadSettings(): SavedSettings {
     sfxVolume: 0.7,
     dropDash: true,
     peelOut: true,
+    coyote: true,
+    jumpBuffer: true,
     timeAttackGhost: true,
     crtScanlines: false,
     aspect43: false,
@@ -344,6 +351,8 @@ const optionsState: OptionsScreenState = {
   sfxVolume: settings.sfxVolume,
   dropDash: settings.dropDash,
   peelOut: settings.peelOut,
+  coyote: settings.coyote,
+  jumpBuffer: settings.jumpBuffer,
   timeAttackGhost: settings.timeAttackGhost,
   crtScanlines: settings.crtScanlines,
   aspect43: settings.aspect43,
@@ -514,8 +523,7 @@ function beginStageCommon(keepProgress: boolean): void {
 
   const charId = heroChoiceToChar(selectState.heroChoice);
   player.character = charId;
-  player.dropDashEnabled = settings.dropDash;
-  player.peelOutEnabled = settings.peelOut;
+  applyHeroOptions();
   player.reset(level.spawnX, level.spawnY, !keepProgress);
   animator.reset();
 
@@ -571,8 +579,7 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
 
   const charId = heroChoiceToChar(selectState.heroChoice);
   player.character = charId;
-  player.dropDashEnabled = settings.dropDash;
-  player.peelOutEnabled = settings.peelOut;
+  applyHeroOptions();
   player.reset(level.spawnX, level.spawnY, false);
   player.shield = prevShield;
   player.gsp = 6.0;
@@ -633,8 +640,7 @@ function respawnPlayer(fullReset = false): void {
     return;
   }
   pauseState.active = false;
-  player.dropDashEnabled = settings.dropDash;
-  player.peelOutEnabled = settings.peelOut;
+  applyHeroOptions();
   sim.respawn(superTestRun ? 50 : bossRushActive ? 10 : 0);
   animator.reset();
   audio.setSpeedShoesRate(false);
@@ -1097,6 +1103,14 @@ function activateOption(row: OptionsRow): void {
   else if (row !== 'music' && row !== 'sfx') adjustOption(row, 1);
 }
 
+/** Le abilità e gli aiuti scelti nelle Opzioni, sull'eroe. */
+function applyHeroOptions(): void {
+  player.dropDashEnabled = settings.dropDash;
+  player.peelOutEnabled = settings.peelOut;
+  player.coyoteEnabled = settings.coyote;
+  player.jumpBufferEnabled = settings.jumpBuffer;
+}
+
 /** Frecce sinistra/destra su una riga delle Opzioni: regola il volume o cambia l'interruttore. */
 function adjustOption(row: OptionsRow, delta: number): void {
   if (row === 'music') {
@@ -1121,6 +1135,18 @@ function adjustOption(row: OptionsRow, delta: number): void {
     optionsState.peelOut = !optionsState.peelOut;
     settings.peelOut = optionsState.peelOut;
     player.peelOutEnabled = settings.peelOut;
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'coyote') {
+    optionsState.coyote = !optionsState.coyote;
+    settings.coyote = optionsState.coyote;
+    applyHeroOptions();
+    saveSettings(settings);
+    audio.play('menu_move');
+  } else if (row === 'jumpBuffer') {
+    optionsState.jumpBuffer = !optionsState.jumpBuffer;
+    settings.jumpBuffer = optionsState.jumpBuffer;
+    applyHeroOptions();
     saveSettings(settings);
     audio.play('menu_move');
   } else if (row === 'ghost') {

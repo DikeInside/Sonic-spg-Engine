@@ -99,11 +99,15 @@ export class Player {
   flyTimer = 0;
   flyTired = false;
   flySfxTick = 0;
+  /** Volo di Tails: premendo il salto la gravità diventa negativa finché la salita non supera 1 (SPG). */
+  flyLift = false;
   carryingPartner = false;
 
   // Knuckles glide & climb states (1:1 Sonic 3 & Knuckles!)
   gliding = false;
   glideSpeed = 0;
+  /** Direzione della planata in byte: 0 a destra, 128 a sinistra; in virata la velocità orizzontale è glideSpeed·cos. */
+  glideAngle = 0;
   glideFalling = false;
   glideSliding = false;
   climbing = false;
@@ -118,6 +122,9 @@ export class Player {
   // Modern 2D platformer responsiveness (calibrated for Sonic SPG!)
   coyoteTimer = 0;
   jumpBufferTimer = 0;
+  /** Coyote time e buffer del salto: aggiunte moderne, opzioni del menu (attive di serie). */
+  coyoteEnabled = true;
+  jumpBufferEnabled = true;
 
   // Speed Shoes / Flame Dash afterimage ghost trail
   afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number }> = [];
@@ -192,6 +199,12 @@ export class Player {
     this.x = startX;
     this.y = startY;
     this.character = character;
+    this.heightRadius = this.standHeightRadius;
+  }
+
+  /** Raggio verticale in piedi: Tails è più basso (15), Sonic e Knuckles 19 (SPG). */
+  get standHeightRadius(): number {
+    return this.character === 'tails' ? PHYS.TAILS_STAND_HEIGHT_RADIUS : PHYS.STAND_HEIGHT_RADIUS;
   }
 
   reset(x: number, y: number, clearPowerups = false): void {
@@ -230,9 +243,11 @@ export class Player {
     this.flyTimer = 0;
     this.flyTired = false;
     this.flySfxTick = 0;
+    this.flyLift = false;
     this.carryingPartner = false;
     this.gliding = false;
     this.glideSpeed = 0;
+    this.glideAngle = 0;
     this.glideFalling = false;
     this.glideSliding = false;
     this.climbing = false;
@@ -398,8 +413,11 @@ export class Player {
         if (this.shield === 'flame' || this.shield === 'lightning') {
           this.shield = 'none';
         }
-      } else if (this.ysp < 0) {
-        this.ysp = Math.max(-12, this.ysp * 1.65);
+      } else {
+        // Uscendo dall'acqua la velocità verticale raddoppia (SPG), ma non quando l'eroe è
+        // stato colpito (come in Sonic 2 e S3K); in salita al massimo −16
+        if (!this.hurt) this.ysp *= 2;
+        this.ysp = Math.max(-PHYS.MAX_SPEED, this.ysp);
       }
     }
 
@@ -452,13 +470,18 @@ export class Player {
     this.events.push('breathe');
   }
 
+  /**
+   * Drop dash (Sonic Mania, SPG). Parte dalla velocità a terra già calcolata dall'atterraggio: andando verso dove si
+   * guarda, velocità/4 + 8; all'indietro 8 in piano, velocità/2 + 8 in pendenza; sempre al massimo 12 (Super: 12 e 13).
+   */
   private triggerDropDashRelease(): void {
-    const baseSpeed = this.isSuper ? PHYS.DROP_DASH_SPEED_SUPER : PHYS.DROP_DASH_SPEED;
-    if (Math.sign(this.xsp) === this.facing && Math.abs(this.xsp) > baseSpeed) {
-      this.gsp = this.xsp;
-    } else {
-      this.gsp = baseSpeed * this.facing;
-    }
+    const speed = this.isSuper ? PHYS.DROP_DASH_SPEED_SUPER : PHYS.DROP_DASH_SPEED;
+    const max = this.isSuper ? PHYS.DROP_DASH_MAX_SUPER : PHYS.DROP_DASH_MAX;
+    let g: number;
+    if (Math.sign(this.xsp) === this.facing) g = this.gsp / 4 + speed * this.facing;
+    else if ((this.angle & 0xff) === 0) g = speed * this.facing;
+    else g = this.gsp / 2 + speed * this.facing;
+    this.gsp = Math.max(-max, Math.min(max, g));
     this.rolling = true;
     this.setRollingHitbox(true);
     this.dropDashReady = false;
@@ -535,6 +558,7 @@ export class Player {
   /** Called by solid objects (bridges, platforms, rocks, monitors, spikes, collapsing ledges) when player lands on them */
   landOnSolidObject(surfaceY: number): void {
     const wasAirborne = !this.grounded;
+    const fromGlideDrop = this.glideFalling;
     this.carriedByTails = false;
     this.peelOutCharging = false;
     this.peelOutCharge = 0;
@@ -555,8 +579,9 @@ export class Player {
       this.gsp = this.xsp;
       this.events.push('slide');
     } else if (wasAirborne) {
-      // Landing on a flat object top: the ground speed is the air speed (not the stale one from before the jump)
-      this.gsp = this.xsp;
+      // Landing on a flat object top: the ground speed is the air speed (not the stale one from before the jump);
+      // dopo una planata lasciata si resta fermi (SPG)
+      this.gsp = fromGlideDrop ? 0 : this.xsp;
     }
     if (this.hurt) {
       this.hurt = false;
@@ -579,31 +604,25 @@ export class Player {
   }
 
   private setRollingHitbox(adjustY = true): void {
-    if (this.heightRadius !== PHYS.ROLL_HEIGHT_RADIUS) {
-      if (adjustY) {
-        const diff = PHYS.STAND_HEIGHT_RADIUS - PHYS.ROLL_HEIGHT_RADIUS;
-        if (this.mode === CollisionMode.FLOOR) this.y += diff;
-        else if (this.mode === CollisionMode.CEILING) this.y -= diff;
-        else if (this.mode === CollisionMode.RIGHT_WALL) this.x += diff;
-        else if (this.mode === CollisionMode.LEFT_WALL) this.x -= diff;
-      }
-      this.widthRadius = PHYS.ROLL_WIDTH_RADIUS;
-      this.heightRadius = PHYS.ROLL_HEIGHT_RADIUS;
-    }
+    this.setHitbox(PHYS.ROLL_WIDTH_RADIUS, PHYS.ROLL_HEIGHT_RADIUS, adjustY);
   }
 
   private setStandingHitbox(adjustY = true): void {
-    if (this.heightRadius !== PHYS.STAND_HEIGHT_RADIUS) {
-      if (adjustY) {
-        const diff = PHYS.STAND_HEIGHT_RADIUS - PHYS.ROLL_HEIGHT_RADIUS;
-        if (this.mode === CollisionMode.FLOOR) this.y -= diff;
-        else if (this.mode === CollisionMode.CEILING) this.y += diff;
-        else if (this.mode === CollisionMode.RIGHT_WALL) this.x -= diff;
-        else if (this.mode === CollisionMode.LEFT_WALL) this.x += diff;
-      }
-      this.widthRadius = PHYS.STAND_WIDTH_RADIUS;
-      this.heightRadius = PHYS.STAND_HEIGHT_RADIUS;
+    this.setHitbox(PHYS.STAND_WIDTH_RADIUS, this.standHeightRadius, adjustY);
+  }
+
+  /** Cambia i raggi; con `adjustY` i piedi restano dove sono (il centro si sposta verso il terreno o se ne allontana). */
+  private setHitbox(width: number, height: number, adjustY: boolean): void {
+    if (this.heightRadius === height) return;
+    if (adjustY) {
+      const diff = this.heightRadius - height;
+      if (this.mode === CollisionMode.FLOOR) this.y += diff;
+      else if (this.mode === CollisionMode.CEILING) this.y -= diff;
+      else if (this.mode === CollisionMode.RIGHT_WALL) this.x += diff;
+      else if (this.mode === CollisionMode.LEFT_WALL) this.x -= diff;
     }
+    this.widthRadius = width;
+    this.heightRadius = height;
   }
 
   die(): void {
@@ -972,9 +991,13 @@ export class Player {
     const waterMul = this.underwater ? 0.5 : 1.0;
     const onIce = this.iceTimer > 0;
     const inSand = this.quicksandTimer > 0;
-    const acc = (this.isSuper ? PHYS.ACC_SUPER : hasShoes ? PHYS.ACC_SHOES : PHYS.ACC) * waterMul * (onIce ? 0.5 : 1);
+    // Valori per stato (SPG): Super, scarpe e acqua; sott'acqua tutto a metà, anche la decelerazione. L'attrito in
+    // palla è metà dell'accelerazione dello stato (0,0234375; scarpe 0,046875; Super 0,09375; acqua 0,01171875).
+    const baseAcc = (this.isSuper ? PHYS.ACC_SUPER : hasShoes ? PHYS.ACC_SHOES : PHYS.ACC) * waterMul;
+    const acc = baseAcc * (onIce ? 0.5 : 1);
     const frc = (hasShoes ? PHYS.FRC_SHOES : PHYS.FRC) * waterMul * (onIce ? 0.12 : 1);
-    const dec = PHYS.DEC * (onIce ? 0.25 : 1);
+    const dec = (this.isSuper ? PHYS.DEC_SUPER : PHYS.DEC) * waterMul * (onIce ? 0.25 : 1);
+    const rollFrc = baseAcc / 2;
     const topBase = (this.isSuper ? PHYS.TOP_SUPER : hasShoes ? PHYS.TOP_SHOES : PHYS.TOP) * waterMul;
     const top = inSand ? Math.min(topBase, 2.4) : topBase;
 
@@ -996,11 +1019,13 @@ export class Player {
     this.balancing = 0;
 
     // 0. Knuckles Glide Slide deceleration on landing!
+    // Lasciando il tasto ci si ferma e ci si rialza (SPG); da lì un nuovo salto parte come sempre
     if (this.glideSliding) {
-      if (input.jumpPressed) {
+      if (!input.jumpHeld) {
         this.glideSliding = false;
+        this.gsp = 0;
       } else {
-        const dec = 0.125;
+        const dec = PHYS.GLIDE_SLIDE_FRC;
         if (Math.abs(this.gsp) <= dec) {
           this.gsp = 0;
           this.glideSliding = false;
@@ -1028,7 +1053,8 @@ export class Player {
         this.crouching = false;
         this.rolling = true;
         this.setRollingHitbox(true);
-        const launchSpeed = PHYS.SPINDASH_BASE_SPEED + Math.floor(this.spindashRev / 2);
+        // SPG: 8 + ⌊carica⌋ / 2 (la parte intera della carica, poi la metà: da 9 a 12 a mezzi passi)
+        const launchSpeed = PHYS.SPINDASH_BASE_SPEED + Math.floor(this.spindashRev) / 2;
         this.gsp = launchSpeed * this.facing;
         this.cameraLagTimer = Math.max(0, 16 - Math.floor(this.spindashRev));
         this.events.push('spindash_release');
@@ -1165,10 +1191,10 @@ export class Player {
           this.gsp += PHYS.ROLL_DEC;
           if (this.gsp > 0) this.gsp = 0.5;
         }
-        if (Math.abs(this.gsp) <= PHYS.ROLL_FRC) {
+        if (Math.abs(this.gsp) <= rollFrc) {
           this.gsp = 0;
         } else {
-          this.gsp -= Math.sign(this.gsp) * PHYS.ROLL_FRC;
+          this.gsp -= Math.sign(this.gsp) * rollFrc;
         }
       } else {
         if (input.left) {
@@ -1212,10 +1238,10 @@ export class Player {
         }
       }
     } else if (this.rolling) {
-      if (Math.abs(this.gsp) <= PHYS.ROLL_FRC) {
+      if (Math.abs(this.gsp) <= rollFrc) {
         this.gsp = 0;
       } else {
-        this.gsp -= Math.sign(this.gsp) * PHYS.ROLL_FRC;
+        this.gsp -= Math.sign(this.gsp) * rollFrc;
       }
     } else if (!(locked && (input.left || input.right))) {
       if (Math.abs(this.gsp) <= frc) {
@@ -1449,7 +1475,7 @@ export class Player {
     const maxSnap = Math.min(Math.floor(Math.abs(this.gsp)) + 5, 14);
     if (!win || win.distance > maxSnap || win.distance < -14) {
       this.grounded = false;
-      if (this.mode === CollisionMode.FLOOR && !this.jumping && !this.hurt && !this.springing) {
+      if (this.coyoteEnabled && this.mode === CollisionMode.FLOOR && !this.jumping && !this.hurt && !this.springing) {
         this.coyoteTimer = PHYS.COYOTE_FRAMES;
       }
       this.mode = CollisionMode.FLOOR;
@@ -1556,20 +1582,22 @@ export class Player {
       if (this.character === 'tails' && !this.flying) {
         // TAILS HELICOPTER FLIGHT (1:1 Sonic 3 & Knuckles!)
         abilityConsumedJump = true;
+        // La velocità verticale non cambia (SPG): per premere di nuovo il salto lo si è lasciato, quindi è già ≥ −4
         this.flying = true;
-        this.flyTimer = 480; // 8 seconds
+        this.flyTimer = PHYS.TAILS_FLY_FRAMES; // 8 secondi
         this.flyTired = false;
+        this.flyLift = false;
         this.flySfxTick = 0;
         this.jumping = false;
         this.rolling = false;
         this.setStandingHitbox(true);
-        this.ysp = Math.min(this.ysp, -0.8);
         this.events.push('flight');
       } else if (this.character === 'knuckles' && !this.gliding && !this.glideFalling) {
         // KNUCKLES GLIDE (1:1 Sonic 3 & Knuckles!)
         abilityConsumedJump = true;
         this.gliding = true;
-        this.glideSpeed = 4.0;
+        this.glideSpeed = PHYS.GLIDE_START;
+        this.glideAngle = this.facing === 1 ? 0 : 128;
         this.jumping = false;
         this.rolling = false;
         this.setStandingHitbox(false);
@@ -1606,6 +1634,7 @@ export class Player {
 
     // 2z. Pre-landing Jump Buffer (arm 5-frame buffer ONLY when falling and no mid-air ability consumed the press!)
     if (
+      this.jumpBufferEnabled &&
       input.jumpPressed &&
       !abilityConsumedJump &&
       this.ysp > 0.5 &&
@@ -1649,12 +1678,10 @@ export class Player {
 
     // 2a. Sonic Mania Drop Dash mid-air charging (hold Jump after pressing Jump mid-air!)
     if (this.character === 'sonic' && this.dropDashEnabled && this.dropDashCharge > 0 && !this.hurt) {
+      // Pronto 20 fotogrammi dopo la seconda pressione (SPG), tenendo il tasto
       if (input.jumpHeld && this.jumping) {
-        if (this.dropDashCharge < PHYS.DROP_DASH_CHARGE_FRAMES) {
-          this.dropDashCharge++;
-          if (this.dropDashCharge >= PHYS.DROP_DASH_CHARGE_FRAMES) {
-            this.dropDashReady = true;
-          }
+        if (!abilityConsumedJump && !this.dropDashReady && ++this.dropDashCharge > PHYS.DROP_DASH_CHARGE_FRAMES) {
+          this.dropDashReady = true;
         }
       } else {
         this.dropDashCharge = 0;
@@ -1663,17 +1690,20 @@ export class Player {
     }
 
     // 2b. Active Tails Flight physics
+    // Premendo il salto la gravità diventa −0,125 finché la salita non supera 1; se la supera già, non succede nulla.
+    // Stanco (dopo 480 fotogrammi) il tasto non conta più.
     if (this.flying) {
       if (this.flyTimer > 0) {
         this.flyTimer--;
         if (this.flyTimer <= 0) {
           this.flyTired = true;
-        } else if (input.jumpPressed) {
-          this.ysp = Math.max(-2.4, this.ysp - 1.35);
+        } else if (input.jumpPressed && !abilityConsumedJump && this.ysp >= PHYS.TAILS_FLY_LIFT_UNTIL) {
+          this.flyLift = true;
         }
       } else {
         this.flyTired = true;
       }
+      if (this.flyTired) this.flyLift = false;
       this.flySfxTick++;
       if (this.flySfxTick >= 16) {
         this.flySfxTick = 0;
@@ -1688,16 +1718,17 @@ export class Player {
         this.glideFalling = true;
         this.xsp *= 0.25;
       } else {
-        // Turn in mid-air
-        if (input.left && this.facing === 1) {
-          this.facing = -1;
-          this.glideSpeed = Math.max(2.0, this.glideSpeed * 0.5);
-        } else if (input.right && this.facing === -1) {
-          this.facing = 1;
-          this.glideSpeed = Math.max(2.0, this.glideSpeed * 0.5);
+        // Virata (SPG): l'angolo della planata gira di 2 (byte) al fotogramma verso la direzione scelta, 64 passi per
+        // un mezzo giro; la velocità orizzontale è velocità × cos(angolo), e durante la virata non si accelera
+        if (input.left) this.facing = -1;
+        else if (input.right) this.facing = 1;
+        const target = this.facing === 1 ? 0 : 128;
+        if (this.glideAngle !== target) {
+          this.glideAngle += this.glideAngle < target ? PHYS.GLIDE_TURN_STEP : -PHYS.GLIDE_TURN_STEP;
+        } else {
+          this.glideSpeed = Math.min(PHYS.GLIDE_TOP, this.glideSpeed + PHYS.GLIDE_ACC);
         }
-        this.glideSpeed = Math.min(12.0, this.glideSpeed + 0.03125);
-        this.xsp = this.facing * this.glideSpeed;
+        this.xsp = this.glideSpeed * Math.cos(byteAngleToRad(this.glideAngle));
         // Stabilize vertical glide sink at +0.5 px/frame
         if (this.ysp < 0.5) this.ysp = Math.min(0.5, this.ysp + 0.125);
         else if (this.ysp > 0.5) this.ysp = Math.max(0.5, this.ysp - 0.125);
@@ -1738,8 +1769,9 @@ export class Player {
     if (this.superFlying) {
       // Zero gravity during Super Sonic free flight!
     } else if (this.flying) {
-      this.ysp += this.flyTired ? 0.09375 : this.ysp < 0 ? 0.046875 : 0.055;
-      if (this.ysp > 2.0) this.ysp = 2.0;
+      this.ysp += this.flyLift ? PHYS.TAILS_FLY_LIFT : PHYS.TAILS_FLY_GRV;
+      if (this.ysp < PHYS.TAILS_FLY_LIFT_UNTIL) this.flyLift = false;
+      if (this.ysp > PHYS.MAX_SPEED) this.ysp = PHYS.MAX_SPEED;
     } else if (!this.gliding) {
       const grv = (this.underwater ? PHYS.UNDERWATER_GRV : this.hurt ? PHYS.HURT_GRV : PHYS.GRV) * this.gravityScale;
       this.ysp += grv;
@@ -1792,6 +1824,8 @@ export class Player {
       const winCeil = c.found && (!d.found || c.distance <= d.distance) ? c : d.found ? d : null;
       if (winCeil && winCeil.distance < 0) {
         this.y -= winCeil.distance;
+        // Volando contro un soffitto la spinta verso l'alto si spegne, così Tails non ci resta incollato (SPG)
+        this.flyLift = false;
         const a = winCeil.angle & 0xff;
         if (!this.hurt && !this.flying && !this.superFlying && ((a >= 64 && a <= 96) || (a >= 160 && a <= 192))) {
           this.grounded = true;
@@ -1842,16 +1876,6 @@ export class Player {
           this.gsp = 0;
           this.dropDashCharge = 0;
           this.dropDashReady = false;
-        } else if (this.dropDashReady) {
-          this.ysp = 0;
-          this.grounded = true;
-          this.jumping = false;
-          this.springing = false;
-          this.flameDashTimer = 0;
-          this.angle = winFloor.angle;
-          this.mode = angleToMode(this.angle);
-          this.triggerDropDashRelease();
-          return;
         } else if (this.gliding) {
           this.gliding = false;
           this.glideSliding = true;
@@ -1868,6 +1892,21 @@ export class Player {
           } else {
             this.gsp = this.ysp * (ang < 128 ? -1 : 1);
           }
+          // Dopo una planata lasciata si resta fermi (SPG)
+          if (this.glideFalling) this.gsp = 0;
+        }
+
+        // Il drop dash parte dalla velocità a terra appena calcolata (SPG)
+        if (this.dropDashReady) {
+          this.ysp = 0;
+          this.grounded = true;
+          this.jumping = false;
+          this.springing = false;
+          this.flameDashTimer = 0;
+          this.angle = winFloor.angle;
+          this.mode = angleToMode(this.angle);
+          this.triggerDropDashRelease();
+          return;
         }
 
         this.ysp = 0;

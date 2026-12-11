@@ -10,6 +10,7 @@ export const PHYS = {
   // Ground movement
   ACC: 0.046875,            // 12 / 256
   DEC: 0.5,                 // 128 / 256
+  DEC_SUPER: 1.0,           // 256 / 256 (Super Sonic, SPG)
   FRC: 0.046875,            // 12 / 256
   TOP: 6.0,                 // Normal ground top speed
   TOP_SHOES: 12.0,          // Speed Shoes top speed
@@ -17,7 +18,7 @@ export const PHYS = {
   FRC_SHOES: 0.09375,       // Speed Shoes friction
 
   // Rolling
-  ROLL_FRC: 0.0234375,      // 6 / 256
+  ROLL_FRC: 0.0234375,      // 6 / 256: metà dell'accelerazione, in ogni stato (scarpe, Super, acqua)
   ROLL_DEC: 0.125,          // 32 / 256
   ROLL_MIN_START: 0.5,      // Min |gsp| to start rolling on S3&K (0.5 in S3&K, 1.03125 in S1)
   ROLL_MIN_KEEP: 0.5,       // Unroll when |gsp| < 0.5
@@ -48,7 +49,8 @@ export const PHYS = {
   SPINDASH_BASE_SPEED: 8.0,
 
   // Sonic 3 & Knuckles Insta-Shield & Elemental Shields
-  INSTA_SHIELD_FRAMES: 8,
+  INSTA_SHIELD_FRAMES: 14,  // SPG: attivo 14 fotogrammi, l'animazione ne dura 6
+  INSTA_SHIELD_ANIM_FRAMES: 6,
   FLAME_DASH_SPEED: 8.0,
   BUBBLE_DROP_SPEED: 8.0,
   BUBBLE_BOUNCE_SPEED: -7.5,
@@ -59,13 +61,15 @@ export const PHYS = {
   DROP_DASH_CHARGE_FRAMES: 20,
   DROP_DASH_SPEED: 8.0,
   DROP_DASH_SPEED_SUPER: 12.0,
+  DROP_DASH_MAX: 12.0,
+  DROP_DASH_MAX_SUPER: 13.0,
   PEEL_OUT_CHARGE_FRAMES: 30,
   PEEL_OUT_SPEED: 12.0,
 
   // Super Sonic (S3&K + Free 8-Way Flight & Super Dash)
   TOP_SUPER: 10.0,
   ACC_SUPER: 0.1875,
-  AIR_ACC_SUPER: 0.1875,
+  AIR_ACC_SUPER: 0.375,     // 96 / 256
   JMP_SUPER: 8.0,
   SUPER_FLY_ACC: 0.34,
   SUPER_FLY_MAX_X: 8.0,
@@ -77,6 +81,20 @@ export const PHYS = {
   SUPER_DASH_RING_COST: 3,
   SUPER_FLY_RING_TICKS: 35,
 
+  // Volo di Tails (SPG): gravità 8/256; premendo il salto −32/256 finché la salita non supera 1
+  TAILS_FLY_GRV: 0.03125,
+  TAILS_FLY_LIFT: -0.125,
+  TAILS_FLY_LIFT_UNTIL: -1.0,
+  TAILS_FLY_FRAMES: 480,
+
+  // Planata di Knuckles (SPG, uguale sott'acqua): partenza 4, accelerazione 4/256 fino a 24; virata di 2 (byte) al
+  // fotogramma; scivolata con attrito 32/256
+  GLIDE_START: 4.0,
+  GLIDE_ACC: 0.015625,
+  GLIDE_TOP: 24.0,
+  GLIDE_TURN_STEP: 2,
+  GLIDE_SLIDE_FRC: 0.125,
+
   // Authentic Mega Drive Underwater Physics (S3&K)
   UNDERWATER_GRV: 0.0625,         // 16 / 256
   UNDERWATER_JMP: 3.5,
@@ -87,6 +105,7 @@ export const PHYS = {
   // Player hitbox radii (exact SPG)
   STAND_WIDTH_RADIUS: 9,
   STAND_HEIGHT_RADIUS: 19,
+  TAILS_STAND_HEIGHT_RADIUS: 15,  // Tails è più basso (SPG); in palla 14 come gli altri
   ROLL_WIDTH_RADIUS: 7,
   ROLL_HEIGHT_RADIUS: 14,
   PUSH_RADIUS: 10,
@@ -96,6 +115,7 @@ export const PHYS = {
   INVINCIBILITY_FRAMES: 1200, // 20 seconds
   SPEED_SHOES_FRAMES: 1200,   // 20 seconds
   LOOK_DELAY_FRAMES: 120,     // 2 seconds before camera pans up/down
+  // Aggiunte moderne, non nei giochi originali: opzioni del menu, attive di serie
   COYOTE_FRAMES: 4,           // ~67ms grace jump window after stepping off a ledge
   JUMP_BUFFER_FRAMES: 5,      // ~83ms pre-landing jump buffer when falling
 } as const;

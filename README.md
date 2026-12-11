@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **756 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **779 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (756 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (779 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -91,8 +91,8 @@ Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. G
 ### Personaggi Giocabili & Super Sonic
 - **Sonic & Tails (Duo)**: sidekick AI con input ritardato + recupero in volo + **Co-op Flight Carry** (premi `Su + Salto` in aria per farti portare in volo da Tails per 8 secondi con sprite ufficiali `spr_tails_fly_carry`, `spr_tails_tail_fly` e `spr_sonic_grab`; `Giù + Salto` per sganciarti).
 - **Sonic (Solo)**: Drop Dash, Super Peel-Out, Insta-Shield, Scudi Elementali.
-- **Tails**: Volo elicottero da 8 secondi con stanchezza progressiva ed elica offensiva contro i Badnik.
-- **Knuckles**: Planata orizzontale, scivolata in atterraggio, arrampicata e wall-kick sui muri, sfondamento passivo dei muri rompibili.
+- **Tails**: più basso degli altri (raggio 15 in piedi). Volo elicottero da 8 secondi come in Sonic 3 (gravità leggera, ogni pressione del salto spinge in alto finché la salita non supera 1), poi la stanchezza; elica offensiva contro i Badnik.
+- **Knuckles**: Planata orizzontale (da 4 fino a 24, virata a mezzo giro che conserva la velocità), scivolata in atterraggio tenendo il tasto, arrampicata e wall-kick sui muri, sfondamento passivo dei muri rompibili.
 - **Super Sonic** (solo con Sonic o con il Duo Sonic & Tails): raccogli almeno **3 Chaos Emerald** negli Special Stage e **≥ 50 Ring**, poi salta e premi di nuovo `Salto` in aria per trasformarti con palette-swap CRAM dorato autentico. Premi di nuovo **`Salto` in aria** per il **volo libero in 8 direzioni** (`Salto` = Super Dash, `Giù + Salto` = esci dal volo / Drop Dash). La trasformazione consuma **1 Ring al secondo** e termina a 0 Ring. Per provarlo subito usa **`SUPER TEST`** nel Level Select.
 
 ### Zone, Livelli e Boss (con Telecamera Bloccata 1:1)
@@ -179,7 +179,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
   - **Slot 2 (`STAGE PICK`)**: selettore rapido di tutti i 16 stage (`▲ ▼`) e salto tra le 8 Zone (`Tab`).
   - **Slot 3 (`EDITOR` / `CUSTOM`)** e **Slot 4 (`OPTIONS`)**.
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
-- **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
+- **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Coyote Time** e **Buffer del salto** ON/OFF (aggiunte moderne, non nei giochi originali; attive di serie), **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Sound Check** (nelle Opzioni): ascolto di tutte le musiche (26) e di tutti gli effetti (51), con spettro dell'audio in uscita, durata e loop; funziona anche al tocco.
 - **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti.
 - **Riduci lampi e scossoni** (Opzioni): segue la preferenza di sistema «riduci movimento» finché non si sceglie. Niente tremolio della telecamera, dissolvenze nere invece che bianche, nessun lampeggio più veloce di 3 al secondo.
@@ -298,7 +298,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   └── generate_fm_ost.py     # Tracce FM originali
 │   └── tests/
 │       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick (32 test)
-│       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità comprese, con le differenze ancora aperte (94 test)
+│       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità comprese; una differenza aperta porta il punto che la correggerà (115 test)
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi, strati, molle, fosse, loop, densità, Gabbiadroni, attraversamento con tre eroi, presentazione del Gabbiadrone, segnapunti, uscita dalle grotte, cadute dalla strada alta (14 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
@@ -308,7 +308,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera (12 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
-│       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer, climb_ledge, Special/Bonus, Boss Ph2 (14 test)
+│       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)

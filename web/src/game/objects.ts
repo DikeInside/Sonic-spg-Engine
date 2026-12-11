@@ -1395,6 +1395,7 @@ export class LevelObjects {
         player.grounded = false;
         player.gliding = false;
         player.glideSliding = false;
+        player.glideFalling = false;
         player.flying = false;
         player.x = bp.x + Math.cos(ang) * (17 + player.widthRadius);
         player.y = bp.y + Math.sin(ang) * (17 + player.widthRadius);

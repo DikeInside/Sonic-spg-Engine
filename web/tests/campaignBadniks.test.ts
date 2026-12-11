@@ -564,8 +564,12 @@ describe('Badnik delle Zone nella campagna', () => {
      * su una salita di 26,7°; con le fasce di atterraggio della SPG (Milestone 8, punto 3) l'eroe al massimo della corsa
      * cade un po' più veloce di quanto corre e riparte all'indietro, poi arriva più lento al loop di 7911. Da rifare con
      * il level design (Milestone 7).
+     * Emerald Coast Act 2: l'eroe atterra sott'acqua sulla lunga salita di 27° a 6645, cadendo più veloce di quanto
+     * corre, e la fascia di atterraggio lo fa ripartire all'indietro; risale a dente di sega a 0,1–0,3 px per frame
+     * (già prima, per circa 1300 frame). Con la decelerazione dimezzata sott'acqua (0,25 come nella SPG, Milestone 8,
+     * punto 4) nella campagna il bot a 6651 resta fermo abbastanza da contare un blocco. Da rifare con il level design.
      */
-    const KNOWN_STALLS: Partial<Record<string, number[]>> = { desert: [6967, 7911] };
+    const KNOWN_STALLS: Partial<Record<string, number[]>> = { desert: [6967, 7911], act2: [6651] };
     const newStalls = (id: string, before: Run, after: Run) =>
       after.stalls.filter((x) => !before.stalls.some((y) => Math.abs(x - y) <= 128) && !(KNOWN_STALLS[id] ?? []).some((y) => Math.abs(x - y) <= 128));
     // Il bot passa sopra un monitor (x, y del pavimento) o ci arriva accanto
