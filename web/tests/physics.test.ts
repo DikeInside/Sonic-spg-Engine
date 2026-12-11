@@ -180,7 +180,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
 
   it('never falls through solid ground when dropping fast onto the loop exit shoulder', () => {
     // Partendo col fianco dentro la faccia esterna del loop: il muro lo spinge fuori e l'eroe resta sopra il pavimento,
-    // mai dentro il terreno. Che poi resti appeso alla spalla è aperto (punto 5, in drops.test.ts).
+    // mai dentro il terreno. Che poi scenda dalla spalla lo controlla drops.test.ts.
     const level = buildEmeraldCoastAct1();
     const loop = level.loops![0];
     const floorY = loop.bottomFloorTy * 16;

@@ -11,7 +11,17 @@ export interface SensorResult {
   angle: number;
   tileId: number;
   isTopOnly: boolean;
+  /** La tile ha l'angolo segnalato: `angle` è l'angolo cardinale della direzione del sensore (SPG). */
+  flagged: boolean;
 }
+
+/** Angolo della superficie cardinale che un sensore vede nella sua direzione: pavimento, muro, soffitto, muro. */
+const CARDINAL_ANGLE: Record<SensorDir, number> = {
+  [SensorDir.DOWN]: 0,
+  [SensorDir.RIGHT]: 64,
+  [SensorDir.UP]: 128,
+  [SensorDir.LEFT]: 192,
+};
 
 export interface PlaneSwitcher {
   x: number;
@@ -105,6 +115,19 @@ export class TerrainMap {
     const minTy = Math.floor((cy - rOutTop - TILE_SIZE) / TILE_SIZE);
     const maxTy = bottomFloorTy - 1;
 
+    // Pieno del loop in un punto del mondo (centro di un pixel); sotto il pavimento c'è il terreno
+    const solidAt = (wx: number, wy: number): boolean => {
+      if (wy > floorY) return true;
+      const dx = wx - cx;
+      const dy = wy - cy;
+      const dist = Math.hypot(dx, dy);
+      const tBottom = Math.max(0, Math.min(1, (dy + rIn) / (2 * rIn)));
+      const rOutLocal = rOutTop + (rOutSide - rOutTop) * tBottom;
+      const inArch = dist >= rIn && dist <= rOutLocal;
+      const inShoulder = dy > rIn * 0.25 && dist >= rIn && Math.abs(dx) <= rOutSide + (dy - rIn * 0.25) * 0.35;
+      return inArch || inShoulder;
+    };
+
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         if (!this.inBounds(tx, ty)) continue;
@@ -118,6 +141,9 @@ export class TerrainMap {
         let sumDy = 0;
         let boundaryCount = 0;
         let hasOuterTop = false;
+        // Verso l'aria dai pixel pieni del bordo: la normale della faccia esterna che la tile espone
+        let outX = 0;
+        let outY = 0;
 
         for (let py = 0; py < TILE_SIZE; py++) {
           const wy = tileTopY + py + 0.5;
@@ -149,17 +175,31 @@ export class TerrainMap {
               if (dy < -rIn * 0.45 && Math.abs(dx) < rOutTop * 0.8 && dist >= rOutLocal - 6) {
                 hasOuterTop = true;
               }
+              if (!solidAt(wx, wy - 1)) outY--;
+              if (!solidAt(wx, wy + 1)) outY++;
+              if (!solidAt(wx - 1, wy)) outX--;
+              if (!solidAt(wx + 1, wy)) outX++;
             }
           }
         }
 
         if (solidCount === 0) continue;
 
-        const refDx = boundaryCount > 0 ? sumDx / boundaryCount : tileLeftX + 8 - cx;
-        const refDy = boundaryCount > 0 ? sumDy / boundaryCount : tileTopY + 8 - cy;
-        const byteAngle = radToByteAngle(Math.atan2(refDx, refDy));
+        // Ogni tile porta l'angolo della faccia che espone (una sola: l'arco è spesso almeno 34 px): la faccia interna
+        // dalla direzione dal centro; la faccia esterna e le spalle dalla normale verso l'aria (in cima al loop è un
+        // pavimento, sui fianchi un muro). Le tile che non toccano l'aria hanno l'angolo segnalato.
+        let byteAngle: number;
+        let flagged = false;
+        if (boundaryCount > 0) {
+          byteAngle = radToByteAngle(Math.atan2(sumDx / boundaryCount, sumDy / boundaryCount));
+        } else if (outX !== 0 || outY !== 0) {
+          byteAngle = radToByteAngle(Math.atan2(-outX, -outY));
+        } else {
+          byteAngle = 0;
+          flagged = true;
+        }
 
-        const tileId = this.registry.registerCustomTile(mask, byteAngle, 'loop_curve', hasOuterTop);
+        const tileId = this.registry.registerCustomTile(mask, byteAngle, 'loop_curve', hasOuterTop, flagged);
 
         const tileCenterX = tileLeftX + 8;
         const tileCenterY = tileTopY + 8;
@@ -271,7 +311,7 @@ export class TerrainMap {
       checkTy = ty + stepY;
       ({ val, def } = readMeasure(checkTx, checkTy));
       if (val === 0) {
-        return { found: false, distance: 32, surfaceCoord: 0, angle: 0, tileId: 0, isTopOnly: false };
+        return { found: false, distance: 32, surfaceCoord: 0, angle: 0, tileId: 0, isTopOnly: false, flagged: false };
       }
     } else if (val === TILE_SIZE) {
       // Regression: walk backward up to 4 tiles to find true exposed surface (prevents tunneling through solid ground or loop shoulders!)
@@ -313,9 +353,11 @@ export class TerrainMap {
       found: true,
       distance,
       surfaceCoord,
-      angle: def.angle,
+      // Le tile segnalate danno l'angolo cardinale nella direzione del sensore (SPG: angoli segnalati)
+      angle: def.flagged ? CARDINAL_ANGLE[dir] : def.angle,
       tileId: def.id,
       isTopOnly: def.kind === 'top_only',
+      flagged: def.flagged,
     };
   }
 }

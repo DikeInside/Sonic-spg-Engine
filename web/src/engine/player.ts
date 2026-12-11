@@ -2,8 +2,10 @@ import {
   CollisionMode,
   PHYS,
   SensorDir,
+  angleDiff,
   angleToMode,
   byteAngleToRad,
+  cardinalAngle,
 } from './constants';
 import { SensorResult, TerrainMap } from './terrain';
 
@@ -125,6 +127,13 @@ export class Player {
   /** Coyote time e buffer del salto: aggiunte moderne, opzioni del menu (attive di serie). */
   coyoteEnabled = true;
   jumpBufferEnabled = true;
+  /**
+   * Scatto di Sonic 3 & Knuckles (dal codice originale, non nelle pagine della SPG): a terra, se l'angolo nuovo
+   * differisce di 45° o più da quello attuale, l'eroe tiene il proprio angolo arrotondato a 90°. Spento: i livelli
+   * passano da piano a 45° senza raccordi e con lo scatto quelle salite resterebbero a 0°. Sui 45° esatti arrotonda come
+   * la tabella delle modalità (32 → 0, 160 → 128), come le tile segnalate; il codice originale arrotonda in su (32 → 64).
+   */
+  s3kAngleSnap = false;
 
   // Speed Shoes / Flame Dash afterimage ghost trail
   afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number }> = [];
@@ -1367,8 +1376,11 @@ export class Player {
   /**
    * Sensori di spinta a terra (SPG): guardano nella direzione del moto, ruotati con la modalità; in piano e in pendenza
    * di lato, sulle pareti in alto o in basso. Lavorano dal piano fino alla parete verticale, non sulle pareti che
-   * strapiombano né sul soffitto (come nel codice originale). Fermano l'eroe solo contro superfici cardinali (non contro
-   * le curve dei loop). In piano (angolo 0) stanno 8 px più in basso del centro.
+   * strapiombano né sul soffitto (come nel codice originale). In piano fermano l'eroe solo contro muri cardinali (non
+   * contro le curve dei loop); sulle pareti, salendo, contro qualunque soffitto. Scendendo lungo una parete che finisce
+   * ad angolo vivo su un pavimento (qualunque angolo nella fascia del pavimento) l'eroe passa sul pavimento con la sua
+   * velocità, come su una curva stretta: fermarlo lo lascerebbe nell'angolo, dove raddrizzandosi entrerebbe nel
+   * pavimento. In piano (angolo 0) stanno 8 px più in basso del centro.
    */
   private checkGroundWalls(terrain: TerrainMap, stepXsp: number, stepYsp = 0): void {
     const a = this.angle & 0xff;
@@ -1380,7 +1392,16 @@ export class Player {
       const sy = this.y + (up ? -PHYS.PUSH_RADIUS : PHYS.PUSH_RADIUS) + stepYsp;
       const s = terrain.castSensor(this.x, sy, up ? SensorDir.UP : SensorDir.DOWN, this.layer, true);
       this.debugSensors.push({ x1: this.x, y1: this.y, x2: this.x, y2: sy, color: '#ff4444' });
-      if (s.found && s.distance < 0 && isCardinalWall(s.angle)) {
+      if (s.found && s.distance < 0 && !up && angleToMode(s.angle) === CollisionMode.FLOOR) {
+        this.y = sy + s.distance - this.heightRadius;
+        this.angle = s.angle;
+        this.mode = CollisionMode.FLOOR;
+        const rad = byteAngleToRad(this.angle);
+        this.xsp = this.gsp * Math.cos(rad);
+        this.ysp = this.gsp * -Math.sin(rad);
+        return;
+      }
+      if (s.found && s.distance < 0 && up && angleToMode(s.angle) === CollisionMode.CEILING) {
         this.y += up ? -s.distance : s.distance;
         this.gsp = 0;
         this.xsp = 0;
@@ -1493,7 +1514,8 @@ export class Player {
       this.x -= win.distance;
     }
 
-    this.angle = win.angle;
+    // Le tile segnalate arrivano già cardinali dal sensore (SPG); lo scatto oltre 45° è un'opzione spenta
+    this.angle = this.s3kAngleSnap && !win.flagged && angleDiff(win.angle, this.angle) >= 32 ? cardinalAngle(this.angle) : win.angle;
     this.mode = angleToMode(this.angle);
   }
 

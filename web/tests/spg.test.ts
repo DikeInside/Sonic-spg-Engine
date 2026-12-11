@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_SIZE, angleToMode, byteAngleToRad } from '../src/engine/constants';
+import { SensorDir, TILE_SIZE, angleToMode, byteAngleToRad } from '../src/engine/constants';
 import { type CharacterId, type InputState, Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
-import { TILE, TileRegistry } from '../src/engine/tiles';
+import { TILE, TileRegistry, flipTileId } from '../src/engine/tiles';
 import { NO_INPUT } from './kit';
 
 /**
@@ -768,5 +768,110 @@ describe('SPG — sensori di spinta a terra, ruotati con la modalità', () => {
       expect(solidAt(t, p.x, p.y), `fotogramma ${f}`).toBe(false);
     }
     expect(p.y).toBeGreaterThanOrEqual(21 * T + 10);
+  });
+});
+
+describe('SPG — angoli segnalati e tile capovolte (Solid Tiles, Slope Collision)', () => {
+  const reg = new TileRegistry();
+  /** L'angolo che un sensore trova entrando in un blocco pieno dal lato da cui guarda. */
+  const fullBlock = (dir: SensorDir) => {
+    const t = new TerrainMap(8, 8);
+    t.setTile(4, 4, TILE.DIRT_FULL);
+    const c = 4 * T + 8;
+    const from: Record<SensorDir, [number, number]> = {
+      [SensorDir.DOWN]: [c, 4 * T - 4],
+      [SensorDir.UP]: [c, 5 * T + 4],
+      [SensorDir.RIGHT]: [4 * T - 4, c],
+      [SensorDir.LEFT]: [5 * T + 4, c],
+    };
+    const s = t.castSensor(from[dir][0], from[dir][1], dir, 0, false);
+    if (!s.found) throw new Error('blocco non trovato');
+    return s.angle;
+  };
+  /** Eroe a terra contro una parete (colonna di blocchi pieni) o sotto un soffitto (riga di blocchi pieni). */
+  const onFull = (angle: 64 | 128, gsp: number) => {
+    const t = new TerrainMap(96, 64);
+    if (angle === 64) for (let ty = 4; ty < 60; ty++) t.setTile(50, ty, TILE.DIRT_FULL);
+    else for (let tx = 0; tx < 96; tx++) t.setTile(tx, 20, TILE.DIRT_FULL);
+    const p = angle === 64 ? new Player(50 * T - 19, 40 * T) : new Player(48 * T, 21 * T + 19);
+    p.grounded = true;
+    p.angle = angle;
+    p.mode = angleToMode(angle);
+    p.gsp = gsp;
+    for (let f = 0; f < 10; f++) p.step(NO_INPUT, t);
+    return p.grounded && p.mode === angleToMode(angle) ? p.angle : -1;
+  };
+  /** Da un pavimento piano a una salita di 45° (tile già pronte, senza raccordo né gradino): l'angolo dopo 6 tile di salita. */
+  const flatTo45 = (s3kSnap: boolean) => {
+    const t = new TerrainMap(96, 64);
+    for (let tx = 0; tx < 96; tx++) {
+      const top = tx < 50 ? 40 : Math.max(20, 39 - (tx - 50));
+      t.setTile(tx, top, tx < 50 || top === 20 ? TILE.GRASS_FLAT : TILE.SLOPE_45_UP);
+      for (let ty = top + 1; ty < 64; ty++) t.setTile(tx, ty, TILE.DIRT_FULL);
+    }
+    const p = new Player(46 * T, 40 * T - 19);
+    p.grounded = true;
+    p.gsp = 6;
+    p.s3kAngleSnap = s3kSnap;
+    while (p.x < 56 * T && p.grounded) p.step(RIGHT, t);
+    return p.angle;
+  };
+  const flipped = (id: number, h: boolean, v: boolean) => reg.get(flipTileId(id, h, v));
+
+  table([
+    { regola: 'blocco pieno (angolo segnalato) visto dall\'alto: pavimento, 0', spg: 0, misura: () => fullBlock(SensorDir.DOWN) },
+    { regola: 'blocco pieno visto da sinistra: muro, 64', spg: 64, misura: () => fullBlock(SensorDir.RIGHT) },
+    { regola: 'blocco pieno visto dal basso: soffitto, 128', spg: 128, misura: () => fullBlock(SensorDir.UP) },
+    { regola: 'blocco pieno visto da destra: muro, 192', spg: 192, misura: () => fullBlock(SensorDir.LEFT) },
+    { regola: 'parete di blocchi pieni: salendo a 6 si resta sulla parete, angolo 64', spg: 64, misura: () => onFull(64, 6) },
+    { regola: 'soffitto di blocchi pieni: correndo a 8 si resta sul soffitto, angolo 128', spg: 128, misura: () => onFull(128, 8) },
+    { regola: 'pendenza di 45° capovolta in orizzontale: scende a destra, 224', spg: 224, misura: () => flipped(TILE.SLOPE_45_UP, true, false).angle },
+    { regola: 'capovolta in verticale: soffitto che scende a destra, 96', spg: 96, misura: () => flipped(TILE.SLOPE_45_UP, false, true).angle },
+    { regola: 'capovolta nei due versi: 160', spg: 160, misura: () => flipped(TILE.SLOPE_45_UP, true, true).angle },
+    { regola: 'pendenza di 26° (19) capovolta in verticale: 128 − 19', spg: 109, misura: () => flipped(TILE.SLOPE_26_UP_A, false, true).angle },
+    {
+      regola: 'capovolta in verticale: l\'altezza dall\'alto è quella dal basso della tile dritta (26°, colonna 15)',
+      spg: 8,
+      misura: () => flipped(TILE.SLOPE_26_UP_A, false, true).heightFromTop[15],
+    },
+    {
+      regola: 'capovolta in orizzontale: la colonna 0 è la colonna 15 della tile dritta (26°)',
+      spg: 8,
+      misura: () => flipped(TILE.SLOPE_26_UP_A, true, false).heightFromBottom[0],
+    },
+    {
+      regola: 'sotto una pendenza di 45° capovolta in verticale un sensore verso l\'alto trova un soffitto che scende di 10 px in 10 colonne verso destra',
+      spg: 10,
+      misura: () => {
+        const t = new TerrainMap(8, 8);
+        t.setTile(4, 4, flipTileId(TILE.SLOPE_45_UP, false, true));
+        const a = t.castSensor(4 * T + 2, 5 * T + 4, SensorDir.UP, 0, true);
+        const b = t.castSensor(4 * T + 12, 5 * T + 4, SensorDir.UP, 0, true);
+        if (a.angle !== 96 || b.angle !== 96) throw new Error(`angoli ${a.angle} e ${b.angle}`);
+        return a.distance - b.distance;
+      },
+    },
+    { regola: 'un blocco pieno capovolto resta segnalato', spg: 1, misura: () => (flipped(TILE.DIRT_FULL, true, true).flagged ? 1 : 0) },
+    {
+      regola: 'una piattaforma attraversabile capovolta in verticale resta una piattaforma (angolo 0, regge da sopra)',
+      spg: 0,
+      misura: () => {
+        const p = flipped(TILE.PLATFORM_GRASS, false, true);
+        if (p.kind !== 'top_only' || p.heightFromBottom[8] !== reg.get(TILE.PLATFORM_GRASS).heightFromBottom[8]) throw new Error('sagoma cambiata');
+        return p.angle;
+      },
+    },
+    { regola: 'due capovolgimenti nello stesso verso rimettono la tile dritta', spg: TILE.SLOPE_45_UP, misura: () => flipTileId(flipTileId(TILE.SLOPE_45_UP, true, true), true, true) },
+    { regola: 'da piano a 45° senza raccordo l\'angolo segue la pendenza (scatto di S3K spento, di serie)', spg: 32, misura: () => flatTo45(false) },
+    { regola: 'con lo scatto di S3K acceso (opzione, dal codice originale) la stessa salita resta a 0', spg: 0, misura: () => flatTo45(true) },
+  ]);
+
+  it('l\'editor ristampa i loop a ogni modifica: le tile identiche riusano l\'id e gli id non crescono', () => {
+    const r = new TileRegistry();
+    const t = new TerrainMap(120, 64, r);
+    t.stampLoop(40, 50, 8);
+    const once = r.all().length;
+    for (let i = 0; i < 200; i++) t.stampLoop(40 + (i % 3) * 20, 50, 8);
+    expect(r.all().length).toBe(once);
   });
 });

@@ -152,6 +152,14 @@ export function angleToMode(byteAngle: number): CollisionMode {
   return CollisionMode.LEFT_WALL;
 }
 
+/**
+ * L'angolo arrotondato a 90° (0, 64, 128, 192), con i 45° esatti che vanno come nella tabella delle modalità della
+ * SPG: 32 e 224 al pavimento, 96 e 160 al soffitto.
+ */
+export function cardinalAngle(byteAngle: number): number {
+  return angleToMode(byteAngle) * 64;
+}
+
 export function angleDiff(a: number, b: number): number {
   let d = ((a - b) & 0xff);
   if (d > 128) d -= 256;

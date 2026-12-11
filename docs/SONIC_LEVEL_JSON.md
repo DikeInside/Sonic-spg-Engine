@@ -40,6 +40,18 @@ Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata com
 
 > **Esempio:** `[[0, 1200], [1, 60], [2, 240]]` codifica 1200 tile vuoti seguiti da 60 tile di prato e 240 di terra.
 
+**Tile capovolte.** I due bit alti dell'id capovolgono la tile: `0x4000` in orizzontale, `0x8000` in verticale, tutti e due
+insieme in entrambi i versi; i 14 bit bassi sono la tile di base (`flipTileId` in `web/src/engine/tiles.ts`). La sagoma si
+capovolge e l'angolo cambia come nella Sonic Physics Guide: in orizzontale `256 − a`, in verticale `128 − a`, in tutti e due
+`128 + a`. Esempio: `3 | 0x8000` (`32771`) è una pendenza di 45° capovolta in verticale, cioè un soffitto in pendenza.
+Il lato piatto di una tile capovolta in verticale non è un pavimento (chi ci atterra sopra prende l'angolo del soffitto):
+va coperto con altro terreno. Le piattaforme attraversabili (`top_only`) si capovolgono solo in orizzontale: il bit
+verticale non le cambia.
+
+**Angolo segnalato.** I blocchi pieni (`GRASS_FLAT`, `DIRT_FULL`, `CHECKERED_WALL`) hanno l'angolo segnalato della SPG: chi li
+tocca usa il proprio angolo arrotondato a 90°, quindi fanno da pavimento, da muro e da soffitto, e una parete o un soffitto
+fatti di blocchi pieni si percorrono. Restano segnalati anche capovolti.
+
 ---
 
 ## 3. Oggetti, Gimmick, Nemici & Boss

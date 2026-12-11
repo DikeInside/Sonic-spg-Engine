@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHYS, TILE_SIZE } from '../src/engine/constants';
+import { CollisionMode, PHYS, TILE_SIZE, angleDiff } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
 import type { TerrainMap } from '../src/engine/terrain';
 import { type BuiltInStageId, STAGES, buildStage } from '../src/game/stages';
@@ -18,9 +18,10 @@ import { NO_INPUT } from './kit';
  * piedi toccano i fianchi, più dentro della tolleranza dell'atterraggio, e contando solo il più alto si passava sotto il
  * pavimento.
  *
- * Aperto, punto 5 della Milestone 8: sulla cima dei loop l'eroe atterra con l'angolo del soffitto (i tile del loop
- * portano l'angolo della faccia interna) e in palla anche 10 px dentro. Quelle cadute si contano a parte. Per lo stesso
- * motivo, cadendo lungo la faccia esterna del loop l'eroe resta appeso alla spalla.
+ * Nessuna caduta atterra con l'angolo del soffitto. Sui fianchi esterni dei loop si atterra su una faccia ripida (in
+ * modalità parete): lì i piedi non sono sotto il centro e il controllo del pavimento sotto i piedi non vale; si conta a
+ * parte, e lontano dai loop è un difetto (dal punto 5 della Milestone 8 ogni tile del loop porta l'angolo della faccia che espone; prima portavano tutte
+ * quello della faccia interna, e sulla cima si atterrava con l'angolo del soffitto).
  */
 
 const T = TILE_SIZE;
@@ -44,14 +45,26 @@ interface Sweep {
   drops: number;
   /** Cadute finite male: dove e perché. */
   problems: string[];
-  /** Atterraggi sulla cima di un loop (aperto, punto 5). */
-  loopTops: number;
+  /** Atterraggi su una faccia ripida, in modalità parete (fianchi esterni dei loop). */
+  steep: number;
   /** Uscite dal mondo in una fossa senza fondo. */
   pits: number;
 }
 
+/** C'è una tile di loop entro 3 tile dal centro dell'eroe, su uno dei due piani. */
+function nearLoop(t: TerrainMap, x: number, y: number): boolean {
+  const cx = Math.floor(x / T);
+  const cy = Math.floor(y / T);
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      if (t.getTileDefAt(cx + dx, cy + dy, 0).visual === 'loop_curve' || t.getTileDefAt(cx + dx, cy + dy, 1).visual === 'loop_curve') return true;
+    }
+  }
+  return false;
+}
+
 function sweep(t: TerrainMap): Sweep {
-  const r: Sweep = { drops: 0, problems: [], loopTops: 0, pits: 0 };
+  const r: Sweep = { drops: 0, problems: [], steep: 0, pits: 0 };
   // Sonic a piedi e in palla, e Tails a piedi (più basso: raggio 15)
   for (const [ball, character] of [[false, 'sonic'], [true, 'sonic'], [false, 'tails']] as const) {
     for (const xsp of [0, 4, -4]) {
@@ -116,11 +129,16 @@ function sweep(t: TerrainMap): Sweep {
             r.problems.push(`${where}: ${result}`);
             continue;
           }
-          if (p.angle > 32 && p.angle < 224) {
-            r.loopTops++;
+          if (solidPx(t, p.x, p.y, p.layer, false)) r.problems.push(`${where}: finisce dentro il terreno`);
+          if (p.angle > 95 && p.angle <= 160) {
+            r.problems.push(`${where}: atterra con l'angolo del soffitto (${p.angle})`);
             continue;
           }
-          if (solidPx(t, p.x, p.y, p.layer, false)) r.problems.push(`${where}: finisce dentro il terreno`);
+          if (p.angle > 32 && p.angle < 224) {
+            if (nearLoop(t, p.x, p.y)) r.steep++;
+            else r.problems.push(`${where}: atterra su una faccia ripida lontano dai loop (${p.angle})`);
+            continue;
+          }
           if (xsp === 0) {
             const off = p.y + p.heightRadius - floorAt(nearWall ? p.x : x);
             if (Math.abs(off) > 2) r.problems.push(`${where}: atterra ${off > 0 ? `${Math.round(off)} px sotto` : `${Math.round(-off)} px sopra`} il pavimento`);
@@ -200,33 +218,67 @@ describe('prove di caduta su tutti gli Act', () => {
     if (!id.startsWith('foundry')) expect(r.pits, 'fosse senza fondo').toBe(0);
   });
 
-  it('lungo la faccia esterna del loop non si finisce dentro né fuori; si resta appesi alla spalla — aperto, punto 5', () => {
+  it('cadendo lungo la faccia esterna del loop si scende dalla spalla, mai dentro né sotto il pavimento', () => {
     // Emerald Coast Act 1, primo loop: cadute da 400 px sopra il pavimento, a 152–176 px a destra del centro del loop,
-    // a 0, 6 e 12 di velocità verticale
+    // a 0, 6 e 12 di velocità verticale, sui due lati (a destra sul piano A, a sinistra sul piano B). Si atterra sulla
+    // spalla, ripida, e la caduta diventa velocità a terra: entro 70 fotogrammi l'eroe ha lasciato la spalla (oggi al
+    // massimo 51; prima ci restava appeso, con l'angolo della faccia interna)
     const level = buildStage('act1');
     const t = level.terrain;
     const loop = level.loops![0];
+    const cx = loop.centerTx * T;
     const floorY = loop.bottomFloorTy * T;
-    let hung = 0;
-    for (const ysp of [0, 6, 12]) {
-      for (let dx = 152; dx <= 176; dx += 2) {
-        const p = new Player(loop.centerTx * T + dx, floorY - 236);
-        p.ysp = ysp;
-        p.layer = 0;
-        let i = 0;
-        for (; i < 300; i++) {
-          p.step(NO_INPUT, t);
-          expect(solidPx(t, p.x, p.y, p.layer, false) && solidPx(t, p.x, p.y + 4, p.layer, false), `${ysp}/${dx}: dentro`).toBe(false);
-          expect(p.y + p.heightRadius, `${ysp}/${dx}: sotto il pavimento`).toBeLessThanOrEqual(floorY);
-          if (p.grounded && p.y + p.heightRadius >= floorY - 40 && Math.abs(p.gsp) < 0.5) break;
+    for (const side of [1, -1]) {
+      for (const ysp of [0, 6, 12]) {
+        for (let dx = 152; dx <= 176; dx += 2) {
+          const where = `${side > 0 ? 'destra' : 'sinistra'} ${ysp}/${dx}`;
+          const p = new Player(cx + side * dx, floorY - 236);
+          p.ysp = ysp;
+          p.layer = side > 0 ? 0 : 1;
+          let left = -1;
+          for (let i = 0; i < 300; i++) {
+            p.step(NO_INPUT, t);
+            expect(solidPx(t, p.x, p.y, p.layer, false) && solidPx(t, p.x, p.y + 4, p.layer, false), `${where}: dentro`).toBe(false);
+            // In modalità parete y + raggio non sono i piedi: il controllo vale in aria e sul pavimento
+            if (Math.abs(p.x - cx) < 240 && (!p.grounded || p.mode === CollisionMode.FLOOR)) {
+              expect(p.y + p.heightRadius, `${where}: sotto il pavimento`).toBeLessThanOrEqual(floorY + 1);
+            }
+            const away = side * (p.x - cx) > 240;
+            if (left < 0 && (away || (p.grounded && p.mode === CollisionMode.FLOOR && p.y + p.heightRadius >= floorY - 40))) left = i;
+          }
+          expect(left, `${where}: resta sulla spalla`).toBeGreaterThanOrEqual(0);
+          expect(left, `${where}: resta sulla spalla`).toBeLessThan(70);
         }
-        if (i === 300) hung++;
       }
     }
-    expect(hung, 'la differenza non c\'è più: togliere «aperto» dal test').toBeGreaterThan(0);
   });
 
-  it('sulla cima dei loop si atterra con l\'angolo del soffitto — aperto, punto 5', () => {
-    expect(sweep(buildStage('act1').terrain).loopTops, 'la differenza non c\'è più: togliere l\'eccezione da sweep()').toBeGreaterThan(0);
+  it('sulla cima dei loop si atterra con l\'angolo del pavimento, sulla faccia esterna', () => {
+    // Tutti i loop della campagna: cadute dritte sopra la cima, a piedi e in palla
+    for (const st of STAGES) {
+      const level = buildStage(st.id);
+      for (const loop of level.loops ?? []) {
+        const cx = loop.centerTx * T;
+        const floorY = loop.bottomFloorTy * T;
+        for (const dx of [-12, 0, 12]) {
+          for (const ball of [false, true]) {
+            const p = new Player(cx + dx, floorY - 420);
+            p.layer = 0;
+            if (ball) {
+              p.rolling = true;
+              p.widthRadius = 7;
+              p.heightRadius = 14;
+            }
+            for (let i = 0; i < 200 && !p.grounded; i++) p.step(NO_INPUT, level.terrain);
+            const where = `${st.id}, loop a ${loop.centerTx}, ${dx}, ${ball ? 'palla' : 'piedi'}`;
+            expect(p.grounded, where).toBe(true);
+            expect(angleDiff(p.angle, 0), `${where}: angolo ${p.angle}`).toBeLessThanOrEqual(8);
+            // I piedi sulla faccia esterna dell'arco, in cima: sopra il vuoto interno del loop e mai dentro l'arco
+            expect(solidPx(level.terrain, p.x, p.y, p.layer, false), `${where}: dentro`).toBe(false);
+            expect(p.y + p.heightRadius, where).toBeLessThan(floorY - 2 * (loop.radiusTiles - 1) * T);
+          }
+        }
+      }
+    }
   });
 });

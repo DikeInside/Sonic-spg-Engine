@@ -38,6 +38,36 @@ export interface TileDef {
   runFromLeft: Uint8Array;
   /** Optional grass top flag for renderer */
   hasGrassTop: boolean;
+  /**
+   * Angolo «segnalato» (SPG, Solid Tiles: angolo 255): chi tocca la tile usa il proprio angolo arrotondato a 90°. Nel
+   * motore il sensore restituisce l'angolo cardinale della sua direzione, che è lo stesso perché la modalità segue
+   * l'angolo (a terra) e in aria si atterra o si sbatte su superfici cardinali. Lo portano i blocchi pieni: così muri e
+   * soffitti fatti di tile si percorrono.
+   */
+  flagged: boolean;
+}
+
+/** Bit dell'id di una tile posata: capovolta in orizzontale, in verticale; i bit restanti sono la tile di base. */
+export const TILE_FLIP_H = 0x4000;
+export const TILE_FLIP_V = 0x8000;
+export const TILE_BASE_MASK = 0x3fff;
+
+/** Id della tile `id` capovolta (i capovolgimenti si sommano: due volte nello stesso verso la rimettono dritta). */
+export function flipTileId(id: number, horizontal: boolean, vertical: boolean): number {
+  if ((id & TILE_BASE_MASK) === 0) return 0;
+  return id ^ (horizontal ? TILE_FLIP_H : 0) ^ (vertical ? TILE_FLIP_V : 0);
+}
+
+/**
+ * Angolo di una tile capovolta (SPG): in orizzontale 256 − a, in verticale 128 − a, in tutti e due 128 + a. Una
+ * pendenza che sale a destra (32) capovolta in orizzontale scende a destra (224); in verticale diventa un soffitto
+ * che scende a destra (96).
+ */
+export function flippedAngle(angle: number, horizontal: boolean, vertical: boolean): number {
+  let a = angle & 0xff;
+  if (horizontal) a = (256 - a) & 0xff;
+  if (vertical) a = (128 - a) & 0xff;
+  return a;
 }
 
 function buildArraysFromMask(mask: Uint8Array) {
@@ -119,7 +149,8 @@ function createTileFromMask(
   visual: TileVisualType,
   angle: number,
   mask: Uint8Array,
-  hasGrassTop = false
+  hasGrassTop = false,
+  flagged = false
 ): TileDef {
   const arrays = buildArraysFromMask(mask);
   return {
@@ -130,7 +161,21 @@ function createTileFromMask(
     mask,
     ...arrays,
     hasGrassTop,
+    flagged,
   };
+}
+
+/** La sagoma capovolta: in orizzontale le colonne, in verticale le righe. */
+function flipMask(mask: Uint8Array, horizontal: boolean, vertical: boolean): Uint8Array {
+  const out = new Uint8Array(TILE_SIZE * TILE_SIZE);
+  for (let y = 0; y < TILE_SIZE; y++) {
+    for (let x = 0; x < TILE_SIZE; x++) {
+      const sx = horizontal ? TILE_SIZE - 1 - x : x;
+      const sy = vertical ? TILE_SIZE - 1 - y : y;
+      out[y * TILE_SIZE + x] = mask[sy * TILE_SIZE + sx];
+    }
+  }
+  return out;
 }
 
 function makeFullMask(): Uint8Array {
@@ -203,10 +248,10 @@ export class TileRegistry {
   private registerBuiltins(): void {
     // 0: Empty
     this.register(createTileFromMask(TILE.EMPTY, 'empty', 'empty', 0, new Uint8Array(256), false));
-    // 1: Flat grass
-    this.register(createTileFromMask(TILE.GRASS_FLAT, 'solid', 'grass_flat', 0, makeFullMask(), true));
-    // 2: Full checkered dirt
-    this.register(createTileFromMask(TILE.DIRT_FULL, 'solid', 'dirt_full', 0, makeFullMask(), false));
+    // 1: Flat grass (blocco pieno, angolo segnalato)
+    this.register(createTileFromMask(TILE.GRASS_FLAT, 'solid', 'grass_flat', 0, makeFullMask(), true, true));
+    // 2: Full checkered dirt (blocco pieno, angolo segnalato)
+    this.register(createTileFromMask(TILE.DIRT_FULL, 'solid', 'dirt_full', 0, makeFullMask(), false, true));
 
     // 45° slopes (angle 32 up, 224 down)
     this.register(createTileFromMask(TILE.SLOPE_45_UP, 'solid', 'grass_slope', 32, makeSlopeMask(0, 16), true));
@@ -235,12 +280,20 @@ export class TileRegistry {
     // One-way platform & bridge
     this.register(createTileFromMask(TILE.PLATFORM_GRASS, 'top_only', 'platform', 0, makePlatformMask(8), true));
     this.register(createTileFromMask(TILE.BRIDGE_LOG, 'top_only', 'bridge', 0, makePlatformMask(10), false));
-    this.register(createTileFromMask(TILE.CHECKERED_WALL, 'solid', 'checkered_wall', 0, makeFullMask(), false));
+    this.register(createTileFromMask(TILE.CHECKERED_WALL, 'solid', 'checkered_wall', 0, makeFullMask(), false, true));
   }
 
   register(def: TileDef): void {
     this.tiles.set(def.id, def);
   }
+
+  /** Tile capovolte già costruite, per id con i bit dei capovolgimenti. */
+  private flipped = new Map<number, TileDef>();
+  /**
+   * Tile dinamiche per contenuto: una tile identica riusa l'id. L'editor ristampa tutti i loop a ogni modifica, e senza
+   * questo gli id crescerebbero fino al limite.
+   */
+  private customByContent = new Map<string, number>();
 
   /**
    * Registers a custom 16x16 tile from an exact mask & byte angle (used for mathematically exact 360° loops and quarter-pipes).
@@ -249,15 +302,48 @@ export class TileRegistry {
     mask: Uint8Array,
     angle: number,
     visual: TileVisualType = 'loop_curve',
-    hasGrassTop = false
+    hasGrassTop = false,
+    flagged = false
   ): number {
+    const key = `${angle & 0xff}|${visual}|${hasGrassTop ? 1 : 0}|${flagged ? 1 : 0}|${mask.join('')}`;
+    const known = this.customByContent.get(key);
+    if (known !== undefined) return known;
     const id = this.nextDynamicId++;
-    this.register(createTileFromMask(id, 'solid', visual, angle, mask, hasGrassTop));
+    if (id > TILE_BASE_MASK) throw new Error(`troppe tile in un livello: l'id ${id} supera ${TILE_BASE_MASK}`);
+    this.register(createTileFromMask(id, 'solid', visual, angle, mask, hasGrassTop, flagged));
+    this.customByContent.set(key, id);
     return id;
   }
 
   get(id: number): TileDef {
-    return this.tiles.get(id) ?? this.tiles.get(TILE.EMPTY)!;
+    const direct = this.tiles.get(id);
+    if (direct) return direct;
+    if (id & (TILE_FLIP_H | TILE_FLIP_V)) return this.getFlipped(id);
+    return this.tiles.get(TILE.EMPTY)!;
+  }
+
+  /**
+   * Una tile capovolta: sagoma e angolo capovolti, stessa solidità e stesso segno; l'erba resta solo in cima. Le
+   * piattaforme attraversabili si capovolgono solo in orizzontale: reggono soltanto chi arriva da sopra.
+   */
+  private getFlipped(id: number): TileDef {
+    const cached = this.flipped.get(id);
+    if (cached) return cached;
+    const base = this.tiles.get(id & TILE_BASE_MASK);
+    if (!base || base.kind === 'empty') return this.tiles.get(TILE.EMPTY)!;
+    const h = (id & TILE_FLIP_H) !== 0;
+    const v = base.kind !== 'top_only' && (id & TILE_FLIP_V) !== 0;
+    const def = createTileFromMask(
+      id,
+      base.kind,
+      base.visual,
+      flippedAngle(base.angle, h, v),
+      flipMask(base.mask, h, v),
+      base.hasGrassTop && !v,
+      base.flagged
+    );
+    this.flipped.set(id, def);
+    return def;
   }
 
   all(): TileDef[] {
