@@ -27,6 +27,15 @@ export interface TileDef {
   widthFromRight: Uint8Array;
   /** Width from left (0..16) for each row y (0..15) */
   widthFromLeft: Uint8Array;
+  /**
+   * Pieno che tocca ciascun bordo, per colonna (dal basso, dall'alto) o per riga (da destra, da sinistra): è quello che
+   * vede un sensore che arretra dalla tile accanto, piena. La sagoma (`heightFromBottom` e le altre) conta dal primo pixel
+   * pieno e può dire «piena» una riga che dal lato del bordo comune è vuota.
+   */
+  runFromBottom: Uint8Array;
+  runFromTop: Uint8Array;
+  runFromRight: Uint8Array;
+  runFromLeft: Uint8Array;
   /** Optional grass top flag for renderer */
   hasGrassTop: boolean;
 }
@@ -81,7 +90,27 @@ function buildArraysFromMask(mask: Uint8Array) {
     widthFromLeft[y] = wLeft;
   }
 
-  return { heightFromBottom, heightFromTop, widthFromRight, widthFromLeft };
+  const runFromBottom = new Uint8Array(TILE_SIZE);
+  const runFromTop = new Uint8Array(TILE_SIZE);
+  const runFromRight = new Uint8Array(TILE_SIZE);
+  const runFromLeft = new Uint8Array(TILE_SIZE);
+  const at = (x: number, y: number) => mask[y * TILE_SIZE + x] === 1;
+  for (let i = 0; i < TILE_SIZE; i++) {
+    let n = 0;
+    while (n < TILE_SIZE && at(i, TILE_SIZE - 1 - n)) n++;
+    runFromBottom[i] = n;
+    n = 0;
+    while (n < TILE_SIZE && at(i, n)) n++;
+    runFromTop[i] = n;
+    n = 0;
+    while (n < TILE_SIZE && at(TILE_SIZE - 1 - n, i)) n++;
+    runFromRight[i] = n;
+    n = 0;
+    while (n < TILE_SIZE && at(n, i)) n++;
+    runFromLeft[i] = n;
+  }
+
+  return { heightFromBottom, heightFromTop, widthFromRight, widthFromLeft, runFromBottom, runFromTop, runFromRight, runFromLeft };
 }
 
 function createTileFromMask(

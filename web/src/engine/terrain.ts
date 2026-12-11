@@ -247,6 +247,16 @@ export class TerrainMap {
       if (dir === SensorDir.RIGHT) return { val: def.widthFromRight[localY], def };
       return { val: def.widthFromLeft[localY], def };
     };
+    // Arretrando dalla tile piena conta solo il pieno che tocca il bordo comune
+    const readEdgeRun = (tileX: number, tileY: number): { val: number; def: TileDef } => {
+      const def = this.getTileDefAt(tileX, tileY, layer);
+      if (def.kind === 'empty') return { val: 0, def };
+      if (def.kind === 'top_only' && (ignoreTopOnly || dir !== SensorDir.DOWN)) return { val: 0, def };
+      if (dir === SensorDir.DOWN) return { val: def.runFromBottom[localX], def };
+      if (dir === SensorDir.UP) return { val: def.runFromTop[localX], def };
+      if (dir === SensorDir.RIGHT) return { val: def.runFromRight[localY], def };
+      return { val: def.runFromLeft[localY], def };
+    };
 
     const stepX = dir === SensorDir.RIGHT ? 1 : dir === SensorDir.LEFT ? -1 : 0;
     const stepY = dir === SensorDir.DOWN ? 1 : dir === SensorDir.UP ? -1 : 0;
@@ -268,7 +278,7 @@ export class TerrainMap {
       for (let step = 1; step <= 4; step++) {
         const prevTx = tx - stepX * step;
         const prevTy = ty - stepY * step;
-        const prev = readMeasure(prevTx, prevTy);
+        const prev = readEdgeRun(prevTx, prevTy);
         if (prev.val > 0) {
           checkTx = prevTx;
           checkTy = prevTy;

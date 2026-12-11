@@ -146,7 +146,6 @@ describe('SPG — corsa in piano', () => {
       regola: 'comandi bloccati, nessun tasto: l\'attrito agisce',
       spg: 3 - 0.046875,
       misura: () => groundStep(0, NO_INPUT, { gsp: 3, set: (p) => (p.controlLock = 10) }).gsp,
-      aperto: 'punto 3',
     },
   ]);
 });
@@ -183,22 +182,30 @@ describe('SPG — pendenze', () => {
         return Math.abs(p.x - (X0 - sin(16) * p.heightRadius));
       },
       cifre: 1,
-      aperto: 'punto 3',
     },
   ]);
 });
 
 describe('SPG — scivolamento e distacco (sotto 2,5 di velocità)', () => {
   table([
-    { regola: '39,4° (fascia di scivolamento): comandi bloccati 30 fotogrammi', spg: 30, misura: () => groundStep(28, NO_INPUT).controlLock, aperto: 'punto 3' },
+    {
+      regola: 'su 45°, da fermi con destra tenuta: non si risale a dente di sega (px saliti in 90 fotogrammi)',
+      spg: 0,
+      misura: () => {
+        const { p, t } = onGround(32);
+        const x0 = p.x;
+        for (let f = 0; f < 90; f++) p.step({ ...NO_INPUT, right: true }, t);
+        return Math.max(0, p.x - x0);
+      },
+    },
+    { regola: '39,4° (fascia di scivolamento): comandi bloccati 30 fotogrammi', spg: 30, misura: () => groundStep(28, NO_INPUT).controlLock },
     {
       regola: '39,4°: spinta di 0,5 verso valle',
       spg: -0.125 * sin(28) + 0.046875 - 0.5,
       misura: () => groundStep(28, NO_INPUT).gsp,
-      aperto: 'punto 3',
     },
     { regola: '56,25°: comandi bloccati 30 fotogrammi', spg: 30, misura: () => groundStep(40, NO_INPUT).controlLock },
-    { regola: '56,25°: spinta di 0,5 verso valle', spg: -0.125 * sin(40) + 0.046875 - 0.5, misura: () => groundStep(40, NO_INPUT).gsp, aperto: 'punto 3' },
+    { regola: '56,25°: spinta di 0,5 verso valle', spg: -0.125 * sin(40) + 0.046875 - 0.5, misura: () => groundStep(40, NO_INPUT).gsp },
     {
       regola: '66,1°: ancora nella fascia di scivolamento, resta a terra',
       spg: 1,
@@ -207,7 +214,6 @@ describe('SPG — scivolamento e distacco (sotto 2,5 di velocità)', () => {
         p.step(NO_INPUT, t);
         return +p.grounded;
       },
-      aperto: 'punto 3',
     },
     {
       regola: '78,75° (fascia di distacco): si stacca',
@@ -227,7 +233,6 @@ describe('SPG — scivolamento e distacco (sotto 2,5 di velocità)', () => {
         p.step(NO_INPUT, t);
         return p.controlLock;
       },
-      aperto: 'punto 3',
     },
   ]);
 });
@@ -259,7 +264,6 @@ describe('SPG — atterraggio (velocità a terra presa da quella in aria)', () =
         const r = land(19, 0, 6);
         return r.gsp / (r.hit * 0.5);
       },
-      aperto: 'punto 3',
     },
     {
       regola: '45° (ancora fascia di pendenza): metà della verticale, verso valle',
@@ -276,7 +280,6 @@ describe('SPG — atterraggio (velocità a terra presa da quella in aria)', () =
         const r = land(40, 0, 6);
         return r.gsp / r.hit;
       },
-      aperto: 'punto 3',
     },
     { regola: 'su qualsiasi pendenza, se l\'orizzontale è più forte: l\'orizzontale', spg: 6, misura: () => land(19, 6, 3).gsp },
   ]);
@@ -315,8 +318,8 @@ describe('SPG — salto', () => {
     { regola: 'sott\'acqua: 3,5', spg: -3.5, misura: () => jump('sonic', { set: (p) => (p.underwater = true) }).ysp },
     { regola: 'Knuckles sott\'acqua: 3', spg: -3, misura: () => jump('knuckles', { set: (p) => (p.underwater = true) }).ysp },
     // Il salto parte prima della pendenza: da fermi la velocità a terra è ancora 0
-    { regola: 'su 45°, da fermi: xsp = −6,5·sin(angolo)', spg: -6.5 * sin(32), misura: () => groundJump(32, {}).xsp, aperto: 'punto 3' },
-    { regola: 'su 45°, da fermi: ysp = −6,5·cos(angolo)', spg: -6.5 * Math.cos(byteAngleToRad(32)), misura: () => groundJump(32, {}).ysp, aperto: 'punto 3' },
+    { regola: 'su 45°, da fermi: xsp = −6,5·sin(angolo)', spg: -6.5 * sin(32), misura: () => groundJump(32, {}).xsp },
+    { regola: 'su 45°, da fermi: ysp = −6,5·cos(angolo)', spg: -6.5 * Math.cos(byteAngleToRad(32)), misura: () => groundJump(32, {}).ysp },
   ]);
 });
 
@@ -580,14 +583,45 @@ describe('SPG — corpo (raggi della scatola di collisione)', () => {
 });
 
 describe('SPG — muri in aria', () => {
-  it('fermo in aria, 1 px dentro un muro: il muro lo spinge fuori (i sensori dei muri lavorano anche a xsp 0) — aperto, punto 3', () => {
+  it('fermo in aria, 1 px dentro un muro: il muro lo spinge fuori (cadendo i sensori dei muri guardano tutti e due i lati)', () => {
     const t = ramp(0);
     for (let ty = 0; ty < 32; ty++) t.setTile(40, ty, TILE.DIRT_FULL);
     const wallRight = 41 * T;
     const p = new Player(wallRight + 9, BASE - 200, 'sonic');
     p.grounded = false;
     p.step(NO_INPUT, t);
-    const inside = Math.max(0, wallRight + 10 - p.x);
-    expect(inside, 'la differenza non c\'è più: togliere «aperto»').toBeGreaterThan(0);
+    expect(p.x).toBe(wallRight + 10);
+  });
+});
+
+describe('SPG — sensori di spinta a terra, ruotati con la modalità', () => {
+  // Una parete verticale (tile con angolo 64) e, più in alto, un blocco pieno che sporge dalla parete: correndo su per la
+  // parete il sensore di spinta guarda in alto e ferma l'eroe sotto il blocco, a 10 px (prima lo attraversava)
+  const wall = () => {
+    const reg = new TileRegistry();
+    const t = new TerrainMap(96, 64, reg);
+    const full = new Uint8Array(T * T).fill(1);
+    const up = reg.registerCustomTile(full, 64);
+    for (let ty = 4; ty < 48; ty++) t.setTile(50, ty, up);
+    t.setTile(48, 20, TILE.DIRT_FULL);
+    t.setTile(49, 20, TILE.DIRT_FULL);
+    return t;
+  };
+  const solidAt = (t: TerrainMap, x: number, y: number) => {
+    const d = t.getTileDefAt(Math.floor(x / T), Math.floor(y / T), 0);
+    return d.kind === 'solid' && d.mask[(Math.floor(y) % T) * T + (Math.floor(x) % T)] === 1;
+  };
+  it.each([4, 8, 12])('su per la parete a %i: ci si ferma 10 px sotto il blocco, mai dentro', (speed) => {
+    const t = wall();
+    const p = new Player(50 * T - 19, 40 * T, 'sonic');
+    p.grounded = true;
+    p.angle = 64;
+    p.mode = angleToMode(64);
+    p.gsp = speed;
+    for (let f = 0; f < 120 && p.grounded; f++) {
+      p.step(NO_INPUT, t);
+      expect(solidAt(t, p.x, p.y), `fotogramma ${f}`).toBe(false);
+    }
+    expect(p.y).toBeGreaterThanOrEqual(21 * T + 10);
   });
 });

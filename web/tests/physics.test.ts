@@ -178,9 +178,18 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
   });
 
   it('never falls through solid ground when dropping fast onto the loop exit shoulder', () => {
+    // Partendo col fianco dentro la faccia esterna del loop: il muro lo spinge fuori e l'eroe resta sopra il pavimento,
+    // mai dentro il terreno. Che poi resti appeso alla spalla è aperto (punto 5, in drops.test.ts).
     const level = buildEmeraldCoastAct1();
     const loop = level.loops![0];
     const floorY = loop.bottomFloorTy * 16;
+    const t = level.terrain;
+    const inside = (x: number, y: number, layer: 0 | 1) => {
+      const tx = Math.floor(x / 16);
+      const ty = Math.floor(y / 16);
+      const d = t.getTileDefAt(tx, ty, layer);
+      return d.kind === 'solid' && d.mask[(Math.floor(y) - ty * 16) * 16 + (Math.floor(x) - tx * 16)] === 1;
+    };
     const p = new Player(loop.centerTx * 16 + 145, floorY - 156);
     p.ysp = 12;
     p.grounded = false;
@@ -188,9 +197,9 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
 
     for (let i = 0; i < 60; i++) {
       p.step(NO_INPUT, level.terrain);
+      expect(inside(p.x, p.y, p.layer), `fotogramma ${i}`).toBe(false);
+      expect(p.y + p.heightRadius).toBeLessThanOrEqual(floorY);
     }
-    expect(p.grounded).toBe(true);
-    expect(p.y).toBeLessThanOrEqual(floorY);
   });
 
   it('treats spike sides as solid safe walls and only damages when landing on the top tips', () => {

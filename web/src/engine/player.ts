@@ -721,7 +721,9 @@ export class Player {
         this.xsp = vx;
       }
       this.facing = vx > 0 ? 1 : -1;
-      this.controlLock = Math.max(this.controlLock, lockFrames || 16);
+      // Solo le molle orizzontali bloccano i comandi: il blocco scende a terra, e quello di una molla diagonale
+      // resterebbe fino all'atterraggio
+      if (vy === 0) this.controlLock = Math.max(this.controlLock, lockFrames || 16);
     }
     this.events.push('spring');
   }
@@ -778,7 +780,6 @@ export class Player {
       return;
     }
 
-    if (this.controlLock > 0) this.controlLock--;
     if (this.coyoteTimer > 0) this.coyoteTimer--;
     if (this.jumpBufferTimer > 0) this.jumpBufferTimer--;
     if (this.invulnTimer > 0) this.invulnTimer--;
@@ -1075,17 +1076,9 @@ export class Player {
       }
     }
 
-    // 2. Slope factor
     const rad = byteAngleToRad(this.angle);
     const sinA = Math.sin(rad);
     const cosA = Math.cos(rad);
-    if (this.rolling) {
-      const sameSign = (this.gsp >= 0 && sinA >= 0) || (this.gsp < 0 && sinA < 0);
-      const slp = sameSign ? PHYS.SLP_ROLL_UP : PHYS.SLP_ROLL_DOWN;
-      this.gsp -= slp * sinA;
-    } else if (Math.abs(this.gsp) > 0.01 || Math.abs(sinA) > 0.25) {
-      this.gsp -= PHYS.SLP * sinA;
-    }
 
     // 3. Crouch / Look Up / Start Spindash
     const nearlyStopped = Math.abs(this.gsp) < PHYS.ROLL_MIN_START && this.mode === CollisionMode.FLOOR;
@@ -1148,8 +1141,22 @@ export class Player {
       }
     }
 
-    // 5. Horizontal input
-    if (this.controlLock === 0 && !this.crouching && !this.lookingUp) {
+    // 4b. Fattore di pendenza (SPG), dopo il salto: non in modalità soffitto; da fermi solo se vale almeno 13/256,
+    // così non si sta fermi sulle pendenze ripide (Sonic 3 in poi)
+    if (this.mode !== CollisionMode.CEILING) {
+      if (this.rolling) {
+        const sameSign = (this.gsp >= 0 && sinA >= 0) || (this.gsp < 0 && sinA < 0);
+        const slp = sameSign ? PHYS.SLP_ROLL_UP : PHYS.SLP_ROLL_DOWN;
+        this.gsp -= slp * sinA;
+      } else {
+        const slope = PHYS.SLP * sinA;
+        if (this.gsp !== 0 || Math.abs(slope) >= 13 / 256) this.gsp -= slope;
+      }
+    }
+
+    // 5. Horizontal input (con i comandi bloccati i tasti non contano; se non se ne tiene nessuno agisce l'attrito)
+    const locked = this.controlLock > 0;
+    if (!locked && !this.crouching && !this.lookingUp) {
       if (this.rolling) {
         if (input.left && this.gsp > 0) {
           this.gsp -= PHYS.ROLL_DEC;
@@ -1210,6 +1217,12 @@ export class Player {
       } else {
         this.gsp -= Math.sign(this.gsp) * PHYS.ROLL_FRC;
       }
+    } else if (!(locked && (input.left || input.right))) {
+      if (Math.abs(this.gsp) <= frc) {
+        this.gsp = 0;
+      } else {
+        this.gsp -= Math.sign(this.gsp) * frc;
+      }
     }
 
     if (this.rolling && Math.abs(this.gsp) < PHYS.ROLL_MIN_KEEP) {
@@ -1242,9 +1255,9 @@ export class Player {
         const stepYsp = this.ysp / subSteps;
         const subPrevX = this.x;
 
-        this.checkGroundWalls(terrain, stepXsp);
+        this.checkGroundWalls(terrain, stepXsp, stepYsp);
         this.x += this.xsp / subSteps;
-        this.y += stepYsp;
+        this.y += this.ysp / subSteps;
 
         this.checkPlaneSwitchers(subPrevX, terrain);
         this.snapToGround(terrain);
@@ -1281,16 +1294,24 @@ export class Player {
       }
     }
 
-    // 11. Slip / Fall off steep slopes/walls/ceilings if too slow
-    if (this.grounded && this.controlLock === 0 && Math.abs(this.gsp) < PHYS.FALL_SPEED) {
-      const a = this.angle & 0xff;
-      if (a >= 46 && a <= 210) {
-        this.grounded = false;
-        this.mode = CollisionMode.FLOOR;
-        this.angle = 0;
-        this.controlLock = PHYS.CONTROL_LOCK_FRAMES;
-      } else if (a >= 33 && a <= 223) {
-        this.controlLock = PHYS.CONTROL_LOCK_FRAMES;
+    // 11. Scivolamento e distacco (SPG, Sonic 3): sotto 2,5 di velocità, nella fascia di scivolamento (da 35° a 326°)
+    // i comandi si bloccano per 30 fotogrammi e si scivola di 0,5 verso valle; nella fascia di distacco (da 69° a
+    // 293°) ci si stacca. Il blocco dei comandi scende solo a terra.
+    if (this.grounded) {
+      if (this.controlLock === 0) {
+        const a = this.angle & 0xff;
+        if (Math.abs(this.gsp) < PHYS.FALL_SPEED && a >= 25 && a <= 232) {
+          this.controlLock = PHYS.CONTROL_LOCK_FRAMES;
+          if (a >= 49 && a <= 208) {
+            this.grounded = false;
+            this.mode = CollisionMode.FLOOR;
+            this.angle = 0;
+          } else {
+            this.gsp += a < 128 ? -0.5 : 0.5;
+          }
+        }
+      } else {
+        this.controlLock--;
       }
     }
   }
@@ -1317,13 +1338,33 @@ export class Player {
     return minDist >= 6;
   }
 
-  private checkGroundWalls(terrain: TerrainMap, stepXsp: number): void {
-    // Only check horizontal push walls when in FLOOR mode and flat/gentle slope (up to ~26°)
-    if (this.mode !== CollisionMode.FLOOR) return;
-    if (this.angle > 24 && this.angle < 232) return;
+  /**
+   * Sensori di spinta a terra (SPG): guardano nella direzione del moto, ruotati con la modalità; in piano e in pendenza
+   * di lato, sulle pareti in alto o in basso. Lavorano dal piano fino alla parete verticale, non sulle pareti che
+   * strapiombano né sul soffitto (come nel codice originale). Fermano l'eroe solo contro superfici cardinali (non contro
+   * le curve dei loop). In piano (angolo 0) stanno 8 px più in basso del centro.
+   */
+  private checkGroundWalls(terrain: TerrainMap, stepXsp: number, stepYsp = 0): void {
+    const a = this.angle & 0xff;
+    if (this.gsp === 0 || (a > 64 && a < 192)) return;
+    const isCardinalWall = (ang: number) => ang === 0 || ang === 64 || ang === 128 || ang === 192;
+    if (this.mode !== CollisionMode.FLOOR) {
+      // Sulle pareti: verso l'alto o verso il basso, secondo il verso del moto lungo la parete
+      const up = this.ysp < 0 || (this.ysp === 0 && (this.mode === CollisionMode.RIGHT_WALL) === this.gsp > 0);
+      const sy = this.y + (up ? -PHYS.PUSH_RADIUS : PHYS.PUSH_RADIUS) + stepYsp;
+      const s = terrain.castSensor(this.x, sy, up ? SensorDir.UP : SensorDir.DOWN, this.layer, true);
+      this.debugSensors.push({ x1: this.x, y1: this.y, x2: this.x, y2: sy, color: '#ff4444' });
+      if (s.found && s.distance < 0 && isCardinalWall(s.angle)) {
+        this.y += up ? -s.distance : s.distance;
+        this.gsp = 0;
+        this.xsp = 0;
+        this.ysp = 0;
+        this.pushing = true;
+      }
+      return;
+    }
 
     const pushY = this.y + (this.angle === 0 && !this.rolling ? 8 : 0);
-    const isCardinalWall = (ang: number) => ang === 0 || ang === 64 || ang === 128 || ang === 192;
 
     if (this.gsp > 0) {
       const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS + stepXsp, pushY, SensorDir.RIGHT, this.layer, true);
@@ -1339,6 +1380,7 @@ export class Player {
         this.x += f.distance;
         this.gsp = 0;
         this.xsp = 0;
+        this.ysp = 0;
         this.pushing = true;
       }
     } else if (this.gsp < 0) {
@@ -1354,6 +1396,7 @@ export class Player {
         this.x -= e.distance;
         this.gsp = 0;
         this.xsp = 0;
+        this.ysp = 0;
         this.pushing = true;
       }
     }
@@ -1703,13 +1746,16 @@ export class Player {
       if (this.ysp > PHYS.MAX_SPEED) this.ysp = PHYS.MAX_SPEED;
     }
 
-    // 7. Airborne collision resolution
-    if (this.xsp < 0) {
+    // 7. Airborne collision resolution (SPG): i sensori dei muri guardano nella direzione del moto; muovendosi
+    // soprattutto in verticale, anche da fermi, guardano tutti e due i lati. Il muro spinge fuori l'eroe e ne ferma la
+    // velocità orizzontale.
+    const mostlyVertical = Math.abs(this.ysp) >= Math.abs(this.xsp);
+    if (this.xsp < 0 || mostlyVertical) {
       const e = terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true);
       if (e.found && e.distance < 0) {
         this.x -= e.distance;
         // Knuckles Wall Grab!
-        if (this.gliding && (e.angle === 0 || e.angle === 192 || e.angle === 64)) {
+        if (this.gliding && this.xsp < 0 && (e.angle === 0 || e.angle === 192 || e.angle === 64)) {
           this.gliding = false;
           this.climbing = true;
           this.climbDir = -1;
@@ -1720,12 +1766,13 @@ export class Player {
         }
         this.xsp = 0;
       }
-    } else if (this.xsp > 0) {
+    }
+    if (this.xsp > 0 || mostlyVertical) {
       const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true);
       if (f.found && f.distance < 0) {
         this.x += f.distance;
         // Knuckles Wall Grab!
-        if (this.gliding && (f.angle === 0 || f.angle === 64 || f.angle === 192)) {
+        if (this.gliding && this.xsp > 0 && (f.angle === 0 || f.angle === 64 || f.angle === 192)) {
           this.gliding = false;
           this.climbing = true;
           this.climbDir = 1;
@@ -1763,10 +1810,19 @@ export class Player {
     if (this.ysp >= 0) {
       const a = terrain.castSensor(this.x - this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
       const b = terrain.castSensor(this.x + this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
-      const winFloor = a.found && (!b.found || a.distance <= b.distance) ? a : b.found ? b : null;
+      let winFloor = a.found && (!b.found || a.distance <= b.distance) ? a : b.found ? b : null;
 
-      const minEmbed = winFloor?.isTopOnly ? -(this.ysp + 8) : -64;
-      if (winFloor && winFloor.distance <= 0 && winFloor.distance >= minEmbed) {
+      // Muovendosi soprattutto in basso si atterra solo se il pavimento è entro ysp + 8 px sopra i piedi (SPG; anche
+      // sui pavimenti attraversabili); muovendosi soprattutto di lato, entro la portata del sensore (due tile). Se il
+      // piede più in alto è più dentro di così (tocca un fianco, non un pavimento) conta l'altro piede: in una fessura
+      // più stretta dell'eroe i due piedi sono nei fianchi e senza questo la si attraverserebbe.
+      const lands = (f: SensorResult | null): f is SensorResult =>
+        !!f && f.found && f.distance <= 0 && f.distance >= (f.isTopOnly || this.ysp >= Math.abs(this.xsp) ? -(this.ysp + 8) : -32);
+      if (winFloor && !lands(winFloor)) {
+        const other = winFloor === a ? b : a;
+        if (lands(other)) winFloor = other;
+      }
+      if (lands(winFloor)) {
         this.y += winFloor.distance;
 
         if (this.bubbleDropping) {
@@ -1802,13 +1858,15 @@ export class Player {
           this.gsp = this.xsp;
           this.events.push('slide');
         } else {
+          // Fasce dell'atterraggio (SPG, in byte del motore): piana fino a 22,5° (16) e da 338,9° (241), di pendenza
+          // fino a 45° compreso (32) e da 315° (224), ripida oltre. Muovendosi soprattutto di lato vale la piana.
           const ang = winFloor.angle & 0xff;
-          if (ang <= 23 || ang >= 232) {
+          if (ang <= 16 || ang >= 241 || Math.abs(this.xsp) > this.ysp) {
             this.gsp = this.xsp;
-          } else if (ang <= 45 || ang >= 210) {
-            this.gsp = Math.abs(this.xsp) > this.ysp ? this.xsp : this.ysp * 0.5 * (ang < 128 ? -1 : 1);
+          } else if (ang <= 32 || ang >= 224) {
+            this.gsp = this.ysp * 0.5 * (ang < 128 ? -1 : 1);
           } else {
-            this.gsp = Math.abs(this.xsp) > this.ysp ? this.xsp : this.ysp * (ang < 128 ? -1 : 1);
+            this.gsp = this.ysp * (ang < 128 ? -1 : 1);
           }
         }
 
