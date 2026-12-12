@@ -2,7 +2,7 @@ import { TILE_SIZE } from '../engine/constants';
 import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
-import { SonicLevelJSON, deserializeLevel, serializeLevel } from './levelSerializer';
+import { SonicLevelJSON, deserializeLevel, encodeSolidRLE, serializeLevel } from './levelSerializer';
 import { sanitizeLevelJSON } from './levelValidation';
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -263,14 +263,39 @@ export function resizeLevelWidth(level: LevelData, newWidth: number, report?: Re
     }
   }
 
-  // Serialize & rebuild objects cleanly, clamping out-of-bounds loops/spawn/signpost
+  // Serialize & rebuild objects cleanly, clamping out-of-bounds loops/spawn/signpost/switchers
   const snap = serializeLevel(level);
+  const copyLayer = (target: 'planeA' | 'planeB' | 'fg'): Array<[number, number]> | undefined => {
+    const out = new Uint16Array(clampedW * H);
+    let hasAny = false;
+    const src = target === 'planeA' ? oldT.planeA : target === 'planeB' ? oldT.planeB : oldT.fgOverlay;
+    for (let ty = 0; ty < H; ty++) {
+      for (let tx = 0; tx < copyW; tx++) {
+        const id = src[ty * oldT.width + tx];
+        if (id !== TILE.EMPTY && !oldT.isLoopOwned(tx, ty, target)) {
+          out[ty * clampedW + tx] = id;
+          hasAny = true;
+        }
+      }
+    }
+    return hasAny ? encodeSolidRLE(out) : undefined;
+  };
   snap.width = clampedW;
-  snap.solidRuns = [];
-  // Re-encode newTerrain.solid RLE directly through deserializeLevel after swapping terrain
+  snap.solidRuns = encodeSolidRLE(newTerrain.solid);
+  const nextA = copyLayer('planeA');
+  const nextB = copyLayer('planeB');
+  const nextFg = copyLayer('fg');
+  if (nextA) snap.planeARuns = nextA; else delete snap.planeARuns;
+  if (nextB) snap.planeBRuns = nextB; else delete snap.planeBRuns;
+  if (nextFg) snap.fgRuns = nextFg; else delete snap.fgRuns;
+
   const maxPx = clampedW * TILE_SIZE - 32;
   snap.spawnX = Math.min(snap.spawnX, maxPx);
   snap.loops = snap.loops.filter((l) => l.centerTx + l.radiusTiles < clampedW);
+  if (snap.switchers) {
+    snap.switchers = snap.switchers.filter((sw) => sw.x < clampedW * TILE_SIZE);
+    if (snap.switchers.length === 0) delete snap.switchers;
+  }
   if (snap.signpost) {
     snap.signpost.x = Math.min(snap.signpost.x, maxPx - 32);
   }
@@ -280,14 +305,5 @@ export function resizeLevelWidth(level: LevelData, newWidth: number, report?: Re
     report.bossRemoved = dropped.bossRemoved;
   }
 
-  const rebuilt = deserializeLevel(snap);
-  rebuilt.terrain.solid.set(newTerrain.solid);
-  rebuilt.terrain.planeA.fill(TILE.EMPTY);
-  rebuilt.terrain.planeB.fill(TILE.EMPTY);
-  rebuilt.terrain.fgOverlay.fill(TILE.EMPTY);
-  rebuilt.terrain.switchers.length = 0;
-  for (const l of rebuilt.loops ?? []) {
-    rebuilt.terrain.stampLoop(l.centerTx, l.bottomFloorTy, l.radiusTiles);
-  }
-  return rebuilt;
+  return deserializeLevel(snap);
 }

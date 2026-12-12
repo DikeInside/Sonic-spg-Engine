@@ -1,6 +1,13 @@
 import { TILE_SIZE } from '../engine/constants';
-import { TerrainMap } from '../engine/terrain';
-import { TILE } from '../engine/tiles';
+import { PlaneSwitcher, TerrainMap } from '../engine/terrain';
+import {
+  NonEmptyTileKind,
+  TILE,
+  TILE_BASE_MASK,
+  TileVisualType,
+  decodeTileMask,
+  encodeTileMask,
+} from '../engine/tiles';
 import { BiomeId, parseBiome } from './biome';
 import { LevelData, LoopPlacement } from './levelEmeraldCoast';
 import {
@@ -15,6 +22,31 @@ import {
 import { sanitizeLevelJSON } from './levelValidation';
 
 export const CUSTOM_LEVEL_STORAGE_KEY = 'sonic3_custom_level_v1';
+
+export interface CustomTileJSON {
+  id: number;
+  kind?: NonEmptyTileKind;
+  visual?: TileVisualType;
+  angle: number;
+  flagged?: boolean;
+  hasGrassTop?: boolean;
+  /** Maschera 16×16 codificata in 64 cifre esadecimali (16 righe × 4 cifre, bit 15 = x=0). */
+  mask: string;
+}
+
+export interface PlaneSwitcherJSON {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  targetLayerRight: 0 | 1;
+  targetLayerLeft: 0 | 1;
+  axis?: 'x' | 'y';
+  mode?: 'cross' | 'set';
+  targetLayerDown?: 0 | 1;
+  targetLayerUp?: 0 | 1;
+  groundedOnly?: boolean;
+}
 
 export interface SonicLevelJSON {
   version: 1;
@@ -32,6 +64,16 @@ export interface SonicLevelJSON {
   spawnX: number;
   spawnY: number;
   solidRuns: Array<[number, number]>;
+  /** Tile con maschera propria usate nel livello (id 32..16383; omesse se il livello usa solo tile di base e loop). */
+  customTiles?: CustomTileJSON[];
+  /** Terreno sul piano A (layer 0) posato a mano, compresso RLE (escluse le tile generate dai loop). */
+  planeARuns?: Array<[number, number]>;
+  /** Terreno sul piano B (layer 1) posato a mano, compresso RLE (escluse le tile generate dai loop). */
+  planeBRuns?: Array<[number, number]>;
+  /** Sovrapposizione in primo piano (disegnata sopra l'eroe sul piano B) posata a mano, compressa RLE. */
+  fgRuns?: Array<[number, number]>;
+  /** Cambi di strato A/B posati a mano (esclusi quelli generati automaticamente dai loop). */
+  switchers?: PlaneSwitcherJSON[];
   loops: LoopPlacement[];
   rings: Array<{ x: number; y: number }>;
   springs: Array<{ x: number; y: number; dir: 'up' | 'right' | 'up_right'; color: 'red' | 'yellow' }>;
@@ -134,8 +176,81 @@ export function decodeSolidRLE(runs: Array<[number, number]>, target: Uint16Arra
   }
 }
 
+/** Estrae solo le tile posate a mano su planeA/planeB/fg (escludendo quelle generate da stampLoop). Null se tutto vuoto. */
+function extractManualLayer(terrain: TerrainMap, target: 'planeA' | 'planeB' | 'fg'): Uint16Array | null {
+  const src = target === 'planeA' ? terrain.planeA : target === 'planeB' ? terrain.planeB : terrain.fgOverlay;
+  let hasAny = false;
+  const out = new Uint16Array(src.length);
+  for (let ty = 0; ty < terrain.height; ty++) {
+    const row = ty * terrain.width;
+    for (let tx = 0; tx < terrain.width; tx++) {
+      const id = src[row + tx];
+      if (id !== TILE.EMPTY && !terrain.isLoopOwned(tx, ty, target)) {
+        out[row + tx] = id;
+        hasAny = true;
+      }
+    }
+  }
+  return hasAny ? out : null;
+}
+
+/** Raccoglie le definizioni delle tile custom (`id >= TILE.DYNAMIC_START`) effettivamente riferite nelle griglie del livello. */
+function collectReferencedCustomTiles(
+  terrain: TerrainMap,
+  grids: ReadonlyArray<Uint16Array | null>
+): CustomTileJSON[] {
+  const ids = new Set<number>();
+  for (const grid of grids) {
+    if (!grid) continue;
+    for (let i = 0; i < grid.length; i++) {
+      const baseId = grid[i] & TILE_BASE_MASK;
+      if (baseId >= TILE.DYNAMIC_START) ids.add(baseId);
+    }
+  }
+  if (ids.size === 0) return [];
+  const sorted = Array.from(ids).sort((a, b) => a - b);
+  const out: CustomTileJSON[] = [];
+  for (const id of sorted) {
+    const def = terrain.registry.get(id);
+    if (def.kind === 'empty' || def.id !== id) continue;
+    const entry: CustomTileJSON = {
+      id: def.id,
+      angle: def.angle & 0xff,
+      mask: encodeTileMask(def.mask),
+    };
+    if (def.kind !== 'solid') entry.kind = def.kind;
+    if (def.visual !== 'loop_curve') entry.visual = def.visual;
+    if (def.flagged) entry.flagged = true;
+    if (def.hasGrassTop) entry.hasGrassTop = true;
+    out.push(entry);
+  }
+  return out;
+}
+
+function serializeSwitcher(sw: PlaneSwitcher): PlaneSwitcherJSON {
+  const out: PlaneSwitcherJSON = {
+    x: Math.round(sw.x),
+    y: Math.round(sw.y),
+    w: Math.round(sw.w),
+    h: Math.round(sw.h),
+    targetLayerRight: sw.targetLayerRight,
+    targetLayerLeft: sw.targetLayerLeft,
+  };
+  if (sw.axis === 'y') out.axis = 'y';
+  if (sw.mode === 'set') out.mode = 'set';
+  if (sw.targetLayerDown !== undefined) out.targetLayerDown = sw.targetLayerDown;
+  if (sw.targetLayerUp !== undefined) out.targetLayerUp = sw.targetLayerUp;
+  if (sw.groundedOnly) out.groundedOnly = true;
+  return out;
+}
+
 export function serializeLevel(level: LevelData): SonicLevelJSON {
   const { terrain, objects } = level;
+  const manualA = extractManualLayer(terrain, 'planeA');
+  const manualB = extractManualLayer(terrain, 'planeB');
+  const manualFg = extractManualLayer(terrain, 'fg');
+  const customTiles = collectReferencedCustomTiles(terrain, [terrain.solid, manualA, manualB, manualFg]);
+  const manualSwitchers = terrain.getManualSwitchers().map(serializeSwitcher);
   return {
     version: 1,
     name: level.name,
@@ -160,6 +275,11 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     spawnX: level.spawnX,
     spawnY: level.spawnY,
     solidRuns: encodeSolidRLE(terrain.solid),
+    ...(customTiles.length > 0 ? { customTiles } : {}),
+    ...(manualA ? { planeARuns: encodeSolidRLE(manualA) } : {}),
+    ...(manualB ? { planeBRuns: encodeSolidRLE(manualB) } : {}),
+    ...(manualFg ? { fgRuns: encodeSolidRLE(manualFg) } : {}),
+    ...(manualSwitchers.length > 0 ? { switchers: manualSwitchers } : {}),
     loops: (level.loops ?? []).map((l) => ({ ...l })),
     rings: objects.rings.filter((r) => !r.scattered).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })),
     springs: objects.springs.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), dir: s.dir, color: s.color })),
@@ -278,10 +398,44 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
   };
 }
 
+function applyManualLayerRuns(
+  terrain: TerrainMap,
+  runs: Array<[number, number]> | undefined,
+  target: 'planeA' | 'planeB' | 'fg'
+): void {
+  if (!runs || runs.length === 0) return;
+  const buf = new Uint16Array(terrain.width * terrain.height);
+  decodeSolidRLE(runs, buf);
+  for (let ty = 0; ty < terrain.height; ty++) {
+    const row = ty * terrain.width;
+    for (let tx = 0; tx < terrain.width; tx++) {
+      const id = buf[row + tx];
+      if (id !== TILE.EMPTY) terrain.setTile(tx, ty, id, target);
+    }
+  }
+}
+
 export function deserializeLevel(json: SonicLevelJSON): LevelData {
   const width = Math.max(40, Math.min(1024, Math.floor(json.width || 180)));
   const height = Math.max(20, Math.min(128, Math.floor(json.height || 44)));
   const terrain = new TerrainMap(width, height);
+
+  // Le tile custom vanno registrate prima di `stampLoop`, così gli id fissati dal JSON non entrano in conflitto con i loop.
+  for (const ct of json.customTiles ?? []) {
+    const mask = decodeTileMask(ct.mask);
+    if (!mask) continue;
+    if (!Number.isInteger(ct.id) || ct.id < TILE.DYNAMIC_START || ct.id > TILE_BASE_MASK) continue;
+    terrain.registry.registerCustomTileWithId(
+      ct.id,
+      mask,
+      ct.angle & 0xff,
+      ct.visual ?? 'loop_curve',
+      Boolean(ct.hasGrassTop),
+      Boolean(ct.flagged),
+      ct.kind ?? 'solid'
+    );
+  }
+
   decodeSolidRLE(json.solidRuns ?? [], terrain.solid);
 
   const loops: LoopPlacement[] = (json.loops ?? []).map((l) => ({
@@ -291,6 +445,26 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
   }));
   for (const l of loops) {
     terrain.stampLoop(l.centerTx, l.bottomFloorTy, l.radiusTiles);
+  }
+
+  // Strati A/B/FG e cambi di strato posati a mano (applicati dopo i loop così prevalgono dove sovrapposti).
+  applyManualLayerRuns(terrain, json.planeARuns, 'planeA');
+  applyManualLayerRuns(terrain, json.planeBRuns, 'planeB');
+  applyManualLayerRuns(terrain, json.fgRuns, 'fg');
+  for (const sw of json.switchers ?? []) {
+    terrain.addPlaneSwitcher({
+      x: sw.x,
+      y: sw.y,
+      w: sw.w,
+      h: sw.h,
+      targetLayerRight: sw.targetLayerRight === 1 ? 1 : 0,
+      targetLayerLeft: sw.targetLayerLeft === 1 ? 1 : 0,
+      ...(sw.axis === 'y' ? { axis: 'y' as const } : {}),
+      ...(sw.mode === 'set' ? { mode: 'set' as const } : {}),
+      ...(sw.targetLayerDown !== undefined ? { targetLayerDown: sw.targetLayerDown === 1 ? 1 : 0 } : {}),
+      ...(sw.targetLayerUp !== undefined ? { targetLayerUp: sw.targetLayerUp === 1 ? 1 : 0 } : {}),
+      ...(sw.groundedOnly ? { groundedOnly: true } : {}),
+    });
   }
 
   const objects = new LevelObjects();

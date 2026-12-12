@@ -8,6 +8,7 @@
 export * from './constants';
 export * from './tiles';
 export * from './terrain';
+export * from './terrainShapes';
 export * from './player';
 export * from './camera';
 export * from './animator';

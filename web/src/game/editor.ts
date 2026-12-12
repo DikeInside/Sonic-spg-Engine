@@ -2061,10 +2061,7 @@ export class LevelEditor {
 
   private rebuildLoops(): void {
     const t = this.level.terrain;
-    t.planeA.fill(TILE.EMPTY);
-    t.planeB.fill(TILE.EMPTY);
-    t.fgOverlay.fill(TILE.EMPTY);
-    t.switchers.length = 0;
+    t.clearLoops();
     for (const l of this.level.loops ?? []) {
       t.stampLoop(l.centerTx, l.bottomFloorTy, l.radiusTiles);
     }

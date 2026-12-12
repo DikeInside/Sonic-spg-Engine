@@ -24,11 +24,14 @@
 | `height` | `number` | Sì | Altezza mappa in tile 16×16 (clampata `20..128`). |
 | `spawnX`, `spawnY` | `number` | Sì | Posizione iniziale del giocatore in pixel (`spawnY = floorY - 22`). |
 | `solidRuns` | `Array<[tileId, count]>` | Sì | Griglia `width × height` in row-major (`ty * width + tx`) compressa RLE. |
-| `loops` | `LoopPlacement[]` | Sì | Loop 360° dual-plane (`{ centerTx, bottomTy }`). |
+| `customTiles` | `CustomTileJSON[]` | No | Definizioni delle tile con maschera 16×16 propria (`id` in `32..16383`) usate nelle griglie del livello. Omesso se vuoto. |
+| `planeARuns`, `planeBRuns`, `fgRuns` | `Array<[tileId, count]>` | No | Griglie RLE posate a mano per Piano A (`layer 0`), Piano B (`layer 1`) e primo piano (`fgOverlay`), escluse le tile generate dai loop. Omesse se vuote. |
+| `switchers` | `PlaneSwitcherJSON[]` | No | Cambi di strato A/B posati a mano (esclusi quelli automatici dei loop). Omesso se vuoto. |
+| `loops` | `LoopPlacement[]` | Sì | Loop 360° dual-plane (`{ centerTx, bottomFloorTy, radiusTiles }`, raggio in `5..16`, classico `8`). |
 
 ---
 
-## 2. Codifica RLE del Terreno (`solidRuns`)
+## 2. Codifica RLE del Terreno (`solidRuns`), Tile Custom & Strati A/B
 
 Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata come coppie `[tileId, count]`:
 
@@ -40,17 +43,27 @@ Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata com
 
 > **Esempio:** `[[0, 1200], [1, 60], [2, 240]]` codifica 1200 tile vuoti seguiti da 60 tile di prato e 240 di terra.
 
+**Tile con maschera propria (`customTiles`).** Gli id da `32` (`TILE.DYNAMIC_START`) a `16383` (`0x3fff`) possono definire una tile 16×16 personalizzata (usata anche dai generatori di curve, quarter-pipe, half-pipe e rampe di lancio in `web/src/engine/terrainShapes.ts`):
+
+- `id`: intero `32..16383`, univoco nel livello.
+- `mask`: 64 cifre esadecimali (16 righe da 4 cifre, bit 15 = colonna `x=0`, bit 0 = `x=15`).
+- `angle`: angolo byte SPG `0..255`.
+- `kind` *(opzionale, default `'solid'`)*: `'solid'` (piena per tutti i sensori), `'top_only'` (solo dall'alto) oppure **`'lrb_only'`** (terzo tipo di solidità SPG: piena per sinistra, destra e soffitto, ignorata dai sensori verso il basso).
+- `visual` *(opzionale, default `'loop_curve'`)*, `flagged` *(opzionale)*, `hasGrassTop` *(opzionale)*.
+
 **Tile capovolte.** I due bit alti dell'id capovolgono la tile: `0x4000` in orizzontale, `0x8000` in verticale, tutti e due
 insieme in entrambi i versi; i 14 bit bassi sono la tile di base (`flipTileId` in `web/src/engine/tiles.ts`). La sagoma si
 capovolge e l'angolo cambia come nella Sonic Physics Guide: in orizzontale `256 − a`, in verticale `128 − a`, in tutti e due
 `128 + a`. Esempio: `3 | 0x8000` (`32771`) è una pendenza di 45° capovolta in verticale, cioè un soffitto in pendenza.
 Il lato piatto di una tile capovolta in verticale non è un pavimento (chi ci atterra sopra prende l'angolo del soffitto):
 va coperto con altro terreno. Le piattaforme attraversabili (`top_only`) si capovolgono solo in orizzontale: il bit
-verticale non le cambia.
+verticale non le cambia. Le tile `lrb_only` capovolgono maschera e angolo in entrambi i versi mantenendo la solidità `lrb_only`.
 
 **Angolo segnalato.** I blocchi pieni (`GRASS_FLAT`, `DIRT_FULL`, `CHECKERED_WALL`) hanno l'angolo segnalato della SPG: chi li
 tocca usa il proprio angolo arrotondato a 90°, quindi fanno da pavimento, da muro e da soffitto, e una parete o un soffitto
 fatti di blocchi pieni si percorrono. Restano segnalati anche capovolti.
+
+**Strati A/B e cambi di strato (`planeARuns`, `planeBRuns`, `fgRuns`, `switchers`).** Oltre al terreno comune (`solidRuns`), si possono posare tile a mano sul Piano A (`layer 0`), sul Piano B (`layer 1`) e sul livello in primo piano (`fgRuns`, disegnato sopra l'eroe sul Piano B), separati dalle tile dei loop. Ogni elemento di `switchers` è `{ x, y, w, h, targetLayerRight, targetLayerLeft, axis?, mode?, targetLayerDown?, targetLayerUp?, groundedOnly? }`: con `axis: 'x'` (default) cambia strato attraversando a destra/sinistra, con `axis: 'y'` salendo/scendendo, con `mode: 'set'` imposta sempre `targetLayerRight`.
 
 ---
 

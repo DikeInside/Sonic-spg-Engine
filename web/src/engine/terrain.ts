@@ -1,5 +1,23 @@
 import { SensorDir, TILE_SIZE, radToByteAngle } from './constants';
+import {
+  CurveOptions,
+  HalfPipeOptions,
+  LOOP_RADIUS_MAX,
+  LOOP_RADIUS_MIN,
+  QuarterPipeOptions,
+  TerrainShapeOptions,
+  stampCurve as stampCurveShape,
+  stampHalfPipe as stampHalfPipeShape,
+  stampLaunchRamp as stampLaunchRampShape,
+  stampQuarterPipe as stampQuarterPipeShape,
+} from './terrainShapes';
 import { TILE, TileDef, TileRegistry } from './tiles';
+
+export type TerrainLayerTarget = 'solid' | 'planeA' | 'planeB' | 'fg';
+
+const LOOP_OWNED_A = 1;
+const LOOP_OWNED_B = 2;
+const LOOP_OWNED_FG = 4;
 
 export interface SensorResult {
   found: boolean;
@@ -11,6 +29,8 @@ export interface SensorResult {
   angle: number;
   tileId: number;
   isTopOnly: boolean;
+  /** La tile ha solidità SPG `lrb_only` (sinistra/destra/soffitto, aperta sopra). */
+  isLrbOnly: boolean;
   /** La tile ha l'angolo segnalato: `angle` è l'angolo cardinale della direzione del sensore (SPG). */
   flagged: boolean;
 }
@@ -32,8 +52,18 @@ export interface PlaneSwitcher {
   targetLayerRight: 0 | 1;
   /** Layer set when crossing to the left */
   targetLayerLeft: 0 | 1;
+  /** Crossing axis: 'x' (default, left/right) or 'y' (up/down). */
+  axis?: 'x' | 'y';
+  /** 'cross' (default): layer depends on movement direction; 'set': always sets targetLayerRight. */
+  mode?: 'cross' | 'set';
+  /** For axis === 'y': layer when moving down (falls back to targetLayerRight). */
+  targetLayerDown?: 0 | 1;
+  /** For axis === 'y': layer when moving up (falls back to targetLayerLeft). */
+  targetLayerUp?: 0 | 1;
   /** Optional: only trigger when player is grounded */
   groundedOnly?: boolean;
+  /** Internal: true for switchers generated automatically by stampLoop (excluded from manual serialization). */
+  fromLoop?: boolean;
 }
 
 export class TerrainMap {
@@ -45,12 +75,14 @@ export class TerrainMap {
 
   /** Always-solid terrain */
   readonly solid: Uint16Array;
-  /** Layer A (0) terrain — e.g. loop entrance/right half */
+  /** Layer A (0) terrain — e.g. loop entrance/right half or manual A-plane geometry */
   readonly planeA: Uint16Array;
-  /** Layer B (1) terrain — e.g. loop exit/left half */
+  /** Layer B (1) terrain — e.g. loop exit/left half or manual B-plane geometry */
   readonly planeB: Uint16Array;
-  /** Foreground visual overlay (drawn on top of Sonic when on plane A) */
+  /** Foreground visual overlay (drawn on top of Sonic when on plane B) */
   readonly fgOverlay: Uint16Array;
+  /** Bitmask per cella dei tile di planeA/planeB/fg scritti da stampLoop (distinti da quelli posati a mano). */
+  private readonly loopOwned: Uint8Array;
 
   readonly switchers: PlaneSwitcher[] = [];
 
@@ -65,6 +97,7 @@ export class TerrainMap {
     this.planeA = new Uint16Array(len);
     this.planeB = new Uint16Array(len);
     this.fgOverlay = new Uint16Array(len);
+    this.loopOwned = new Uint8Array(len);
   }
 
   private idx(tx: number, ty: number): number {
@@ -75,13 +108,87 @@ export class TerrainMap {
     return tx >= 0 && ty >= 0 && tx < this.width && ty < this.height;
   }
 
-  setTile(tx: number, ty: number, tileId: number, target: 'solid' | 'planeA' | 'planeB' | 'fg' = 'solid'): void {
+  setTile(tx: number, ty: number, tileId: number, target: TerrainLayerTarget = 'solid'): void {
     if (!this.inBounds(tx, ty)) return;
     const i = this.idx(tx, ty);
-    if (target === 'solid') this.solid[i] = tileId;
-    else if (target === 'planeA') this.planeA[i] = tileId;
-    else if (target === 'planeB') this.planeB[i] = tileId;
-    else this.fgOverlay[i] = tileId;
+    if (target === 'solid') {
+      this.solid[i] = tileId;
+    } else if (target === 'planeA') {
+      this.planeA[i] = tileId;
+      this.loopOwned[i] &= ~LOOP_OWNED_A;
+    } else if (target === 'planeB') {
+      this.planeB[i] = tileId;
+      this.loopOwned[i] &= ~LOOP_OWNED_B;
+    } else {
+      this.fgOverlay[i] = tileId;
+      this.loopOwned[i] &= ~LOOP_OWNED_FG;
+    }
+  }
+
+  private setLoopTile(tx: number, ty: number, tileId: number, target: 'planeA' | 'planeB' | 'fg'): void {
+    if (!this.inBounds(tx, ty)) return;
+    const i = this.idx(tx, ty);
+    if (target === 'planeA') {
+      if (this.planeA[i] !== TILE.EMPTY && !(this.loopOwned[i] & LOOP_OWNED_A)) return;
+      this.planeA[i] = tileId;
+      this.loopOwned[i] |= LOOP_OWNED_A;
+    } else if (target === 'planeB') {
+      if (this.planeB[i] !== TILE.EMPTY && !(this.loopOwned[i] & LOOP_OWNED_B)) return;
+      this.planeB[i] = tileId;
+      this.loopOwned[i] |= LOOP_OWNED_B;
+    } else {
+      if (this.fgOverlay[i] !== TILE.EMPTY && !(this.loopOwned[i] & LOOP_OWNED_FG)) return;
+      this.fgOverlay[i] = tileId;
+      this.loopOwned[i] |= LOOP_OWNED_FG;
+    }
+  }
+
+  /** Legge l'id grezzo su uno specifico strato (senza fallback tra planeA/B e solid). */
+  getLayerTileId(tx: number, ty: number, target: TerrainLayerTarget): number {
+    if (!this.inBounds(tx, ty)) return TILE.EMPTY;
+    const i = this.idx(tx, ty);
+    if (target === 'solid') return this.solid[i];
+    if (target === 'planeA') return this.planeA[i];
+    if (target === 'planeB') return this.planeB[i];
+    return this.fgOverlay[i];
+  }
+
+  /** true se la cella su planeA/planeB/fg appartiene a un loop generato da stampLoop (non posata a mano). */
+  isLoopOwned(tx: number, ty: number, target: 'planeA' | 'planeB' | 'fg'): boolean {
+    if (!this.inBounds(tx, ty)) return false;
+    const bit = target === 'planeA' ? LOOP_OWNED_A : target === 'planeB' ? LOOP_OWNED_B : LOOP_OWNED_FG;
+    return (this.loopOwned[this.idx(tx, ty)] & bit) !== 0;
+  }
+
+  /** Aggiunge un cambio di strato A/B posato a mano (conservato al salvataggio e alla ricostruzione dei loop). */
+  addPlaneSwitcher(sw: Omit<PlaneSwitcher, 'fromLoop'>): PlaneSwitcher {
+    const entry: PlaneSwitcher = { ...sw };
+    this.switchers.push(entry);
+    return entry;
+  }
+
+  /** Cambi di strato posati a mano (esclusi quelli generati dai loop). */
+  getManualSwitchers(): PlaneSwitcher[] {
+    return this.switchers.filter((sw) => !sw.fromLoop);
+  }
+
+  /**
+   * Cancella solo geometria e cambi di strato generati da `stampLoop`, lasciando intatti gli strati A/B
+   * e i cambi di strato posati a mano.
+   */
+  clearLoops(): void {
+    const len = this.loopOwned.length;
+    for (let i = 0; i < len; i++) {
+      const flags = this.loopOwned[i];
+      if (flags === 0) continue;
+      if (flags & LOOP_OWNED_A) this.planeA[i] = TILE.EMPTY;
+      if (flags & LOOP_OWNED_B) this.planeB[i] = TILE.EMPTY;
+      if (flags & LOOP_OWNED_FG) this.fgOverlay[i] = TILE.EMPTY;
+      this.loopOwned[i] = 0;
+    }
+    for (let i = this.switchers.length - 1; i >= 0; i--) {
+      if (this.switchers[i].fromLoop) this.switchers.splice(i, 1);
+    }
   }
 
   getTileIdAt(tx: number, ty: number, layer: 0 | 1): number {
@@ -96,24 +203,64 @@ export class TerrainMap {
     return this.registry.get(this.getTileIdAt(tx, ty, layer));
   }
 
+  stampCurve(opts: CurveOptions): void {
+    stampCurveShape(this, opts);
+  }
+
+  stampQuarterPipe(
+    startTx: number,
+    bottomFloorTy: number,
+    radiusPx: number,
+    dir: 'right' | 'left',
+    opts?: QuarterPipeOptions
+  ): void {
+    stampQuarterPipeShape(this, startTx, bottomFloorTy, radiusPx, dir, opts);
+  }
+
+  stampHalfPipe(
+    centerTx: number,
+    bottomFloorTy: number,
+    radiusPx: number,
+    flatMiddleTiles = 2,
+    opts?: HalfPipeOptions
+  ): void {
+    stampHalfPipeShape(this, centerTx, bottomFloorTy, radiusPx, flatMiddleTiles, opts);
+  }
+
+  stampLaunchRamp(
+    startTx: number,
+    bottomFloorTy: number,
+    widthTiles: number,
+    heightTiles: number,
+    dir: 'right' | 'left',
+    opts?: TerrainShapeOptions
+  ): void {
+    stampLaunchRampShape(this, startTx, bottomFloorTy, widthTiles, heightTiles, dir, opts);
+  }
+
   /**
-   * Builds a grand, authentic 360° Sonic loop!
+   * Builds a grand, authentic 360° Sonic loop of any supported radius (`5..16` tiles)!
    * - Default radiusTiles = 8 -> 224px inner diameter (classic Sonic 1/2/3 scale!)
    * - Chunky sloped outer shoulders filled into the ground + lush grass over the outer arch
    * - Seamless Plane A (right half) -> Plane B (left half) switching at the apex
    */
   stampLoop(centerTx: number, bottomFloorTy: number, radiusTiles = 8): void {
-    const rIn = (radiusTiles - 1) * TILE_SIZE; // e.g. 7 * 16 = 112px inner radius (224px inner diameter!)
-    const rOutTop = rIn + 34;                  // chunky 34px arch at top
-    const rOutSide = rIn + 46;                 // wider 46px shoulders on the sides
+    const rad = Math.max(LOOP_RADIUS_MIN, Math.min(LOOP_RADIUS_MAX, Math.round(radiusTiles || 8)));
+    const rIn = (rad - 1) * TILE_SIZE; // e.g. 7 * 16 = 112px inner radius (224px inner diameter!)
+    const rOutTop = rIn + 34;          // chunky 34px arch at top
+    const rOutSide = rIn + 46;         // wider 46px shoulders on the sides
     const cx = centerTx * TILE_SIZE;
     const floorY = bottomFloorTy * TILE_SIZE;
     const cy = floorY - rIn;
 
-    const minTx = Math.floor((cx - rOutSide - TILE_SIZE) / TILE_SIZE);
-    const maxTx = Math.ceil((cx + rOutSide + TILE_SIZE) / TILE_SIZE);
+    // Per rad === 8 conserva esattamente il riquadro storico della campagna; per loop grandi (9..16) copre tutta la spalla.
+    const shoulderSpan = rad === 8 ? rOutSide + TILE_SIZE : Math.max(rOutSide + TILE_SIZE, Math.ceil(rOutSide + rIn * 0.75 * 0.35));
+    const minTx = Math.floor((cx - shoulderSpan) / TILE_SIZE);
+    const maxTx = Math.ceil((cx + shoulderSpan) / TILE_SIZE);
     const minTy = Math.floor((cy - rOutTop - TILE_SIZE) / TILE_SIZE);
     const maxTy = bottomFloorTy - 1;
+    // Per rad = 8 vale esattamente TILE_SIZE * 2.5 (40 px, identico alla campagna); per loop grandi scala con rIn.
+    const apexHalfW = Math.max(TILE_SIZE * 2.5, rIn * 0.35);
 
     // Pieno del loop in un punto del mondo (centro di un pixel); sotto il pavimento c'è il terreno
     const solidAt = (wx: number, wy: number): boolean => {
@@ -203,19 +350,19 @@ export class TerrainMap {
 
         const tileCenterX = tileLeftX + 8;
         const tileCenterY = tileTopY + 8;
-        const isTopApex = tileCenterY < cy - rIn * 0.42 && Math.abs(tileCenterX - cx) <= TILE_SIZE * 2.5;
+        const isTopApex = tileCenterY < cy - rIn * 0.42 && Math.abs(tileCenterX - cx) <= apexHalfW;
         const isBottomArea = tileCenterY > cy + rIn * 0.2;
 
         if (isTopApex) {
-          this.setTile(tx, ty, tileId, 'planeA');
-          this.setTile(tx, ty, tileId, 'planeB');
+          this.setLoopTile(tx, ty, tileId, 'planeA');
+          this.setLoopTile(tx, ty, tileId, 'planeB');
         } else if (tileCenterX >= cx) {
-          this.setTile(tx, ty, tileId, 'planeA');
+          this.setLoopTile(tx, ty, tileId, 'planeA');
           if (isBottomArea) {
-            this.setTile(tx, ty, tileId, 'fg');
+            this.setLoopTile(tx, ty, tileId, 'fg');
           }
         } else {
-          this.setTile(tx, ty, tileId, 'planeB');
+          this.setLoopTile(tx, ty, tileId, 'planeB');
         }
       }
     }
@@ -233,6 +380,7 @@ export class TerrainMap {
       targetLayerRight: 0,
       targetLayerLeft: 1,
       groundedOnly: true,
+      fromLoop: true,
     });
 
     // 2. Left entrance switcher -> Plane A (0), completely clear of left Plane B shoulder
@@ -244,6 +392,7 @@ export class TerrainMap {
       targetLayerRight: 0,
       targetLayerLeft: 0,
       groundedOnly: false,
+      fromLoop: true,
     });
 
     // 3. Right exit switcher -> Plane B (1) if entering right-to-left, Plane A (0) if exiting right,
@@ -256,6 +405,7 @@ export class TerrainMap {
       targetLayerRight: 0,
       targetLayerLeft: 1,
       groundedOnly: false,
+      fromLoop: true,
     });
   }
 
@@ -267,7 +417,8 @@ export class TerrainMap {
     worldY: number,
     dir: SensorDir,
     layer: 0 | 1,
-    ignoreTopOnly = false
+    ignoreTopOnly = false,
+    ignoreLrbOnly = false
   ): SensorResult {
     const px = Math.floor(worldX);
     const py = Math.floor(worldY);
@@ -282,6 +433,9 @@ export class TerrainMap {
       if (def.kind === 'top_only' && (ignoreTopOnly || dir !== SensorDir.DOWN)) {
         return { val: 0, def };
       }
+      if (def.kind === 'lrb_only' && (ignoreLrbOnly || dir === SensorDir.DOWN)) {
+        return { val: 0, def };
+      }
       if (dir === SensorDir.DOWN) return { val: def.heightFromBottom[localX], def };
       if (dir === SensorDir.UP) return { val: def.heightFromTop[localX], def };
       if (dir === SensorDir.RIGHT) return { val: def.widthFromRight[localY], def };
@@ -292,6 +446,7 @@ export class TerrainMap {
       const def = this.getTileDefAt(tileX, tileY, layer);
       if (def.kind === 'empty') return { val: 0, def };
       if (def.kind === 'top_only' && (ignoreTopOnly || dir !== SensorDir.DOWN)) return { val: 0, def };
+      if (def.kind === 'lrb_only' && (ignoreLrbOnly || dir === SensorDir.DOWN)) return { val: 0, def };
       if (dir === SensorDir.DOWN) return { val: def.runFromBottom[localX], def };
       if (dir === SensorDir.UP) return { val: def.runFromTop[localX], def };
       if (dir === SensorDir.RIGHT) return { val: def.runFromRight[localY], def };
@@ -311,7 +466,16 @@ export class TerrainMap {
       checkTy = ty + stepY;
       ({ val, def } = readMeasure(checkTx, checkTy));
       if (val === 0) {
-        return { found: false, distance: 32, surfaceCoord: 0, angle: 0, tileId: 0, isTopOnly: false, flagged: false };
+        return {
+          found: false,
+          distance: 32,
+          surfaceCoord: 0,
+          angle: 0,
+          tileId: 0,
+          isTopOnly: false,
+          isLrbOnly: false,
+          flagged: false,
+        };
       }
     } else if (val === TILE_SIZE) {
       // Regression: walk backward up to 4 tiles to find true exposed surface (prevents tunneling through solid ground or loop shoulders!)
@@ -357,6 +521,7 @@ export class TerrainMap {
       angle: def.flagged ? CARDINAL_ANGLE[dir] : def.angle,
       tileId: def.id,
       isTopOnly: def.kind === 'top_only',
+      isLrbOnly: def.kind === 'lrb_only',
       flagged: def.flagged,
     };
   }

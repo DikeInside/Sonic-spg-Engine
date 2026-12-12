@@ -46,7 +46,7 @@ describe('Livelli da fuori: validazione di link, file importati e salvataggi', (
 
     const safe = sanitizeLevelJSON(json)!;
     expect(safe).not.toBeNull();
-    expect(safe.loops.map((l) => l.radiusTiles)).toEqual([8, 8]);
+    expect(safe.loops.map((l) => l.radiusTiles)).toEqual([LEVEL_LIMITS.loopRadius[1], LEVEL_LIMITS.loopRadius[0]]);
     expect(safe.bridges.map((b) => b.logCount)).toEqual([4, 24, 8]);
     expect(safe.boss!.maxHp).toBe(8);
     expect(safe.boss!.spikeCount).toBe(LEVEL_LIMITS.bossSpikes[1]);

@@ -2,6 +2,7 @@ import {
   CollisionMode,
   PHYS,
   SensorDir,
+  TILE_SIZE,
   angleDiff,
   angleToMode,
   byteAngleToRad,
@@ -830,6 +831,7 @@ export class Player {
     this.pushing = false;
 
     const prevX = this.x;
+    const prevY = this.y;
 
     if (this.vineHold) {
       if (input.jumpPressed) {
@@ -845,7 +847,7 @@ export class Player {
 
     if (this.carriedByTails) {
       // Position and velocities are driven by TailsSidekick while carrying Sonic!
-      this.checkPlaneSwitchers(prevX, terrain);
+      this.checkPlaneSwitchers(prevX, prevY, terrain);
       this.visualAngle = 0;
       this.idleTimer = 0;
       return;
@@ -863,7 +865,7 @@ export class Player {
       }
       this.stepGrounded(input, terrain);
     } else {
-      this.stepAirborne(input, terrain);
+      this.stepAirborne(input, terrain, prevX);
     }
 
     if (this.x < 16) {
@@ -876,7 +878,7 @@ export class Player {
       if (this.grounded && this.gsp > 0) this.gsp = 0;
     }
 
-    this.checkPlaneSwitchers(prevX, terrain);
+    this.checkPlaneSwitchers(prevX, prevY, terrain);
 
     if (this.grounded) {
       this.visualAngle = this.angle;
@@ -895,7 +897,7 @@ export class Player {
     }
   }
 
-  private checkPlaneSwitchers(prevX: number, terrain: TerrainMap): void {
+  private checkPlaneSwitchers(prevX: number, prevY: number, terrain: TerrainMap): void {
     for (const sw of terrain.switchers) {
       if (sw.groundedOnly && !this.grounded) continue;
       if (
@@ -904,11 +906,22 @@ export class Player {
         this.y >= sw.y &&
         this.y <= sw.y + sw.h
       ) {
-        const dx = this.x - prevX;
-        if (dx > 0.01) {
+        if (sw.mode === 'set') {
           this.layer = sw.targetLayerRight;
-        } else if (dx < -0.01) {
-          this.layer = sw.targetLayerLeft;
+        } else if (sw.axis === 'y') {
+          const dy = this.y - prevY;
+          if (dy > 0.01) {
+            this.layer = sw.targetLayerDown ?? sw.targetLayerRight;
+          } else if (dy < -0.01) {
+            this.layer = sw.targetLayerUp ?? sw.targetLayerLeft;
+          }
+        } else {
+          const dx = this.x - prevX;
+          if (dx > 0.01) {
+            this.layer = sw.targetLayerRight;
+          } else if (dx < -0.01) {
+            this.layer = sw.targetLayerLeft;
+          }
         }
       }
     }
@@ -1289,12 +1302,13 @@ export class Player {
         const stepXsp = this.xsp / subSteps;
         const stepYsp = this.ysp / subSteps;
         const subPrevX = this.x;
+        const subPrevY = this.y;
 
         this.checkGroundWalls(terrain, stepXsp, stepYsp);
         this.x += this.xsp / subSteps;
         this.y += this.ysp / subSteps;
 
-        this.checkPlaneSwitchers(subPrevX, terrain);
+        this.checkPlaneSwitchers(subPrevX, subPrevY, terrain);
         this.snapToGround(terrain);
         if (!this.grounded) break;
       }
@@ -1519,7 +1533,7 @@ export class Player {
     this.mode = angleToMode(this.angle);
   }
 
-  private stepAirborne(input: InputState, terrain: TerrainMap): void {
+  private stepAirborne(input: InputState, terrain: TerrainMap, prevX: number): void {
     const hasShoes = this.speedShoesTimer > 0;
     const waterMul = this.underwater ? 0.5 : 1.0;
     const airAcc = (this.isSuper ? PHYS.AIR_ACC_SUPER : hasShoes ? PHYS.AIR_ACC_SHOES : PHYS.AIR_ACC) * waterMul;
@@ -1802,11 +1816,16 @@ export class Player {
 
     // 7. Airborne collision resolution (SPG): i sensori dei muri guardano nella direzione del moto; muovendosi
     // soprattutto in verticale, anche da fermi, guardano tutti e due i lati. Il muro spinge fuori l'eroe e ne ferma la
-    // velocità orizzontale.
+    // velocità orizzontale. Le tile `lrb_only` sono aperte sopra: chi ci cade dentro dall'alto le attraversa senza
+    // venire spinto di lato dai sensori muro, mentre resta bloccato dai muri solidi adiacenti e dagli urti laterali.
+    const centerTx = Math.floor(this.x / TILE_SIZE);
+    const centerTy = Math.floor(this.y / TILE_SIZE);
+    const droppingThroughLrb = terrain.getTileDefAt(centerTx, centerTy, this.layer).kind === 'lrb_only';
     const mostlyVertical = Math.abs(this.ysp) >= Math.abs(this.xsp);
     if (this.xsp < 0 || mostlyVertical) {
-      const e = terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true);
-      if (e.found && e.distance < 0) {
+      const e = terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb);
+      const validLrbHit = !e.isLrbOnly || prevX - PHYS.PUSH_RADIUS >= e.surfaceCoord - 1;
+      if (e.found && e.distance < 0 && validLrbHit) {
         this.x -= e.distance;
         // Knuckles Wall Grab!
         if (this.gliding && this.xsp < 0 && (e.angle === 0 || e.angle === 192 || e.angle === 64)) {
@@ -1822,8 +1841,9 @@ export class Player {
       }
     }
     if (this.xsp > 0 || mostlyVertical) {
-      const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true);
-      if (f.found && f.distance < 0) {
+      const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb);
+      const validLrbHit = !f.isLrbOnly || prevX + PHYS.PUSH_RADIUS <= f.surfaceCoord + 1;
+      if (f.found && f.distance < 0 && validLrbHit) {
         this.x += f.distance;
         // Knuckles Wall Grab!
         if (this.gliding && this.xsp > 0 && (f.angle === 0 || f.angle === 64 || f.angle === 192)) {

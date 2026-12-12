@@ -250,7 +250,8 @@ export interface OptionsScreenState {
  * Native 424x240 16-bit Mega Drive Pixel Art Renderer
  */
 export class PixelRenderer {
-  private tileCache = new Map<string, HTMLCanvasElement>();
+  /** Cache per oggetto TileDef (WeakMap): due livelli con tile custom diverse allo stesso id non si sovrappongono mai. */
+  private tileCache = new WeakMap<TileDef, Map<string, HTMLCanvasElement>>();
   /** Raw RGBA pixels of each biome's 128x128 ground texture, read once when the texture is ready. */
   private texPixels = new Map<string, Uint8ClampedArray>();
 
@@ -268,7 +269,7 @@ export class PixelRenderer {
     tctx.drawImage(spr.img, 0, 0);
     const data = tctx.getImageData(0, 0, 128, 128).data;
     this.texPixels.set(spriteName, data);
-    this.tileCache.clear();
+    this.tileCache = new WeakMap();
     return data;
   }
 
@@ -284,9 +285,14 @@ export class PixelRenderer {
     const hasTex = src !== null;
     const ox = tx & 7;
     const oy = ty & 7;
-    const key = `${biome}_${def.id}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
-    const existing = this.tileCache.get(key);
+    const key = `${biome}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
+    let perDef = this.tileCache.get(def);
+    const existing = perDef?.get(key);
     if (existing) return existing;
+    if (!perDef) {
+      perDef = new Map();
+      this.tileCache.set(def, perDef);
+    }
 
     const c = document.createElement('canvas');
     c.width = TILE_SIZE;
@@ -295,7 +301,7 @@ export class PixelRenderer {
     ctx.imageSmoothingEnabled = false;
 
     if (def.kind === 'empty') {
-      this.tileCache.set(key, c);
+      perDef.set(key, c);
       return c;
     }
 
@@ -358,7 +364,7 @@ export class PixelRenderer {
     }
 
     ctx.putImageData(imgData, 0, 0);
-    this.tileCache.set(key, c);
+    perDef.set(key, c);
     return c;
   }
 

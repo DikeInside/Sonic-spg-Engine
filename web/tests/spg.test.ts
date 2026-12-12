@@ -864,6 +864,21 @@ describe('SPG — angoli segnalati e tile capovolte (Solid Tiles, Slope Collisio
     { regola: 'due capovolgimenti nello stesso verso rimettono la tile dritta', spg: TILE.SLOPE_45_UP, misura: () => flipTileId(flipTileId(TILE.SLOPE_45_UP, true, true), true, true) },
     { regola: 'da piano a 45° senza raccordo l\'angolo segue la pendenza (scatto di S3K spento, di serie)', spg: 32, misura: () => flatTo45(false) },
     { regola: 'con lo scatto di S3K acceso (opzione, dal codice originale) la stessa salita resta a 0', spg: 0, misura: () => flatTo45(true) },
+    {
+      regola: 'terzo tipo di solidità (lrb_only): ignorata verso il basso (0), solida per su/sinistra/destra (3)',
+      spg: 3,
+      misura: () => {
+        const t = new TerrainMap(8, 8);
+        const full = new Uint8Array(256).fill(1);
+        const id = t.registry.registerCustomTile(full, 0, 'checkered_wall', false, true, 'lrb_only');
+        t.setTile(4, 4, id, 'solid');
+        const down = t.castSensor(4 * T + 8, 4 * T + 2, SensorDir.DOWN, 0, false).found ? 10 : 0;
+        const up = t.castSensor(4 * T + 8, 4 * T + 14, SensorDir.UP, 0, true).found ? 1 : 0;
+        const left = t.castSensor(4 * T + 14, 4 * T + 8, SensorDir.LEFT, 0, true).found ? 1 : 0;
+        const right = t.castSensor(4 * T + 2, 4 * T + 8, SensorDir.RIGHT, 0, true).found ? 1 : 0;
+        return down + up + left + right;
+      },
+    },
   ]);
 
   it('l\'editor ristampa i loop a ogni modifica: le tile identiche riusano l\'id e gli id non crescono', () => {

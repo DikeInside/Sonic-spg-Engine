@@ -1,3 +1,5 @@
+import { LOOP_RADIUS_MAX, LOOP_RADIUS_MIN } from '../engine/terrainShapes';
+import { TILE, TILE_BASE_MASK, TILE_KINDS, TILE_VISUAL_TYPES, decodeTileMask } from '../engine/tiles';
 import type { MonitorKind } from './objects';
 import { BOSS_PRESETS } from './editorOps';
 import type { SonicLevelJSON } from './levelSerializer';
@@ -16,8 +18,14 @@ export const LEVEL_LIMITS = {
   /** Oggetti massimi per ciascun elenco (anelli, nemici, molle…). */
   maxObjectsPerList: 4000,
   maxLoops: 64,
-  /** L'editor e la campagna usano solo anelli di raggio 8: altri raggi diventano muri impercorribili. */
-  loopRadius: [8, 8],
+  /** Raggio dei loop 360° in tile: 5 (piccolo, 128 px) fino a 16 (grande, 480 px); 8 è il classico. */
+  loopRadius: [LOOP_RADIUS_MIN, LOOP_RADIUS_MAX] as readonly [number, number],
+  /** Definizioni massime di tile con maschera propria in un livello. */
+  maxCustomTiles: 2048,
+  /** Cambi di strato A/B posati a mano massimi in un livello. */
+  maxSwitchers: 256,
+  /** Larghezza/altezza dei cambi di strato in pixel. */
+  switcherSize: [4, 4096] as readonly [number, number],
   bridgeLogs: [4, 24],
   bossHp: [1, 64],
   bossChain: [2, 7],
@@ -154,6 +162,80 @@ function allNumbersFiniteAndBounded(root: unknown): boolean {
   return true;
 }
 
+const VALID_TILE_KINDS = new Set<string>(TILE_KINDS);
+const VALID_TILE_VISUALS = new Set<string>(TILE_VISUAL_TYPES);
+
+function isValidTileRuns(runs: unknown, maxCells: number): boolean {
+  if (!Array.isArray(runs) || runs.length > Math.max(1, maxCells)) return false;
+  for (const run of runs) {
+    if (!Array.isArray(run) || run.length !== 2) return false;
+    const [tileId, count] = run;
+    if (!Number.isInteger(tileId) || tileId < 0 || tileId > 0xffff) return false;
+    if (!Number.isInteger(count) || count < 1) return false;
+  }
+  return true;
+}
+
+function sanitizeCustomTiles(raw: unknown): JsonRecord[] | undefined | null {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<number>();
+  const out: JsonRecord[] = [];
+  for (const item of raw) {
+    if (out.length >= LEVEL_LIMITS.maxCustomTiles) break;
+    if (!isRecord(item)) continue;
+    const id = item.id;
+    if (!Number.isInteger(id) || (id as number) < TILE.DYNAMIC_START || (id as number) > TILE_BASE_MASK) continue;
+    if (seen.has(id as number)) continue;
+    if (!isFiniteNumber(item.angle)) continue;
+    if (typeof item.mask !== 'string' || decodeTileMask(item.mask) === null) continue;
+    seen.add(id as number);
+    const entry: JsonRecord = {
+      id,
+      angle: Math.round(item.angle) & 0xff,
+      mask: item.mask.toLowerCase(),
+    };
+    if (typeof item.kind === 'string' && VALID_TILE_KINDS.has(item.kind) && item.kind !== 'solid') {
+      entry.kind = item.kind;
+    }
+    if (typeof item.visual === 'string' && VALID_TILE_VISUALS.has(item.visual) && item.visual !== 'loop_curve') {
+      entry.visual = item.visual;
+    }
+    if (item.flagged === true) entry.flagged = true;
+    if (item.hasGrassTop === true) entry.hasGrassTop = true;
+    out.push(entry);
+  }
+  return out;
+}
+
+function sanitizeSwitchers(raw: unknown): JsonRecord[] | undefined | null {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) return null;
+  const out: JsonRecord[] = [];
+  for (const item of raw) {
+    if (out.length >= LEVEL_LIMITS.maxSwitchers) break;
+    if (!isRecord(item)) continue;
+    if (!isFiniteNumber(item.x) || !isFiniteNumber(item.y) || !isFiniteNumber(item.w) || !isFiniteNumber(item.h)) {
+      continue;
+    }
+    const entry: JsonRecord = {
+      x: Math.round(item.x),
+      y: Math.round(item.y),
+      w: clampInt(item.w, LEVEL_LIMITS.switcherSize, 16),
+      h: clampInt(item.h, LEVEL_LIMITS.switcherSize, 64),
+      targetLayerRight: item.targetLayerRight === 1 ? 1 : 0,
+      targetLayerLeft: item.targetLayerLeft === 1 ? 1 : 0,
+    };
+    if (item.axis === 'y') entry.axis = 'y';
+    if (item.mode === 'set') entry.mode = 'set';
+    if (item.targetLayerDown === 0 || item.targetLayerDown === 1) entry.targetLayerDown = item.targetLayerDown;
+    if (item.targetLayerUp === 0 || item.targetLayerUp === 1) entry.targetLayerUp = item.targetLayerUp;
+    if (item.groundedOnly === true) entry.groundedOnly = true;
+    out.push(entry);
+  }
+  return out;
+}
+
 /** Restituisce una copia del livello resa sicura, oppure null se non è un livello valido. */
 export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
   if (!isRecord(raw) || raw.version !== 1) return null;
@@ -163,17 +245,25 @@ export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
 
   const width = Math.floor(raw.width);
   const height = Math.floor(raw.height);
-  const solidRuns = raw.solidRuns;
-  if (!Array.isArray(solidRuns) || solidRuns.length > Math.max(1, width * height)) return null;
-  for (const run of solidRuns) {
-    if (!Array.isArray(run) || run.length !== 2) return null;
-    const [tileId, count] = run;
-    if (!Number.isInteger(tileId) || tileId < 0 || tileId > 0xffff) return null;
-    if (!Number.isInteger(count) || count < 1) return null;
+  const maxCells = Math.max(1, width * height);
+  if (!isValidTileRuns(raw.solidRuns, maxCells)) return null;
+  for (const layerKey of ['planeARuns', 'planeBRuns', 'fgRuns'] as const) {
+    const lr = raw[layerKey];
+    if (lr !== undefined && lr !== null && !isValidTileRuns(lr, maxCells)) return null;
   }
 
   // Da qui si lavora su una copia: l'oggetto ricevuto resta com'era.
   const json = JSON.parse(JSON.stringify(raw)) as JsonRecord;
+
+  const customTiles = sanitizeCustomTiles(json.customTiles);
+  if (customTiles === null) return null;
+  if (customTiles !== undefined) json.customTiles = customTiles;
+  else delete json.customTiles;
+
+  const switchers = sanitizeSwitchers(json.switchers);
+  if (switchers === null) return null;
+  if (switchers !== undefined) json.switchers = switchers;
+  else delete json.switchers;
 
   for (const [key, coords] of Object.entries(OBJECT_LISTS)) {
     const list = json[key];
