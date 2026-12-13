@@ -60,6 +60,21 @@ import {
   renderLevelThumbnail,
   saveLevelSlot,
 } from './levelSlots';
+import { TILE_BLOCK_MAX_DIM, TileBlock } from '../engine/tileBlocks';
+import {
+  MAX_SAVED_BLOCKS,
+  blockToRegionClip,
+  deleteSavedBlock,
+  exportBlockLibraryJSON,
+  getBuiltinTileBlocks,
+  importBlockLibraryJSON,
+  importBlocksIntoLibrary,
+  listSavedBlocks,
+  makeUniqueBlockId,
+  regionClipToTileBlock,
+  renderBlockThumbnail,
+  saveBlockToLibrary,
+} from './blockLibrary';
 import {
   BOSS_PRESETS,
   BossKind,
@@ -605,6 +620,12 @@ export class LevelEditor {
   private slotsBtn: HTMLButtonElement | null = null;
   private slotsRowEl: HTMLElement | null = null;
   private slotsOpen = false;
+  private blocksBtn: HTMLButtonElement | null = null;
+  private blocksRowEl: HTMLElement | null = null;
+  private blockFileInput: HTMLInputElement | null = null;
+  private blocksOpen = false;
+  private blockFlipH = false;
+  private blockFlipV = false;
   /** Slot the current level was loaded from / last saved to (💾 SALVA overwrites it). */
   activeSlotId: string | null = null;
 
@@ -631,7 +652,7 @@ export class LevelEditor {
   private pointerOverCanvas = false;
   private regionRowEl: HTMLElement | null = null;
   private regionInfoEl: HTMLSpanElement | null = null;
-  private regionButtons: { copy: HTMLButtonElement; cut: HTMLButtonElement; paste: HTMLButtonElement; clear: HTMLButtonElement; objects: HTMLButtonElement; none: HTMLButtonElement } | null = null;
+  private regionButtons: { copy: HTMLButtonElement; cut: HTMLButtonElement; paste: HTMLButtonElement; saveBlock: HTMLButtonElement; clear: HTMLButtonElement; objects: HTMLButtonElement; none: HTMLButtonElement } | null = null;
 
   private setRegion(r: TileRect | null): void {
     this.region = r;
@@ -720,6 +741,7 @@ export class LevelEditor {
     if (this.toolbarEl) this.toolbarEl.hidden = false;
     this.syncToolbarUI();
     this.renderSlotsPanel();
+    this.renderBlocksPanel();
     this.showToast(
       replaced
         ? `EDITOR: ${this.level.name} • CTRL+Z TORNA AL LIVELLO DI PRIMA`
@@ -873,10 +895,22 @@ export class LevelEditor {
     );
     this.slotsBtn = makeBtn('📂 SLOT', 'ed-act', () => {
       this.slotsOpen = !this.slotsOpen;
+      if (this.slotsOpen) this.blocksOpen = false;
       this.renderSlotsPanel();
+      this.renderBlocksPanel();
       this.callbacks.onPlaySfx('menu_move');
     }, `Slot di salvataggio (max ${MAX_LEVEL_SLOTS}) con anteprima`);
     rowTop.appendChild(this.slotsBtn);
+
+    this.blocksBtn = makeBtn('🧱 BLOCCHI', 'ed-act', () => {
+      this.blocksOpen = !this.blocksOpen;
+      if (this.blocksOpen) this.slotsOpen = false;
+      this.renderSlotsPanel();
+      this.renderBlocksPanel();
+      this.callbacks.onPlaySfx('menu_move');
+    }, `Libreria di blocchi di tile riusabili (max ${MAX_SAVED_BLOCKS} salvati + blocchi base)`);
+    rowTop.appendChild(this.blocksBtn);
+
     rowTop.appendChild(
       makeBtn('⬇ JSON', 'ed-act', () => {
         const data = JSON.stringify(serializeLevel(this.level), null, 2);
@@ -921,6 +955,45 @@ export class LevelEditor {
     });
     this.fileInput = fileIn;
     this.toolbarEl.appendChild(fileIn);
+
+    const blockFileIn = document.createElement('input');
+    blockFileIn.type = 'file';
+    blockFileIn.accept = '.json,application/json';
+    blockFileIn.hidden = true;
+    blockFileIn.addEventListener('change', () => {
+      const f = blockFileIn.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const imported = importBlockLibraryJSON(String(reader.result));
+        if (!imported) {
+          this.callbacks.onPlaySfx('wall_break');
+          this.showToast('FILE BLOCCHI NON VALIDO!');
+          return;
+        }
+        const rep = importBlocksIntoLibrary(imported);
+        this.renderBlocksPanel();
+        if (rep.saved > 0) {
+          this.callbacks.onPlaySfx('ring');
+          const notes: string[] = [];
+          if (rep.renamed > 0) notes.push(`${rep.renamed} RINOMINATI`);
+          if (rep.skippedFull > 0) notes.push(`${rep.skippedFull} SCARTATI: LIMITE ${MAX_SAVED_BLOCKS}`);
+          if (rep.storageError) notes.push('MEMORIA BROWSER PIENA');
+          const extra = notes.length > 0 ? ` (${notes.join(' • ')})` : '';
+          this.showToast(`IMPORTATI ${rep.saved} ${rep.saved === 1 ? 'BLOCCO' : 'BLOCCHI'}${extra}`);
+        } else if (rep.storageError) {
+          this.callbacks.onPlaySfx('wall_break');
+          this.showToast('ERRORE SALVATAGGIO BLOCCHI (MEMORIA DEL BROWSER)');
+        } else {
+          this.callbacks.onPlaySfx('wall_break');
+          this.showToast(`LIBRERIA PIENA (MAX ${MAX_SAVED_BLOCKS} BLOCCHI)`);
+        }
+      };
+      reader.readAsText(f);
+      blockFileIn.value = '';
+    });
+    this.blockFileInput = blockFileIn;
+    this.toolbarEl.appendChild(blockFileIn);
 
     rowTop.appendChild(makeBtn('⬆ JSON', 'ed-act', () => this.fileInput?.click(), 'Importa .sonic.json'));
     rowTop.appendChild(
@@ -1115,6 +1188,7 @@ export class LevelEditor {
       copy: makeBtn('📋 COPIA', 'ed-act', () => this.copyRegionToClipboard(false), 'Copia terreno e oggetti della zona (Ctrl+C)'),
       cut: makeBtn('✂ TAGLIA', 'ed-act', () => this.copyRegionToClipboard(true), 'Copia la zona e poi svuotala (Ctrl+X)'),
       paste: makeBtn('📌 INCOLLA', 'ed-act', () => this.pasteClipboard(false), 'Incolla la copia al centro della vista; con Ctrl+V sotto il puntatore'),
+      saveBlock: makeBtn('🧱 SALVA BLOCCO', 'ed-act', () => this.saveSelectedRegionAsBlock(), 'Salva il terreno della zona come blocco riusabile nella libreria'),
       clear: makeBtn(
         '🧹 SVUOTA',
         'ed-exit',
@@ -1144,6 +1218,13 @@ export class LevelEditor {
     rowSlots.hidden = true;
     this.slotsRowEl = rowSlots;
     this.toolbarEl.appendChild(rowSlots);
+
+    // Row 5: Reusable tile block library panel (toggled by 🧱 BLOCCHI)
+    const rowBlocks = document.createElement('div');
+    rowBlocks.className = 'ed-row ed-blocks';
+    rowBlocks.hidden = true;
+    this.blocksRowEl = rowBlocks;
+    this.toolbarEl.appendChild(rowBlocks);
 
     this.renderPaletteTools();
     this.renderInspector();
@@ -1269,6 +1350,208 @@ export class LevelEditor {
       );
       row.appendChild(card);
     }
+  }
+
+  private renderBlocksPanel(): void {
+    const row = this.blocksRowEl;
+    if (!row) return;
+    row.hidden = !this.blocksOpen;
+    this.blocksBtn?.classList.toggle('active', this.blocksOpen);
+    if (!this.blocksOpen) return;
+    row.innerHTML = '';
+
+    const saved = listSavedBlocks();
+    const builtins = getBuiltinTileBlocks();
+
+    const head = document.createElement('span');
+    head.className = 'ed-lbl';
+    head.textContent = `🧱 BLOCCHI ${saved.length}/${MAX_SAVED_BLOCKS}`;
+    row.appendChild(head);
+
+    const mk = (label: string, title: string, onClick: () => void, cls = 'ed-tpl', active = false) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `ed-btn ${cls}`;
+      if (active) b.classList.add('active');
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+
+    row.appendChild(
+      mk(
+        '⇄ SPECCHIA H',
+        'Posa il blocco specchiato in orizzontale',
+        () => {
+          this.blockFlipH = !this.blockFlipH;
+          this.renderBlocksPanel();
+          this.callbacks.onPlaySfx('menu_move');
+        },
+        'ed-tpl',
+        this.blockFlipH
+      )
+    );
+    row.appendChild(
+      mk(
+        '⇅ SPECCHIA V',
+        'Posa il blocco specchiato in verticale',
+        () => {
+          this.blockFlipV = !this.blockFlipV;
+          this.renderBlocksPanel();
+          this.callbacks.onPlaySfx('menu_move');
+        },
+        'ed-tpl',
+        this.blockFlipV
+      )
+    );
+    const expBtn = mk(
+      '⬇ ESPORTA',
+      'Esporta i blocchi salvati in un file JSON',
+      () => {
+        if (saved.length === 0) {
+          this.showToast('NESSUN BLOCCO UTENTE DA ESPORTARE');
+          return;
+        }
+        const data = exportBlockLibraryJSON(saved.map((e) => e.block));
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'sonic_tile_blocks.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        this.callbacks.onPlaySfx('menu_confirm');
+        this.showToast(`ESPORTATI ${saved.length} BLOCCHI (.JSON)`);
+      },
+      'ed-act'
+    );
+    expBtn.disabled = saved.length === 0;
+    row.appendChild(expBtn);
+
+    row.appendChild(
+      mk('⬆ IMPORTA', 'Importa blocchi riusabili da JSON', () => this.blockFileInput?.click(), 'ed-act')
+    );
+
+    const addCard = (block: TileBlock, isBuiltin: boolean) => {
+      const card = document.createElement('div');
+      card.className = 'ed-slot ed-block';
+      const thumb = renderBlockThumbnail(block);
+      if (thumb) {
+        const img = document.createElement('img');
+        img.src = thumb;
+        img.alt = '';
+        img.width = 64;
+        img.height = 36;
+        card.appendChild(img);
+      }
+      const info = document.createElement('div');
+      info.className = 'ed-slot-info';
+      const nm = document.createElement('b');
+      nm.textContent = block.name;
+      const meta = document.createElement('span');
+      const layers: string[] = [];
+      if (block.planeA || block.planeB) layers.push('A/B');
+      if (block.customTiles && block.customTiles.length > 0) layers.push('CURVE');
+      const suffix = layers.length > 0 ? ` • ${layers.join('+')}` : '';
+      meta.textContent = `${block.width}×${block.height}${suffix}`;
+      info.appendChild(nm);
+      info.appendChild(meta);
+      if (isBuiltin) {
+        const tag = document.createElement('span');
+        tag.className = 'ed-block-tag';
+        tag.textContent = 'BASE';
+        info.appendChild(tag);
+      }
+      card.appendChild(info);
+
+      card.appendChild(
+        mk(
+          'POSA',
+          `Posa "${block.name}" al centro della vista (poi trascinalo o usa Ctrl+V)`,
+          () => this.stampLibraryBlock(block),
+          'ed-act'
+        )
+      );
+
+      if (!isBuiltin) {
+        card.appendChild(
+          mk(
+            '✕',
+            'Elimina questo blocco dalla libreria',
+            () => {
+              if (!window.confirm(`Eliminare il blocco "${block.name}" dalla libreria?`)) return;
+              deleteSavedBlock(block.id);
+              this.callbacks.onPlaySfx('wall_break');
+              this.showToast('BLOCCO ELIMINATO');
+              this.renderBlocksPanel();
+            },
+            'ed-exit'
+          )
+        );
+      }
+      row.appendChild(card);
+    };
+
+    for (const entry of saved) addCard(entry.block, false);
+    for (const block of builtins) addCard(block, true);
+  }
+
+  private stampLibraryBlock(block: TileBlock): void {
+    const clip = blockToRegionClip(block, { flipH: this.blockFlipH, flipV: this.blockFlipV });
+    this.clipboard = clip;
+    const flipTag =
+      this.blockFlipH && this.blockFlipV
+        ? ' [H+V]'
+        : this.blockFlipH
+          ? ' [H]'
+          : this.blockFlipV
+            ? ' [V]'
+            : '';
+    this.pasteClip(clip, false, `BLOCCO "${block.name}"${flipTag}`);
+  }
+
+  private saveSelectedRegionAsBlock(): void {
+    const f = this.liveFloating();
+    const r = this.liveRegion();
+    if (!f && !r) {
+      this.showToast('PRIMA SCEGLI UNA ZONA CON SELEZIONA (V)');
+      return;
+    }
+    const clip = f ? f.clip : copyRegion(serializeLevel(this.level), r!);
+    if (clip.w > TILE_BLOCK_MAX_DIM || clip.h > TILE_BLOCK_MAX_DIM) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast(`ZONA TROPPO GRANDE PER UN BLOCCO (MAX ${TILE_BLOCK_MAX_DIM}×${TILE_BLOCK_MAX_DIM})`);
+      return;
+    }
+    const defaultName = `BLOCCO ${clip.w}x${clip.h}`;
+    const chosen = window.prompt('Nome del blocco riusabile:', defaultName);
+    if (chosen === null) return;
+    const name = chosen.trim() || defaultName;
+    const existingIds = new Set(listSavedBlocks().map((e) => e.block.id));
+    const id = makeUniqueBlockId(name, existingIds);
+    const block = regionClipToTileBlock(clip, id, name);
+    if (!block) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast('LA ZONA NON CONTIENE TILE DA SALVARE');
+      return;
+    }
+    const res = saveBlockToLibrary(block);
+    if (!res.ok) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast(
+        res.reason === 'full'
+          ? `LIBRERIA PIENA (MAX ${MAX_SAVED_BLOCKS}): ELIMINA UN BLOCCO`
+          : 'ERRORE SALVATAGGIO BLOCCO'
+      );
+      return;
+    }
+    this.blocksOpen = true;
+    this.slotsOpen = false;
+    this.renderSlotsPanel();
+    this.renderBlocksPanel();
+    this.callbacks.onPlaySfx('ring');
+    this.showToast(`BLOCCO SALVATO: ${res.entry.block.name} (${block.width}×${block.height})`);
   }
 
   private renderInspector(): void {
@@ -1457,6 +1740,7 @@ export class LevelEditor {
     const r = this.liveRegion();
     btn.copy.disabled = !r;
     btn.cut.disabled = !r;
+    btn.saveBlock.disabled = !r;
     btn.clear.disabled = !r && !this.livePicked();
     btn.objects.disabled = !r;
     btn.paste.disabled = !this.clipboard;
@@ -1539,6 +1823,10 @@ export class LevelEditor {
       this.showToast('NIENTE DA INCOLLARE: COPIA PRIMA UNA ZONA (CTRL+C)');
       return;
     }
+    this.pasteClip(clip, atPointer);
+  }
+
+  private pasteClip(clip: RegionClip, atPointer: boolean, label?: string): void {
     const t = this.level.terrain;
     const pointer = atPointer && this.pointerOverCanvas && t.inBounds(this.hoverTx, this.hoverTy) ? { tx: this.hoverTx, ty: this.hoverTy } : null;
     const view = {
@@ -1563,7 +1851,8 @@ export class LevelEditor {
     this.callbacks.onPlaySfx('menu_confirm');
     const cut = placed.w < clip.w || placed.h < clip.h ? ' TAGLIATA AL BORDO' : '';
     const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
-    this.showToast(`INCOLLATO ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
+    const prefix = label ? `${label} POSATO` : 'INCOLLATO';
+    this.showToast(`${prefix} ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
   }
 
   private clearSelectedRegion(objectsOnly: boolean): void {
@@ -1593,7 +1882,7 @@ export class LevelEditor {
     if (!r) return;
     const json = serializeLevel(this.level);
     const counts = countRegion(json, r);
-    if (objectsOnly ? counts.objects === 0 : counts.tiles + counts.objects + counts.loops === 0) {
+    if (objectsOnly ? counts.objects === 0 : isClipEmpty(copyRegion(json, r))) {
       this.showToast(objectsOnly ? 'NESSUN OGGETTO NELLA ZONA' : 'LA ZONA È GIÀ VUOTA');
       return;
     }

@@ -468,3 +468,94 @@ describe('Editor: oggetti senza Inspector', () => {
     expect(dragTargetFor(level, 'collapsingLedges', 0)?.sel).toEqual({ type: 'collapsing', index: 0 });
   });
 });
+
+describe('Editor: zone con customTiles, strati A/B/FG e switcher', () => {
+  it('copia, incolla su un altro livello con id in conflitto, sposta e svuota potando le customTiles inutilizzate', () => {
+    const src = createBlankCustomLevel();
+    src.terrain.stampLaunchRamp(20, 26, 6, 3, 'right', { hasGrassTop: true });
+    src.terrain.setTile(20, 23, TILE.GRASS_FLAT, 'planeA');
+    src.terrain.setTile(21, 23, TILE.CHECKERED_WALL, 'planeB');
+    src.terrain.setTile(22, 23, TILE.DIRT_FULL, 'fg');
+    src.terrain.addPlaneSwitcher({
+      x: 20 * TILE_SIZE,
+      y: 23 * TILE_SIZE,
+      w: 16,
+      h: 32,
+      targetLayerRight: 1,
+      targetLayerLeft: 0,
+    });
+    const srcJson = serializeLevel(src);
+    const rect = rectFromCorners(20, 23, 25, 25);
+
+    expect(countRegion(srcJson, rect).tiles).toBeGreaterThan(0);
+    const clip = copyRegion(srcJson, rect);
+    expect(clip.customTiles && clip.customTiles.length).toBeGreaterThan(0);
+    expect(clip.planeA).toBeDefined();
+    expect(clip.planeB).toBeDefined();
+    expect(clip.fg).toBeDefined();
+    expect(clip.switchers?.length).toBe(1);
+
+    // Incolla su un livello bersaglio che usa già gli id dinamici 32..34 con altre maschere.
+    const dst = createBlankCustomLevel();
+    for (let k = 0; k < 3; k++) {
+      const m = new Uint8Array(256);
+      m[k] = 1;
+      const cid = dst.terrain.registry.registerCustomTile(m, 11 + k, 'dirt_full');
+      dst.terrain.setTile(2 + k, 20, cid, 'solid');
+    }
+    const dstJson = serializeLevel(dst);
+    const placed = pasteRegion(dstJson, clip, 40, 23);
+    expect(placed).toEqual({ tx: 40, ty: 23, w: 6, h: 3 });
+
+    const rebuilt = deserializeLevel(dstJson);
+    expect(rebuilt.terrain.getTileDefAt(2, 20, 0).angle).toBe(11);
+    expect(rebuilt.terrain.getLayerTileId(40, 23, 'planeA')).toBe(TILE.GRASS_FLAT);
+    expect(rebuilt.terrain.getLayerTileId(41, 23, 'planeB')).toBe(TILE.CHECKERED_WALL);
+    expect(rebuilt.terrain.getLayerTileId(42, 23, 'fg')).toBe(TILE.DIRT_FULL);
+    expect(rebuilt.terrain.getManualSwitchers()).toMatchObject([
+      { x: 40 * TILE_SIZE, y: 23 * TILE_SIZE, targetLayerRight: 1, targetLayerLeft: 0 },
+    ]);
+
+    // Sposta la zona nel livello sorgente: strati A/B/FG e switcher si spostano insieme
+    const moved = moveRegion(srcJson, rect, 10, 0)!;
+    expect(moved).toEqual({ tx: 30, ty: 23, w: 6, h: 3 });
+    const movedLvl = deserializeLevel(srcJson);
+    expect(movedLvl.terrain.getLayerTileId(20, 23, 'planeA')).toBe(TILE.EMPTY);
+    expect(movedLvl.terrain.getLayerTileId(30, 23, 'planeA')).toBe(TILE.GRASS_FLAT);
+    expect(movedLvl.terrain.getManualSwitchers()[0].x).toBe(30 * TILE_SIZE);
+
+    // Svuotando la nuova zona spariscono anche planeARuns, planeBRuns, fgRuns, switchers e customTiles orfane
+    clearRegion(srcJson, moved);
+    expect(srcJson.planeARuns).toBeUndefined();
+    expect(srcJson.planeBRuns).toBeUndefined();
+    expect(srcJson.fgRuns).toBeUndefined();
+    expect(srcJson.switchers).toBeUndefined();
+    expect(srcJson.customTiles).toBeUndefined();
+  });
+
+  it('rispetta LEVEL_LIMITS.maxSwitchers e isClipEmpty riconosce copie con soli strati A/B o switcher', () => {
+    const json = sample();
+    json.switchers = Array.from({ length: LEVEL_LIMITS.maxSwitchers }, (_, i) => ({
+      x: i * 8,
+      y: 100,
+      w: 16,
+      h: 32,
+      targetLayerRight: 1 as const,
+      targetLayerLeft: 0 as const,
+    }));
+    const clip = {
+      w: 2,
+      h: 2,
+      solid: [0, 0, 0, 0],
+      switchers: [{ x: 0, y: 0, w: 16, h: 32, targetLayerRight: 1 as const, targetLayerLeft: 0 as const }],
+      objects: {},
+      loops: [],
+    };
+    expect(isClipEmpty(clip)).toBe(false);
+    const report: PasteReport = { dropped: 0 };
+    pasteRegion(json, clip, 10, 10, report);
+    expect(report.dropped).toBe(1);
+    expect(json.switchers.length).toBe(LEVEL_LIMITS.maxSwitchers);
+  });
+});
+

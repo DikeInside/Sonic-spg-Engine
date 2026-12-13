@@ -12,6 +12,14 @@ import {
   stampQuarterPipe as stampQuarterPipeShape,
 } from './terrainShapes';
 import { TILE, TileDef, TileRegistry } from './tiles';
+import {
+  CaptureBlockOptions,
+  StampBlockOptions,
+  StampBlockResult,
+  TileBlock,
+  captureTileBlock,
+  stampTileBlock,
+} from './tileBlocks';
 
 export type TerrainLayerTarget = 'solid' | 'planeA' | 'planeB' | 'fg';
 
@@ -236,6 +244,22 @@ export class TerrainMap {
     opts?: TerrainShapeOptions
   ): void {
     stampLaunchRampShape(this, startTx, bottomFloorTy, widthTiles, heightTiles, dir, opts);
+  }
+
+  captureBlock(
+    tx: number,
+    ty: number,
+    w: number,
+    h: number,
+    id: string,
+    name: string,
+    opts?: CaptureBlockOptions
+  ): TileBlock {
+    return captureTileBlock(this, { tx, ty, w, h }, { id, name }, opts);
+  }
+
+  stampBlock(block: TileBlock, tx: number, ty: number, opts?: StampBlockOptions): StampBlockResult {
+    return stampTileBlock(this, block, tx, ty, opts);
   }
 
   /**

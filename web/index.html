@@ -183,6 +183,24 @@
       text-overflow: ellipsis;
     }
     .ed-slot .ed-btn.ed-exit { margin-inline-start: 0; }
+    .ed-blocks[hidden] { display: none; }
+    .ed-blocks {
+      border-block-start: 1px dashed #1e3a8a;
+      padding-block-start: 4px;
+      max-block-size: 132px;
+      overflow-y: auto;
+    }
+    .ed-block img {
+      image-rendering: pixelated;
+      border: 1px solid #1e3a8a;
+      inline-size: 64px;
+      block-size: 36px;
+    }
+    .ed-block-tag {
+      font-size: 9px;
+      color: #ffd820;
+      letter-spacing: 0.04em;
+    }
     .ed-hint {
       font-size: 10px;
       color: #64748b;

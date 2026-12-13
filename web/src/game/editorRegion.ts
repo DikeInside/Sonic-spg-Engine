@@ -7,9 +7,16 @@
  * boss) viene ricalcolato da zero. Logica pura, senza DOM: è testata a parte.
  */
 import { TILE_SIZE } from '../engine/constants';
-import { TILE } from '../engine/tiles';
+import { TILE, TILE_BASE_MASK, TILE_FLIP_H, TILE_FLIP_V } from '../engine/tiles';
+import { tileBlockCustomKey } from '../engine/tileBlocks';
 import type { LoopPlacement } from './levelEmeraldCoast';
-import { SonicLevelJSON, decodeSolidRLE, encodeSolidRLE } from './levelSerializer';
+import {
+  CustomTileJSON,
+  PlaneSwitcherJSON,
+  SonicLevelJSON,
+  decodeSolidRLE,
+  encodeSolidRLE,
+} from './levelSerializer';
 import { LEVEL_LIMITS, OBJECT_LISTS } from './levelValidation';
 import { SELECTION_LIST } from './editorOps';
 
@@ -29,12 +36,20 @@ export interface ObjectRef {
   index: number;
 }
 
-/** Contenuto copiato: terreno della zona e oggetti con coordinate relative al suo angolo. */
+/** Contenuto copiato: terreno (inclusi strati A/B/FG, tile custom e switcher), oggetti e loop. */
 export interface RegionClip {
   w: number;
   h: number;
   /** Tile del terreno riga per riga (0 = vuoto). */
   solid: number[];
+  /** Strati manuali opzionali riga per riga (omessi se vuoti). */
+  planeA?: number[];
+  planeB?: number[];
+  fg?: number[];
+  /** Definizioni delle tile custom riferite dalle griglie della copia. */
+  customTiles?: CustomTileJSON[];
+  /** Cambi di strato A/B manuali con coordinate relative all'angolo in alto a sinistra della copia. */
+  switchers?: PlaneSwitcherJSON[];
   objects: Record<string, Rec[]>;
   loops: LoopPlacement[];
 }
@@ -119,13 +134,69 @@ export function objectsInRegion(json: SonicLevelJSON, r: TileRect): ObjectRef[] 
   return out;
 }
 
-/** Quanti tile pieni e quanti oggetti ci sono nella zona (per il messaggio dell'Editor). */
+function decodeLayer(runs: Array<[number, number]> | undefined, width: number, height: number): Uint16Array | null {
+  if (!runs || runs.length === 0) return null;
+  const buf = new Uint16Array(width * height);
+  decodeSolidRLE(runs, buf);
+  return buf;
+}
+
+function decodeSolid(json: SonicLevelJSON): Uint16Array {
+  const solid = new Uint16Array(json.width * json.height);
+  decodeSolidRLE(json.solidRuns ?? [], solid);
+  return solid;
+}
+
+function hasAnyNonEmptyU16(arr: Uint16Array): boolean {
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i] !== TILE.EMPTY) return true;
+  }
+  return false;
+}
+
+function switcherInRect(r: TileRect, sw: PlaneSwitcherJSON): boolean {
+  return inRect(r, sw.x + sw.w * 0.5, sw.y + sw.h * 0.5);
+}
+
+function pruneUnusedCustomTiles(
+  json: SonicLevelJSON,
+  grids: ReadonlyArray<Uint16Array | null>
+): void {
+  if (!json.customTiles || json.customTiles.length === 0) {
+    delete json.customTiles;
+    return;
+  }
+  const used = new Set<number>();
+  for (const g of grids) {
+    if (!g) continue;
+    for (let i = 0; i < g.length; i++) {
+      const base = g[i] & TILE_BASE_MASK;
+      if (base >= TILE.DYNAMIC_START) used.add(base);
+    }
+  }
+  const kept = json.customTiles.filter((ct) => used.has(ct.id));
+  if (kept.length > 0) json.customTiles = kept;
+  else delete json.customTiles;
+}
+
+/** Quanti tile pieni (su solid o strati manuali A/B/FG) e quanti oggetti ci sono nella zona. */
 export function countRegion(json: SonicLevelJSON, r: TileRect): { tiles: number; objects: number; loops: number } {
   const solid = decodeSolid(json);
+  const planeA = decodeLayer(json.planeARuns, json.width, json.height);
+  const planeB = decodeLayer(json.planeBRuns, json.width, json.height);
+  const fg = decodeLayer(json.fgRuns, json.width, json.height);
   let tiles = 0;
   for (let y = r.ty; y < r.ty + r.h; y++) {
     for (let x = r.tx; x < r.tx + r.w; x++) {
-      if (solid[y * json.width + x] !== TILE.EMPTY) tiles++;
+      const idx = y * json.width + x;
+      if (
+        solid[idx] !== TILE.EMPTY ||
+        (planeA !== null && planeA[idx] !== TILE.EMPTY) ||
+        (planeB !== null && planeB[idx] !== TILE.EMPTY) ||
+        (fg !== null && fg[idx] !== TILE.EMPTY)
+      ) {
+        tiles++;
+      }
     }
   }
   return {
@@ -135,21 +206,68 @@ export function countRegion(json: SonicLevelJSON, r: TileRect): { tiles: number;
   };
 }
 
-function decodeSolid(json: SonicLevelJSON): Uint16Array {
-  const solid = new Uint16Array(json.width * json.height);
-  decodeSolidRLE(json.solidRuns ?? [], solid);
-  return solid;
-}
-
-/** Copia terreno, oggetti e loop della zona. Boss, capsula, cartello e partenza non si copiano (sono unici). */
+/** Copia terreno (inclusi strati A/B/FG, tile custom e switcher), oggetti e loop della zona. */
 export function copyRegion(json: SonicLevelJSON, r: TileRect): RegionClip {
   const solid = decodeSolid(json);
+  const srcA = decodeLayer(json.planeARuns, json.width, json.height);
+  const srcB = decodeLayer(json.planeBRuns, json.width, json.height);
+  const srcFg = decodeLayer(json.fgRuns, json.width, json.height);
+
   const tiles: number[] = [];
+  const planeA: number[] = [];
+  const planeB: number[] = [];
+  const fg: number[] = [];
+  let anyA = false;
+  let anyB = false;
+  let anyFg = false;
+  const referencedCustom = new Set<number>();
+  const track = (id: number) => {
+    const base = id & TILE_BASE_MASK;
+    if (base >= TILE.DYNAMIC_START) referencedCustom.add(base);
+  };
+
   for (let y = r.ty; y < r.ty + r.h; y++) {
-    for (let x = r.tx; x < r.tx + r.w; x++) tiles.push(solid[y * json.width + x]);
+    for (let x = r.tx; x < r.tx + r.w; x++) {
+      const idx = y * json.width + x;
+      const s = solid[idx];
+      tiles.push(s);
+      track(s);
+
+      const a = srcA ? srcA[idx] : TILE.EMPTY;
+      planeA.push(a);
+      if (a !== TILE.EMPTY) {
+        anyA = true;
+        track(a);
+      }
+
+      const b = srcB ? srcB[idx] : TILE.EMPTY;
+      planeB.push(b);
+      if (b !== TILE.EMPTY) {
+        anyB = true;
+        track(b);
+      }
+
+      const f = srcFg ? srcFg[idx] : TILE.EMPTY;
+      fg.push(f);
+      if (f !== TILE.EMPTY) {
+        anyFg = true;
+        track(f);
+      }
+    }
   }
+
+  let customTiles: CustomTileJSON[] | undefined;
+  if (referencedCustom.size > 0 && json.customTiles && json.customTiles.length > 0) {
+    const picked = json.customTiles.filter((ct) => referencedCustom.has(ct.id)).map((ct) => ({ ...ct }));
+    if (picked.length > 0) customTiles = picked;
+  }
+
   const ox = r.tx * TILE_SIZE;
   const oy = r.ty * TILE_SIZE;
+  const switchers = (json.switchers ?? [])
+    .filter((sw) => switcherInRect(r, sw))
+    .map((sw) => ({ ...sw, x: sw.x - ox, y: sw.y - oy }));
+
   const objects: Record<string, Rec[]> = {};
   for (const ref of objectsInRegion(json, r)) {
     const meta = REGION_LISTS.find((m) => m.list === ref.list)!;
@@ -161,16 +279,55 @@ export function copyRegion(json: SonicLevelJSON, r: TileRect): RegionClip {
   const loops = (json.loops ?? [])
     .filter((l) => loopInRect(r, l))
     .map((l) => ({ centerTx: l.centerTx - r.tx, bottomFloorTy: l.bottomFloorTy - r.ty, radiusTiles: l.radiusTiles || 8 }));
-  return { w: r.w, h: r.h, solid: tiles, objects, loops };
+  return {
+    w: r.w,
+    h: r.h,
+    solid: tiles,
+    ...(anyA ? { planeA } : {}),
+    ...(anyB ? { planeB } : {}),
+    ...(anyFg ? { fg } : {}),
+    ...(customTiles ? { customTiles } : {}),
+    ...(switchers.length > 0 ? { switchers } : {}),
+    objects,
+    loops,
+  };
 }
 
-/** Svuota la zona: terreno, oggetti e loop che ci stanno dentro. */
+/** Svuota la zona: terreno (inclusi strati A/B/FG e switcher), oggetti e loop che ci stanno dentro. */
 export function clearRegion(json: SonicLevelJSON, r: TileRect): void {
   const solid = decodeSolid(json);
+  const planeA = decodeLayer(json.planeARuns, json.width, json.height);
+  const planeB = decodeLayer(json.planeBRuns, json.width, json.height);
+  const fg = decodeLayer(json.fgRuns, json.width, json.height);
   for (let y = r.ty; y < r.ty + r.h; y++) {
-    for (let x = r.tx; x < r.tx + r.w; x++) solid[y * json.width + x] = TILE.EMPTY;
+    for (let x = r.tx; x < r.tx + r.w; x++) {
+      const idx = y * json.width + x;
+      solid[idx] = TILE.EMPTY;
+      if (planeA) planeA[idx] = TILE.EMPTY;
+      if (planeB) planeB[idx] = TILE.EMPTY;
+      if (fg) fg[idx] = TILE.EMPTY;
+    }
   }
   json.solidRuns = encodeSolidRLE(solid);
+  if (planeA) {
+    if (hasAnyNonEmptyU16(planeA)) json.planeARuns = encodeSolidRLE(planeA);
+    else delete json.planeARuns;
+  }
+  if (planeB) {
+    if (hasAnyNonEmptyU16(planeB)) json.planeBRuns = encodeSolidRLE(planeB);
+    else delete json.planeBRuns;
+  }
+  if (fg) {
+    if (hasAnyNonEmptyU16(fg)) json.fgRuns = encodeSolidRLE(fg);
+    else delete json.fgRuns;
+  }
+  if (json.switchers) {
+    const kept = json.switchers.filter((sw) => !switcherInRect(r, sw));
+    if (kept.length > 0) json.switchers = kept;
+    else delete json.switchers;
+  }
+  pruneUnusedCustomTiles(json, [solid, planeA, planeB, fg]);
+
   const refs = objectsInRegion(json, r);
   for (const { list } of REGION_LISTS) {
     const drop = new Set(refs.filter((ref) => ref.list === list).map((ref) => ref.index));
@@ -179,16 +336,16 @@ export function clearRegion(json: SonicLevelJSON, r: TileRect): void {
   json.loops = (json.loops ?? []).filter((l) => !loopInRect(r, l));
 }
 
-/** Quanti oggetti e loop un incolla ha dovuto lasciare fuori (oltre i limiti del formato). */
+/** Quanti oggetti, loop, tile custom o switcher un incolla ha dovuto lasciare fuori (oltre i limiti del formato). */
 export interface PasteReport {
   dropped: number;
 }
 
 /**
  * Incolla con l'angolo in alto a sinistra sul tile (tx, ty). Le celle vuote della copia
- * lasciano il terreno com'è (timbro). Ciò che finirebbe fuori dal livello, o oltre i limiti
- * del formato (`LEVEL_LIMITS`: oggetti per lista e loop), viene scartato e contato in `report`.
- * Restituisce la zona occupata, già tagliata ai bordi.
+ * lasciano il terreno com'è (timbro). Rimappa automaticamente eventuali `customTiles` senza
+ * conflitti di id con il livello bersaglio e preserva strati A/B/FG e cambi di strato.
+ * Ciò che finirebbe fuori dal livello o oltre `LEVEL_LIMITS` viene scartato e contato in `report`.
  */
 export function pasteRegion(
   json: SonicLevelJSON,
@@ -199,22 +356,140 @@ export function pasteRegion(
 ): TileRect | null {
   const area = clampRect({ tx, ty, w: clip.w, h: clip.h }, json.width, json.height);
   if (!area) return null;
+
   const solid = decodeSolid(json);
-  for (let y = 0; y < clip.h; y++) {
-    for (let x = 0; x < clip.w; x++) {
-      const id = clip.solid[y * clip.w + x];
-      const wx = tx + x;
-      const wy = ty + y;
-      if (id === TILE.EMPTY || wx < 0 || wy < 0 || wx >= json.width || wy >= json.height) continue;
-      solid[wy * json.width + wx] = id;
+  let planeA = decodeLayer(json.planeARuns, json.width, json.height);
+  let planeB = decodeLayer(json.planeBRuns, json.width, json.height);
+  let fg = decodeLayer(json.fgRuns, json.width, json.height);
+
+  // Raccoglie gli id dinamici già occupati nel livello bersaglio e deduplica le customTiles per contenuto.
+  const targetCustom: CustomTileJSON[] = (json.customTiles ?? []).map((ct) => ({ ...ct }));
+  const usedIds = new Set<number>();
+  const byContent = new Map<string, number>();
+  for (const ct of targetCustom) {
+    usedIds.add(ct.id);
+    byContent.set(tileBlockCustomKey(ct), ct.id);
+  }
+  for (const g of [solid, planeA, planeB, fg]) {
+    if (!g) continue;
+    for (let i = 0; i < g.length; i++) {
+      const base = g[i] & TILE_BASE_MASK;
+      if (base >= TILE.DYNAMIC_START) usedIds.add(base);
     }
   }
+
+  let nextFreeId: number = TILE.DYNAMIC_START;
+  const allocFreeId = (): number | null => {
+    const span = TILE_BASE_MASK - TILE.DYNAMIC_START + 1;
+    for (let i = 0; i < span; i++) {
+      const candidate = TILE.DYNAMIC_START + ((nextFreeId - TILE.DYNAMIC_START + i) % span);
+      if (!usedIds.has(candidate)) {
+        nextFreeId = candidate + 1 > TILE_BASE_MASK ? TILE.DYNAMIC_START : candidate + 1;
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  const hasClipCustomDefs = Array.isArray(clip.customTiles) && clip.customTiles.length > 0;
+  const customRemap = new Map<number, number>();
+  if (hasClipCustomDefs) {
+    for (const ct of clip.customTiles!) {
+      const key = tileBlockCustomKey(ct);
+      const existing = byContent.get(key);
+      if (existing !== undefined) {
+        customRemap.set(ct.id, existing);
+        continue;
+      }
+      if (targetCustom.length >= LEVEL_LIMITS.maxCustomTiles) {
+        if (report) report.dropped++;
+        continue;
+      }
+      const id = allocFreeId();
+      if (id === null) {
+        if (report) report.dropped++;
+        continue;
+      }
+      const added: CustomTileJSON = { ...ct, id };
+      targetCustom.push(added);
+      usedIds.add(id);
+      byContent.set(key, id);
+      customRemap.set(ct.id, id);
+    }
+  }
+
+  const resolveId = (raw: number): number => {
+    if (raw === TILE.EMPTY) return TILE.EMPTY;
+    const base = raw & TILE_BASE_MASK;
+    if (base < TILE.DYNAMIC_START) return raw;
+    if (hasClipCustomDefs) {
+      const mapped = customRemap.get(base);
+      return mapped === undefined ? TILE.EMPTY : mapped | (raw & (TILE_FLIP_H | TILE_FLIP_V));
+    }
+    return usedIds.has(base) ? raw : TILE.EMPTY;
+  };
+
+  const stampLayer = (src: readonly number[] | undefined, dst: Uint16Array): void => {
+    if (!src) return;
+    for (let y = 0; y < clip.h; y++) {
+      const wy = ty + y;
+      if (wy < 0 || wy >= json.height) continue;
+      for (let x = 0; x < clip.w; x++) {
+        const wx = tx + x;
+        if (wx < 0 || wx >= json.width) continue;
+        const id = resolveId(src[y * clip.w + x]);
+        if (id === TILE.EMPTY) continue;
+        dst[wy * json.width + wx] = id;
+      }
+    }
+  };
+
+  stampLayer(clip.solid, solid);
   json.solidRuns = encodeSolidRLE(solid);
+
+  if (clip.planeA) {
+    planeA ??= new Uint16Array(json.width * json.height);
+    stampLayer(clip.planeA, planeA);
+    if (hasAnyNonEmptyU16(planeA)) json.planeARuns = encodeSolidRLE(planeA);
+  }
+  if (clip.planeB) {
+    planeB ??= new Uint16Array(json.width * json.height);
+    stampLayer(clip.planeB, planeB);
+    if (hasAnyNonEmptyU16(planeB)) json.planeBRuns = encodeSolidRLE(planeB);
+  }
+  if (clip.fg) {
+    fg ??= new Uint16Array(json.width * json.height);
+    stampLayer(clip.fg, fg);
+    if (hasAnyNonEmptyU16(fg)) json.fgRuns = encodeSolidRLE(fg);
+  }
+
+  if (targetCustom.length > 0) {
+    json.customTiles = targetCustom;
+    pruneUnusedCustomTiles(json, [solid, planeA, planeB, fg]);
+  }
 
   const ox = tx * TILE_SIZE;
   const oy = ty * TILE_SIZE;
   const maxX = json.width * TILE_SIZE;
   const maxY = json.height * TILE_SIZE;
+
+  if (clip.switchers && clip.switchers.length > 0) {
+    const swList = json.switchers ? [...json.switchers] : [];
+    for (const sw of clip.switchers) {
+      const nx = Math.round(sw.x + ox);
+      const ny = Math.round(sw.y + oy);
+      const cx = nx + sw.w * 0.5;
+      const cy = ny + sw.h * 0.5;
+      if (cx < 0 || cx >= maxX || cy < 0 || cy >= maxY) continue;
+      if (swList.length >= LEVEL_LIMITS.maxSwitchers) {
+        if (report) report.dropped++;
+        continue;
+      }
+      swList.push({ ...sw, x: nx, y: ny });
+    }
+    if (swList.length > 0) json.switchers = swList;
+  }
+
   for (const [list, items] of Object.entries(clip.objects)) {
     const meta = REGION_LISTS.find((m) => m.list === list);
     if (!meta) continue;
@@ -319,9 +594,18 @@ export function deleteObjectsInRegion(json: SonicLevelJSON, r: TileRect): number
   return refs.length;
 }
 
-/** true se la copia non contiene nulla. */
+/** true se la copia non contiene nulla (nessuna tile su nessun piano, nessuno switcher, nessun oggetto o loop). */
 export function isClipEmpty(clip: RegionClip): boolean {
-  return clip.solid.every((id) => id === TILE.EMPTY) && Object.keys(clip.objects).length === 0 && clip.loops.length === 0;
+  const emptyGrid = (g: readonly number[] | undefined) => !g || g.every((id) => id === TILE.EMPTY);
+  return (
+    emptyGrid(clip.solid) &&
+    emptyGrid(clip.planeA) &&
+    emptyGrid(clip.planeB) &&
+    emptyGrid(clip.fg) &&
+    (clip.switchers?.length ?? 0) === 0 &&
+    Object.keys(clip.objects).length === 0 &&
+    clip.loops.length === 0
+  );
 }
 
 // --- Spostamento di un singolo oggetto scelto con lo strumento Selezione ---
@@ -437,7 +721,18 @@ export function placeFloating(
  * come fa `deleteObjectsInRegion` su una zona normale.
  */
 export function clipTerrainOnly(clip: RegionClip): RegionClip {
-  return { w: clip.w, h: clip.h, solid: clip.solid.slice(), objects: {}, loops: clip.loops.map((l) => ({ ...l })) };
+  return {
+    w: clip.w,
+    h: clip.h,
+    solid: clip.solid.slice(),
+    ...(clip.planeA ? { planeA: clip.planeA.slice() } : {}),
+    ...(clip.planeB ? { planeB: clip.planeB.slice() } : {}),
+    ...(clip.fg ? { fg: clip.fg.slice() } : {}),
+    ...(clip.customTiles ? { customTiles: clip.customTiles.map((ct) => ({ ...ct })) } : {}),
+    ...(clip.switchers ? { switchers: clip.switchers.map((sw) => ({ ...sw })) } : {}),
+    objects: {},
+    loops: clip.loops.map((l) => ({ ...l })),
+  };
 }
 
 /** true se la copia ha oggetti (i loop fanno parte del terreno). */

@@ -79,11 +79,29 @@ export function drawClipGhost(
   const ox = tx * TILE_SIZE - camX;
   const oy = ty * TILE_SIZE - camY;
   ctx.save();
-  ctx.fillStyle = 'rgba(255, 236, 140, 0.42)';
-  for (let y = 0; y < clip.h; y++) {
-    for (let x = 0; x < clip.w; x++) {
-      if (clip.solid[y * clip.w + x] !== TILE.EMPTY) ctx.fillRect(ox + x * TILE_SIZE, oy + y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+  const drawLayer = (grid: readonly number[] | undefined, color: string) => {
+    if (!grid) return;
+    ctx.fillStyle = color;
+    for (let y = 0; y < clip.h; y++) {
+      for (let x = 0; x < clip.w; x++) {
+        if (grid[y * clip.w + x] !== TILE.EMPTY) {
+          ctx.fillRect(ox + x * TILE_SIZE, oy + y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+      }
     }
+  };
+  drawLayer(clip.solid, 'rgba(255, 236, 140, 0.42)');
+  drawLayer(clip.planeA, 'rgba(64, 208, 255, 0.38)');
+  drawLayer(clip.planeB, 'rgba(196, 132, 255, 0.38)');
+  drawLayer(clip.fg, 'rgba(96, 240, 160, 0.32)');
+  if (clip.switchers && clip.switchers.length > 0) {
+    ctx.strokeStyle = '#38e8ff';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    for (const sw of clip.switchers) {
+      ctx.strokeRect(ox + Math.round(sw.x) + 0.5, oy + Math.round(sw.y) + 0.5, Math.max(2, sw.w - 1), Math.max(2, sw.h - 1));
+    }
+    ctx.setLineDash([]);
   }
   for (const [list, items] of Object.entries(clip.objects)) {
     const meta = xKeys.get(list);
