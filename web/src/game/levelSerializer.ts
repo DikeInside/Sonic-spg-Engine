@@ -19,7 +19,7 @@ import {
   SignpostObj,
   resetBoss,
 } from './objects';
-import { sanitizeLevelJSON } from './levelValidation';
+import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 
 export const CUSTOM_LEVEL_STORAGE_KEY = 'sonic3_custom_level_v1';
 
@@ -105,7 +105,7 @@ export interface SonicLevelJSON {
   }>;
   speedTubes?: Array<{ x: number; y: number; w: number; h: number; exitDir: 1 | -1; boostSpeed: number }>;
   giantRings?: Array<{ x: number; y: number }>;
-  airBubblers?: Array<{ x: number; y: number }>;
+  airBubblers?: Array<{ x: number; y: number; timer?: number }>;
   conveyors?: Array<{ x: number; y: number; width: number; speed: number }>;
   flameJets?: Array<{ x: number; y: number; period: number; activeFrames: number; height: number; timer: number; laser?: boolean }>;
   /** Zone 4 Glacier ice sheets. */
@@ -125,6 +125,8 @@ export interface SonicLevelJSON {
     vy?: number;
     patrolRange: number;
     kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
+    phase?: number;
+    cloakAlpha?: number;
   }>;
   /** Badnik dei plugin (`registerBadnikPlugin`): tipo, posizione e parametri numerici. */
   pluginBadniks?: Array<{ kind: string; x: number; y: number; config?: Record<string, number> }>;
@@ -315,7 +317,12 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     })),
     speedTubes: objects.speedTubes.map((tb) => ({ ...tb })),
     giantRings: objects.giantRings.map((gr) => ({ x: Math.round(gr.x), y: Math.round(gr.y) })),
-    airBubblers: objects.airBubblers.map((ab) => ({ x: Math.round(ab.x), y: Math.round(ab.y) })),
+    airBubblers: objects.airBubblers.map((ab) => {
+      const t = Number.isFinite(ab.timer) ? ((Math.floor(ab.timer) % 120) + 120) % 120 : 0;
+      return t !== 0
+        ? { x: Math.round(ab.x), y: Math.round(ab.y), timer: t }
+        : { x: Math.round(ab.x), y: Math.round(ab.y) };
+    }),
     conveyors: objects.conveyors.map((cv) => ({
       x: Math.round(cv.x),
       y: Math.round(cv.y),
@@ -354,9 +361,13 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
       startX: Math.round(e.startX),
       startY: Math.round(e.startY),
       vx: e.vx,
-      vy: e.vy,
+      ...(e.vy !== undefined ? { vy: e.vy } : {}),
       patrolRange: e.patrolRange,
       kind: e.kind,
+      ...(e.phase !== 0 && Number.isFinite(e.phase) ? { phase: e.phase } : {}),
+      ...(typeof e.cloakAlpha === 'number' && Number.isFinite(e.cloakAlpha)
+        ? { cloakAlpha: Math.max(0, Math.min(1, e.cloakAlpha)) }
+        : {}),
     })),
     pluginBadniks: objects.pluginBadniks.map((b) => ({
       kind: b.kind,
@@ -416,8 +427,14 @@ function applyManualLayerRuns(
 }
 
 export function deserializeLevel(json: SonicLevelJSON): LevelData {
-  const width = Math.max(40, Math.min(1024, Math.floor(json.width || 180)));
-  const height = Math.max(20, Math.min(128, Math.floor(json.height || 44)));
+  const width = Math.max(
+    LEVEL_LIMITS.levelWidth[0],
+    Math.min(LEVEL_LIMITS.levelWidth[1], Math.floor(json.width || 180))
+  );
+  const height = Math.max(
+    LEVEL_LIMITS.levelHeight[0],
+    Math.min(LEVEL_LIMITS.levelHeight[1], Math.floor(json.height || 44))
+  );
   const terrain = new TerrainMap(width, height);
 
   // Le tile custom vanno registrate prima di `stampLoop`, così gli id fissati dal JSON non entrano in conflitto con i loop.
@@ -501,7 +518,11 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
   }
   for (const tb of json.speedTubes ?? []) objects.speedTubes.push({ ...tb });
   for (const gr of json.giantRings ?? []) objects.giantRings.push({ x: gr.x, y: gr.y, collected: false, flashTimer: 0 });
-  for (const ab of json.airBubblers ?? []) objects.airBubblers.push({ x: ab.x, y: ab.y, timer: 0 });
+  for (const ab of json.airBubblers ?? []) {
+    const t =
+      typeof ab.timer === 'number' && Number.isFinite(ab.timer) ? ((Math.floor(ab.timer) % 120) + 120) % 120 : 0;
+    objects.airBubblers.push({ x: ab.x, y: ab.y, timer: t });
+  }
   for (const cv of json.conveyors ?? []) {
     objects.addConveyor(cv.x, cv.y, Math.max(32, cv.width || 128), Number.isFinite(cv.speed) ? cv.speed : 2);
   }
@@ -542,11 +563,14 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       startX: e.startX,
       startY: e.startY,
       vx: e.vx,
-      vy: e.vy,
+      ...(e.vy !== undefined ? { vy: e.vy } : {}),
       patrolRange: e.patrolRange,
       kind: e.kind,
       alive: true,
-      phase: 0,
+      phase: typeof e.phase === 'number' && Number.isFinite(e.phase) ? e.phase : 0,
+      ...(typeof e.cloakAlpha === 'number' && Number.isFinite(e.cloakAlpha)
+        ? { cloakAlpha: Math.max(0, Math.min(1, e.cloakAlpha)) }
+        : {}),
     });
   }
   for (const b of json.pluginBadniks ?? []) objects.addPluginBadnik(b.kind, b.x, b.y, b.config ?? {});

@@ -15,6 +15,10 @@ import type { SonicLevelJSON } from './levelSerializer';
  */
 
 export const LEVEL_LIMITS = {
+  /** Larghezza libera del livello in tile 16×16 (il pilota Emerald Coast Act 1 ne ha 886). */
+  levelWidth: [40, 2048] as readonly [number, number],
+  /** Altezza libera del livello in tile 16×16. */
+  levelHeight: [20, 256] as readonly [number, number],
   /** Oggetti massimi per ciascun elenco (anelli, nemici, molle…). */
   maxObjectsPerList: 4000,
   maxLoops: 64,
@@ -243,8 +247,8 @@ export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
   if (!isFiniteNumber(raw.width) || !isFiniteNumber(raw.height)) return null;
   if (!isFiniteNumber(raw.spawnX) || !isFiniteNumber(raw.spawnY)) return null;
 
-  const width = Math.floor(raw.width);
-  const height = Math.floor(raw.height);
+  const width = clampInt(Math.floor(raw.width), LEVEL_LIMITS.levelWidth, 180);
+  const height = clampInt(Math.floor(raw.height), LEVEL_LIMITS.levelHeight, 44);
   const maxCells = Math.max(1, width * height);
   if (!isValidTileRuns(raw.solidRuns, maxCells)) return null;
   for (const layerKey of ['planeARuns', 'planeBRuns', 'fgRuns'] as const) {
@@ -254,6 +258,8 @@ export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
 
   // Da qui si lavora su una copia: l'oggetto ricevuto resta com'era.
   const json = JSON.parse(JSON.stringify(raw)) as JsonRecord;
+  json.width = width;
+  json.height = height;
 
   const customTiles = sanitizeCustomTiles(json.customTiles);
   if (customTiles === null) return null;
@@ -302,14 +308,40 @@ export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
     ...b,
     logCount: clampInt(b.logCount, LEVEL_LIMITS.bridgeLogs, 12),
   }));
-  json.enemies = (json.enemies as JsonRecord[]).filter(
-    (e) => typeof e.kind === 'string' && Object.prototype.hasOwnProperty.call(ENEMY_KINDS, e.kind)
-  );
+  json.enemies = (json.enemies as JsonRecord[])
+    .filter((e) => typeof e.kind === 'string' && Object.prototype.hasOwnProperty.call(ENEMY_KINDS, e.kind))
+    .map((e) => {
+      const next: JsonRecord = { ...e };
+      if ('phase' in next) {
+        if (!isFiniteNumber(next.phase)) delete next.phase;
+      }
+      if ('cloakAlpha' in next) {
+        if (isFiniteNumber(next.cloakAlpha)) {
+          next.cloakAlpha = Math.max(0, Math.min(1, next.cloakAlpha));
+        } else {
+          delete next.cloakAlpha;
+        }
+      }
+      return next;
+    });
   json.pluginBadniks = sanitizePluginObjects(json.pluginBadniks as JsonRecord[]);
   json.pluginGimmicks = sanitizePluginObjects(json.pluginGimmicks as JsonRecord[]);
   json.monitors = (json.monitors as JsonRecord[]).filter(
     (m) => typeof m.kind === 'string' && Object.prototype.hasOwnProperty.call(MONITOR_KINDS, m.kind)
   );
+  json.airBubblers = (json.airBubblers as JsonRecord[]).map((ab) => {
+    const next: JsonRecord = { ...ab };
+    if ('timer' in next) {
+      if (isFiniteNumber(next.timer)) {
+        const t = ((Math.floor(next.timer) % 120) + 120) % 120;
+        if (t !== 0) next.timer = t;
+        else delete next.timer;
+      } else {
+        delete next.timer;
+      }
+    }
+    return next;
+  });
   json.swingingPlatforms = (json.swingingPlatforms as JsonRecord[]).map((s) => ({
     ...s,
     chainLinks: clampInt(s.chainLinks, LEVEL_LIMITS.swingLinks, 5),

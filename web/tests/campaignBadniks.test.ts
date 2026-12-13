@@ -16,6 +16,7 @@ import {
 } from '../src/game/campaignBadniks';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { getBadnikPlugin, pluginConfigDefaults, type BadnikPlugin } from '../src/game/plugins';
+import { RAW_STAGE_BUILDERS } from '../src/game/stageBuilders';
 import { STAGES, buildStage } from '../src/game/stages';
 import { StageSim, freshStageState } from '../src/game/stageSim';
 import { NO_INPUT, runBot } from './kit';
@@ -211,7 +212,7 @@ describe('Badnik delle Zone nella campagna', () => {
 
   it('ogni nemico classico sostituito c\'è una sola volta nel livello e sparisce', () => {
     for (const st of STAGES) {
-      const raw = st.build().objects.enemies;
+      const raw = RAW_STAGE_BUILDERS[st.id]().objects.enemies;
       const built = buildStage(st.id).objects.enemies;
       const replaced = CAMPAIGN_BADNIKS[st.id].filter((b) => b.replaces);
       for (const b of replaced) {
@@ -287,7 +288,7 @@ describe('Badnik delle Zone nella campagna', () => {
   it('le mensole aggiunte occupano solo spazio vuoto, lontano da oggetti, e ci si può salire sopra', () => {
     let ledges = 0;
     for (const st of STAGES) {
-      const raw = st.build();
+      const raw = RAW_STAGE_BUILDERS[st.id]();
       const built = buildStage(st.id);
       const points: [number, number][] = [];
       // Gli oggetti del livello vero, compresi quelli spostati dai ritocchi (non i Badnik della Zona)
@@ -386,7 +387,7 @@ describe('Badnik delle Zone nella campagna', () => {
     const HAZARD = new Set<ClearKind>(['flameJet', 'spikes']);
     let total = 0;
     for (const st of STAGES) {
-      const raw = st.build();
+      const raw = RAW_STAGE_BUILDERS[st.id]();
       const built = buildStage(st.id);
       const listOf = (l: LevelData, kind: ClearKind): { x: number; y: number }[] =>
         kind === 'enemy'
@@ -579,9 +580,9 @@ describe('Badnik delle Zone nella campagna', () => {
       '%s: arriva, senza blocchi, rallentamenti o salti avanti nuovi',
       (id) => {
         const st = STAGES.find((s) => s.id === id)!;
-        const raw = st.build();
+        const raw = RAW_STAGE_BUILDERS[st.id]();
         for (const delay of [0, 11, 23]) {
-          const before = cross(st.build(), delay);
+          const before = cross(RAW_STAGE_BUILDERS[st.id](), delay);
           const after = cross(buildStage(id), delay);
           const where = `${id}, ${delay} frame di ritardo`;
           expect(before.reached, `${where}: livello originale`).toBe(true);
@@ -624,11 +625,11 @@ describe('Badnik delle Zone nella campagna', () => {
           for (const [kind, x, nx] of b.clear ?? []) {
             if (kind !== 'dashPad' || nx === null) continue;
             moved++;
-            const pad = st.build().objects.dashPads.find((q) => q.x === x)!;
+            const pad = RAW_STAGE_BUILDERS[st.id]().objects.dashPads.find((q) => q.x === x)!;
             const from = { x: x - 240, y: pad.y - 20, to: nx + 800 };
             for (const delay of [0, 11, 23]) {
               const where = `${st.id}, acceleratore ${x} → ${nx}, ${delay} frame di ritardo`;
-              const before = cross(st.build(), delay, from);
+              const before = cross(RAW_STAGE_BUILDERS[st.id](), delay, from);
               const after = cross(buildStage(st.id), delay, from);
               expect(before.reached, `${where}: livello originale`).toBe(true);
               expect(after.reached, where).toBe(true);
@@ -661,7 +662,7 @@ describe('Badnik delle Zone nella campagna', () => {
         // nell'originale).
         // Un getto a tempo colpisce o no secondo il momento d'arrivo: lo controlla il test dei getti.
         const st = STAGES.find((s) => s.id === id)!;
-        const raw = [0, 11, 23].map((d) => cross(st.build(), d, undefined, true));
+        const raw = [0, 11, 23].map((d) => cross(RAW_STAGE_BUILDERS[st.id](), d, undefined, true));
         const before = raw.map((r) => r.hits);
         const after = [0, 11, 23].map((d) => cross(buildStage(id), d, undefined, true).hits);
         const near = (a: Hit, b: Hit) => Math.abs(a.x - b.x) <= 200;
@@ -726,7 +727,7 @@ describe('Badnik delle Zone nella campagna', () => {
           return ok;
         };
         for (const jump of [false, true]) {
-          const before = safe(() => STAGES.find((s) => s.id === st.id)!.build(), jump);
+          const before = safe(() => RAW_STAGE_BUILDERS[st.id](), jump);
           const after = safe(() => buildStage(st.id), jump);
           expect(after, `${st.id}, ${jump ? 'saltando' : 'di corsa'}: attese senza colpi (prima ${before})`).toBeGreaterThanOrEqual(Math.floor(before * 0.9));
         }
@@ -739,18 +740,18 @@ describe('Badnik delle Zone nella campagna', () => {
     const st = STAGES.find((s) => CAMPAIGN_BADNIKS[s.id].some((b) => b.clear?.some((q) => q[0] === 'monitor' || q[0] === 'checkpoint')))!;
     const [kind, x] = CAMPAIGN_BADNIKS[st.id].flatMap((b) => b.clear ?? []).find((q) => q[0] === 'monitor' || q[0] === 'checkpoint')!;
     const list = (l: LevelData): { x: number }[] => (kind === 'monitor' ? l.objects.monitors : l.objects.checkpoints);
-    expect(() => placeCampaignBadniks(st.id, st.build())).not.toThrow();
-    const missing = st.build();
+    expect(() => placeCampaignBadniks(st.id, RAW_STAGE_BUILDERS[st.id]())).not.toThrow();
+    const missing = RAW_STAGE_BUILDERS[st.id]();
     list(missing).splice(list(missing).findIndex((q) => q.x === x), 1);
     expect(() => placeCampaignBadniks(st.id, missing)).toThrow(`${kind}@${x} trovato 0 volte`);
-    const twice = st.build();
+    const twice = RAW_STAGE_BUILDERS[st.id]();
     const copy = list(twice).find((q) => q.x === x)!;
     list(twice).push({ ...copy } as never);
     expect(() => placeCampaignBadniks(st.id, twice)).toThrow(`${kind}@${x} trovato 2 volte`);
     // Lo stesso per il nemico classico di cui un Badnik prende il posto
     const rs = STAGES.find((q) => CAMPAIGN_BADNIKS[q.id].some((c) => c.replaces))!;
     const [rk, rx] = CAMPAIGN_BADNIKS[rs.id].find((c) => c.replaces)!.replaces!;
-    const noEnemy = rs.build();
+    const noEnemy = RAW_STAGE_BUILDERS[rs.id]();
     noEnemy.objects.enemies.splice(noEnemy.objects.enemies.findIndex((e) => e.kind === rk && e.startX === rx), 1);
     expect(() => placeCampaignBadniks(rs.id, noEnemy)).toThrow(`${rk}@${rx} trovato 0 volte`);
   });

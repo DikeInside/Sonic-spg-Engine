@@ -81,6 +81,8 @@ describe('Riordino del codice', () => {
   it('nel build i file del motore finiscono nel file «engine», tutto il resto no (anche con i percorsi di Windows)', () => {
     expect(chunkFor('/home/me/web/src/engine/player.ts')).toBe('engine');
     expect(chunkFor('C:\\Users\\me\\web\\src\\engine\\terrain.ts')).toBe('engine');
+    expect(chunkFor('/home/me/web/src/game/levels/act1.json')).toBe('campaign');
+    expect(chunkFor('C:\\Users\\me\\web\\src\\game\\levels\\ruins2.json')).toBe('campaign');
     expect(chunkFor('/home/me/web/src/game/editor.ts')).toBeUndefined();
     expect(chunkFor('/home/me/web/src/gfx/renderer.ts')).toBeUndefined();
     expect(chunkFor('/home/me/web/node_modules/engine/index.js')).toBeUndefined();

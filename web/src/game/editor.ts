@@ -1,13 +1,15 @@
+/// <reference types="vite/client" />
 import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { clientToScreen, containBox } from '../engine/screenCoords';
 import { TILE } from '../engine/tiles';
+import { CAMPAIGN_DEV_SAVE_ENDPOINT } from '../build/campaignDevSave';
 import { biomeStyle } from '../gfx/biomeStyle';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
 import { BIOME_HINTS, BIOME_LABELS, BIOME_ZONE_NAMES, nextBiome } from './biome';
 import { BiomeId } from './biome';
 import { LevelData } from './levelEmeraldCoast';
 import { FOUNDRY_LAVA_TY } from './levelVolcanoFoundry';
-import { BuiltInStageId, STAGES, buildStage, stageInfo } from './stages';
+import { BuiltInStageId, STAGES, buildStage, stageInfo, updateStageJSON } from './stages';
 import { DEMO_LEVELS } from './demoLevels';
 import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind } from './zoneBosses';
 import { drawZoneBossPreview } from '../gfx/zoneBossArt';
@@ -21,8 +23,14 @@ import {
   saveCustomLevelToStorage,
   serializeLevel,
 } from './levelSerializer';
-import { ResizeReport, applyBoxFill, encodeLevelToShareCode, resizeLevelWidth } from './levelShare';
-import { sanitizeLevelJSON } from './levelValidation';
+import {
+  ResizeReport,
+  applyBoxFill,
+  encodeLevelToShareCode,
+  parseLevelSizeInput,
+  resizeLevel,
+} from './levelShare';
+import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
@@ -508,15 +516,18 @@ export function validateEditorPlacement(
   return { valid: true, tx, ty, snapped: false };
 }
 
-/** Una voce di Annulla/Ripeti: il livello e lo slot a cui apparteneva. */
+/** Una voce di Annulla/Ripeti: il livello, lo slot e l'eventuale Act della campagna a cui apparteneva. */
 interface UndoEntry {
   json: SonicLevelJSON;
   slotId: string | null;
+  campaignStageId: BuiltInStageId | null;
 }
 
 export interface EditorOpenOptions {
   /** Rientro dal playtest: stesso livello, stessa cronologia, stesso slot. */
   fromPlaytest?: boolean;
+  /** Se si apre da un Act della campagna, abilita il salvataggio diretto su disco in sviluppo. */
+  campaignStageId?: BuiltInStageId | null;
 }
 
 export interface EditorCallbacks {
@@ -626,8 +637,11 @@ export class LevelEditor {
   private blocksOpen = false;
   private blockFlipH = false;
   private blockFlipV = false;
+  private saveCampaignBtn: HTMLButtonElement | null = null;
   /** Slot the current level was loaded from / last saved to (💾 SALVA overwrites it). */
   activeSlotId: string | null = null;
+  /** Act della campagna caricato in editor (in sviluppo, 💾 SALVA ACT lo riscrive in `levels/<id>.json`). */
+  activeCampaignStageId: BuiltInStageId | null = null;
 
   /** Object currently edited in the Inspector (null = level properties). */
   selection: Selection | null = null;
@@ -727,6 +741,7 @@ export class LevelEditor {
       // il precedente resta recuperabile con Ctrl+Z e SALVA non sovrascrive il suo slot.
       this.pushUndo();
       this.activeSlotId = null;
+      this.activeCampaignStageId = opts.campaignStageId ?? null;
     }
     if (sourceLevel) {
       this.level = cloneLevelData(sourceLevel);
@@ -768,7 +783,11 @@ export class LevelEditor {
   }
 
   private snapshot(): UndoEntry {
-    return { json: serializeLevel(this.level), slotId: this.activeSlotId };
+    return {
+      json: serializeLevel(this.level),
+      slotId: this.activeSlotId,
+      campaignStageId: this.activeCampaignStageId,
+    };
   }
 
   pushUndo(): void {
@@ -788,6 +807,7 @@ export class LevelEditor {
     // Lo slot torna attivo solo se esiste ancora: SALVA non deve scrivere in uno slot sbagliato.
     this.activeSlotId =
       entry.slotId !== null && listLevelSlots().some((s) => s.id === entry.slotId) ? entry.slotId : null;
+    this.activeCampaignStageId = entry.campaignStageId;
     this.selection = null;
     this.region = null;
     this.drag = null;
@@ -828,11 +848,12 @@ export class LevelEditor {
   }
 
   /** Menu TEMPLATE: sostituisce il livello (si può annullare) e porta la vista sul punto di partenza. */
-  private loadTemplate(level: LevelData, toast: string): void {
+  private loadTemplate(level: LevelData, toast: string, campaignStageId: BuiltInStageId | null = null): void {
     this.pushUndo();
     this.level = level;
     this.frameSpawn();
     this.activeSlotId = null;
+    this.activeCampaignStageId = campaignStageId;
     this.syncToolbarUI();
     this.showToast(toast);
   }
@@ -941,6 +962,7 @@ export class LevelEditor {
           this.pushUndo();
           this.level = deserializeLevel(parsed);
           this.activeSlotId = null;
+          this.activeCampaignStageId = null;
           this.camX = Math.max(0, Math.floor(this.level.spawnX - 100));
           this.clampCamera();
           this.syncToolbarUI();
@@ -1020,7 +1042,9 @@ export class LevelEditor {
     );
     const tplSelect = document.createElement('select');
     tplSelect.className = 'ed-btn ed-tpl';
-    tplSelect.title = 'Carica un Act della campagna o un livello di prova come template (la campagna non cambia)';
+    tplSelect.title = import.meta.env.DEV
+      ? 'Carica un Act della campagna (modificabile e salvabile con 💾 SALVA ACT) o un livello di prova'
+      : 'Carica un Act della campagna o un livello di prova come template (la campagna non cambia)';
     tplSelect.appendChild(new Option('TEMPLATE ▾', ''));
     const campaignGroup = document.createElement('optgroup');
     campaignGroup.label = 'CAMPAGNA';
@@ -1038,20 +1062,34 @@ export class LevelEditor {
       if (!value) return;
       const demo = DEMO_LEVELS.find((d) => d.id === value);
       if (demo) {
-        this.loadTemplate(demo.build(), `CARICATO ${demo.label} - PREMI PLAYTEST`);
+        this.loadTemplate(demo.build(), `CARICATO ${demo.label} - PREMI PLAYTEST`, null);
         return;
       }
       const id = value as BuiltInStageId;
       const info = stageInfo(id);
-      this.loadTemplate(buildStage(id), `CARICATO TEMPLATE ${info.zone} ACT ${info.act} (BOSS ${info.boss})`);
+      this.loadTemplate(buildStage(id), `CARICATO ${info.zone} ACT ${info.act} (BOSS ${info.boss})`, id);
     });
     rowTop.appendChild(tplSelect);
+
+    if (import.meta.env.DEV) {
+      this.saveCampaignBtn = makeBtn(
+        '💾 SALVA ACT',
+        'ed-play',
+        () => {
+          void this.saveCampaignAct();
+        },
+        'Salva l\'Act della campagna corrente in web/src/game/levels/<id>.json (solo sviluppo)'
+      );
+      rowTop.appendChild(this.saveCampaignBtn);
+    }
+
     rowTop.appendChild(
       makeBtn('NUOVO', 'ed-tpl', () => {
         this.pushUndo();
         this.level = createBlankCustomLevel();
         this.camX = 0;
         this.activeSlotId = null;
+        this.activeCampaignStageId = null;
         this.clampCamera();
         this.syncToolbarUI();
         this.showToast('NUOVO LIVELLO VUOTO PRONTO');
@@ -1102,21 +1140,38 @@ export class LevelEditor {
     }, 'Lava solida che brucia nei pozzi (lo Scudo Fuoco ci cammina sopra)');
     rowTop.appendChild(this.lavaBtn);
 
-    this.widthBtn = makeBtn('📏 W:200', 'ed-tpl', () => {
-      const curW = this.level.terrain.width;
-      const nextW = curW < 240 ? 260 : curW < 320 ? 340 : 180;
-      this.pushUndo();
-      const report: ResizeReport = { removed: 0, bossRemoved: false };
-      this.level = resizeLevelWidth(this.level, nextW, report);
-      this.clampCamera();
-      this.syncToolbarUI();
-      this.callbacks.onPlaySfx('menu_move');
-      this.showToast(
-        report.removed === 0
-          ? `LARGHEZZA MAPPA: ${nextW} TILE (${nextW * TILE_SIZE}px)`
-          : `LARGHEZZA ${nextW} TILE • ${report.removed} OGGETTI OLTRE IL BORDO TOLTI${report.bossRemoved ? ' (BOSS INCLUSO)' : ''} • CTRL+Z ANNULLA`
-      );
-    }, 'Ridimensiona larghezza mappa (180 / 260 / 340 tile)');
+    this.widthBtn = makeBtn(
+      '📏 200×44',
+      'ed-tpl',
+      () => {
+        const curW = this.level.terrain.width;
+        const curH = this.level.terrain.height;
+        const raw = window.prompt(
+          `Dimensioni mappa in tile (LARGHEZZA×ALTEZZA; W ${LEVEL_LIMITS.levelWidth[0]}..${LEVEL_LIMITS.levelWidth[1]}, H ${LEVEL_LIMITS.levelHeight[0]}..${LEVEL_LIMITS.levelHeight[1]}):`,
+          `${curW}x${curH}`
+        );
+        if (raw === null) return;
+        const next = parseLevelSizeInput(raw, curW, curH);
+        if (!next) {
+          this.callbacks.onPlaySfx('wall_break');
+          this.showToast('FORMATO NON VALIDO (ES. 600x60 O 886)');
+          return;
+        }
+        if (next.width === curW && next.height === curH) return;
+        this.pushUndo();
+        const report: ResizeReport = { removed: 0, bossRemoved: false };
+        this.level = resizeLevel(this.level, next.width, next.height, report);
+        this.clampCamera();
+        this.syncToolbarUI();
+        this.callbacks.onPlaySfx('menu_move');
+        this.showToast(
+          report.removed === 0
+            ? `MAPPA: ${next.width}×${next.height} TILE (${next.width * TILE_SIZE}×${next.height * TILE_SIZE}px)`
+            : `MAPPA ${next.width}×${next.height} • ${report.removed} OGGETTI OLTRE IL BORDO TOLTI${report.bossRemoved ? ' (BOSS INCLUSO)' : ''} • CTRL+Z ANNULLA`
+        );
+      },
+      `Ridimensiona larghezza (${LEVEL_LIMITS.levelWidth[0]}..${LEVEL_LIMITS.levelWidth[1]}) e altezza (${LEVEL_LIMITS.levelHeight[0]}..${LEVEL_LIMITS.levelHeight[1]}) in tile`
+    );
     rowTop.appendChild(this.widthBtn);
 
     rowTop.appendChild(
@@ -1251,6 +1306,45 @@ export class LevelEditor {
     this.renderSlotsPanel();
   }
 
+  /** Solo in sviluppo (`npm run dev`): salva l'Act della campagna su `web/src/game/levels/<id>.json`. */
+  private async saveCampaignAct(): Promise<void> {
+    if (!import.meta.env.DEV) return;
+    const id = this.activeCampaignStageId;
+    if (!id) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast('CARICA PRIMA UN ACT DA TEMPLATE ▾ PER SALVARLO');
+      return;
+    }
+    const info = stageInfo(id);
+    if (!window.confirm(`Salvare le modifiche su web/src/game/levels/${id}.json (${info.zone} ACT ${info.act})?`)) {
+      return;
+    }
+    const clean = sanitizeLevelJSON(serializeLevel(this.level));
+    if (!clean) {
+      this.callbacks.onPlaySfx('wall_break');
+      this.showToast('LIVELLO NON VALIDO: IMPOSSIBILE SALVARE');
+      return;
+    }
+    try {
+      const res = await fetch(CAMPAIGN_DEV_SAVE_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, level: clean }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; file?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      updateStageJSON(id, clean);
+      this.callbacks.onPlaySfx('ring');
+      this.showToast(`SALVATO SU DISCO: ${data.file ?? `levels/${id}.json`}`);
+    } catch (err) {
+      this.callbacks.onPlaySfx('wall_break');
+      const msg = err instanceof Error ? err.message : 'ERRORE DI RETE';
+      this.showToast(`ERRORE SALVATAGGIO ACT: ${msg.toUpperCase()}`);
+    }
+  }
+
   private renderSlotsPanel(): void {
     const row = this.slotsRowEl;
     if (!row) return;
@@ -1324,6 +1418,7 @@ export class LevelEditor {
           this.pushUndo();
           this.level = lvl;
           this.activeSlotId = slot.id;
+          this.activeCampaignStageId = null;
           this.camX = Math.max(0, Math.floor(lvl.spawnX - 120));
           this.clampCamera();
           this.syncToolbarUI();
@@ -1701,7 +1796,19 @@ export class LevelEditor {
       this.waterBtn.textContent = this.level.waterLevelY ? '💧 ACQUA: ON' : '💧 ACQUA: OFF';
     }
     if (this.widthBtn) {
-      this.widthBtn.textContent = `📏 W:${this.level.terrain.width}`;
+      this.widthBtn.textContent = `📏 ${this.level.terrain.width}×${this.level.terrain.height}`;
+    }
+    if (import.meta.env.DEV && this.saveCampaignBtn) {
+      const id = this.activeCampaignStageId;
+      this.saveCampaignBtn.disabled = !id;
+      if (id) {
+        const info = stageInfo(id);
+        this.saveCampaignBtn.textContent = `💾 SALVA ${id.toUpperCase()}`;
+        this.saveCampaignBtn.title = `Salva ${info.zone} ACT ${info.act} in web/src/game/levels/${id}.json (solo sviluppo)`;
+      } else {
+        this.saveCampaignBtn.textContent = '💾 SALVA ACT';
+        this.saveCampaignBtn.title = 'Carica prima un Act della campagna da TEMPLATE ▾ per salvarlo su disco (solo sviluppo)';
+      }
     }
     if (this.undoBtn) this.undoBtn.disabled = this.undoStack.length === 0;
     if (this.redoBtn) this.redoBtn.disabled = this.redoStack.length === 0;

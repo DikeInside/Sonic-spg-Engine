@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **839 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **849 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (839 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (849 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -256,19 +256,21 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── levelKit.ts               # Kit dei percorsi delle Zone 4–8 (3 percorsi, loop, set piece, arena)
 │   │   │   ├── levelZones.ts             # Le 10 ricette degli Act delle Zone 4–8
 │   │   │   ├── zoneBosses.ts             # I 10 boss delle Zone 4–8 (macchine a stati, Fase 2)
-│   │   │   ├── stages.ts                 # Registro degli Act (Level Select, ordine della campagna) + partenza davanti al boss
+│   │   │   ├── stages.ts                 # Registro degli Act (carica i 16 JSON da levels/*.json, ordine campagna, partenza dal boss)
+│   │   │   ├── stageBuilders.ts          # Costruttori procedurali originali dei 16 Act (usati dai test di regressione, non dal bundle di gioco)
+│   │   │   ├── levels/                   # I 16 Act della campagna in formato SonicLevelJSON (act1.json..fortress2.json)
 │   │   │   ├── stageSim.ts               # Passo di gioco senza grafica (eroe, Tails, oggetti, camera): lo usano gioco e test
 │   │   │   ├── biome.ts                  # Gli 8 biomi (emerald, ruins, foundry, ice, jungle, desert, neon, fortress)
 │   │   │   ├── specialStage.ts           # Special Stage pseudo-3D ("Emerald Rush")
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
-│   │   │   ├── editor.ts                 # Level Editor visuale completo
+│   │   │   ├── editor.ts                 # Level Editor visuale completo (in sviluppo salva anche gli Act della campagna su disco)
 │   │   │   ├── editorOps.ts              # Boss/Capsule, selezione e Inspector (logica pura, testata)
 │   │   │   ├── editorRegion.ts           # Trascinamento, selezione a riquadro, copia/taglia/incolla (anche customTiles, A/B e switcher)
 │   │   │   ├── blockLibrary.ts           # Libreria persistente di blocchi riusabili dell'Editor (localStorage, export/import JSON, 6 blocchi base)
 │   │   │   ├── levelValidation.ts        # Controllo dei livelli caricati da file o link
 │   │   │   ├── levelSlots.ts             # Slot di salvataggio multipli con miniatura
-│   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE
-│   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize
+│   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE (incluse phase/cloakAlpha dei nemici)
+│   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize libero (W 40..2048, H 20..256)
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
 │   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria)
 │   │   │   ├── soundCheck.ts             # Schermata Sound Check (musiche ed effetti)
@@ -281,6 +283,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   ├── build/
 │   │   │   ├── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
 │   │   │   ├── serviceWorker.ts          # Genera dist/sw.js con l'elenco dei file pubblicati
+│   │   │   ├── campaignDevSave.ts        # Formattazione e validazione del salvataggio Act della campagna in sviluppo (POST /__dev/save-stage)
 │   │   │   └── chunks.ts                 # Il motore in un file a parte nel build
 │   │   └── gfx/
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati
@@ -304,6 +307,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità e solidità lrb_only comprese (135 test)
 │       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (25 test)
 │       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON (13 test)
+│       ├── campaignJson.test.ts   # Campagna in file JSON (16 Act), phase/cloakAlpha dei nemici, resize libero W×H, validazione salvataggio dev, id dei tile in SONIC_LEVEL_JSON.md (10 test)
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi, strati, molle, fosse, loop, densità, Gabbiadroni, attraversamento con tre eroi, presentazione del Gabbiadrone, segnapunti, uscita dalle grotte, cadute dalla strada alta (14 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)

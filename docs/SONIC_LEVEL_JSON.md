@@ -1,6 +1,7 @@
 # Specifica `SonicLevelJSON` (v1)
 
 `SonicLevelJSON` è il formato portabile e compresso usato da **Sonic SPG Engine** per:
+- i **16 Act della campagna** (`web/src/game/levels/<id>.json`), caricati da `web/src/game/stages.ts` e salvabili direttamente dall'Editor in sviluppo (`npm run dev`);
 - salvare livelli custom negli 8 slot `localStorage` dell'Editor (`F2`);
 - esportare/importare file `.sonic.json`;
 - condividere livelli giocabili istantaneamente tramite URL `#level=<base64url>` (`deflate-raw` in `web/src/game/levelShare.ts`).
@@ -12,7 +13,7 @@
 | Campo | Tipo | Obbligatorio | Descrizione |
 |---|---|:-:|---|
 | `version` | `1` | Sì | Versione schema corrente (`1`). |
-| `name` | `string` | Sì | Nome personalizzato del livello (max 64 caratteri). |
+| `name` | `string` | Sì | Nome personalizzato del livello (max 40 caratteri). |
 | `zoneName` | `string` | Sì | Nome Zona mostrato su Title Card (es. `"EMERALD COAST"`). |
 | `actNumber` | `1 \| 2` | Sì | Numero atto (`1` o `2`). |
 | `biome` | `BiomeId` | No | Uno tra `'emerald' \| 'ruins' \| 'foundry' \| 'ice' \| 'jungle' \| 'desert' \| 'neon' \| 'fortress'` (default `'emerald'`). |
@@ -20,8 +21,8 @@
 | `waterLevelY` | `number \| null` | No | Coordinata Y (px) del livello acqua; `null`/omesso = asciutto. |
 | `lavaLevelY` | `number \| null` | No | Coordinata Y (px) della superficie lava; `null`/omesso = nessuna lava. |
 | `lavaRise` | `object \| null` | No | Pozzo lava ascendente: `{ triggerX, stopX, topY, speed, rumbleFrames }`. |
-| `width` | `number` | Sì | Larghezza mappa in tile 16×16 (clampata `40..1024`). |
-| `height` | `number` | Sì | Altezza mappa in tile 16×16 (clampata `20..128`). |
+| `width` | `number` | Sì | Larghezza mappa in tile 16×16 (clampata `40..2048`). |
+| `height` | `number` | Sì | Altezza mappa in tile 16×16 (clampata `20..256`). |
 | `spawnX`, `spawnY` | `number` | Sì | Posizione iniziale del giocatore in pixel (`spawnY = floorY - 22`). |
 | `solidRuns` | `Array<[tileId, count]>` | Sì | Griglia `width × height` in row-major (`ty * width + tx`) compressa RLE. |
 | `customTiles` | `CustomTileJSON[]` | No | Definizioni delle tile con maschera 16×16 propria (`id` in `32..16383`) usate nelle griglie del livello. Omesso se vuoto. |
@@ -33,13 +34,18 @@
 
 ## 2. Codifica RLE del Terreno (`solidRuns`), Tile Custom & Strati A/B
 
-Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata come coppie `[tileId, count]`:
+Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata come coppie `[tileId, count]` (id definiti in `TILE` in `web/src/engine/tiles.ts`):
 
 - `0` = `TILE.EMPTY` (aria)
-- `1` = `TILE.GRASS_FLAT` (superficie piatta solida)
-- `2` = `TILE.DIRT_FULL` (riempimento solido)
-- `3..10` = pendii `14°`, `26°`, `45°` (salita/discesa)
-- `11` = `TILE.PLATFORM_GRASS` (piattaforma one-way attraversabile dal basso)
+- `1` = `TILE.GRASS_FLAT` (superficie piatta solida, angolo segnalato)
+- `2` = `TILE.DIRT_FULL` (riempimento solido, angolo segnalato)
+- `3..4` = `TILE.SLOPE_45_UP`, `TILE.SLOPE_45_DOWN` (pendii `45°`: angolo `32` in salita, `224` in discesa)
+- `5..8` = `TILE.SLOPE_26_UP_A/B`, `TILE.SLOPE_26_DOWN_A/B` (pendii `26,5°` 2:1: salita 2 tile, discesa 2 tile)
+- `9..16` = `TILE.SLOPE_14_UP_1..4`, `TILE.SLOPE_14_DOWN_1..4` (pendii `14°` 4:1: salita 4 tile, discesa 4 tile)
+- `17` = `TILE.PLATFORM_GRASS` (piattaforma one-way `top_only` attraversabile dal basso)
+- `18` = `TILE.BRIDGE_LOG` (tronco ponte `top_only`)
+- `19` = `TILE.CHECKERED_WALL` (muro solido a scacchi, angolo segnalato)
+- `32..16383` = `TILE.DYNAMIC_START..TILE_BASE_MASK` (tile con maschera propria / curve / loop)
 
 > **Esempio:** `[[0, 1200], [1, 60], [2, 240]]` codifica 1200 tile vuoti seguiti da 60 tile di prato e 240 di terra.
 
@@ -72,7 +78,7 @@ fatti di blocchi pieni si percorrono. Restano segnalati anche capovolti.
 Tutti gli array opzionali possono essere omessi se vuoti:
 
 - **Base**: `rings`, `springs` (`dir: 'up' | 'right' | 'up_right'`, `color: 'red' | 'yellow'`), `dashPads`, `spikes`, `monitors` (`'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility'`), `checkpoints`, `rocks`, `breakableWalls`, `giantRings` (max 1 attivo per livello).
-- **Meccanici**: `bridges`, `movingPlatforms`, `collapsingLedges`, `swingingPlatforms`, `speedTubes`, `bumpers`, `pushBlocks`, `airBubblers`.
+- **Meccanici**: `bridges`, `movingPlatforms`, `collapsingLedges`, `swingingPlatforms`, `speedTubes`, `bumpers`, `pushBlocks`, `airBubblers` (`{ x, y, timer? }`, con `timer` opzionale `0..119` per la fase iniziale delle bolle).
 - **Biomi Zone 3–8**:
   - `conveyors`: `{ x, y, width, speed }`
   - `flameJets`: `{ x, y, period, activeFrames, height, timer, laser? }` (`laser: true` = barriera laser Orbital Fortress)
@@ -81,7 +87,7 @@ Tutti gli array opzionali possono essere omessi se vuoti:
   - `quicksands`: `{ x, y, width }`
   - `neonPlatforms`: `{ x, y, width, period, onFrames, timer }`
   - `gravityZones`: `{ x, width, scale }` (`0.3..0.9`)
-- **Nemici (`enemies`)**: `kind` tra `'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher'`.
+- **Nemici (`enemies`)**: `{ startX, startY, vx, vy?, patrolRange, kind, phase?, cloakAlpha? }` con `kind` tra `'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher'`; `phase` (opzionale, default `0`) imposta la fase iniziale di oscillazione/salto; `cloakAlpha` (opzionale, `0..1`) imposta l'opacità mimetica iniziale dei Newtron.
 - **Oggetti dei plugin** (facoltativi):
   - `pluginBadniks`: `{ kind, x, y, config? }`: nemici registrati con `registerBadnikPlugin`.
   - `pluginGimmicks`: `{ kind, x, y, config? }`: oggetti registrati con `registerGimmickPlugin`.

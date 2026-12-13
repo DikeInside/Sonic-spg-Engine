@@ -604,14 +604,18 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
   audio.playMusic(track);
 }
 
-function openEditorOn(source?: LevelData, fromPlaytest = false): void {
+function openEditorOn(
+  source?: LevelData,
+  fromPlaytest = false,
+  campaignStageId: BuiltInStageId | null = null
+): void {
   pauseState.active = false;
   sim.bossActive = false;
   bossRushActive = false;
   screen = 'editor';
   audio.setSpeedShoesRate(false);
   editorLoader.request(
-    (ed) => ed.open(source, { fromPlaytest }),
+    (ed) => ed.open(source, { fromPlaytest, campaignStageId }),
     // Senza rete l'editor non si scarica; alcuni browser non riprovano finché non si ricarica la pagina
     (err) =>
       handleLoopError(
@@ -624,7 +628,8 @@ function openEditorOn(source?: LevelData, fromPlaytest = false): void {
 /** Dal gioco all'editor: il livello di partenza, non quello già giocato; dopo un playtest, stessa cronologia. */
 function openEditorFromPlay(): void {
   const template = isCustomStage ? customSourceTemplate : null;
-  openEditorOn(template ?? level, template !== null && returnToEditorAfterTest);
+  const stageId = !isCustomStage && !bossRushActive ? currentStageId : null;
+  openEditorOn(stageId ? buildStage(stageId) : (template ?? level), template !== null && returnToEditorAfterTest, stageId);
 }
 
 function respawnPlayer(fullReset = false): void {

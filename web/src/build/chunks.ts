@@ -6,5 +6,7 @@
  * carica con un import dinamico, quindi Vite lo mette da solo in un file a parte.
  */
 export function chunkFor(id: string): string | undefined {
-  return /[\\/]src[\\/]engine[\\/]/.test(id) ? 'engine' : undefined;
+  if (/[\\/]src[\\/]engine[\\/]/.test(id)) return 'engine';
+  if (/[\\/]src[\\/]game[\\/]levels[\\/]/.test(id)) return 'campaign';
+  return undefined;
 }
