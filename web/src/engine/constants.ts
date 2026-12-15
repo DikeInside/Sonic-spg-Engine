@@ -5,11 +5,17 @@ export const SCREEN_WIDTH = 424;   // 16:9 Genesis widescreen (same as Sonic 3 A
 export const SCREEN_HEIGHT = 240;
 export const TILE_SIZE = 16;
 /**
- * Di quanto si sposta la camera guardando in alto e accucciandosi (dopo `PHYS.LOOK_DELAY_FRAMES`, 2 px per frame):
- * 104 e 88 px come nella pagina «Camera» della Sonic Physics Guide (prima 88 e 72).
+ * Di quanto si sposta la camera guardando in alto e accucciandosi (dopo `PHYS.LOOK_DELAY_FRAMES`, 2 px per frame, e
+ * torna indietro alla stessa velocità): 104 e 88 px come nella pagina «Camera» della Sonic Physics Guide (prima 88 e
+ * 72). Gli stessi valori, con il ritardo di 120 frame, sono in Orbinaut Framework (`scr_player_camera.gml`).
  */
 export const CAMERA_LOOK_UP = 104;
 export const CAMERA_LOOK_DOWN = 88;
+/**
+ * Altezza dell'eroe nell'inquadratura, dall'alto: 16 px sopra il centro dello schermo. Sui 224 px del Mega Drive fa
+ * i 96 px della SPG; con i nostri 240 fa 104 (Orbinaut Framework fa lo stesso conto). Prima era il 44% dell'altezza.
+ */
+export const CAMERA_FOCAL_Y = SCREEN_HEIGHT / 2 - 16;
 
 export const FIXED_DT = 1 / 60;
 

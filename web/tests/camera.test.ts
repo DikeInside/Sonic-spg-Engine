@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Camera, CAMERA_BOUND_SPEED, cameraBoundsFor } from '../src/engine/camera';
-import { CAMERA_LOOK_DOWN, CAMERA_LOOK_UP, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants';
+import { CAMERA_FOCAL_Y, CAMERA_LOOK_DOWN, CAMERA_LOOK_UP, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants';
 import { FrameInterpolator, INTERP_MAX_JUMP, RefreshMeter, lerpPoint, movingObjectTargets } from '../src/engine/frameInterp';
 import { Player } from '../src/engine/player';
 import { applyEditorTool, CAMERA_ZONE_PRESETS, CAMERA_ZONE_STEP_H, CAMERA_ZONE_STEP_W } from '../src/game/editorTools';
@@ -136,6 +136,35 @@ describe('Camera: distanze dello sguardo', () => {
     expect(CAMERA_LOOK_DOWN).toBe(88);
     expect(lookRun(true)).toBe(-104);
     expect(lookRun(false)).toBe(88);
+  });
+
+  it('come la SPG e Orbinaut Framework: eroe 16 px sopra il centro, sguardo dopo 120 frame, ritorno a 2 px per frame', () => {
+    expect(CAMERA_FOCAL_Y).toBe(SCREEN_HEIGHT / 2 - 16);
+    expect(PHYS.LOOK_DELAY_FRAMES).toBe(120);
+    const cam = new Camera();
+    const p = new Player(2000, 500);
+    p.grounded = true;
+    cam.snapTo(p, 4000, 2000);
+    for (let f = 0; f < 10; f++) cam.update(p, 4000, 2000);
+    expect(p.y - cam.y).toBeCloseTo(CAMERA_FOCAL_Y, 6);
+    // prima del ritardo la camera non si muove
+    p.lookingUp = true;
+    p.lookTimer = PHYS.LOOK_DELAY_FRAMES - 1;
+    cam.update(p, 4000, 2000);
+    expect(cam.lookOffset).toBe(0);
+    p.lookTimer = PHYS.LOOK_DELAY_FRAMES;
+    for (let f = 0; f < 60; f++) cam.update(p, 4000, 2000);
+    expect(cam.lookOffset).toBe(-CAMERA_LOOK_UP);
+    expect(p.y - cam.y).toBeCloseTo(CAMERA_FOCAL_Y + CAMERA_LOOK_UP, 6);
+    // lasciando il tasto torna indietro a 2 px per frame
+    p.lookingUp = false;
+    p.lookTimer = 0;
+    const back: number[] = [];
+    for (let f = 0; f < 3; f++) {
+      cam.update(p, 4000, 2000);
+      back.push(cam.lookOffset);
+    }
+    expect(back).toEqual([-102, -100, -98]);
   });
 });
 

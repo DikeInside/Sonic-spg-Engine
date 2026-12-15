@@ -1,4 +1,4 @@
-import { CAMERA_LOOK_DOWN, CAMERA_LOOK_UP, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH } from './constants';
+import { CAMERA_FOCAL_Y, CAMERA_LOOK_DOWN, CAMERA_LOOK_UP, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH } from './constants';
 import { Player } from './player';
 import { SeededRandom } from './rng';
 
@@ -99,7 +99,7 @@ export class Camera {
     this.boundTop = b.top;
     this.boundBottom = b.bottom;
     this.x = player.x - SCREEN_WIDTH / 2;
-    this.y = player.y - SCREEN_HEIGHT * 0.44;
+    this.y = player.y - CAMERA_FOCAL_Y;
     this.lookOffset = 0;
     this.lookAhead = 0;
     this.shakeTimer = 0;
@@ -228,7 +228,7 @@ export class Camera {
     }
 
     // Vertical camera tracking
-    const focalY = this.y + SCREEN_HEIGHT * 0.44 - this.lookOffset;
+    const focalY = this.y + CAMERA_FOCAL_Y - this.lookOffset;
     if (player.grounded) {
       const diff = targetY - focalY;
       const maxScroll = Math.abs(player.gsp) >= 8 ? 16 : 6;
