@@ -139,9 +139,9 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 - **Documentazione**: guida ai plugin in [docs/PLUGINS.md](docs/PLUGINS.md), README aggiornato.
 
 ### Rimasto aperto
-- Nel Sound Check la ripetizione del tasto tenuto premuto (tastiera e gamepad) manca, come in tutti gli altri menu.
-- I plugin di bioma oggi non hanno effetto: un bioma nuovo non si sceglie nell'editor, nei livelli diventa Emerald e il suo stile non viene mai disegnato.
-- Lo stelo del Pistone non è solido. (Stalattibot e Ragnobot sotto le isole: fatto nella Milestone 7.)
+- Nel Sound Check la ripetizione del tasto tenuto premuto (tastiera e gamepad) manca, come in tutti gli altri menu. (Fatto nella Milestone 8, punto 14.)
+- I plugin di bioma oggi non hanno effetto: un bioma nuovo non si sceglie nell'editor, nei livelli diventa Emerald e il suo stile non viene mai disegnato. (Fatto nella Milestone 8, punto 13.)
+- Lo stelo del Pistone non è solido. (Fatto nella Milestone 8, punto 11. Stalattibot e Ragnobot sotto le isole: fatto nella Milestone 7.)
 - Nelle fosse di Volcano Foundry restano 65 uscite dal mondo trovate con prove di caduta a tappeto (c'erano già prima).
 
 ---
@@ -185,7 +185,7 @@ Si prendono principi, mai disegni: nessun livello, nemico o grafica copiati da g
 
 ---
 
-## Milestone 8 — Motore: infrastruttura prima del level design *(In corso — dal 10/12/2026)*
+## Milestone 8 — Motore: infrastruttura prima del level design *(Completata — 15/12/2026)*
 
 Piano approvato dal proprietario del progetto il 10/12/2026, dopo il livello pilota: prima il motore, «perfetto o quasi», poi il level design (Milestone 7). Nasce da due verifiche del codice (fisica e terreno; editor, oggetti e architettura). Riferimento per la fisica: Sonic 3 & Knuckles secondo la Sonic Physics Guide (SPG), con il drop dash di Sonic Mania; coyote time e buffer del salto (aggiunte moderne, oggi sempre attive) diventano opzioni, attive di default. Le fasi B e C cambiano la sensazione di gioco: ogni correzione si riprova con i giocatori automatici su tutti i 16 Act. Ogni punto finito si spunta qui, con il suo commit.
 
@@ -239,4 +239,5 @@ Piano approvato dal proprietario del progetto il 10/12/2026, dopo il livello pil
   **Aperto**: piattaforme, nemici e boss si disegnano ancora alla posizione del passo, quindi a 120/144 Hz un eroe su una piattaforma mobile trema di 1-2 px; le distanze dello sguardo (104/88) vanno confrontate con la pagina «Camera» della SPG.
 - [x] 13. **Renderer** (`9dd4241`). Le schermate dei menu (titolo, Data Select, Level Select, opzioni, comandi, Sound Check, finale) stanno in [web/src/gfx/menuRenderer.ts](web/src/gfx/menuRenderer.ts): dal mondo usano solo sfondo a parallasse, testo grande e dissolvenza; `renderer.ts` disegna il mondo (da 4379 a circa 3030 righe). Plugin di bioma funzionanti: il livello salva l'id del bioma (conservato anche dove il plugin manca, disegnato come Emerald), l'editor lo propone dopo gli 8 di serie, terreno e oggetti usano lo `style` del plugin, cielo, parallasse, meteo, scenografie e acqua vengono dal bioma di serie `base`; la musica è la `defaultMusic` del plugin (traccia di serie o musica registrata con `registerMusicPlugin`) o quella del `base`. Le musiche possono avere un'introduzione che suona una volta sola e un punto di ripartenza del loop (`loopStart`/`loopEnd`, `MUSIC_LOOPS`). 11 test nuovi (`tests/biomePlugins.test.ts`, `tests/menuRenderer.test.ts`); revisione indipendente fatta (un difetto corretto: un bioma chiamato `constructor` o `__proto__` mandava in crash il disegno).
   **Aperto**: le musiche di serie non hanno ancora punti di loop misurati (`MUSIC_LOOPS` è vuoto: i file si ripetono da capo); un plugin di bioma riusa le immagini già nel gioco (non può aggiungerne di sue) e non ha un cielo proprio.
-- [ ] 14. **Rifiniture**: ripetizione del tasto tenuto premuto nei menu.
+- [x] 14. **Rifiniture** (`7feb56d`). Ripetizione del tasto tenuto premuto nei menu: [web/src/game/keyRepeat.ts](web/src/game/keyRepeat.ts) scatta alla pressione, poi dopo 20 fotogrammi ogni 6; `InputManager.poll()` dà le frecce con la ripetizione (`upRepeat`…) a titolo, Data Select, Level Select, opzioni, tasti, Sound Check e pausa, con tastiera, gamepad e comandi touch; il gioco usa sempre le pressioni semplici. 4 test in `tests/keyRepeat.test.ts`.
+  **Aperto**: nel Sound Check sinistra e destra cambiano scheda una volta sola per pressione (voluto); l'editor ha i suoi tasti e non usa questa ripetizione.
