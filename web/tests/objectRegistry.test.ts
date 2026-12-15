@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   OBJECT_KINDS,
+  OPTIONAL_OBJECT_LISTS,
   OBJECT_POSITION_FIELDS,
   dropObjectListsOutside,
   eraseObjectsAt,
@@ -14,6 +15,8 @@ import { OBJECT_LISTS } from '../src/game/levelValidation';
 import { STAGES, getStageJSON } from '../src/game/stages';
 
 const KEYS = OBJECT_KINDS.map((k) => k.list);
+/** Gli elenchi sempre scritti nel file (i facoltativi, vuoti, non si scrivono). */
+const ALWAYS = KEYS.filter((k) => !OPTIONAL_OBJECT_LISTS.has(k));
 
 describe('Registro unico degli oggetti (Milestone 8, punto 10)', () => {
   it('un elenco per voce, senza doppioni; la validazione usa gli stessi campi di posizione', () => {
@@ -27,11 +30,16 @@ describe('Registro unico degli oggetti (Milestone 8, punto 10)', () => {
     for (const k of KEYS) expect(Array.isArray(objects[k]), k).toBe(true);
   });
 
-  it('nel file gli elenchi stanno nell\'ordine del registro, fra i loop e il boss', () => {
-    const keys = Object.keys(serializeLevel(createBlankCustomLevel()));
+  it('nel file gli elenchi stanno nell\'ordine del registro, fra i loop e il boss; i facoltativi vuoti mancano', () => {
+    const level = createBlankCustomLevel();
+    const keys = Object.keys(serializeLevel(level));
     const at = keys.indexOf('loops');
-    expect(keys.slice(at + 1, at + 1 + KEYS.length)).toEqual(KEYS);
-    expect(keys[at + 1 + KEYS.length]).toBe('boss');
+    expect(keys.slice(at + 1, at + 1 + ALWAYS.length)).toEqual(ALWAYS);
+    expect(keys[at + 1 + ALWAYS.length]).toBe('boss');
+    expect([...OPTIONAL_OBJECT_LISTS]).toEqual(['cameraZones']);
+    level.objects.addCameraZone(0, 0, 500, 300);
+    const withZone = Object.keys(serializeLevel(level));
+    expect(withZone.slice(at + 1, at + 1 + KEYS.length)).toEqual(KEYS);
   });
 
   it.each(STAGES.map((s) => s.id))('%s: caricare e risalvare gli oggetti dà lo stesso file', (id) => {
@@ -40,7 +48,7 @@ describe('Registro unico degli oggetti (Milestone 8, punto 10)', () => {
     loadObjectLists(objects, json);
     const saved = saveObjectLists(objects) as unknown as Record<string, unknown>;
     const original = json as unknown as Record<string, unknown>;
-    for (const k of KEYS) expect(saved[k], `${id} ${k}`).toEqual(original[k] ?? []);
+    for (const k of KEYS) expect(saved[k], `${id} ${k}`).toEqual(original[k] ?? (OPTIONAL_OBJECT_LISTS.has(k) ? undefined : []));
     // e tutto il livello resta uguale
     expect(serializeLevel(deserializeLevel(json))).toEqual(serializeLevel(deserializeLevel(serializeLevel(deserializeLevel(json)))));
   });

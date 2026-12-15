@@ -1,5 +1,6 @@
 import type { SonicLevelJSON } from './levelSerializer';
 import type { LevelObjects } from './objects';
+import { CAMERA_ZONE_HANDLE, CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W } from './objectTypes';
 
 /**
  * Registro unico degli oggetti dei livelli (Milestone 8, punto 10). Per ogni elenco del livello (`rings`, `springs`…)
@@ -42,7 +43,8 @@ export type ObjectListKey =
   | 'enemies'
   | 'pluginBadniks'
   | 'pluginGimmicks'
-  | 'scenery';
+  | 'scenery'
+  | 'cameraZones';
 
 type JsonItem<K extends ObjectListKey> = NonNullable<SonicLevelJSON[K]>[number];
 type GameItem<K extends ObjectListKey> = LevelObjects[K][number];
@@ -67,6 +69,8 @@ export interface ObjectKindSpec<K extends ObjectListKey = ObjectListKey> {
   erase: (o: GameItem<K>, wx: number, wy: number) => boolean;
   /** Cornice per trascinarlo nell'editor, per gli oggetti senza Inspector (gli altri la prendono da `editorOps`). */
   bounds?: (o: GameItem<K>) => ObjectBounds;
+  /** Elenco nuovo: vuoto non si scrive nel file (così i livelli salvati prima restano identici). */
+  optional?: boolean;
 }
 
 const kind = <K extends ObjectListKey>(spec: ObjectKindSpec<K>): ObjectKindSpec<K> => spec;
@@ -346,6 +350,16 @@ export const OBJECT_KINDS = [
     erase: (sc, wx, wy) => near(sc.x, sc.y - 24, wx, wy, ERASE_R + 8),
     bounds: (p) => ({ x: p.x - 20, y: p.y - 44, w: 40, h: 44 }),
   }),
+  kind({
+    // Confini della camera per zona (Milestone 8, punto 12): si prendono e si cancellano dalla maniglia in alto a sinistra.
+    list: 'cameraZones',
+    pos: ['x', 'y'],
+    optional: true,
+    save: (z) => ({ x: round(z.x), y: round(z.y), w: round(z.w), h: round(z.h) }),
+    load: (o, j) => o.addCameraZone(j.x, j.y, num(j.w, CAMERA_ZONE_MIN_W * 2, CAMERA_ZONE_MIN_W, 4096), num(j.h, CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_H, 4096)),
+    erase: (z, wx, wy) => near(z.x + CAMERA_ZONE_HANDLE / 2, z.y + CAMERA_ZONE_HANDLE / 2, wx, wy, ERASE_R),
+    bounds: (z) => ({ x: z.x, y: z.y, w: CAMERA_ZONE_HANDLE, h: CAMERA_ZONE_HANDLE }),
+  }),
 ] as const;
 
 type Item = Record<string, unknown>;
@@ -357,6 +371,7 @@ interface AnySpec {
   load: (objects: LevelObjects, j: Item) => void;
   erase: (o: Item, wx: number, wy: number) => boolean;
   bounds?: (o: Item) => ObjectBounds;
+  optional?: boolean;
 }
 const specs = OBJECT_KINDS as unknown as readonly AnySpec[];
 const gameList = (objects: LevelObjects, key: ObjectListKey) => objects[key] as unknown as Item[];
@@ -371,6 +386,9 @@ export const OBJECT_POSITION_FIELDS = Object.fromEntries(specs.map((s) => [s.lis
   Record<ObjectListKey, readonly string[]>
 >;
 
+/** Elenchi facoltativi: se mancano nel file restano mancanti (la validazione non li aggiunge vuoti). */
+export const OPTIONAL_OBJECT_LISTS: ReadonlySet<string> = new Set(specs.filter((s) => s.optional).map((s) => s.list));
+
 /** Tutti gli elenchi di oggetti del livello, come stanno nel file (nell'ordine del registro). */
 export function saveObjectLists(objects: LevelObjects): Pick<SonicLevelJSON, ObjectListKey> {
   const out: Record<string, unknown[]> = {};
@@ -380,6 +398,7 @@ export function saveObjectLists(objects: LevelObjects): Pick<SonicLevelJSON, Obj
       const j = s.save(o);
       if (j) list.push(j);
     }
+    if (s.optional && list.length === 0) continue;
     out[s.list] = list;
   }
   return out as unknown as Pick<SonicLevelJSON, ObjectListKey>;

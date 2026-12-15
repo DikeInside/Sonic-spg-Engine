@@ -3,7 +3,7 @@ import { TILE, TILE_BASE_MASK, TILE_KINDS, TILE_VISUAL_TYPES, decodeTileMask } f
 import type { MonitorKind } from './objects';
 import { BOSS_PRESETS } from './editorOps';
 import type { SonicLevelJSON } from './levelSerializer';
-import { OBJECT_POSITION_FIELDS } from './objectRegistry';
+import { OBJECT_POSITION_FIELDS, OPTIONAL_OBJECT_LISTS } from './objectRegistry';
 
 /**
  * Controllo dei livelli che arrivano da fuori: link `#level=`, file `.sonic.json` importati,
@@ -246,7 +246,8 @@ export function sanitizeLevelJSON(raw: unknown): SonicLevelJSON | null {
   for (const [key, coords] of Object.entries(OBJECT_LISTS)) {
     const list = json[key];
     if (list === undefined || list === null) {
-      json[key] = [];
+      if (OPTIONAL_OBJECT_LISTS.has(key)) delete json[key];
+      else json[key] = [];
       continue;
     }
     if (!Array.isArray(list)) return null;

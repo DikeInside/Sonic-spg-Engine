@@ -108,7 +108,8 @@ export class StageSim {
     this.player = parts.player;
     this.sidekick = parts.sidekick ?? null;
     this.camera = parts.camera ?? new Camera();
-    if (!parts.camera) this.camera.snapTo(parts.player, parts.level.terrain.pixelWidth, parts.level.terrain.pixelHeight);
+    if (!parts.camera) this.camera.snapTo(parts.player, parts.level.terrain.pixelWidth, parts.level.terrain.pixelHeight, parts.level.objects.cameraZones);
+    else this.camera.zones = parts.level.objects.cameraZones;
     this.state = parts.state ?? freshStageState(parts.level);
     this.emeralds = parts.emeralds ?? (() => 0);
     const seed = parts.seed ?? 1;
@@ -270,7 +271,7 @@ export class StageSim {
     camera.unlockArena();
     player.reset(state.respawnX, state.respawnY, true);
     if (sidekick) sidekick.reset(state.respawnX, state.respawnY);
-    camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+    camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
   }
 
   private playerEvents(): void {

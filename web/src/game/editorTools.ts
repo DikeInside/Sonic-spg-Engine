@@ -8,6 +8,7 @@ import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVin
 import { BOSS_PRESETS, BossKind, Selection, placeBoss, placeCapsule } from './editorOps';
 import type { LevelData } from './levelEmeraldCoast';
 import type { MonitorKind, ZoneSceneryKind } from './objects';
+import { CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W } from './objectTypes';
 import { getBadnikPlugin, getGimmickPlugin } from './plugins';
 import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
@@ -42,6 +43,7 @@ export type EditorToolId =
   | 'neon_platform'
   | 'gravity_zone'
   | 'laser_gate'
+  | 'camera_zone'
   | 'zone_prop'
   | ZoneBossToolId
   | 'lavafall'
@@ -336,6 +338,24 @@ function shapeGhost(g: ToolGhostArgs, id: EditorToolId, label: string): void {
 }
 
 const RADII_PX = [32, 48, 64, 80, 96, 128, 160, 192, 256];
+/** Misure dei confini della camera, in schermate (larghezza × altezza). */
+export const CAMERA_ZONE_PRESETS: ReadonlyArray<{ w: number; h: number }> = [
+  { w: 1, h: 1 },
+  { w: 2, h: 1 },
+  { w: 3, h: 1 },
+  { w: 4, h: 1 },
+  { w: 2, h: 2 },
+  { w: 4, h: 2 },
+  { w: 8, h: 1 },
+];
+/** Una schermata in tile intere: 27 × 15 tile (432 × 240 px). */
+export const CAMERA_ZONE_STEP_W = Math.ceil(CAMERA_ZONE_MIN_W / TILE_SIZE) * TILE_SIZE;
+export const CAMERA_ZONE_STEP_H = Math.ceil(CAMERA_ZONE_MIN_H / TILE_SIZE) * TILE_SIZE;
+const cameraZonePresetLabel = (i: number): string => {
+  const p = CAMERA_ZONE_PRESETS[i] ?? CAMERA_ZONE_PRESETS[1];
+  return `${p.w}×${p.h} SCHERMI`;
+};
+
 const radiusSizes = (initial: number): ToolSizes => ({ values: RADII_PX, initial, label: (v) => `R ${v} PX` });
 
 /** Strato davanti, A o B: le forme si posano lì come le tile. */
@@ -820,6 +840,19 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     ghost: ({ ctx, cx, gy, tick }) => drawNeonPlatform(ctx, cx - 32, gy, 64, 'on', tick, 'pink'),
   },
   {
+    id: 'camera_zone',
+    label: 'Camera',
+    title:
+      'Confine della camera: finché l\'eroe è dentro il rettangolo, l\'inquadratura non ne esce (misura in schermate con [ ]). Si posa dall\'angolo in alto a sinistra; si sposta e si cancella dalla maniglia in quell\'angolo',
+    anchor: 'air',
+    sizes: { values: CAMERA_ZONE_PRESETS.map((_, i) => i), initial: 1, label: (v) => cameraZonePresetLabel(v) },
+    place: (a) => {
+      const p = CAMERA_ZONE_PRESETS[a.size] ?? CAMERA_ZONE_PRESETS[1];
+      a.level.objects.addCameraZone(a.tx * TILE_SIZE, a.ty * TILE_SIZE, p.w * CAMERA_ZONE_STEP_W, p.h * CAMERA_ZONE_STEP_H);
+      return { toast: `CONFINE DELLA CAMERA ${cameraZonePresetLabel(a.size)}` };
+    },
+  },
+  {
     id: 'gravity_zone',
     label: 'Anti-G',
     title: 'Fortress: colonna anti-gravità per salti lunghissimi (gravità % nell\'Inspector)',
@@ -1199,6 +1232,7 @@ export const EDITOR_TABS: Array<{ id: EditorTabId; label: string; tools: EditorT
       'foundry_stack',
       'lavafall',
       'zone_prop',
+      'camera_zone',
       'spawn',
     ],
   },

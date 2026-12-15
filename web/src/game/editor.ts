@@ -98,6 +98,7 @@ import {
 } from './editorOps';
 import type { TerrainLayerTarget } from '../engine/terrain';
 import { eraseObjectsAt } from './objectRegistry';
+import { CAMERA_ZONE_HANDLE } from './objectTypes';
 import {
   BotPath,
   DesignKey,
@@ -2466,6 +2467,21 @@ export class LevelEditor {
       ctx.fillStyle = '#ffffff';
       const label = sw.mode === 'set' ? `=${sw.targetLayerRight ? 'B' : 'A'}` : `${sw.targetLayerLeft ? 'B' : 'A'}|${sw.targetLayerRight ? 'B' : 'A'}`;
       ctx.fillText(label, sw.x - camX - 3, sw.y - camY - 2);
+    }
+
+    // Confini della camera: rettangolo tratteggiato azzurro e la maniglia in alto a sinistra (lì si prende e si cancella).
+    if (this.level.objects.cameraZones.length > 0) {
+      ctx.lineWidth = px;
+      ctx.setLineDash([6 * px, 4 * px]);
+      ctx.strokeStyle = '#5ad8ff';
+      ctx.fillStyle = '#5ad8ff';
+      for (const z of this.level.objects.cameraZones) {
+        ctx.strokeRect(z.x - camX + px / 2, z.y - camY + px / 2, z.w - px, z.h - px);
+        ctx.fillRect(z.x - camX, z.y - camY, CAMERA_ZONE_HANDLE, CAMERA_ZONE_HANDLE);
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#04202c';
+      for (const z of this.level.objects.cameraZones) ctx.fillText('CAM', z.x - camX + 2 * px, z.y - camY + 14);
     }
 
     // Collegamenti fra oggetti dei plugin: stesso canale (parametro «channel»), linea tratteggiata e numero.

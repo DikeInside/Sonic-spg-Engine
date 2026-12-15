@@ -51,6 +51,9 @@ import {
   NeonPlatformObj,
   neonPlatformState,
   GravityZoneObj,
+  CameraZoneObj,
+  CAMERA_ZONE_MIN_W,
+  CAMERA_ZONE_MIN_H,
   flameJetPhase,
   flameJetHeight,
   INFERNO_FLAME_REACH,
@@ -187,6 +190,8 @@ export class LevelObjects {
   neonPlatforms: NeonPlatformObj[] = [];
   /** Zone 8 Fortress: anti-gravity columns. */
   gravityZones: GravityZoneObj[] = [];
+  /** Confini della camera per zona (vedi `Camera`). */
+  cameraZones: CameraZoneObj[] = [];
   /** Vine the hero is hanging from (null = none). */
   private heldVine: VineObj | null = null;
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
@@ -325,6 +330,10 @@ export class LevelObjects {
 
   addNeonPlatform(centerX: number, topY: number, width = 64, period = 150, onFrames = 100, timer = 0): void {
     this.neonPlatforms.push({ x: centerX, y: topY, width, period, onFrames, timer: timer % Math.max(1, period) });
+  }
+
+  addCameraZone(x: number, y: number, w: number, h: number): void {
+    this.cameraZones.push({ x, y, w: Math.max(CAMERA_ZONE_MIN_W, w), h: Math.max(CAMERA_ZONE_MIN_H, h) });
   }
 
   addGravityZone(centerX: number, width = 128, scale = 0.45): void {

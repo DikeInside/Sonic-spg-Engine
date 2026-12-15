@@ -348,6 +348,22 @@ export interface GravityZoneObj {
   scale: number; // gravity multiplier (0.3 .. 1)
 }
 
+/**
+ * Confine della camera per una zona del livello (Milestone 8, punto 12): finché l'eroe è dentro il rettangolo,
+ * l'inquadratura non ne esce. In pixel del mondo; almeno una schermata.
+ */
+export interface CameraZoneObj {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Misure minime di un confine della camera: una schermata (424×240). */
+export const CAMERA_ZONE_MIN_W = 424;
+export const CAMERA_ZONE_MIN_H = 240;
+/** Lato della maniglia in alto a sinistra con cui l'editor lo prende. */
+export const CAMERA_ZONE_HANDLE = 24;
+
 export const FLAME_JET_WARNING_FRAMES = 36;
 
 /** Current phase of a flame jet cycle (shared by gameplay, renderer and editor preview). */

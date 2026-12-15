@@ -1,6 +1,7 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
 import { Camera } from './engine/camera';
 import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
+import { FrameInterpolator, RefreshMeter } from './engine/frameInterp';
 import { Player } from './engine/player';
 import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
@@ -408,7 +409,7 @@ applyAccessibility();
 onSystemReducedMotionChange(() => {
   if (settings.reduceFlashes === null) applyAccessibility();
 });
-camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
 
 const gameState: StageState = {
   score: 0,
@@ -538,7 +539,7 @@ function beginStageCommon(keepProgress: boolean): void {
   ghostRecorder.startRun(stageKey, charId);
 
   camera.unlockArena();
-  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
   screen = 'playing';
 
   const track = stageTrackFor(level);
@@ -596,7 +597,7 @@ function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
 
   ghostRecorder.startRun(currentStageId, charId);
   camera.unlockArena();
-  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
   screen = 'playing';
 
   const track = stageTrackFor(level);
@@ -1369,7 +1370,7 @@ function stepBonusStage(): void {
       player.ysp = 0;
       player.gsp = 0;
       player.grounded = true;
-      camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight);
+      camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
       screen = 'playing';
       audio.playMusic(stageTrackFor(level));
     }, 'white');
@@ -1736,6 +1737,10 @@ function stepFixed(): void {
 
 let accumulator = 0;
 let lastTime = performance.now();
+/** Frequenza dello schermo e posizioni del passo prima, per il disegno interpolato oltre 60 Hz. */
+const refreshMeter = new RefreshMeter();
+const frameInterp = new FrameInterpolator();
+const interpTargets = () => [camera, player, sidekick?.player];
 
 // Scheda nascosta: musica ferma e pausa aperta; al ritorno nessun passo di recupero.
 document.addEventListener('visibilitychange', () => {
@@ -1813,7 +1818,9 @@ function frame(now: number): void {
       stepCrashScreen();
     } else {
       accumulator += dt;
+      refreshMeter.sample(dt * 1000);
       while (accumulator >= FIXED_DT) {
+        frameInterp.capture(interpTargets());
         stepFixed();
         accumulator -= FIXED_DT;
       }
@@ -1882,6 +1889,12 @@ function renderScreen(): void {
     const ghostSample = settings.timeAttackGhost
       ? ghostRecorder.getPlaybackSample(gameState.timeFrames)
       : null;
+    // Schermi oltre 60 Hz: camera ed eroi a metà strada fra l'ultimo passo e quello prima (solo per il disegno).
+    const restoreInterp =
+      screen === 'playing' && !pauseState.active && refreshMeter.highRefresh
+        ? frameInterp.apply(interpTargets(), accumulator / FIXED_DT)
+        : null;
+    try {
     renderer.render(
       ctx,
       level.terrain,
@@ -1912,6 +1925,9 @@ function renderScreen(): void {
       seamlessTitleCard,
       bossRushActive ? { index: bossRushIndex, total: BOSS_RUSH_STAGES.length, frames: bossRushFrames } : null
     );
+    } finally {
+      restoreInterp?.();
+    }
   }
 
   if (fadeState.phase !== 'none') {
