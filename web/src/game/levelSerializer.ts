@@ -20,6 +20,7 @@ import {
   resetBoss,
 } from './objects';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
+import { loadObjectLists, saveObjectLists } from './objectRegistry';
 
 export const CUSTOM_LEVEL_STORAGE_KEY = 'sonic3_custom_level_v1';
 
@@ -283,105 +284,7 @@ export function serializeLevel(level: LevelData): SonicLevelJSON {
     ...(manualFg ? { fgRuns: encodeSolidRLE(manualFg) } : {}),
     ...(manualSwitchers.length > 0 ? { switchers: manualSwitchers } : {}),
     loops: (level.loops ?? []).map((l) => ({ ...l })),
-    rings: objects.rings.filter((r) => !r.scattered).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })),
-    springs: objects.springs.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y), dir: s.dir, color: s.color })),
-    dashPads: objects.dashPads.map((d) => ({ x: Math.round(d.x), y: Math.round(d.y), dir: d.dir })),
-    spikes: objects.spikes.map((s) => ({ x: Math.round(s.x), y: Math.round(s.y) })),
-    monitors: objects.monitors.map((m) => ({ x: Math.round(m.x), y: Math.round(m.y), kind: m.kind })),
-    checkpoints: objects.checkpoints.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })),
-    bumpers: objects.bumpers.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y) })),
-    pushBlocks: objects.pushBlocks.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })),
-    rocks: objects.rocks.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y) })),
-    breakableWalls: objects.breakableWalls.map((w) => ({ x: Math.round(w.x), y: Math.round(w.y) })),
-    bridges: objects.bridges.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y), logCount: b.logCount })),
-    movingPlatforms: objects.movingPlatforms.map((mp) => ({
-      baseX: Math.round(mp.baseX),
-      baseY: Math.round(mp.baseY),
-      ampX: mp.ampX,
-      ampY: mp.ampY,
-      speed: mp.speed,
-      phase: mp.phase,
-    })),
-    collapsingLedges: objects.collapsingLedges.map((cl) => ({
-      x: Math.round(cl.x),
-      y: Math.round(cl.y),
-      width: cl.width,
-    })),
-    swingingPlatforms: objects.swingingPlatforms.map((sw) => ({
-      pivotX: Math.round(sw.pivotX),
-      pivotY: Math.round(sw.pivotY),
-      chainLinks: sw.chainLinks,
-      maxAngle: sw.maxAngle,
-      speed: sw.speed,
-      phase: sw.phase,
-    })),
-    speedTubes: objects.speedTubes.map((tb) => ({ ...tb })),
-    giantRings: objects.giantRings.map((gr) => ({ x: Math.round(gr.x), y: Math.round(gr.y) })),
-    airBubblers: objects.airBubblers.map((ab) => {
-      const t = Number.isFinite(ab.timer) ? ((Math.floor(ab.timer) % 120) + 120) % 120 : 0;
-      return t !== 0
-        ? { x: Math.round(ab.x), y: Math.round(ab.y), timer: t }
-        : { x: Math.round(ab.x), y: Math.round(ab.y) };
-    }),
-    conveyors: objects.conveyors.map((cv) => ({
-      x: Math.round(cv.x),
-      y: Math.round(cv.y),
-      width: cv.width,
-      speed: cv.speed,
-    })),
-    flameJets: objects.flameJets.map((fj) => ({
-      x: Math.round(fj.x),
-      y: Math.round(fj.y),
-      period: fj.period,
-      activeFrames: fj.activeFrames,
-      height: fj.height,
-      timer: fj.timer,
-      ...(fj.laser ? { laser: true } : {}),
-    })),
-    iceSheets: objects.iceSheets.map((ice) => ({ x: Math.round(ice.x), y: Math.round(ice.y), width: ice.width })),
-    vines: objects.vines.map((v) => ({
-      pivotX: Math.round(v.pivotX),
-      pivotY: Math.round(v.pivotY),
-      length: v.length,
-      maxAngle: v.maxAngle,
-      speed: v.speed,
-      phase: v.phase,
-    })),
-    quicksands: objects.quicksands.map((qs) => ({ x: Math.round(qs.x), y: Math.round(qs.y), width: qs.width })),
-    neonPlatforms: objects.neonPlatforms.map((np) => ({
-      x: Math.round(np.x),
-      y: Math.round(np.y),
-      width: np.width,
-      period: np.period,
-      onFrames: np.onFrames,
-      timer: np.timer,
-    })),
-    gravityZones: objects.gravityZones.map((gz) => ({ x: Math.round(gz.x), width: gz.width, scale: gz.scale })),
-    enemies: objects.enemies.map((e) => ({
-      startX: Math.round(e.startX),
-      startY: Math.round(e.startY),
-      vx: e.vx,
-      ...(e.vy !== undefined ? { vy: e.vy } : {}),
-      patrolRange: e.patrolRange,
-      kind: e.kind,
-      ...(e.phase !== 0 && Number.isFinite(e.phase) ? { phase: e.phase } : {}),
-      ...(typeof e.cloakAlpha === 'number' && Number.isFinite(e.cloakAlpha)
-        ? { cloakAlpha: Math.max(0, Math.min(1, e.cloakAlpha)) }
-        : {}),
-    })),
-    pluginBadniks: objects.pluginBadniks.map((b) => ({
-      kind: b.kind,
-      x: Math.round(b.startX),
-      y: Math.round(b.startY),
-      config: { ...b.config },
-    })),
-    pluginGimmicks: objects.pluginGimmicks.map((g) => ({
-      kind: g.kind,
-      x: Math.round(g.startX),
-      y: Math.round(g.startY),
-      config: { ...g.config },
-    })),
-    scenery: objects.scenery.map((sc) => ({ ...sc })),
+    ...saveObjectLists(objects),
     boss: objects.boss
       ? {
           name: objects.boss.name,
@@ -485,66 +388,7 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
   }
 
   const objects = new LevelObjects();
-  for (const r of json.rings ?? []) objects.addRing(r.x, r.y);
-  for (const s of json.springs ?? []) {
-    objects.springs.push({ x: s.x, y: s.y, dir: s.dir, color: s.color, animTimer: 0 });
-  }
-  for (const d of json.dashPads ?? []) {
-    objects.dashPads.push({ x: d.x, y: d.y, dir: d.dir, cooldown: 0 });
-  }
-  for (const sp of json.spikes ?? []) objects.spikes.push({ x: sp.x, y: sp.y });
-  for (const m of json.monitors ?? []) objects.monitors.push({ x: m.x, y: m.y, kind: m.kind, broken: false });
-  for (const cp of json.checkpoints ?? []) objects.checkpoints.push({ x: cp.x, y: cp.y, activated: false });
-  for (const bp of json.bumpers ?? []) objects.addBumper(bp.x, bp.y);
-  for (const pb of json.pushBlocks ?? []) objects.addPushBlock(pb.x, pb.y);
-  for (const rk of json.rocks ?? []) objects.rocks.push({ x: rk.x, y: rk.y });
-  for (const bw of json.breakableWalls ?? []) objects.breakableWalls.push({ x: bw.x, y: bw.y, broken: false });
-  for (const br of json.bridges ?? []) objects.addBridge(br.x, br.y, br.logCount);
-  for (const mp of json.movingPlatforms ?? []) {
-    objects.movingPlatforms.push({
-      x: mp.baseX,
-      y: mp.baseY,
-      baseX: mp.baseX,
-      baseY: mp.baseY,
-      ampX: mp.ampX,
-      ampY: mp.ampY,
-      speed: mp.speed,
-      phase: mp.phase,
-    });
-  }
-  for (const cl of json.collapsingLedges ?? []) objects.addCollapsingLedge(cl.x, cl.y, cl.width);
-  for (const sw of json.swingingPlatforms ?? []) {
-    objects.addSwingingPlatform(sw.pivotX, sw.pivotY, sw.chainLinks, sw.maxAngle, sw.speed, sw.phase);
-  }
-  for (const tb of json.speedTubes ?? []) objects.speedTubes.push({ ...tb });
-  for (const gr of json.giantRings ?? []) objects.giantRings.push({ x: gr.x, y: gr.y, collected: false, flashTimer: 0 });
-  for (const ab of json.airBubblers ?? []) {
-    const t =
-      typeof ab.timer === 'number' && Number.isFinite(ab.timer) ? ((Math.floor(ab.timer) % 120) + 120) % 120 : 0;
-    objects.airBubblers.push({ x: ab.x, y: ab.y, timer: t });
-  }
-  for (const cv of json.conveyors ?? []) {
-    objects.addConveyor(cv.x, cv.y, Math.max(32, cv.width || 128), Number.isFinite(cv.speed) ? cv.speed : 2);
-  }
-  for (const fj of json.flameJets ?? []) {
-    const period = Math.max(60, Math.floor(fj.period || 150));
-    const active = Math.max(12, Math.min(period - 50, Math.floor(fj.activeFrames || 54)));
-    objects.addFlameJet(fj.x, fj.y, period, active, Math.max(32, fj.height || 80), Math.max(0, Math.floor(fj.timer || 0)) % period);
-    if (fj.laser) objects.flameJets[objects.flameJets.length - 1].laser = true;
-  }
-  const num = (v: unknown, fallback: number, min: number, max: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
-  for (const ice of json.iceSheets ?? []) objects.addIceSheet(ice.x, ice.y, num(ice.width, 160, 32, 1024));
-  for (const v of json.vines ?? []) {
-    objects.addVine(v.pivotX, v.pivotY, num(v.length, 96, 48, 176), num(v.maxAngle, 0.85, 0.17, 1.31), num(v.speed, 0.035, 0.015, 0.07), num(v.phase, 0, -1e6, 1e6));
-  }
-  for (const qs of json.quicksands ?? []) objects.addQuicksand(qs.x, qs.y, num(qs.width, 128, 48, 320));
-  for (const np of json.neonPlatforms ?? []) {
-    const period = Math.floor(num(np.period, 150, 60, 300));
-    const on = Math.floor(num(np.onFrames, 100, 40, period - 20));
-    objects.addNeonPlatform(np.x, np.y, num(np.width, 64, 32, 128), period, on, Math.floor(num(np.timer, 0, 0, period - 1)));
-  }
-  for (const gz of json.gravityZones ?? []) objects.addGravityZone(gz.x, num(gz.width, 128, 48, 512), num(gz.scale, 0.45, 0.3, 0.9));
+  loadObjectLists(objects, json);
   objects.lavaLevelY = typeof json.lavaLevelY === 'number' ? json.lavaLevelY : null;
   const lr = json.lavaRise;
   if (lr && objects.lavaLevelY !== null && [lr.triggerX, lr.stopX, lr.topY].every(Number.isFinite)) {
@@ -556,26 +400,6 @@ export function deserializeLevel(json: SonicLevelJSON): LevelData {
       Number.isFinite(lr.rumbleFrames) ? Math.max(0, Math.floor(lr.rumbleFrames)) : 70
     );
   }
-  for (const e of json.enemies ?? []) {
-    objects.enemies.push({
-      x: e.startX,
-      y: e.startY,
-      startX: e.startX,
-      startY: e.startY,
-      vx: e.vx,
-      ...(e.vy !== undefined ? { vy: e.vy } : {}),
-      patrolRange: e.patrolRange,
-      kind: e.kind,
-      alive: true,
-      phase: typeof e.phase === 'number' && Number.isFinite(e.phase) ? e.phase : 0,
-      ...(typeof e.cloakAlpha === 'number' && Number.isFinite(e.cloakAlpha)
-        ? { cloakAlpha: Math.max(0, Math.min(1, e.cloakAlpha)) }
-        : {}),
-    });
-  }
-  for (const b of json.pluginBadniks ?? []) objects.addPluginBadnik(b.kind, b.x, b.y, b.config ?? {});
-  for (const g of json.pluginGimmicks ?? []) objects.addPluginGimmick(g.kind, g.x, g.y, g.config ?? {});
-  for (const sc of json.scenery ?? []) objects.scenery.push({ ...sc });
 
   if (json.boss) {
     const chainLinks = json.boss.chainLinks;

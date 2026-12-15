@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (959 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (997 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -241,7 +241,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock
 │   │   ├── game/
-│   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom (i Biomi si registrano, ma non si usano ancora)
+│   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom: solidi a scatola, collegamenti, livello di disegno, rinascita, suoni (i Biomi si registrano, ma non si usano ancora)
+│   │   │   ├── objectRegistry.ts # Registro unico degli oggetti: per ogni elenco salvataggio, caricamento, posizione, gomma e riquadro
 │   │   │   ├── builtinPlugins.ts # Plugin di esempio: nemico Hopbot e gimmick Ventola
 │   │   │   ├── zoneBadniks.ts  # Gli 8 Badnik plugin delle Zone (uno per bioma)
 │   │   │   ├── campaignBadniks.ts # Dove compaiono i Badnik delle Zone nei 16 Act della campagna
@@ -328,6 +329,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
+│       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
+│       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
 │       ├── zoneGimmicks.test.ts   # I 4 gimmick delle Zone (34 test)

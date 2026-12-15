@@ -3,6 +3,7 @@ import { TILE, TILE_BASE_MASK, TILE_KINDS, TILE_VISUAL_TYPES, decodeTileMask } f
 import type { MonitorKind } from './objects';
 import { BOSS_PRESETS } from './editorOps';
 import type { SonicLevelJSON } from './levelSerializer';
+import { OBJECT_POSITION_FIELDS } from './objectRegistry';
 
 /**
  * Controllo dei livelli che arrivano da fuori: link `#level=`, file `.sonic.json` importati,
@@ -65,37 +66,8 @@ const MONITOR_KINDS: Record<MonitorKind, true> = {
   invincibility: true,
 };
 
-/** Elenchi di oggetti e i campi di posizione che devono essere numeri veri. */
-export const OBJECT_LISTS: Readonly<Record<string, readonly string[]>> = {
-  rings: ['x', 'y'],
-  springs: ['x', 'y'],
-  dashPads: ['x', 'y'],
-  spikes: ['x', 'y'],
-  monitors: ['x', 'y'],
-  checkpoints: ['x', 'y'],
-  bumpers: ['x', 'y'],
-  pushBlocks: ['x', 'y'],
-  rocks: ['x', 'y'],
-  breakableWalls: ['x', 'y'],
-  bridges: ['x', 'y'],
-  movingPlatforms: ['baseX', 'baseY'],
-  collapsingLedges: ['x', 'y'],
-  swingingPlatforms: ['pivotX', 'pivotY'],
-  speedTubes: ['x', 'y'],
-  giantRings: ['x', 'y'],
-  airBubblers: ['x', 'y'],
-  conveyors: ['x', 'y'],
-  flameJets: ['x', 'y'],
-  iceSheets: ['x', 'y'],
-  vines: ['pivotX', 'pivotY'],
-  quicksands: ['x', 'y'],
-  neonPlatforms: ['x', 'y'],
-  gravityZones: ['x'],
-  enemies: ['startX', 'startY'],
-  pluginBadniks: ['x', 'y'],
-  pluginGimmicks: ['x', 'y'],
-  scenery: ['x', 'y'],
-};
+/** Elenchi di oggetti e i campi di posizione che devono essere numeri veri (dal registro unico degli oggetti). */
+export const OBJECT_LISTS: Readonly<Record<string, readonly string[]>> = OBJECT_POSITION_FIELDS;
 
 /** Stessa regola dei nomi dei plugin in `plugins.ts`. */
 const PLUGIN_KIND = /^[a-z0-9_-]{2,40}$/;

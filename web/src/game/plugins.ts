@@ -79,6 +79,23 @@ export interface BadnikPluginContext {
   awardScore: (points: number, x: number, y: number) => void;
   /** Spara un colpo nemico (fornito dal gioco; nei test può mancare). */
   spawnProjectile?: (p: PluginProjectile) => void;
+  /** Suona uno degli effetti in `PLUGIN_SOUNDS`. */
+  playSound?: (sound: PluginSound) => void;
+  /** Stato di un canale dei collegamenti (vedi `GimmickPluginContext.signal`). */
+  signal?: (channel: number) => boolean;
+}
+
+/** Livello di disegno di un plugin rispetto all'eroe: dietro (di serie) o davanti. */
+export type PluginDrawLayer = 'behind' | 'front';
+
+/** Quanti canali hanno i collegamenti fra oggetti: da 0 a 255. */
+export const PLUGIN_SIGNAL_CHANNELS = 256;
+
+/** Passato a `onRespawn` quando l'eroe rinasce a un segnapunti. */
+export interface PluginRespawnContext {
+  tick: number;
+  /** Rimette un canale dei collegamenti (per esempio: richiude la porta che l'interruttore aveva aperto). */
+  setSignal: (channel: number, on: boolean) => void;
 }
 
 export interface BadnikInstance {
@@ -113,11 +130,44 @@ export interface BadnikPlugin {
   /** Parametri regolabili nell'Inspector, passati a `create` dentro `config`. */
   config?: PluginConfigField[];
   draw?: PluginDraw<BadnikInstance>;
+  /** Chiamata quando l'eroe rinasce a un segnapunti (anche per i badnik già battuti: può rimetterli in vita). */
+  onRespawn?: (inst: BadnikInstance, ctx: PluginRespawnContext) => void;
 }
 
-/** Effetti sonori del gioco che un gimmick può suonare. */
-export const PLUGIN_SOUNDS = ['spring', 'dash_pad', 'bumper', 'push', 'break_ledge', 'flame_jet', 'projectile'] as const;
+/**
+ * Effetti sonori del gioco che un plugin può suonare. I primi sette passano come gli eventi degli oggetti del gioco
+ * (`break_ledge` fa anche tremare lo schermo); gli altri sono solo suoni, senza effetti sul gioco.
+ */
+export const PLUGIN_SOUNDS = [
+  'spring',
+  'dash_pad',
+  'bumper',
+  'push',
+  'break_ledge',
+  'flame_jet',
+  'projectile',
+  'ring',
+  'checkpoint',
+  'wall_break',
+  'explosion',
+  'splash',
+  'land',
+  'grab',
+  'jump',
+  'roll',
+  'skid',
+  'menu_move',
+  'menu_confirm',
+  'warp_enter',
+  'warp_exit',
+  'bubble_bounce',
+  'lightning_jump',
+  'boss_hit',
+  'tally_tick',
+] as const;
 export type PluginSound = (typeof PLUGIN_SOUNDS)[number];
+/** I suoni che passano come eventi degli oggetti (gli stessi di prima dell'estensione dei suoni). */
+export const PLUGIN_EVENT_SOUNDS: readonly PluginSound[] = ['spring', 'dash_pad', 'bumper', 'push', 'break_ledge', 'flame_jet', 'projectile'];
 
 export interface GimmickPluginContext {
   player: Player;
@@ -127,6 +177,29 @@ export interface GimmickPluginContext {
   sidekick?: Player;
   /** Suona uno degli effetti in `PLUGIN_SOUNDS`. */
   playSound?: (sound: PluginSound) => void;
+  /**
+   * Collegamenti fra oggetti (interruttore → porta): stato di un canale da 0 a 255, com'era alla fine del fotogramma
+   * precedente. Così l'ordine degli oggetti nel livello non conta.
+   */
+  signal?: (channel: number) => boolean;
+  /** Accende o spegne un canale: resta così finché qualcuno non lo cambia; gli altri lo vedono dal fotogramma dopo. */
+  setSignal?: (channel: number, on: boolean) => void;
+}
+
+/**
+ * Solido a scatola: pieno su tutti i lati come un blocco da spingere. Ci si sta sopra (e si viene portati se si
+ * sposta), si sbatte la testa sotto, ci si ferma contro i lati.
+ */
+export interface GimmickSolidBox {
+  /** Mezza larghezza e mezza altezza, in px (al massimo 256). */
+  halfW: number;
+  halfH: number;
+  /** Centro della scatola; di serie il punto dell'oggetto (`inst.x`, `inst.y`). */
+  cx?: number;
+  cy?: number;
+  /** Spostamento della scatola in questo frame: chi ci sta sopra si muove con lei. */
+  dx?: number;
+  dy?: number;
 }
 
 /** Piano su cui si sta in piedi: il gioco ci appoggia eroe e Tails e li porta con sé. */
@@ -146,6 +219,8 @@ export interface GimmickInstance {
   data: Record<string, unknown>;
   /** Se c'è, il gimmick è una piattaforma: impostarlo in `step` a ogni frame (null = non solida). */
   solid?: GimmickSolidTop | null;
+  /** Se c'è, il gimmick è un solido a scatola, pieno su tutti i lati: impostarlo in `step` a ogni frame. */
+  solidBox?: GimmickSolidBox | null;
   /** Lo scrive il gioco: quanti personaggi stavano sul piano nel frame precedente. */
   carrying?: number;
 }
@@ -169,6 +244,10 @@ export interface GimmickPlugin {
   editorBox?: (config: Record<string, number>) => PluginEditorBox;
   config?: PluginConfigField[];
   draw?: PluginDraw<GimmickInstance>;
+  /** Livello di disegno: 'behind' (di serie, dietro l'eroe) o 'front' (davanti, come l'arco dei loop). */
+  layer?: PluginDrawLayer;
+  /** Chiamata quando l'eroe rinasce a un segnapunti: per rimettere il gimmick com'era. */
+  onRespawn?: (inst: GimmickInstance, ctx: PluginRespawnContext) => void;
 }
 
 /** Bordi del riquadro di selezione, in px rispetto al punto d'appoggio (left e top di solito negativi). */

@@ -30,7 +30,7 @@ registerBadnikPlugin({
   create(x, y, config) { return { x, y, vx: 0, vy: 0, alive: true, data: {} }; },
   step(inst, ctx) { /* muove inst.x, inst.y; può ferire, dare punti, sparare */ },
   draw(ctx, inst, screenX, screenY, tick) { /* origine al centro dell'oggetto */ },
-  // facoltativi: description, biome, placement, config
+  // facoltativi: description, biome, placement, config, onRespawn
 });
 ```
 
@@ -59,15 +59,17 @@ Il contesto di `step` contiene `player`, `terrain`, `tick` e tre funzioni:
   `radius` (predefinito 6), `breakOnFloor` e un aspetto `skin` fra
   `icicle snowball seed thorn sand scarab neon spark mine missile glyph laser shard`.
 
+Inoltre `playSound(nome)` e `signal(canale)` (vedi i [suoni](#suoni) e i [collegamenti](#collegamenti-fra-oggetti)).
+
 ## Gimmick
 
 ```ts
 registerGimmickPlugin({
   kind, label,
   create(x, y, config) { return { x, y, data: {} }; },
-  step(inst, ctx) { /* ctx: player, terrain, tick, sidekick, playSound */ },
+  step(inst, ctx) { /* ctx: player, terrain, tick, sidekick, playSound, signal, setSignal */ },
   draw(ctx, inst, screenX, screenY, tick) {},
-  // facoltativi: description, biome, placement, size, editorBox, config
+  // facoltativi: description, biome, placement, size, editorBox, config, layer, onRespawn
 });
 ```
 
@@ -77,11 +79,62 @@ registerGimmickPlugin({
   Limiti: larghezza fino a 512 px, spostamento fino a 32 px per frame. `dx` e `dy` valgono un frame solo:
   vanno riscritti a ogni `step`. `null` = non solido. Il gioco scrive in `inst.carrying` quanti personaggi
   stavano sopra nel frame precedente.
-- **Suoni.** `ctx.playSound(nome)` con un nome fra `spring dash_pad bumper push break_ledge flame_jet projectile`.
+- **Solido a scatola.** `inst.solidBox = { halfW, halfH, cx?, cy?, dx?, dy? }` fa del gimmick un blocco pieno su
+  tutti i lati: sopra ci si appoggia (e si viene portati se la scatola si sposta di `dx`/`dy` in quel frame), sotto si
+  sbatte la testa salendo, ai lati ci si ferma e si spinge. Da che parte si esce lo decide dove stava il personaggio nel
+  frame prima, così anche una scatola sottile non si attraversa a 16 px per frame. Una scatola che **si muove** e
+  schiaccia un personaggio (scendendo su chi sta a terra, o spingendolo di lato contro un muro del terreno) lo fa
+  morire, come nei giochi classici: per questo `dx`/`dy` vanno scritti a ogni `step` in cui la scatola si sposta. Il
+  centro è `(cx, cy)`, di serie il punto dell'oggetto; mezze misure fino a 256 px, spostamento fino a 32 px per frame.
+  Si può usare insieme a `solid` (il piano conta per primo). `null` = niente scatola (una porta aperta).
+- **Livello di disegno.** `layer: 'front'` disegna il gimmick davanti all'eroe (una grata, una cascata); di serie
+  `'behind'`, dietro l'eroe e prima dei nemici.
+- **Rinascita.** `onRespawn(inst, ctx)` è chiamata quando l'eroe rinasce a un segnapunti, per rimettere il gimmick
+  com'era (una porta richiusa, una piattaforma al punto di partenza). `ctx` ha `tick` e `setSignal`; i canali
+  cambiati qui valgono subito. Anche i badnik hanno `onRespawn`, chiamata pure per quelli già battuti
+  (`alive = false`): può rimetterli in vita. Un `onRespawn` che va in errore spegne il plugin in quel livello, come
+  `step`.
 - **Riquadro nell'editor.** `size` è la mezza misura del riquadro di selezione (predefinita 16).
   Per oggetti larghi o alti si usa `editorBox(config)`, che restituisce `{ left, top, right, bottom }`
   in px rispetto al punto d'appoggio (ogni bordo al massimo 256).
 - `placement` vale come per i badnik: `'ground'` mette la base dell'oggetto sul pavimento.
+
+## Suoni
+
+`ctx.playSound(nome)`, per gimmick e badnik, con un nome fra:
+
+- `spring dash_pad bumper push break_ledge flame_jet projectile`: passano come gli eventi degli oggetti del gioco
+  (`break_ledge` fa anche tremare lo schermo);
+- `ring checkpoint wall_break explosion splash land grab jump roll skid menu_move menu_confirm warp_enter warp_exit
+  bubble_bounce lightning_jump boss_hit tally_tick`: solo il suono, senza effetti sul gioco (`checkpoint` non salva,
+  `boss_hit` non tocca il boss).
+
+Un nome fuori elenco viene ignorato. Al massimo 32 suoni nuovi per frame.
+
+## Collegamenti fra oggetti
+
+Un interruttore apre una porta, una leva ferma una piattaforma: gli oggetti si parlano su **canali** numerati da 0 a
+255, accesi o spenti.
+
+- `ctx.setSignal(canale, acceso)` (gimmick): accende o spegne un canale; resta così finché qualcuno non lo cambia.
+- `ctx.signal(canale)` (gimmick e badnik): lo stato del canale **com'era alla fine del frame precedente**. Così chi
+  ascolta vede lo stesso valore qualunque sia l'ordine degli oggetti nel livello; la risposta arriva un frame dopo.
+- All'inizio dell'Act tutti i canali sono spenti; alla rinascita restano come sono, a meno che un `onRespawn` non li
+  rimetta.
+- Se un plugin ha un parametro `channel` nel `config`, l'editor disegna una linea tratteggiata gialla fra gli oggetti
+  che usano lo stesso canale, con la scritta `C` e il numero.
+
+```ts
+// interruttore: acceso per sempre quando l'eroe ci sale sopra
+step(g, ctx) {
+  g.solid = { halfW: 16, topY: g.y - 8 };
+  if ((g.carrying ?? 0) > 0) ctx.setSignal?.(g.data.channel, true);
+}
+// porta: una scatola piena che sparisce quando il canale è acceso
+step(g, ctx) {
+  g.solidBox = ctx.signal?.(g.data.channel) ? null : { halfW: 8, halfH: 48, cx: g.x, cy: g.y - 48 };
+}
+```
 
 ## Parametri (`config`)
 

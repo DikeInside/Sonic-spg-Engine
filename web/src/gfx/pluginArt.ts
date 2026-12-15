@@ -7,6 +7,7 @@ import {
   ensurePluginGimmick,
 } from '../game/objects';
 import { getBadnikPlugin, getGimmickPlugin } from '../game/plugins';
+import type { PluginDrawLayer } from '../game/plugins';
 
 /**
  * Disegno di badnik e gimmick dei plugin: usa `draw` del plugin; se manca, o se il plugin non è
@@ -87,9 +88,21 @@ export function drawPluginGimmick(ctx: CanvasRenderingContext2D, obj: PluginGimm
   if (!drawn) drawPluginPlaceholder(ctx, sx, sy, plugin?.size ?? 12, 'gimmick', !plugin);
 }
 
-/** Tutti i gimmick dei plugin (vanno disegnati prima dei nemici). */
-export function drawPluginGimmicks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
-  for (const g of objects.pluginGimmicks) drawPluginGimmick(ctx, g, camX, camY, tick);
+/**
+ * I gimmick dei plugin di un livello di disegno: quelli dietro l'eroe vanno disegnati prima dei nemici, quelli davanti
+ * dopo l'eroe (`GimmickPlugin.layer`). I gimmick di un plugin non registrato stanno dietro.
+ */
+export function drawPluginGimmicks(
+  ctx: CanvasRenderingContext2D,
+  objects: LevelObjects,
+  camX: number,
+  camY: number,
+  tick: number,
+  layer: PluginDrawLayer = 'behind'
+): void {
+  for (const g of objects.pluginGimmicks) {
+    if ((getGimmickPlugin(g.kind)?.layer ?? 'behind') === layer) drawPluginGimmick(ctx, g, camX, camY, tick);
+  }
 }
 
 export function drawPluginBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {

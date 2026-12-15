@@ -4,6 +4,7 @@ import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { SonicLevelJSON, deserializeLevel, encodeSolidRLE, serializeLevel } from './levelSerializer';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
+import { dropObjectListsOutside } from './objectRegistry';
 
 function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = '';
@@ -173,43 +174,7 @@ function dropObjectsOutside(
   limitY: number,
   terrain: TerrainMap
 ): ResizeReport {
-  let removed = 0;
-  const keep = <T>(arr: T[], x: (o: T) => number, y?: (o: T) => number): T[] => {
-    const kept = arr.filter((o) => x(o) < limitX && (y === undefined || y(o) < limitY));
-    removed += arr.length - kept.length;
-    return kept;
-  };
-  const keepOpt = <T>(arr: T[] | undefined, x: (o: T) => number, y?: (o: T) => number): T[] | undefined =>
-    arr ? keep(arr, x, y) : arr;
-
-  snap.rings = keep(snap.rings, (o) => o.x, (o) => o.y);
-  snap.springs = keep(snap.springs, (o) => o.x, (o) => o.y);
-  snap.dashPads = keep(snap.dashPads, (o) => o.x, (o) => o.y);
-  snap.spikes = keep(snap.spikes, (o) => o.x, (o) => o.y);
-  snap.monitors = keep(snap.monitors, (o) => o.x, (o) => o.y);
-  snap.checkpoints = keep(snap.checkpoints, (o) => o.x, (o) => o.y);
-  snap.rocks = keep(snap.rocks, (o) => o.x, (o) => o.y);
-  snap.breakableWalls = keep(snap.breakableWalls, (o) => o.x, (o) => o.y);
-  snap.bridges = keep(snap.bridges, (o) => o.x, (o) => o.y);
-  snap.movingPlatforms = keep(snap.movingPlatforms, (o) => o.baseX, (o) => o.baseY);
-  snap.enemies = keep(snap.enemies, (o) => o.startX, (o) => o.startY);
-  snap.scenery = keep(snap.scenery, (o) => o.x, (o) => o.y);
-  snap.bumpers = keepOpt(snap.bumpers, (o) => o.x, (o) => o.y);
-  snap.pushBlocks = keepOpt(snap.pushBlocks, (o) => o.x, (o) => o.y);
-  snap.collapsingLedges = keepOpt(snap.collapsingLedges, (o) => o.x, (o) => o.y);
-  snap.swingingPlatforms = keepOpt(snap.swingingPlatforms, (o) => o.pivotX, (o) => o.pivotY);
-  snap.speedTubes = keepOpt(snap.speedTubes, (o) => o.x, (o) => o.y);
-  snap.giantRings = keepOpt(snap.giantRings, (o) => o.x, (o) => o.y);
-  snap.airBubblers = keepOpt(snap.airBubblers, (o) => o.x, (o) => o.y);
-  snap.conveyors = keepOpt(snap.conveyors, (o) => o.x, (o) => o.y);
-  snap.flameJets = keepOpt(snap.flameJets, (o) => o.x, (o) => o.y);
-  snap.iceSheets = keepOpt(snap.iceSheets, (o) => o.x, (o) => o.y);
-  snap.vines = keepOpt(snap.vines, (o) => o.pivotX, (o) => o.pivotY);
-  snap.quicksands = keepOpt(snap.quicksands, (o) => o.x, (o) => o.y);
-  snap.neonPlatforms = keepOpt(snap.neonPlatforms, (o) => o.x, (o) => o.y);
-  snap.gravityZones = keepOpt(snap.gravityZones, (o) => o.x);
-  snap.pluginBadniks = keepOpt(snap.pluginBadniks, (o) => o.x, (o) => o.y);
-  snap.pluginGimmicks = keepOpt(snap.pluginGimmicks, (o) => o.x, (o) => o.y);
+  let removed = dropObjectListsOutside(snap, limitX, limitY);
 
   if (snap.capsule && (snap.capsule.x >= limitX || snap.capsule.y >= limitY)) {
     snap.capsule = null;

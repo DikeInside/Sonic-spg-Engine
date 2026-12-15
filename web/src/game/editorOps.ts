@@ -4,6 +4,7 @@ import { LevelData } from './levelEmeraldCoast';
 import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
 import { PLUGIN_EDITOR_BOX_MAX, clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
 import type { GimmickPlugin, PluginConfigField, PluginEditorBox } from './plugins';
+import { SIMPLE_BOUNDS_LISTS, simpleObjectBounds } from './objectRegistry';
 import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
 /**
@@ -442,23 +443,7 @@ export interface DragTarget {
   bounds: Bounds;
 }
 
-type Pos = { x: number; y: number };
 
-/** Cornici degli oggetti senza Inspector, attorno a come li disegna il gioco. */
-const SIMPLE_BOUNDS: ReadonlyArray<[string, (p: Pos) => Bounds]> = [
-  ['rings', (p) => ({ x: p.x - 10, y: p.y - 10, w: 20, h: 20 })],
-  ['airBubblers', (p) => ({ x: p.x - 12, y: p.y - 12, w: 24, h: 24 })],
-  ['checkpoints', (p) => ({ x: p.x - 10, y: p.y - 48, w: 20, h: 48 })],
-  ['spikes', (p) => ({ x: p.x - 16, y: p.y - 32, w: 32, h: 32 })],
-  ['bumpers', (p) => ({ x: p.x - 16, y: p.y - 16, w: 32, h: 32 })],
-  ['pushBlocks', (p) => ({ x: p.x - 16, y: p.y - 32, w: 32, h: 32 })],
-  ['rocks', (p) => ({ x: p.x - 16, y: p.y - 30, w: 32, h: 30 })],
-  ['scenery', (p) => ({ x: p.x - 20, y: p.y - 44, w: 40, h: 44 })],
-  ['breakableWalls', (p) => ({ x: p.x - 16, y: p.y - 64, w: 32, h: 64 })],
-  ['giantRings', (p) => ({ x: p.x - 30, y: p.y - 30, w: 60, h: 60 })],
-];
-
-const SIMPLE_BOUNDS_BY_LIST = new Map(SIMPLE_BOUNDS);
 
 /** Tipo dell'Inspector per ogni lista che ne ha uno (inverso di SELECTION_LIST). */
 const SELECTION_OF_LIST: Readonly<Record<string, SelectionType>> = Object.fromEntries(
@@ -487,9 +472,8 @@ export function dragTargetFor(level: LevelData, key: string, index: number): Dra
     const b = selectionBounds(level, sel);
     return b ? { key, index, sel, bounds: b } : null;
   }
-  const box = SIMPLE_BOUNDS_BY_LIST.get(key);
-  const p = (level.objects as unknown as Record<string, Pos[] | undefined>)[key]?.[index];
-  return box && p ? { key, index, sel: null, bounds: box(p) } : null;
+  const b = simpleObjectBounds(level.objects, key, index);
+  return b ? { key, index, sel: null, bounds: b } : null;
 }
 
 /** Mezza larghezza della maniglia al centro di una colonna antigravità. */
@@ -519,9 +503,13 @@ export function pickDraggableAt(level: LevelData, wx: number, wy: number): DragT
       if (b) consider({ key: type === 'boss' || type === 'capsule' ? type : SELECTION_LIST[type], index: i, sel, bounds: b });
     }
   }
-  const lists = level.objects as unknown as Record<string, Pos[] | undefined>;
-  for (const [list, box] of SIMPLE_BOUNDS) {
-    (lists[list] ?? []).forEach((p, i) => consider({ key: list, index: i, sel: null, bounds: box(p) }));
+  // Oggetti senza Inspector: la cornice viene dal registro unico degli oggetti.
+  for (const list of SIMPLE_BOUNDS_LISTS) {
+    const n = (level.objects[list] as unknown[]).length;
+    for (let i = 0; i < n; i++) {
+      const b = simpleObjectBounds(level.objects, list, i);
+      if (b) consider({ key: list, index: i, sel: null, bounds: b });
+    }
   }
   consider({ key: 'spawn', index: 0, sel: null, bounds: spawnBounds(level) });
   const sb = signpostBounds(level);

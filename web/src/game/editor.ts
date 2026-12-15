@@ -97,6 +97,7 @@ import {
   selectionBounds,
 } from './editorOps';
 import type { TerrainLayerTarget } from '../engine/terrain';
+import { eraseObjectsAt } from './objectRegistry';
 import {
   BotPath,
   DesignKey,
@@ -105,6 +106,7 @@ import {
   JumpArc,
   botPath,
   designKeyOf,
+  pluginLinkGroups,
   jumpArcs,
   screenToWorld,
   viewSize,
@@ -2466,6 +2468,22 @@ export class LevelEditor {
       ctx.fillText(label, sw.x - camX - 3, sw.y - camY - 2);
     }
 
+    // Collegamenti fra oggetti dei plugin: stesso canale (parametro «channel»), linea tratteggiata e numero.
+    const links = pluginLinkGroups(this.level.objects);
+    if (links.size > 0) {
+      ctx.lineWidth = px;
+      ctx.setLineDash([4 * px, 3 * px]);
+      for (const [channel, pts] of links) {
+        ctx.strokeStyle = '#ffd820';
+        ctx.beginPath();
+        pts.forEach((pt, k) => (k === 0 ? ctx.moveTo(pt.x - camX, pt.y - camY) : ctx.lineTo(pt.x - camX, pt.y - camY)));
+        ctx.stroke();
+        ctx.fillStyle = '#ffd820';
+        for (const pt of pts) ctx.fillText(`C${channel}`, pt.x - camX + 6 * px, pt.y - camY - 6 * px);
+      }
+      ctx.setLineDash([]);
+    }
+
     if (this.jumpArcDir !== 0 && this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
       const key = `${this.hoverTx},${this.hoverTy},${this.jumpArcDir},${this.editSerial}`;
       if (this.jumpArcCache?.key !== key) {
@@ -2566,37 +2584,7 @@ export class LevelEditor {
     eraseTerrainAt(this.level, tx, ty, wx, wy, this.brush.layer);
 
     const objs = this.level.objects;
-    const rad = 20;
-    objs.rings = objs.rings.filter((r) => Math.hypot(r.x - wx, r.y - wy) > rad);
-    objs.giantRings = objs.giantRings.filter((g) => Math.hypot(g.x - wx, g.y - wy) > 32);
-    objs.springs = objs.springs.filter((s) => Math.hypot(s.x - wx, s.y - 12 - wy) > rad);
-    objs.dashPads = objs.dashPads.filter((d) => Math.hypot(d.x - wx, d.y - 6 - wy) > rad + 4);
-    objs.bumpers = objs.bumpers.filter((b) => Math.hypot(b.x - wx, b.y - wy) > rad + 2);
-    objs.pushBlocks = objs.pushBlocks.filter((p) => Math.hypot(p.x - wx, p.y - 16 - wy) > rad + 4);
-    objs.monitors = objs.monitors.filter((m) => Math.hypot(m.x - wx, m.y - 15 - wy) > rad);
-    objs.rocks = objs.rocks.filter((r) => Math.hypot(r.x - wx, r.y - 14 - wy) > rad + 4);
-    objs.breakableWalls = objs.breakableWalls.filter((w) => Math.hypot(w.x - wx, w.y - 32 - wy) > rad + 12);
-    objs.spikes = objs.spikes.filter((s) => Math.hypot(s.x - wx, s.y - 16 - wy) > rad);
-    objs.checkpoints = objs.checkpoints.filter((c) => Math.hypot(c.x - wx, c.y - 24 - wy) > rad + 6);
-    objs.enemies = objs.enemies.filter((e) => Math.hypot(e.x - wx, e.y - wy) > rad + 4);
-    objs.pluginBadniks = objs.pluginBadniks.filter((b) => Math.hypot(b.startX - wx, b.startY - wy) > rad + 4);
-    objs.pluginGimmicks = objs.pluginGimmicks.filter((g) => Math.hypot(g.startX - wx, g.startY - wy) > rad + 4);
-    objs.scenery = objs.scenery.filter((sc) => Math.hypot(sc.x - wx, sc.y - 24 - wy) > rad + 8);
-    objs.collapsingLedges = objs.collapsingLedges.filter((cl) => !(Math.abs(cl.x - wx) < cl.width / 2 + 4 && Math.abs(cl.y - wy) < 20));
-    objs.swingingPlatforms = objs.swingingPlatforms.filter(
-      (sw) => Math.hypot(sw.pivotX - wx, sw.pivotY - wy) > 22 && Math.hypot(sw.x - wx, sw.y - wy) > 26
-    );
-    objs.speedTubes = objs.speedTubes.filter((tb) => !(Math.abs(tb.x - wx) < tb.w / 2 && Math.abs(tb.y - wy) < tb.h / 2));
-    objs.airBubblers = objs.airBubblers.filter((ab) => Math.hypot(ab.x - wx, ab.y - wy) > rad);
-    objs.bridges = objs.bridges.filter((b) => !(wx >= b.x - 4 && wx <= b.x + b.logCount * 16 + 4 && Math.abs(wy - b.y) < 18));
-    objs.movingPlatforms = objs.movingPlatforms.filter((mp) => !(Math.abs(mp.baseX - wx) < 34 && Math.abs(mp.baseY - wy) < 14));
-    objs.conveyors = objs.conveyors.filter((cv) => !(Math.abs(cv.x - wx) < cv.width / 2 + 4 && wy >= cv.y - 12 && wy <= cv.y + 20));
-    objs.flameJets = objs.flameJets.filter((fj) => !(Math.abs(fj.x - wx) < 14 && wy >= fj.y - fj.height && wy <= fj.y + 8));
-    objs.iceSheets = objs.iceSheets.filter((ice) => !(Math.abs(ice.x - wx) < ice.width / 2 && Math.abs(ice.y - wy) < 10));
-    objs.vines = objs.vines.filter((v) => Math.hypot(v.pivotX - wx, v.pivotY - wy) > 18 && Math.hypot(v.x - wx, v.y - wy) > 18);
-    objs.quicksands = objs.quicksands.filter((qs) => !(Math.abs(qs.x - wx) < qs.width / 2 && wy >= qs.y - 8 && wy <= qs.y + 48));
-    objs.neonPlatforms = objs.neonPlatforms.filter((np) => !(Math.abs(np.x - wx) < np.width / 2 + 4 && Math.abs(np.y + 4 - wy) < 12));
-    objs.gravityZones = objs.gravityZones.filter((gz) => Math.abs(gz.x - wx) > 12);
+    eraseObjectsAt(objs, wx, wy);
 
     const inBox = (b: { x: number; y: number; w: number; h: number } | null) =>
       b !== null && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;

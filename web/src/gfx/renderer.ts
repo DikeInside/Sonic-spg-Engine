@@ -1483,6 +1483,7 @@ export class PixelRenderer {
     }
     this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome);
+    drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front');
     if (level.waterLevelY !== undefined) {
       this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, biome);
     }
@@ -1532,6 +1533,7 @@ export class PixelRenderer {
         if (level.objects.lavaLevelY !== null) this.renderLava(zc, level.objects.lavaLevelY, px, py, tick);
         this.renderTerrain(zc, level.terrain, px, py, 0, false, biome);
         this.renderObjects(zc, level.objects, px, py, tick, character, biome);
+        drawPluginGimmicks(zc, level.objects, px, py, tick, 'front');
         if (level.waterLevelY !== undefined) this.renderWater(zc, level.waterLevelY, px, py, tick, theme, biome);
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(this.zoomCanvas, i * SCREEN_WIDTH * zoom, j * SCREEN_HEIGHT * zoom, SCREEN_WIDTH * zoom, SCREEN_HEIGHT * zoom);
@@ -1617,6 +1619,9 @@ export class PixelRenderer {
 
     // 5b. Quicksand in front of the hero: a sinking hero disappears into the sand
     if (objects.quicksands.length > 0) this.renderQuicksands(ctx, objects, camX, camY, tick);
+
+    // 5c. Gimmick dei plugin disegnati davanti all'eroe (`layer: 'front'`)
+    drawPluginGimmicks(ctx, objects, camX, camY, tick, 'front');
 
     // 6. Foreground loop arch overlay
     this.renderTerrain(ctx, terrain, camX, camY, player.layer, true, biome);

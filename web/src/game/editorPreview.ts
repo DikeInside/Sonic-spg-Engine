@@ -3,6 +3,8 @@ import { type CharacterId, type InputState, Player } from '../engine/player';
 import { NO_INPUT, runBot } from './autoRunner';
 import type { LevelData } from './levelEmeraldCoast';
 import { cloneLevelData } from './levelSerializer';
+import type { LevelObjects } from './objects';
+import { PLUGIN_SIGNAL_CHANNELS, type PluginConfigField, getBadnikPlugin, getGimmickPlugin } from './plugins';
 
 /**
  * Strumenti di progetto dell'editor (Milestone 8, punto 9), senza DOM: zoom della vista, traiettorie di salto disegnate
@@ -127,4 +129,25 @@ export function designKeyOf(code: string, key: string): DesignKey | null {
   if (code === 'NumpadSubtract') return 'Minus';
   if (code === 'KeyH' || code === 'KeyJ' || code === 'KeyL' || code === 'KeyT' || code === 'KeyP') return code;
   return null;
+}
+
+/**
+ * Collegamenti fra oggetti dei plugin da disegnare nell'editor: per ogni canale (parametro `channel` dei badnik e dei
+ * gimmick che lo dichiarano) i punti degli oggetti che lo usano, da sinistra a destra. Solo i canali con almeno due.
+ */
+export function pluginLinkGroups(objects: LevelObjects): Map<number, Array<{ x: number; y: number }>> {
+  const groups = new Map<number, Array<{ x: number; y: number }>>();
+  const add = (fields: PluginConfigField[] | undefined, config: Record<string, number>, x: number, y: number) => {
+    if (!fields?.some((f) => f.key === 'channel')) return;
+    const ch = Math.round(config.channel ?? fields.find((f) => f.key === 'channel')!.default);
+    if (!Number.isFinite(ch) || ch < 0 || ch >= PLUGIN_SIGNAL_CHANNELS) return;
+    groups.set(ch, [...(groups.get(ch) ?? []), { x, y }]);
+  };
+  for (const g of objects.pluginGimmicks) add(getGimmickPlugin(g.kind)?.config, g.config, g.startX, g.startY);
+  for (const b of objects.pluginBadniks) add(getBadnikPlugin(b.kind)?.config, b.config, b.startX, b.startY);
+  for (const [ch, pts] of groups) {
+    if (pts.length < 2) groups.delete(ch);
+    else pts.sort((a, b) => a.x - b.x || a.y - b.y);
+  }
+  return groups;
 }

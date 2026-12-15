@@ -237,6 +237,7 @@ export class StageSim {
       // Da morti gli oggetti sono fermi: gli eventi del loro ultimo aggiornamento non valgono di nuovo (prima si
       // ripetevano a ogni fotogramma, con suoni doppi e fermi sui colpi che allungavano la morte)
       objects.events.length = 0;
+      objects.pluginSounds.length = 0;
     }
 
     this.playerEvents();
@@ -256,6 +257,7 @@ export class StageSim {
     state.rings = rings;
     level.objects.resetLavaRise();
     level.objects.resetZoneGimmicks();
+    level.objects.respawnPlugins();
     // Un boss già battuto (anche se sta ancora esplodendo) resta battuto; gli altri ripartono da capo.
     const boss = level.objects.boss;
     if (boss && boss.state !== 'defeated' && boss.state !== 'dying') {
@@ -317,6 +319,9 @@ export class StageSim {
   private objectEvents(): boolean {
     const { level, camera } = this;
     const objects = level.objects;
+    // Suoni dei plugin che non sono eventi: solo il suono, nessun effetto sul gioco.
+    for (const name of objects.pluginSounds) this.cues.push({ kind: 'sfx', name });
+    objects.pluginSounds.length = 0;
     for (const ev of objects.events) {
       if (ev === 'boss_start' && objects.boss) {
         const b = objects.boss;

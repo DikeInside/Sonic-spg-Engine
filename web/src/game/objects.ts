@@ -3,8 +3,16 @@ import { Player, ShieldType } from '../engine/player';
 import { SeededRandom } from '../engine/rng';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
-import { PLUGIN_PROJECTILE_SKINS, PLUGIN_SOUNDS, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
-import type { BadnikInstance, GimmickInstance, PluginProjectile } from './plugins';
+import {
+  PLUGIN_EVENT_SOUNDS,
+  PLUGIN_PROJECTILE_SKINS,
+  PLUGIN_SIGNAL_CHANNELS,
+  PLUGIN_SOUNDS,
+  getBadnikPlugin,
+  getGimmickPlugin,
+  pluginConfigDefaults,
+} from './plugins';
+import type { BadnikInstance, GimmickInstance, PluginProjectile, PluginRespawnContext, PluginSound } from './plugins';
 import {
   RingObj,
   SpringObj,
@@ -69,6 +77,14 @@ export * from './objectTypes';
 const failedPlugins = new Set<string>();
 /** Gimmick spenti dopo un errore (i badnik usano `alive = false`). */
 const disabledGimmicks = new WeakSet<GimmickInstance>();
+/** Badnik dei plugin spenti per un errore (in create, step o onRespawn): restano spenti fino al prossimo Act. */
+const disabledBadniks = new WeakSet<BadnikInstance>();
+
+/** Canale dei collegamenti come intero da 0 a 255, o null. */
+function signalChannel(channel: number): number | null {
+  const c = Math.round(channel);
+  return Number.isFinite(c) && c >= 0 && c < PLUGIN_SIGNAL_CHANNELS ? c : null;
+}
 
 function reportPluginFailure(id: string, err: unknown): void {
   if (failedPlugins.has(id)) return;
@@ -86,6 +102,7 @@ export function ensurePluginBadnik(obj: PluginBadnikObj): BadnikInstance | null 
   } catch (err) {
     reportPluginFailure(`badnik:${obj.kind}`, err);
     obj.inst = { x: obj.startX, y: obj.startY, vx: 0, vy: 0, alive: false, data: {} };
+    disabledBadniks.add(obj.inst);
   }
   return obj.inst;
 }
@@ -182,6 +199,12 @@ export class LevelObjects {
   pluginGimmicks: PluginGimmickObj[] = [];
   /** Contatore di frame passato ai plugin come `tick`. */
   private pluginTick = 0;
+  /** Suoni dei plugin che non sono eventi degli oggetti: lo StageSim li suona e svuota l'elenco. */
+  pluginSounds: PluginSound[] = [];
+  /** Canali dei collegamenti fra oggetti: come li vedono i plugin in questo fotogramma… */
+  private signalsSeen = new Uint8Array(PLUGIN_SIGNAL_CHANNELS);
+  /** …e come li lasciano (diventano visibili al fotogramma dopo). */
+  private signalsSet = new Uint8Array(PLUGIN_SIGNAL_CHANNELS);
   projectiles: ProjectileObj[] = [];
   critters: CritterObj[] = [];
   scenery: SceneryProp[] = [];
@@ -197,6 +220,61 @@ export class LevelObjects {
 
   addBumper(x: number, y: number): void {
     this.bumpers.push({ x, y, hitTimer: 0, hitsLeft: 10 });
+  }
+
+  /** Stato di un canale dei collegamenti come lo vedono i plugin in questo fotogramma (false se il canale non esiste). */
+  signal(channel: number): boolean {
+    const c = signalChannel(channel);
+    return c !== null && this.signalsSeen[c] === 1;
+  }
+
+  /** Accende o spegne un canale: lo stato resta, e i plugin lo vedono dal fotogramma dopo. */
+  setSignal(channel: number, on: boolean): void {
+    const c = signalChannel(channel);
+    if (c !== null) this.signalsSet[c] = on ? 1 : 0;
+  }
+
+  /** Rende visibili i canali cambiati in questo fotogramma. */
+  private publishSignals(): void {
+    this.signalsSeen.set(this.signalsSet);
+  }
+
+  /** Suono chiesto da un plugin: i suoni storici passano come eventi degli oggetti, gli altri solo come suono. */
+  private playPluginSound(sound: PluginSound): void {
+    if (!(PLUGIN_SOUNDS as readonly string[]).includes(sound)) return;
+    if (PLUGIN_EVENT_SOUNDS.includes(sound)) this.events.push(sound as ObjectEvent);
+    else if (this.pluginSounds.length < 32) this.pluginSounds.push(sound);
+  }
+
+  /**
+   * Rinascita dell'eroe a un segnapunti: i plugin con `onRespawn` rimettono a posto i loro oggetti (e i canali dei
+   * collegamenti, che valgono subito). Un plugin che va in errore viene spento come in `step`.
+   */
+  respawnPlugins(): void {
+    const ctx: PluginRespawnContext = { tick: this.pluginTick, setSignal: (ch, on) => this.setSignal(ch, on) };
+    for (const g of this.pluginGimmicks) {
+      const plugin = getGimmickPlugin(g.kind);
+      if (!plugin?.onRespawn || !g.inst || disabledGimmicks.has(g.inst)) continue;
+      try {
+        plugin.onRespawn(g.inst, ctx);
+      } catch (err) {
+        reportPluginFailure(`gimmick:${g.kind}`, err);
+        disabledGimmicks.add(g.inst);
+      }
+    }
+    for (const b of this.pluginBadniks) {
+      const plugin = getBadnikPlugin(b.kind);
+      // Un badnik spento per un errore resta spento: onRespawn non lo rimette in vita.
+      if (!plugin?.onRespawn || !b.inst || disabledBadniks.has(b.inst)) continue;
+      try {
+        plugin.onRespawn(b.inst, ctx);
+      } catch (err) {
+        reportPluginFailure(`badnik:${b.kind}`, err);
+        b.inst.alive = false;
+        disabledBadniks.add(b.inst);
+      }
+    }
+    this.publishSignals();
   }
 
   /** Badnik di un plugin; i parametri mancanti prendono i valori di default del plugin. */
@@ -850,6 +928,7 @@ export class LevelObjects {
     pushInputDir: -1 | 0 | 1 = 0
   ): void {
     this.events.length = 0;
+    this.pluginSounds.length = 0;
 
     // 0. Physical Sagging Log Bridges
     this.updateBridges(player, sidekick);
@@ -921,6 +1000,7 @@ export class LevelObjects {
     this.pluginTick++;
     this.updatePluginGimmicks(player, terrain, sidekick);
     this.updatePluginBadniks(player, terrain, state, sidekick);
+    this.publishSignals();
 
     // 6b. Enemy & Boss Projectiles
     this.updateProjectiles(player, terrain, state);
@@ -3052,6 +3132,9 @@ export class LevelObjects {
 
   private updatePluginGimmicks(player: Player, terrain: TerrainMap, sidekick?: Player): void {
     const actors = sidekick ? [player, sidekick] : [player];
+    // Dove stavano gli attori prima del passo di fisica di questo frame, preso prima che i plugin cambino le velocità
+    // (una molla lancia l'eroe): serve ai solidi a scatola per capire da che parte arriva.
+    const previous = actors.map((a) => ({ x: a.x - a.xsp, y: a.y - a.ysp }));
     for (const g of this.pluginGimmicks) {
       const plugin = getGimmickPlugin(g.kind);
       const inst = plugin ? ensurePluginGimmick(g) : null;
@@ -3062,9 +3145,9 @@ export class LevelObjects {
           terrain,
           tick: this.pluginTick,
           sidekick,
-          playSound: (sound) => {
-            if ((PLUGIN_SOUNDS as readonly string[]).includes(sound)) this.events.push(sound);
-          },
+          playSound: (sound) => this.playPluginSound(sound),
+          signal: (ch) => this.signal(ch),
+          setSignal: (ch, on) => this.setSignal(ch, on),
         });
       } catch (err) {
         reportPluginFailure(`gimmick:${g.kind}`, err);
@@ -3092,8 +3175,97 @@ export class LevelObjects {
           a.landOnSolidObject(solid.topY);
         }
       }
+      // Solidi a scatola dei plugin: pieni su tutti i lati.
+      const box = inst.solidBox;
+      if (box && Number.isFinite(box.halfW) && Number.isFinite(box.halfH) && box.halfW > 0 && box.halfH > 0) {
+        const halfW = Math.min(256, box.halfW);
+        const halfH = Math.min(256, box.halfH);
+        const cx = Number.isFinite(box.cx) ? (box.cx as number) : inst.x;
+        const cy = Number.isFinite(box.cy) ? (box.cy as number) : inst.y;
+        const bdx = Number.isFinite(box.dx) ? Math.max(-32, Math.min(32, box.dx as number)) : 0;
+        const bdy = Number.isFinite(box.dy) ? Math.max(-32, Math.min(32, box.dy as number)) : 0;
+        box.dx = 0;
+        box.dy = 0;
+        if (Number.isFinite(cx) && Number.isFinite(cy)) {
+          actors.forEach((a, i) => {
+            if (this.collideSolidBox(a, previous[i], terrain, cx, cy, halfW, halfH, bdx, bdy)) carrying++;
+          });
+        }
+      }
       inst.carrying = carrying;
     }
+  }
+
+  /**
+   * Solido a scatola: sopra ci si appoggia e si viene portati se la scatola si sposta; sotto si sbatte la testa solo
+   * salendo (come i blocchi da spingere); ai lati ci si ferma. Da che parte si esce lo decide dove stava l'attore
+   * rispetto alla scatola nel frame prima, così una scatola sottile o veloce non si attraversa. Se la scatola si muove
+   * e l'unico posto libero è dentro il terreno (schiacciato contro un muro o contro il pavimento), l'attore muore come
+   * nei giochi classici. true se l'attore ci sta sopra.
+   */
+  private collideSolidBox(
+    a: Player,
+    prev: { x: number; y: number },
+    terrain: TerrainMap,
+    cx: number,
+    cy: number,
+    halfW: number,
+    halfH: number,
+    dx: number,
+    dy: number
+  ): boolean {
+    if (a.dead) return false;
+    const topY = cy - halfH;
+    const moved = dx !== 0 || dy !== 0;
+    // Chi stava sopra prima che la scatola si muovesse: si controlla sulla posizione vecchia.
+    if (this.isStandingOnSolidTop(a, cx - dx, topY - dy, halfW, Math.max(0, dy))) {
+      a.x += dx;
+      a.landOnSolidObject(topY);
+      return true;
+    }
+    const ox = a.x - cx;
+    const oy = a.y - cy;
+    if (a.widthRadius + halfW - Math.abs(ox) <= 0 || a.heightRadius + halfH - Math.abs(oy) <= 0) return false;
+    // Dove stava l'attore rispetto alla scatola nel frame prima (le due posizioni vecchie).
+    const px = prev.x - (cx - dx);
+    const py = prev.y - (cy - dy);
+    const wasAbove = py + a.heightRadius <= -halfH + 4;
+    const wasBelow = py - a.heightRadius >= halfH - 0.5;
+    if (wasAbove) {
+      // dall'alto (anche cadendo veloce): ci si appoggia
+      if (a.ysp < 0) return false;
+      a.landOnSolidObject(topY);
+      return true;
+    }
+    if (wasBelow) {
+      if (a.ysp < 0) {
+        // salendo: la testa contro il fondo
+        a.y = cy + halfH + a.heightRadius;
+        a.ysp = 0;
+      } else if (dy > 0 && a.grounded) {
+        // la scatola scende su chi sta a terra sotto di lei: schiacciato contro il pavimento
+        a.die();
+      } else {
+        // in aria: spinto in giù, davanti alla scatola
+        a.y = cy + halfH + a.heightRadius;
+      }
+      return false;
+    }
+    // di lato: fuori dalla scatola dalla parte in cui stava, ferma la corsa verso di lei
+    const side: 1 | -1 = px < 0 || (px === 0 && ox < 0) ? -1 : 1;
+    const targetX = cx + side * (halfW + a.widthRadius);
+    const wall = terrain.castSensor(targetX + side * a.widthRadius, a.y, side > 0 ? SensorDir.RIGHT : SensorDir.LEFT, a.layer, false);
+    if (wall.found && wall.distance < 0) {
+      // fuori dalla scatola c'è il terreno: se la scatola spinge, schiaccia; se è ferma, l'attore resta dov'è
+      if (moved) a.die();
+      return false;
+    }
+    const into = side < 0 ? a.gsp > 0 || a.xsp > 0 : a.gsp < 0 || a.xsp < 0;
+    a.x = targetX;
+    if (side < 0 ? a.xsp > 0 : a.xsp < 0) a.xsp = 0;
+    if (a.grounded && (side < 0 ? a.gsp > 0 : a.gsp < 0)) a.gsp = 0;
+    if (a.grounded && into) a.pushing = true;
+    return false;
   }
 
   private updatePluginBadniks(
@@ -3114,10 +3286,13 @@ export class LevelObjects {
           damagePlayer: (sourceX, isSpike = false) => this.damagePlayer(player, sourceX, state, isSpike),
           awardScore: (points, x, y) => this.awardPluginScore(state, points, x, y),
           spawnProjectile: (p) => this.spawnPluginProjectile(p),
+          playSound: (sound) => this.playPluginSound(sound),
+          signal: (ch) => this.signal(ch),
         });
       } catch (err) {
         reportPluginFailure(`badnik:${b.kind}`, err);
         e.alive = false;
+        disabledBadniks.add(e);
         continue;
       }
       if (!e.alive || player.dead || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
