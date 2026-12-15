@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik e 4 gimmick originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **849 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 4 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **849 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (997 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1020 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -147,6 +147,9 @@ Originali, scritti solo con la Plugin API:
 - **Zattera** (Desert): barca che galleggia e parte quando ci si sale, si ferma ai muri (anche all'altezza della testa) e torna indietro vuota.
 - **Anello bussola** (Neon): lancia dove punta la freccia; con «Giro» la freccia ruota a scatti di 45° e lampeggia prima di ogni scatto.
 
+### Gimmick di serie
+Per ogni Zona, nella scheda GIMMICK dell'editor ([docs/PLUGINS.md](docs/PLUGINS.md)): **molla in 8 direzioni** solida, **piattaforma su un percorso**, **tubo** con un percorso (porta l'eroe in palla anche dentro il terreno), **cavatappi** per chi corre veloce, **interruttore** e **porta** collegati da un canale (nell'editor una linea gialla li unisce), **corrente** che trascina o solleva.
+
 Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVELLI DI PROVA», fuori dalla campagna) presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro e poi con una variante.
 
 ### Pinball Bonus Stage
@@ -247,6 +250,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── zoneBadniks.ts  # Gli 8 Badnik plugin delle Zone (uno per bioma)
 │   │   │   ├── campaignBadniks.ts # Dove compaiono i Badnik delle Zone nei 16 Act della campagna
 │   │   │   ├── zoneGimmicks.ts # I 4 gimmick plugin delle Zone (Pistone, Amaca, Zattera, Anello bussola)
+│   │   │   ├── stockGimmicks.ts # I 7 gimmick di serie (molla in 8 direzioni, piattaforma e tubo su un percorso, cavatappi, interruttore, porta, corrente)
 │   │   │   ├── demoLevels.ts   # Livello di prova «Officina dei plugin» (fuori dalla campagna)
 │   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule (aggiornamento)
 │   │   │   ├── objectTypes.ts  # Tipi e costanti degli oggetti (ri-esportati da objects.ts)
@@ -300,6 +304,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── zoneBackdrop.ts # Parallax delle Zone 4–8 (nebulosa a dithering nella Zona 8)
 │   │       ├── zoneBadnikArt.ts # Pixel-art degli 8 Badnik delle Zone
 │   │       ├── zoneGimmickArt.ts # Pixel-art dei 4 gimmick delle Zone
+│   │       ├── stockGimmickArt.ts # Pixel-art dei 7 gimmick di serie
 │   │       ├── pluginArt.ts    # Disegno dei plugin e dei loro proiettili
 │   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
@@ -334,6 +339,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
 │       ├── zoneGimmicks.test.ts   # I 4 gimmick delle Zone (34 test)
+│       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo, cavatappi, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (23 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
 │       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)
 │       ├── qualityFixes.test.ts   # Correzioni del motore (spine, oggetti contro i muri) (13 test)

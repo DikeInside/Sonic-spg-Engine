@@ -192,7 +192,7 @@ describe('Pistone a vapore (Foundry)', () => {
     expect(tails.x).toBe(790);
   });
 
-  it('con il piatto in alto chi corre a terra passa sotto: lo stelo, sottile, non è solido', () => {
+  it('con il piatto in alto chi corre a terra si ferma contro lo stelo, che è pieno (Milestone 8, punto 11)', () => {
     const { level, g } = levelWith('steam-piston', 800, FLOOR_Y - 16, { rise: 96 });
     level.objects.update(new Player(5000, FLOOR_Y - 20, 'sonic'), level.terrain, freshState());
     const d = g.inst!.data as unknown as SteamPistonData;
@@ -207,7 +207,7 @@ describe('Pistone a vapore (Foundry)', () => {
       p.step(run, level.terrain);
       level.objects.update(p, level.terrain, freshState());
     }
-    expect(p.x).toBeGreaterThan(840);
+    expect(p.x).toBeLessThanOrEqual(800 - 6 - p.widthRadius + 0.01);
     expect(p.y + p.heightRadius).toBe(FLOOR_Y);
     expect(d.lift).toBe(96);
   });

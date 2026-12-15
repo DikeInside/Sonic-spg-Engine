@@ -189,6 +189,11 @@ export class Player {
 
   // S-Tube high-speed roll timer
   tubeTimer = 0;
+  /**
+   * Portato da un oggetto (per esempio un tubo con un percorso): finché è vero l'eroe non ha fisica né comandi, e
+   * l'oggetto lo muove. I tempi (invulnerabilità, invincibilità, scarpe) scorrono lo stesso.
+   */
+  objectControl = false;
 
   // Timers
   controlLock = 0;
@@ -235,6 +240,7 @@ export class Player {
     this.gravityScale = 1;
     this.grounded = false;
     this.standingOnObject = false;
+    this.objectControl = false;
     this.rolling = false;
     this.jumping = false;
     this.spindashing = false;
@@ -641,6 +647,7 @@ export class Player {
     this.deathTimer = 0;
     this.grounded = false;
     this.standingOnObject = false;
+    this.objectControl = false;
     this.hurt = false;
     this.rolling = false;
     this.jumping = false;
@@ -765,6 +772,14 @@ export class Player {
       this.deathTimer++;
       this.y += this.ysp;
       this.ysp += this.drowned ? 0.04 : PHYS.GRV;
+      return;
+    }
+
+    // Portato da un oggetto: lo muove l'oggetto, qui scorrono solo i tempi.
+    if (this.objectControl) {
+      if (this.invulnTimer > 0) this.invulnTimer--;
+      if (this.invincibilityTimer > 0) this.invincibilityTimer--;
+      if (this.speedShoesTimer > 0) this.speedShoesTimer--;
       return;
     }
 

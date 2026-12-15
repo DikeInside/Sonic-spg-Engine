@@ -55,7 +55,7 @@ export class TailsSidekick {
     if (this.carryCooldown > 0) this.carryCooldown--;
 
     // Release carry if Sonic got hurt, died, or act cleared
-    if (this.carryingLeader && (leader.dead || leader.hurt || !leader.carriedByTails || actClear)) {
+    if (this.carryingLeader && (leader.dead || leader.hurt || !leader.carriedByTails || leader.objectControl || actClear)) {
       this.carryingLeader = false;
       this.player.carryingPartner = false;
       leader.carriedByTails = false;
@@ -72,6 +72,9 @@ export class TailsSidekick {
       !leader.dead &&
       !leader.hurt &&
       !leader.grounded &&
+      // Un oggetto (un tubo) lo guida: Tails non lo prende.
+      !leader.objectControl &&
+      !this.player.objectControl &&
       !actClear
     ) {
       const distToFeet = Math.hypot(leader.x - this.player.x, leader.y - (this.player.y + 28));

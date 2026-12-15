@@ -2,6 +2,7 @@ import { PHYS, SensorDir } from '../engine/constants';
 import { getBadnikPlugin, getGimmickPlugin, registerBadnikPlugin, registerGimmickPlugin } from './plugins';
 import type { BadnikPlugin, GimmickPlugin } from './plugins';
 import { ZONE_BADNIK_PLUGINS } from './zoneBadniks';
+import { STOCK_GIMMICK_PLUGINS } from './stockGimmicks';
 import { ZONE_GIMMICK_PLUGINS } from './zoneGimmicks';
 
 /**
@@ -217,4 +218,6 @@ export function registerBuiltinPlugins(): void {
   if (!getGimmickPlugin(updraftFanPlugin.kind)) registerGimmickPlugin(updraftFanPlugin);
   // I quattro gimmick di zona: scheda GIMMICK dell'editor.
   for (const p of ZONE_GIMMICK_PLUGINS) if (!getGimmickPlugin(p.kind)) registerGimmickPlugin(p);
+  // I sette gimmick di serie (molla, piattaforma e tubo su un percorso, cavatappi, interruttore, porta, corrente).
+  for (const p of STOCK_GIMMICK_PLUGINS) if (!getGimmickPlugin(p.kind)) registerGimmickPlugin(p);
 }

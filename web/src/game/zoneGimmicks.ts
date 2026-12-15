@@ -87,6 +87,9 @@ export const PISTON_HISS = 14;
 export const PISTON_CLEARANCE = 44;
 /** A riposo il piatto è a filo del pavimento: il punto d'appoggio ('ground', size 16) sta 16 px più su. */
 const PISTON_REST = 16;
+/** Spessore del piatto e mezza larghezza dello stelo, come nel disegno (zoneGimmickArt.ts). */
+export const PISTON_PLATE_H = 9;
+export const PISTON_STEM_HALF_W = 6;
 
 /** y del piano del piatto (dove si appoggiano i piedi). */
 export function pistonTopY(g: GimmickInstance): number {
@@ -176,6 +179,11 @@ export const steamPistonPlugin: GimmickPlugin = {
     }
     const top = pistonTopY(g);
     g.solid = { halfW: PISTON_HALF_W, topY: top, dy: top - before };
+    // Lo stelo sotto il piatto è pieno: di lato ci si ferma, da sotto si sbatte la testa (come lo disegna l'arte).
+    const shaftTop = top + PISTON_PLATE_H;
+    const floor = g.y + PISTON_REST;
+    g.solidBox =
+      floor - shaftTop > 2 ? { halfW: PISTON_STEM_HALF_W, halfH: (floor - shaftTop) / 2, cx: g.x, cy: (floor + shaftTop) / 2 } : null;
   },
   draw: drawSteamPiston,
 };

@@ -3214,7 +3214,7 @@ export class LevelObjects {
     dx: number,
     dy: number
   ): boolean {
-    if (a.dead) return false;
+    if (a.dead || a.objectControl) return false;
     const topY = cy - halfH;
     const moved = dx !== 0 || dy !== 0;
     // Chi stava sopra prima che la scatola si muovesse: si controlla sulla posizione vecchia.

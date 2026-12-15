@@ -211,8 +211,34 @@ entro 160 px, altrimenti è un moncone corto.
 | `vine-hammock` | Amaca | jungle | terra | `power` 100 (60–160, 10) · `levels` 3 (1–3, 1) · `width` 40 (32–64, 8) |
 | `sand-skiff` | Zattera | desert | aria | `distance` 256 (64–960, 16) · `speed` 100 (50–200, 10) · `dir` 0 (0 destra, 1 sinistra) |
 | `boost-hoop` | Anello bussola | neon | aria | `angle` 0 (0–315, 45) · `sweep` 0 (0–180, 45; 0 = fisso) · `speed` 10 (6–16, 1) · `size` 14 (10–24, 2) |
+| `spring-8` | Molla 8 dir. | — | aria | `dir` 90 (0–315, 45) · `power` 10 (6–16, 1; da 13 rossa) |
+| `path-platform` | Piattaforma percorso | — | aria | `dx1`/`dy1` 8/0, `dx2`/`dy2`, `dx3`/`dy3` 0 (−64–64 tile) · `speed` 1,5 (0,5–6, 0,5) · `loop` 0 (0–1) · `width` 3 (2–8 tile) · `channel` −1 (−1–255; −1 = sempre) |
+| `path-tube` | Tubo | — | aria | da `dx1`/`dy1` a `dx5`/`dy5` (−64–64 tile) · `speed` 8 (4–16, 1) |
+| `corkscrew` | Cavatappi | — | terra | `turns` 2 (1–4) · `span` 12 (8–16 tile) · `depth` 32 (16–56, 4) · `minSpeed` 5 (3–8, 0,5) |
+| `switch` | Interruttore | — | terra | `channel` 1 (0–255) · `mode` 0 (0 resta acceso, 1 premuto, 2 alterna, 3 a tempo) · `seconds` 5 (1–30) |
+| `door` | Porta | — | terra | `channel` 1 (0–255) · `height` 4 (2–12 tile) · `invert` 0 (0–1) · `speed` 2 (1–8) |
+| `water-current` | Corrente | — | aria | `width` 8 (2–32 tile) · `height` 3 (1–32 tile) · `dir` 0 (0–270, 90) · `speed` 6 (2–12) |
 
-Del Pistone è solido solo il piano in cima: lo stelo si attraversa.
+Del Pistone sono solidi il piano in cima e, quando è alzato, lo stelo: di lato ci si ferma.
+
+Gli ultimi sette sono i **gimmick di serie** del motore ([web/src/game/stockGimmicks.ts](../web/src/game/stockGimmicks.ts)),
+senza bioma, e usano la Plugin API estesa:
+
+- **Molla** in 8 direzioni, solida (`solidBox`): spinge solo dalla faccia colorata (in diagonale da tutte e due),
+  con la forza piena su ogni asse come le molle classiche; di lato blocca i comandi per 16 frame.
+- **Piattaforma** e **tubo** seguono un percorso di tratti in tile, ognuno contato dal punto prima (un tratto 0,0
+  chiude il percorso). La piattaforma va avanti e indietro o in giro chiuso; con un canale si muove solo a canale
+  acceso; alla rinascita torna all'inizio. Il tubo prende chi entra dalla bocca e lo porta in palla, anche dentro il
+  terreno, con `objectControl` dell'eroe (niente fisica né comandi), poi lo lancia dall'uscita nella direzione
+  dell'ultimo tratto; è disegnato davanti all'eroe (`layer: 'front'`). Chi entra lascia Tails, che non lo riprende
+  finché è nel tubo; se il gioco lo sposta altrove (ritorno da uno Special Stage) il tubo lo lascia.
+- **Cavatappi**: rotaia che sale e riscende una volta per giro; chi corre almeno alla velocità minima la percorre
+  girando su sé stesso, chi è lento resta sul suolo sotto (va messo il suolo alle due estremità). Con profondità
+  grande e giri corti la rotaia è ripida e chi va veloce può staccarsene: meglio restare vicino ai valori di serie.
+- **Interruttore** e **porta** si parlano su un canale: modi «resta acceso», «acceso mentre premuto», «alterna» e
+  «a tempo»; la porta è una scatola piena che si arrotola verso l'alto e non si richiude su chi ci sta sotto.
+- **Corrente**: rettangolo che trascina chi ci entra (anche a terra) o, verso l'alto, lo solleva; strisce davanti
+  all'eroe. Una corrente che spinge contro un muro ci tiene fermo l'eroe: lasciare sempre un'uscita.
 
 ## Esempio minimo
 
