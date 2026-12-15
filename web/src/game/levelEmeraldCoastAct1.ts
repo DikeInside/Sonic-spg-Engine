@@ -243,8 +243,6 @@ export function buildEmeraldCoastAct1(): LevelData {
     enemy('coconuts', tx * T, fy - 100, 0, 26, { vy: 0.75 });
   };
   const newtron = (tx: number, fy: number) => enemy('newtron', tx * T, fy - 19, 0, 0, { cloakAlpha: 0.25 });
-  const chopper = (tx: number, poolFloorY: number, jump: number, phase = 0) =>
-    enemy('chopper', tx * T, poolFloorY - 16, 0, 0, { vy: -jump, phase });
   const monitor = (tx: number, fy: number, kind: MonitorKind) => objects.monitors.push({ x: tx * T, y: fy, kind, broken: false });
   const spring = (tx: number, fy: number) => objects.springs.push({ x: tx * T, y: fy, dir: 'up', color: 'yellow', animTimer: 0 });
   /**
@@ -274,7 +272,7 @@ export function buildEmeraldCoastAct1(): LevelData {
       objects.addRing((tx0 + (tx1 - tx0) * k) * T, fy0 + (fy1 - fy0) * k - 24 - Math.sin(Math.PI * k) * rise);
     }
   };
-  const prop = (tx: number, fy: number, kind: 'palm' | 'sunflower_ghz' | 'purple_flower' | 'waterfall') =>
+  const prop = (tx: number, fy: number, kind: 'palm' | 'sunflower_ghz' | 'purple_flower') =>
     objects.scenery.push({ x: tx * T, y: fy, kind });
   /** Altalena con la piattaforma, nel punto più basso, all'altezza del pavimento `fy`. */
   const swing = (tx: number, fy: number, phase: number, links = 5) =>
@@ -523,15 +521,12 @@ export function buildEmeraldCoastAct1(): LevelData {
   dashPad(638, HI_Y);
   objects.checkpoints.push({ x: 645 * T, y: HI_Y, activated: false });
   rings(641, HI_Y, 4, 24, 32);
-  // Le cascate scendono da sotto le isole fino alla caletta
-  for (const tx of [456, 486, 524, 562, 592, 630]) prop(tx, (HI + 2) * T, 'waterfall');
 
   // Caletta: lenta ma sicura, con tre molle per risalire
   ground(452, 4);
   for (const [tx0, tx1] of L.pools) pool(tx0, tx1);
-  // Il Chopper sta nella prima pozza: chi cade dal varco 472-474 la supera. Vicino alle altre due atterra chi cade dalle
-  // mensole e dall'ultima altalena, e lì un pesce che salta non si vedrebbe arrivare
-  chopper(469, fl(469) + 4 * T, 6.2, 1.5);
+  // Niente pesci né cascate: questo Act non ha acqua (regole in waterRules.ts). Nella prima pozza, asciutta, un Crabmeat
+  crabmeat(469, fl(469) + 4 * T);
   ringArc(466, fl(466), 473, fl(473), 32, 4);
   checkpoint(482, fl(482));
   crabmeat(494, fl(494));

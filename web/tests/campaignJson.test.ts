@@ -171,9 +171,9 @@ describe('Campagna in file JSON (Milestone 8, punto 8)', () => {
     expect(rebuilt.objects.enemies[1].phase).toBe(0);
     expect(rebuilt.objects.enemies[2].cloakAlpha).toBeUndefined();
 
-    // Verifica reale su Emerald Coast Act 1 caricato da JSON
+    // Verifica reale sugli Act di Emerald Coast caricati da JSON
     const act1 = buildStage('act1');
-    expect(act1.objects.enemies.some((e) => e.kind === 'chopper' && e.phase === 1.5)).toBe(true);
+    expect(buildStage('act2').objects.enemies.some((e) => e.kind === 'chopper' && e.phase === 1 && e.vy === -6.8)).toBe(true);
     expect(act1.objects.enemies.some((e) => e.kind === 'newtron' && e.cloakAlpha === 0.25)).toBe(true);
   });
 
