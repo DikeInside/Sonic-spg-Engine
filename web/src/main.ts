@@ -1856,13 +1856,14 @@ function renderScreen(): void {
     ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     atlas.drawSmallText(ctx, 'CARICAMENTO EDITOR...', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 4, '#a8c8f8', 'center');
   } else if (screen === 'editor' && editor) {
-    renderer.renderEditorWorld(
+    renderer.renderEditorWorldZoomed(
       ctx,
       editor.level,
       editor.camX,
       editor.camY,
       tick,
-      heroChoiceToChar(selectState.heroChoice)
+      heroChoiceToChar(selectState.heroChoice),
+      editor.zoom
     );
     editor.renderOverlay(ctx, atlas, tick);
   } else if (screen === 'special') {

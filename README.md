@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (849 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (959 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -208,7 +208,10 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 | Respawn rapido | `R` | — |
 | Toggle Debug SPG (sensori, hitbox, stato) | `F1` | — |
 | Apri / Chiudi Level Editor | `F2` | — |
-| Playtest immediato (nell'Editor) | `F5` | — |
+| Playtest immediato (nell'Editor) | `F5` (`F6` dal cursore, `F7` dall'ultimo segnapunti prima del cursore) | — |
+| Editor: zoom 100/50/25%, misura dello strumento | `-` `+`, `[` `]` | — |
+| Editor: pennello (strato pieno/A/B/davanti, specchia, capovolgi) | `L`, `H`, `J` | — |
+| Editor: traiettorie di salto, percorso automatico | `T`, `P` | — |
 | Muta / Riattiva Musica | `M` | — |
 | Schermo intero (anche pulsante ⛶ touch e nella barra comandi) | `F` | — |
 
@@ -264,6 +267,9 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── specialStage.ts           # Special Stage pseudo-3D ("Emerald Rush")
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
 │   │   │   ├── editor.ts                 # Level Editor visuale completo (in sviluppo salva anche gli Act della campagna su disco)
+│   │   │   ├── editorTools.ts            # Strumenti dell'editor in una tabella: posa, appoggio, anteprima; pennello (strato, capovolgimenti) e forme
+│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto e percorso automatico dell'editor (senza DOM)
+│   │   │   ├── autoRunner.ts             # Giocatore automatico comune a test ed editor (runBot)
 │   │   │   ├── editorOps.ts              # Boss/Capsule, selezione e Inspector (logica pura, testata)
 │   │   │   ├── editorRegion.ts           # Trascinamento, selezione a riquadro, copia/taglia/incolla (anche customTiles, A/B e switcher)
 │   │   │   ├── blockLibrary.ts           # Libreria persistente di blocchi riusabili dell'Editor (localStorage, export/import JSON, 6 blocchi base)
@@ -312,6 +318,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi, strati, molle, fosse, loop, densità, Gabbiadroni, attraversamento con tre eroi, presentazione del Gabbiadrone, segnapunti, uscita dalle grotte, cadute dalla strada alta (14 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (33 test)
+│       ├── editorTools.test.ts    # Tabella degli strumenti dell'editor: posa di ogni strumento, appoggio, pennello, forme e misure, gomma, playtest da un punto (100 test)
+│       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto, percorso automatico, tasti su tastiere diverse (10 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
@@ -334,7 +342,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── docs.test.ts           # Link e file citati nella documentazione, cartelle dell'albero (5 test)
 │       ├── assetPublishing.test.ts # Nessun asset usato escluso dal build, nessun asset escluso nominato (5 test)
 │       ├── audioCache.test.ts     # Cache delle musiche limitata a 3 tracce (4 test)
-│       └── kit.ts                 # Attrezzi comuni dei test: tasti, stato, passo di gioco (StageSim), giocatore automatico
+│       └── kit.ts                 # Attrezzi comuni dei test: tasti, stato, passo di gioco (StageSim); il giocatore automatico viene da src/game/autoRunner.ts
 ├── assets/
 │   ├── orbinaut/               # Sprite 16-bit + manifest.json (personaggi, busti Title Screen, biomi, boss, UI)
 │   ├── orbinaut_audio/         # Effetti sonori e musiche 16-bit (OGG Vorbis)

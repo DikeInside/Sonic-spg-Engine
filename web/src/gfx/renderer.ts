@@ -1488,6 +1488,58 @@ export class PixelRenderer {
     }
   }
 
+  /** Schermata d'appoggio per la vista rimpicciolita dell'editor. */
+  private zoomCanvas: HTMLCanvasElement | null = null;
+
+  /**
+   * Vista dell'editor rimpicciolita (50% o 25%, Milestone 8, punto 9): il cielo una volta sola, poi il mondo a pezzi
+   * grandi una schermata (con gli stessi tagli fuori schermo del gioco), ciascuno ridotto al suo posto.
+   */
+  renderEditorWorldZoomed(
+    ctx: CanvasRenderingContext2D,
+    level: LevelData,
+    camX: number,
+    camY: number,
+    tick: number,
+    character: CharacterId,
+    zoom: number
+  ): void {
+    if (zoom >= 1) {
+      this.renderEditorWorld(ctx, level, camX, camY, tick, character);
+      return;
+    }
+    const cx = Math.floor(camX);
+    const cy = Math.floor(camY);
+    const biome = level.biome ?? 'emerald';
+    const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
+    ctx.imageSmoothingEnabled = false;
+    this.renderParallaxBackground(ctx, cx, cy, tick, theme, biome);
+    if (!this.zoomCanvas) {
+      this.zoomCanvas = document.createElement('canvas');
+      this.zoomCanvas.width = SCREEN_WIDTH;
+      this.zoomCanvas.height = SCREEN_HEIGHT;
+    }
+    const zc = this.zoomCanvas.getContext('2d')!;
+    zc.imageSmoothingEnabled = false;
+    const n = Math.round(1 / zoom);
+    const prevSmoothing = ctx.imageSmoothingEnabled;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const px = cx + i * SCREEN_WIDTH;
+        const py = cy + j * SCREEN_HEIGHT;
+        zc.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+        this.renderScenery(zc, level.objects, px, py, tick, biome, level.terrain, level.waterLevelY);
+        if (level.objects.lavaLevelY !== null) this.renderLava(zc, level.objects.lavaLevelY, px, py, tick);
+        this.renderTerrain(zc, level.terrain, px, py, 0, false, biome);
+        this.renderObjects(zc, level.objects, px, py, tick, character, biome);
+        if (level.waterLevelY !== undefined) this.renderWater(zc, level.waterLevelY, px, py, tick, theme, biome);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(this.zoomCanvas, i * SCREEN_WIDTH * zoom, j * SCREEN_HEIGHT * zoom, SCREEN_WIDTH * zoom, SCREEN_HEIGHT * zoom);
+        ctx.imageSmoothingEnabled = prevSmoothing;
+      }
+    }
+  }
+
   render(
     ctx: CanvasRenderingContext2D,
     terrain: TerrainMap,

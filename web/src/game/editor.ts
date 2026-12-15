@@ -3,7 +3,6 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { clientToScreen, containBox } from '../engine/screenCoords';
 import { TILE } from '../engine/tiles';
 import { CAMPAIGN_DEV_SAVE_ENDPOINT } from '../build/campaignDevSave';
-import { biomeStyle } from '../gfx/biomeStyle';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
 import { BIOME_HINTS, BIOME_LABELS, BIOME_ZONE_NAMES, nextBiome } from './biome';
 import { BiomeId } from './biome';
@@ -11,9 +10,8 @@ import { LevelData } from './levelEmeraldCoast';
 import { FOUNDRY_LAVA_TY } from './levelVolcanoFoundry';
 import { BuiltInStageId, STAGES, buildStage, stageInfo, updateStageJSON } from './stages';
 import { DEMO_LEVELS } from './demoLevels';
-import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind } from './zoneBosses';
+import { isZoneBossKind } from './zoneBosses';
 import { drawZoneBossPreview } from '../gfx/zoneBossArt';
-import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVine, drawZoneScenery } from '../gfx/zoneObjectsArt';
 import {
   SonicLevelJSON,
   cloneLevelData,
@@ -84,7 +82,6 @@ import {
   saveBlockToLibrary,
 } from './blockLibrary';
 import {
-  BOSS_PRESETS,
   BossKind,
   DragTarget,
   GRAVITY_HANDLE_HALF,
@@ -95,82 +92,39 @@ import {
   describeSelection,
   dragTargetFor,
   pickDraggableAt,
-  placeBoss,
-  placeCapsule,
   removeBoss,
   removeCapsule,
   selectionBounds,
 } from './editorOps';
+import type { TerrainLayerTarget } from '../engine/terrain';
+import {
+  BotPath,
+  DesignKey,
+  EDITOR_ZOOMS,
+  EditorZoom,
+  JumpArc,
+  botPath,
+  designKeyOf,
+  jumpArcs,
+  screenToWorld,
+  viewSize,
+  zoomAround,
+} from './editorPreview';
+import {
+  DEFAULT_BRUSH,
+  EDITOR_TABS,
+  EditorBrush,
+  EditorTabId,
+  EditorToolId,
+  applyEditorTool,
+  editorTool,
+  pluginBadnikKind,
+  pluginGimmickKind,
+  eraseTerrainAt,
+  rebuildLevelLoops,
+} from './editorTools';
 
-export type EditorToolId =
-  | 'select'
-  | 'boss_wrecker'
-  | 'boss_giganorbi'
-  | 'boss_poseidon'
-  | 'boss_inferno'
-  | 'boss_vulcan'
-  | 'capsule'
-  | 'moving_platform'
-  | 'conveyor'
-  | 'flame_jet'
-  | 'ice_sheet'
-  | 'vine'
-  | 'quicksand'
-  | 'neon_platform'
-  | 'gravity_zone'
-  | 'laser_gate'
-  | 'zone_prop'
-  | ZoneBossToolId
-  | 'lavafall'
-  | 'foundry_stack'
-  | 'grass'
-  | 'dirt'
-  | 'box_fill'
-  | 'platform'
-  | 'slope45_up'
-  | 'slope45_down'
-  | 'slope26_up'
-  | 'slope26_down'
-  | 'loop360'
-  | 'erase'
-  | 'bridge'
-  | 'collapsing'
-  | 'swing'
-  | 'speed_tube'
-  | 'spring_up'
-  | 'spring_diag'
-  | 'dash_pad'
-  | 'bumper'
-  | 'push_block'
-  | 'air_bubbler'
-  | 'motobug'
-  | 'crabmeat'
-  | 'buzzbomber'
-  | 'chopper'
-  | 'coconuts'
-  | 'newtron'
-  | 'sol'
-  | 'masher'
-  | 'ring'
-  | 'ring_row'
-  | 'giant_ring'
-  | 'monitor'
-  | 'breakable_wall'
-  | 'rock'
-  | 'spikes'
-  | 'checkpoint'
-  | 'signpost'
-  | 'palm'
-  | 'ruins_pillar'
-  | 'waterfall'
-  | 'spawn'
-  | PluginToolId;
-
-/** Strumenti dei plugin registrati: `badnik:<kind>` (scheda NEMICI) e `gimmick:<kind>` (scheda GIMMICK). */
-type PluginToolId = `badnik:${string}` | `gimmick:${string}`;
-
-const pluginBadnikKind = (tool: EditorToolId): string | null => (tool.startsWith('badnik:') ? tool.slice(7) : null);
-const pluginGimmickKind = (tool: EditorToolId): string | null => (tool.startsWith('gimmick:') ? tool.slice(8) : null);
+export type { EditorTabId, EditorToolId } from './editorTools';
 
 /** Bioma del nemico o del gimmick, se il plugin lo dichiara: «[❄ GLACIER] ». */
 function biomeTag(biome: string | undefined): string {
@@ -198,8 +152,12 @@ function pluginToolsForTab(tab: EditorTabId): Array<{ id: EditorToolId; label: s
   return [];
 }
 
-function toolsOfTab(tab: { id: EditorTabId; tools: Array<{ id: EditorToolId; label: string; title: string }> }) {
-  return [...tab.tools, ...pluginToolsForTab(tab.id)];
+function toolsOfTab(tab: (typeof EDITOR_TABS)[number]): Array<{ id: EditorToolId; label: string; title: string }> {
+  const fixed = tab.tools.map((id) => {
+    const spec = editorTool(id)!;
+    return { id, label: spec.label, title: spec.title };
+  });
+  return [...fixed, ...pluginToolsForTab(tab.id)];
 }
 
 /** Dove si appoggia un oggetto plugin: di default sul pavimento. */
@@ -210,13 +168,6 @@ function pluginPlacement(tool: EditorToolId): 'ground' | 'air' | null {
   if (g !== null) return getGimmickPlugin(g)?.placement ?? 'ground';
   return null;
 }
-
-export type EditorTabId = 'terreno' | 'gimmick' | 'nemici' | 'oggetti' | 'boss';
-
-/** Zone 4–8 boss tools: `zb_<kind>`. */
-type ZoneBossToolId = `zb_${ZoneBossKind}`;
-
-const zoneBossTool = (k: ZoneBossKind): ZoneBossToolId => `zb_${k}`;
 
 /** Scenery props offered by the "Decoro" tool for each biome (click again to cycle). */
 const ZONE_PROPS: Partial<Record<BiomeId, ZoneSceneryKind[]>> = {
@@ -241,176 +192,7 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   fortress_antenna: 'Antenna',
 };
 
-const BOSS_TOOL_KIND: Partial<Record<EditorToolId, BossKind>> = {
-  boss_wrecker: 'eggmobile',
-  boss_giganorbi: 'giganorbi',
-  boss_poseidon: 'eggmobile_laser',
-  boss_inferno: 'eggmobile_flame',
-  boss_vulcan: 'eggmobile_hammer',
-  ...(Object.fromEntries(ZONE_BOSS_KINDS.map((k) => [zoneBossTool(k), k])) as Record<ZoneBossToolId, ZoneBossKind>),
-};
-
-const isZoneBossTool = (t: EditorToolId): t is ZoneBossToolId => t.startsWith('zb_');
-
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
-
-const MONITOR_CARD_FRAME: Record<MonitorKind, number> = {
-  ring: 2,
-  shoes: 3,
-  bubble: 5,
-  flame: 6,
-  lightning: 7,
-  invincibility: 8,
-};
-
-const TABS: Array<{
-  id: EditorTabId;
-  label: string;
-  tools: Array<{ id: EditorToolId; label: string; title: string }>;
-}> = [
-  {
-    id: 'terreno',
-    label: 'TERRENO',
-    tools: [
-      { id: 'grass', label: 'Prato', title: 'Terreno erboso + riempimento terra sotto' },
-      { id: 'dirt', label: 'Terra', title: 'Blocco terra piena' },
-      { id: 'box_fill', label: '▭ Box', title: 'Trascina un rettangolo per riempire (tasto destro = svuota area)' },
-      { id: 'platform', label: 'Isola', title: 'Piattaforma sospesa con base rocciosa' },
-      { id: 'slope45_up', label: '↗45°', title: 'Salita 45°' },
-      { id: 'slope45_down', label: '↘45°', title: 'Discesa 45°' },
-      { id: 'slope26_up', label: '↗26°', title: 'Salita dolce 26° (2 tile)' },
-      { id: 'slope26_down', label: '↘26°', title: 'Discesa dolce 26° (2 tile)' },
-      { id: 'loop360', label: 'Loop 360°', title: 'Stampa un giro della morte 360° completo' },
-      { id: 'erase', label: 'Gomma', title: 'Cancella tile, oggetti o loop (anche tasto destro)' },
-    ],
-  },
-  {
-    id: 'gimmick',
-    label: 'GIMMICK',
-    tools: [
-      { id: 'dash_pad', label: 'Dash Pad', title: 'Acceleratore 16-bit (si aggancia al suolo)' },
-      { id: 'spring_up', label: 'Molla ↑', title: 'Molla rossa verticale' },
-      { id: 'spring_diag', label: 'Molla ↗', title: 'Molla rossa diagonale' },
-      { id: 'bridge', label: 'Ponte', title: 'Ponte fisico di 12 tronchi' },
-      { id: 'collapsing', label: 'Crollo', title: 'Piattaforma crollante' },
-      { id: 'swing', label: 'Pendolo', title: 'Piattaforma a pendolo con catena' },
-      { id: 'moving_platform', label: 'Mobile', title: 'Piattaforma mobile (ampiezza e velocità nell\'Inspector)' },
-      { id: 'speed_tube', label: 'Tunnel-S', title: 'Zona S-Tube ad alta velocità' },
-      { id: 'bumper', label: 'Bumper', title: 'Bumper Pinball radiale (rimbalza in ogni direzione)' },
-      { id: 'push_block', label: 'Blocco', title: 'Blocco spingibile (puzzle & piattaforme)' },
-      { id: 'air_bubbler', label: 'Bolle', title: 'Soffiatore bolle d\'aria subacquee' },
-      { id: 'conveyor', label: 'Nastro', title: 'Nastro trasportatore (verso e velocità nell\'Inspector)' },
-      { id: 'flame_jet', label: 'Fiamma', title: 'Getto di fiamma dal pavimento (ritmo e altezza nell\'Inspector)' },
-      { id: 'ice_sheet', label: 'Ghiaccio', title: 'Glacier: lastra di ghiaccio scivolosa sul pavimento (larghezza nell\'Inspector)' },
-      { id: 'vine', label: 'Liana', title: 'Jungle: liana che oscilla, si afferra al volo e si lascia col salto' },
-      { id: 'quicksand', label: 'Sabbie', title: 'Desert: sabbie mobili sopra una fossa (rallentano e inghiottono: salta via!)' },
-      { id: 'neon_platform', label: 'Neon', title: 'Neon: piattaforma che si accende e si spegne a ritmo (solida solo se accesa)' },
-      { id: 'gravity_zone', label: 'Anti-G', title: 'Fortress: colonna anti-gravità per salti lunghissimi (gravità % nell\'Inspector)' },
-      { id: 'laser_gate', label: 'Laser', title: 'Fortress: barriera laser a ritmo (nessuno scudo protegge)' },
-    ],
-  },
-  {
-    id: 'nemici',
-    label: 'NEMICI',
-    tools: [
-      { id: 'motobug', label: 'MotoBug', title: 'Badnik Moto Bug su ruota' },
-      { id: 'crabmeat', label: 'Crabmeat', title: 'Granchio Crabmeat spara-sfere' },
-      { id: 'buzzbomber', label: 'Buzz', title: 'Vespa volante Buzz Bomber' },
-      { id: 'chopper', label: 'Chopper', title: 'Pesce Chopper saltante' },
-      { id: 'coconuts', label: 'Coconuts', title: 'Scimmia Coconuts arrampicatrice lancia-noci' },
-      { id: 'newtron', label: 'Newtron', title: 'Camaleonte Newtron mimetico spara-laser' },
-      { id: 'sol', label: 'Sol', title: 'Badnik Sol con 4 sfere di fuoco orbitanti' },
-      { id: 'masher', label: 'Masher', title: 'Piranha Masher saltante dall\'acqua' },
-    ],
-  },
-  {
-    id: 'oggetti',
-    label: 'OGGETTI',
-    tools: [
-      { id: 'ring', label: 'Ring', title: 'Singolo anello' },
-      { id: 'ring_row', label: '5 Ring', title: 'Fila di 5 anelli' },
-      { id: 'giant_ring', label: 'Giant Ring', title: 'Anello Gigante Special Stage' },
-      { id: 'monitor', label: 'TV', title: 'Monitor (clicca ancora per cambiare scudo/potere)' },
-      { id: 'breakable_wall', label: 'Muro', title: 'Muro rompibile (Spindash / Knuckles)' },
-      { id: 'rock', label: 'Roccia', title: 'Roccia solida' },
-      { id: 'spikes', label: 'Spine', title: 'Spine verticali (sicure di lato, letali sopra)' },
-      { id: 'checkpoint', label: 'Starpost', title: 'Checkpoint Starpost' },
-      { id: 'signpost', label: 'Cartello', title: 'Cartello fine livello' },
-      { id: 'palm', label: 'Palma', title: 'Palma 16-bit Emerald Coast' },
-      { id: 'ruins_pillar', label: 'Colonna', title: 'Totem / Colonna Antica Hydro Ruins' },
-      { id: 'waterfall', label: 'Cascata', title: 'Cascata animata di sfondo' },
-      { id: 'foundry_stack', label: 'Ciminiera', title: 'Ciminiera fumante Volcano Foundry' },
-      { id: 'lavafall', label: 'Colata', title: 'Colata di lava animata di sfondo' },
-      { id: 'zone_prop', label: 'Decoro', title: 'Decoro del bioma (Zone 4–8): clicca ancora per cambiarlo' },
-      { id: 'spawn', label: 'Spawn', title: 'Punto di partenza eroe' },
-    ],
-  },
-  {
-    id: 'boss',
-    label: 'BOSS',
-    tools: [
-      { id: 'boss_wrecker', label: 'Wrecker', title: 'Boss Eggmobile Wrecker: arena di 1 schermata centrata sul clic' },
-      { id: 'boss_giganorbi', label: 'Giganorbi', title: 'Boss Giganorbi con spine orbitanti' },
-      { id: 'boss_poseidon', label: 'Poseidon', title: 'Boss Eggmobile Poseidon con laser' },
-      { id: 'boss_inferno', label: 'Inferno', title: 'Boss Eggmobile Inferno: bombe di magma e lanciafiamme' },
-      { id: 'boss_vulcan', label: 'Vulcan', title: 'Boss Eggmobile Vulcan: maglio che schiaccia il suolo e onde di fuoco' },
-      ...ZONE_BOSS_KINDS.map((k) => ({ id: zoneBossTool(k) as EditorToolId, label: ZONE_BOSS_INFO[k].tool, title: ZONE_BOSS_INFO[k].title })),
-      { id: 'capsule', label: 'Capsule', title: 'Animal Capsule di fine livello (con un boss diventa il suo finale)' },
-      { id: 'signpost', label: 'Cartello', title: 'Cartello fine livello' },
-    ],
-  },
-];
-
-const GROUND_ANCHORED_TOOLS = new Set<EditorToolId>([
-  'monitor',
-  'spring_up',
-  'spring_diag',
-  'dash_pad',
-  'push_block',
-  'rock',
-  'spikes',
-  'breakable_wall',
-  'checkpoint',
-  'signpost',
-  'motobug',
-  'crabmeat',
-  'newtron',
-  'palm',
-  'ruins_pillar',
-  'air_bubbler',
-  'spawn',
-  'boss_wrecker',
-  'boss_giganorbi',
-  'boss_poseidon',
-  'boss_inferno',
-  'boss_vulcan',
-  'capsule',
-  'flame_jet',
-  'foundry_stack',
-  'ice_sheet',
-  'laser_gate',
-  'zone_prop',
-  ...ZONE_BOSS_KINDS.map(zoneBossTool),
-]);
-
-const AIR_ONLY_TOOLS = new Set<EditorToolId>([
-  'conveyor',
-  'ring',
-  'ring_row',
-  'giant_ring',
-  'bumper',
-  'buzzbomber',
-  'chopper',
-  'coconuts',
-  'sol',
-  'masher',
-  'collapsing',
-  'swing',
-  'bridge',
-  'moving_platform',
-  'vine',
-  'neon_platform',
-]);
 
 function formatSlotDate(ms: number): string {
   const d = new Date(ms);
@@ -448,23 +230,9 @@ export function validateEditorPlacement(
     return { valid: false, tx, ty, snapped: false, reason: 'FUORI MAPPA' };
   }
 
-  // Terrain brushes & eraser can always operate on any in-bounds tile
-  if (
-    tool === 'grass' ||
-    tool === 'dirt' ||
-    tool === 'box_fill' ||
-    tool === 'platform' ||
-    tool === 'slope45_up' ||
-    tool === 'slope45_down' ||
-    tool === 'slope26_up' ||
-    tool === 'slope26_down' ||
-    tool === 'loop360' ||
-    tool === 'erase' ||
-    tool === 'speed_tube' ||
-    tool === 'waterfall' ||
-    tool === 'lavafall' ||
-    tool === 'select'
-  ) {
+  const spec = editorTool(tool);
+  // Pennelli del terreno, gomma e zone di sfondo valgono su qualunque tile della mappa
+  if (tool === 'select' || !spec || spec.anchor === 'terrain') {
     return { valid: true, tx, ty, snapped: false };
   }
 
@@ -476,17 +244,9 @@ export function validateEditorPlacement(
   }
 
   // Ground-anchored items: automatically snap down up to 4 empty tiles onto the floor surface!
-  if (GROUND_ANCHORED_TOOLS.has(tool) || pluginPlacement(tool) === 'ground') {
+  if (spec.anchor === 'ground') {
     // Tall items also need headroom above
-    const needsTwoTilesHigh =
-      tool === 'monitor' ||
-      tool === 'push_block' ||
-      tool === 'spikes' ||
-      tool === 'breakable_wall' ||
-      tool === 'checkpoint' ||
-      tool === 'signpost' ||
-      tool === 'spawn' ||
-      tool === 'capsule';
+    const needsTwoTilesHigh = spec.tall === true;
 
     let snapTy = ty;
     let foundFloor = isSolid(tx, snapTy + 1);
@@ -509,11 +269,53 @@ export function validateEditorPlacement(
     return { valid: true, tx, ty: snapTy, snapped: snapTy !== ty };
   }
 
-  if (AIR_ONLY_TOOLS.has(tool)) {
-    return { valid: true, tx, ty, snapped: false };
-  }
-
   return { valid: true, tx, ty, snapped: false };
+}
+
+/**
+ * Dove si sta in piedi sotto (tx, ty): se il punto è dentro il terreno, la superficie sopra (fino a 16 tile); se è in
+ * aria, il primo pavimento sotto (si cadrebbe lì comunque).
+ */
+export function standingSpotNear(level: LevelData, tx: number, ty: number): PlacementCheck {
+  const first = validateEditorPlacement(level, 'spawn', tx, ty);
+  if (first.valid) return first;
+  for (let dy = 1; dy <= 16; dy++) {
+    const c = validateEditorPlacement(level, 'spawn', tx, ty - dy);
+    if (c.valid) return c;
+  }
+  // l'appoggio a terra guarda già 4 tile sotto il punto: si scende a passi di 4
+  for (let y = ty + 4; y < level.terrain.height; y += 4) {
+    const c = validateEditorPlacement(level, 'spawn', tx, y);
+    if (c.valid) return c;
+  }
+  return first;
+}
+
+/**
+ * Livello da giocare per un playtest dal punto (tx, ty) o, con `fromCheckpoint`, dall'ultimo segnapunti prima di quel
+ * punto: una copia con la partenza spostata (il livello dell'editor non cambia). Se non si può, il motivo.
+ */
+export function playtestStartLevel(
+  level: LevelData,
+  tx: number,
+  ty: number,
+  fromCheckpoint: boolean
+): { level: LevelData } | { error: string } {
+  if (fromCheckpoint) {
+    const wx = tx * TILE_SIZE + 8;
+    const cp = level.objects.checkpoints.filter((c) => c.x <= wx + 8).sort((a, b) => b.x - a.x)[0];
+    if (!cp) return { error: 'NESSUN SEGNAPUNTI PRIMA DEL CURSORE' };
+    const copy = cloneLevelData(level);
+    copy.spawnX = cp.x;
+    copy.spawnY = cp.y - 22;
+    return { level: copy };
+  }
+  const check = standingSpotNear(level, tx, ty);
+  if (!check.valid) return { error: `PLAYTEST DA QUI: ${check.reason ?? 'POSTO NON VALIDO'}` };
+  const copy = cloneLevelData(level);
+  copy.spawnX = check.tx * TILE_SIZE + 8;
+  copy.spawnY = (check.ty + 1) * TILE_SIZE - 22;
+  return { level: copy };
 }
 
 /** Una voce di Annulla/Ripeti: il livello, lo slot e l'eventuale Act della campagna a cui apparteneva. */
@@ -582,6 +384,24 @@ export class LevelEditor {
   level: LevelData;
   camX = 0;
   camY = 200;
+  /** Ingrandimento della vista (1, ½, ¼): tasti - e +. */
+  zoom: EditorZoom = 1;
+  /** Strato e capovolgimenti dei pennelli del terreno (tasti L, H, J). */
+  brush: EditorBrush = { ...DEFAULT_BRUSH };
+  /** Misura scelta per ogni strumento che ne ha (tasti [ e ]). */
+  private toolSizes = new Map<EditorToolId, number>();
+  private zoomBtn: HTMLButtonElement | null = null;
+  /** Traiettorie di salto sotto il cursore (tasto T): spente, verso destra, verso sinistra. */
+  private jumpArcDir: 0 | 1 | -1 = 0;
+  private jumpArcCache: { key: string; arcs: JumpArc[] } | null = null;
+  /** Ultimo attraversamento automatico (tasto P), disegnato sopra il livello. */
+  private botPathResult: BotPath | null = null;
+  /** Partenza vera del livello durante un playtest dal cursore o da un segnapunti: si rimette al ritorno. */
+  private playtestSpawnRestore: { x: number; y: number } | null = null;
+  /** Dopo il pulsante «DA QUI» il prossimo clic sulla mappa sceglie il punto di partenza del playtest. */
+  private pickingPlaytestStart = false;
+  /** Livello su cui è stato calcolato il percorso automatico (su un altro livello non si disegna). */
+  private botPathLevel: LevelData | null = null;
   activeTab: EditorTabId = 'terreno';
   tool: EditorToolId = 'grass';
   monitorKind: MonitorKind = 'ring';
@@ -746,6 +566,12 @@ export class LevelEditor {
     if (sourceLevel) {
       this.level = cloneLevelData(sourceLevel);
     }
+    const restore = this.playtestSpawnRestore;
+    this.playtestSpawnRestore = null;
+    if (restore && opts.fromPlaytest && sourceLevel) {
+      this.level.spawnX = restore.x;
+      this.level.spawnY = restore.y;
+    }
     this.selection = null;
     this.region = null;
     this.drag = null;
@@ -838,7 +664,7 @@ export class LevelEditor {
     if (!this.active) return;
     if (this.toastTimer > 0) this.toastTimer--;
 
-    const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 10 : 5;
+    const speed = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 10 : 5) / this.zoom;
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) this.camX -= speed;
     if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) this.camX += speed;
     if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) this.camY -= speed;
@@ -866,8 +692,9 @@ export class LevelEditor {
   }
 
   private clampCamera(): void {
-    const maxCamX = Math.max(0, this.level.terrain.pixelWidth - SCREEN_WIDTH);
-    const maxCamY = Math.max(0, this.level.terrain.pixelHeight - SCREEN_HEIGHT);
+    const view = viewSize(this.zoom);
+    const maxCamX = Math.max(0, this.level.terrain.pixelWidth - view.w);
+    const maxCamY = Math.max(0, this.level.terrain.pixelHeight - view.h);
     this.camX = Math.max(0, Math.min(maxCamX, this.camX));
     this.camY = Math.max(0, Math.min(maxCamY, this.camY));
   }
@@ -900,6 +727,25 @@ export class LevelEditor {
         },
         'Prova subito questo livello!'
       )
+    );
+    rowTop.appendChild(
+      makeBtn(
+        '▶ DA QUI (F6)',
+        'ed-play',
+        () => {
+          this.pickingPlaytestStart = true;
+          this.showToast('CLICCA DOVE PARTIRE (ESC ANNULLA)');
+        },
+        'Playtest da un punto: clicca il pulsante e poi il punto (o premi F6 col cursore lì; F7: dall\'ultimo segnapunti prima del cursore)'
+      )
+    );
+    this.zoomBtn = makeBtn('🔍 100%', 'ed-tpl', () => this.cycleZoom(), 'Zoom della vista: 100%, 50%, 25% (tasti - e +)');
+    rowTop.appendChild(this.zoomBtn);
+    rowTop.appendChild(
+      makeBtn('⤴ SALTI (T)', 'ed-tpl', () => this.handleDesignKey('KeyT'), 'Traiettorie di salto sotto il cursore a 0, 4, 8 e 12 px/fotogramma: verso destra, verso sinistra, spente')
+    );
+    rowTop.appendChild(
+      makeBtn('🤖 PERCORSO (P)', 'ed-tpl', () => this.handleDesignKey('KeyP'), 'Attraversamento automatico: la strada del giocatore dei test, blocchi e morti')
     );
 
     this.undoBtn = makeBtn('↶', 'ed-tpl', () => {
@@ -1198,7 +1044,7 @@ export class LevelEditor {
     }, 'Seleziona un oggetto e modificane le proprietà nell\'Inspector (tasto V)');
     rowTabs.appendChild(this.selectBtn);
 
-    for (const tab of TABS) {
+    for (const tab of EDITOR_TABS) {
       const tb = makeBtn(tab.label, 'ed-tab', () => {
         this.activeTab = tab.id;
         // Select first tool in tab if current tool isn't in this tab
@@ -1747,7 +1593,7 @@ export class LevelEditor {
     this.paletteRowEl.innerHTML = '';
     this.toolButtons.clear();
 
-    const tab = TABS.find((t) => t.id === this.activeTab) ?? TABS[0];
+    const tab = EDITOR_TABS.find((t) => t.id === this.activeTab) ?? EDITOR_TABS[0];
     for (const t of toolsOfTab(tab)) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1774,6 +1620,7 @@ export class LevelEditor {
       btn.classList.toggle('active', id === this.activeTab);
     }
     this.selectBtn?.classList.toggle('active', this.tool === 'select');
+    if (this.zoomBtn) this.zoomBtn.textContent = `🔍 ${Math.round(this.zoom * 100)}%`;
     for (const [id, btn] of this.toolButtons.entries()) {
       btn.classList.toggle('active', id === this.tool);
       if (id === 'monitor') {
@@ -1939,8 +1786,8 @@ export class LevelEditor {
     const view = {
       tx: Math.floor(this.camX / TILE_SIZE),
       ty: Math.floor(this.camY / TILE_SIZE),
-      w: Math.ceil(SCREEN_WIDTH / TILE_SIZE),
-      h: Math.ceil(SCREEN_HEIGHT / TILE_SIZE),
+      w: Math.ceil(viewSize(this.zoom).w / TILE_SIZE),
+      h: Math.ceil(viewSize(this.zoom).h / TILE_SIZE),
     };
     const at = pasteAnchor(clip, pointer, view);
     const before = serializeLevel(this.level);
@@ -2135,7 +1982,8 @@ export class LevelEditor {
     // Maniglie delle colonne anti-G: l'unico punto da cui si prendono.
     for (const gz of this.level.objects.gravityZones) {
       const sx = gz.x - camX;
-      if (sx > -GRAVITY_HANDLE_HALF && sx < SCREEN_WIDTH + GRAVITY_HANDLE_HALF) drawGravityHandle(ctx, sx, GRAVITY_HANDLE_HALF, SCREEN_HEIGHT, tick);
+      const view = viewSize(this.zoom);
+      if (sx > -GRAVITY_HANDLE_HALF && sx < view.w + GRAVITY_HANDLE_HALF) drawGravityHandle(ctx, sx, GRAVITY_HANDLE_HALF, view.h, tick);
     }
     if (d?.kind === 'marquee') {
       const t = this.level.terrain;
@@ -2158,8 +2006,7 @@ export class LevelEditor {
 
   private canvasToWorld(clientX: number, clientY: number): { sx: number; sy: number; wx: number; wy: number; tx: number; ty: number } {
     const { sx, sy } = this.canvasToScreen(clientX, clientY);
-    const wx = sx + this.camX;
-    const wy = sy + this.camY;
+    const { wx, wy } = screenToWorld(sx, sy, this.camX, this.camY, this.zoom);
     return {
       sx,
       sy,
@@ -2182,8 +2029,9 @@ export class LevelEditor {
   private scrubMinimapTo(sx: number, sy: number): void {
     const txRatio = Math.max(0, Math.min(1, (sx - MINIMAP_X) / MINIMAP_W));
     const tyRatio = Math.max(0, Math.min(1, (sy - MINIMAP_Y) / MINIMAP_H));
-    this.camX = txRatio * this.level.terrain.pixelWidth - SCREEN_WIDTH / 2;
-    this.camY = tyRatio * this.level.terrain.pixelHeight - SCREEN_HEIGHT / 2;
+    const view = viewSize(this.zoom);
+    this.camX = txRatio * this.level.terrain.pixelWidth - view.w / 2;
+    this.camY = tyRatio * this.level.terrain.pixelHeight - view.h / 2;
     this.clampCamera();
   }
 
@@ -2260,6 +2108,26 @@ export class LevelEditor {
         this.showGrid = !this.showGrid;
         return;
       }
+      if (e.code === 'Escape' && this.pickingPlaytestStart) {
+        e.preventDefault();
+        this.pickingPlaytestStart = false;
+        this.showToast('PLAYTEST DA QUI ANNULLATO');
+        return;
+      }
+      if (e.code === 'F6' || e.code === 'F7') {
+        e.preventDefault();
+        if (!e.repeat) this.playtestFromHere(e.code === 'F7');
+        return;
+      }
+      // AltGr (Ctrl+Alt su Windows) serve per [ e ] sulle tastiere italiane: non è una scorciatoia con Ctrl.
+      const altGr = e.ctrlKey && e.altKey;
+      const design = designKeyOf(e.code, e.key);
+      if (design && (!mod || altGr)) {
+        e.preventDefault();
+        // Tenendo premuto si ripetono solo misure e zoom; gli interruttori (T, P, H, J, L) scattano una volta.
+        if (!e.repeat || design === 'BracketLeft' || design === 'BracketRight') this.handleDesignKey(design);
+        return;
+      }
       this.keys.add(e.code);
     });
 
@@ -2311,6 +2179,13 @@ export class LevelEditor {
       this.strokeSavedUndo = false;
 
       // Interactive Minimap click/scrub!
+      if (this.pickingPlaytestStart) {
+        this.activePointer = null;
+        if (e.button === 0) this.playtestFromHere(false, pos.tx, pos.ty);
+        else this.pickingPlaytestStart = false;
+        return;
+      }
+
       if (e.button === 0 && this.isInsideMinimap(pos.sx, pos.sy)) {
         this.scrubbingMinimap = true;
         this.scrubMinimapTo(pos.sx, pos.sy);
@@ -2358,7 +2233,7 @@ export class LevelEditor {
         return;
       }
       if (this.panning) {
-        const k = 1 / containBox(this.canvas.getBoundingClientRect(), SCREEN_WIDTH, SCREEN_HEIGHT).scale;
+        const k = 1 / containBox(this.canvas.getBoundingClientRect(), SCREEN_WIDTH, SCREEN_HEIGHT).scale / this.zoom;
         this.camX = this.panCamStartX - (e.clientX - this.panStartX) * k;
         this.camY = this.panCamStartY - (e.clientY - this.panStartY) * k;
         this.clampCamera();
@@ -2441,35 +2316,211 @@ export class LevelEditor {
     }
   }
 
-  private isDragPaintTool(t: EditorToolId): boolean {
-    return (
-      t === 'grass' ||
-      t === 'dirt' ||
-      t === 'platform' ||
-      t === 'slope45_up' ||
-      t === 'slope45_down' ||
-      t === 'slope26_up' ||
-      t === 'slope26_down' ||
-      t === 'ring' ||
-      t === 'erase'
+  /** La misura scelta per uno strumento (0 se non ne ha). */
+  private sizeOf(tool: EditorToolId): number {
+    const s = editorTool(tool)?.sizes;
+    if (!s) return 0;
+    return this.toolSizes.get(tool) ?? s.initial;
+  }
+
+  private changeSize(step: 1 | -1): void {
+    const s = editorTool(this.tool)?.sizes;
+    if (!s) {
+      this.showToast('QUESTO STRUMENTO NON HA MISURE ([ E ] PER CURVE, PIPE, RAMPE E LOOP)');
+      return;
+    }
+    const i = s.values.indexOf(this.sizeOf(this.tool));
+    const next = s.values[Math.max(0, Math.min(s.values.length - 1, (i < 0 ? s.values.indexOf(s.initial) : i) + step))];
+    this.toolSizes.set(this.tool, next);
+    this.showToast(`MISURA: ${s.label(next)}`);
+  }
+
+  private static readonly LAYER_CYCLE: TerrainLayerTarget[] = ['solid', 'planeA', 'planeB', 'fg'];
+  private static readonly LAYER_LABEL: Record<TerrainLayerTarget, string> = { solid: 'PIENO', planeA: 'A', planeB: 'B', fg: 'DAVANTI' };
+
+  private brushText(): string {
+    const b = this.brush;
+    return `STRATO ${LevelEditor.LAYER_LABEL[b.layer]}${b.flipH ? ' · SPECCHIO' : ''}${b.flipV ? ' · SOTTOSOPRA' : ''}`;
+  }
+
+  /** Tasti del progetto: pennello (L, H, J), misure ([ ]), zoom (- +), salti (T), percorso (P). true se usato. */
+  private handleDesignKey(code: DesignKey): boolean {
+    switch (code) {
+      case 'KeyH':
+        this.brush.flipH = !this.brush.flipH;
+        this.showToast(`PENNELLO: ${this.brushText()}`);
+        return true;
+      case 'KeyJ':
+        this.brush.flipV = !this.brush.flipV;
+        this.showToast(`PENNELLO: ${this.brushText()}${this.brush.flipV ? ' (PENDENZE → SOFFITTI)' : ''}`);
+        return true;
+      case 'KeyL': {
+        const cycle = LevelEditor.LAYER_CYCLE;
+        this.brush.layer = cycle[(cycle.indexOf(this.brush.layer) + 1) % cycle.length];
+        this.showToast(`PENNELLO: ${this.brushText()}`);
+        return true;
+      }
+      case 'BracketLeft':
+      case 'BracketRight':
+        this.changeSize(code === 'BracketRight' ? 1 : -1);
+        return true;
+      case 'Minus':
+        this.setZoom(1);
+        return true;
+      case 'Equal':
+        this.setZoom(-1);
+        return true;
+      case 'KeyT':
+        this.jumpArcDir = this.jumpArcDir === 0 ? 1 : this.jumpArcDir === 1 ? -1 : 0;
+        this.jumpArcCache = null;
+        this.showToast(
+          this.jumpArcDir === 0 ? 'TRAIETTORIE DI SALTO SPENTE' : `TRAIETTORIE DI SALTO VERSO ${this.jumpArcDir > 0 ? 'DESTRA' : 'SINISTRA'}: 0, 4, 8, 12 PX/FOTOGRAMMA`
+        );
+        return true;
+      case 'KeyP':
+        this.toggleBotPath();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Pulsante dello zoom: 100% → 50% → 25% → 100%. */
+  private cycleZoom(): void {
+    const i = EDITOR_ZOOMS.indexOf(this.zoom);
+    this.applyZoom(EDITOR_ZOOMS[(i + 1) % EDITOR_ZOOMS.length]);
+  }
+
+  /** Un passo di ingrandimento: +1 allontana (100% → 50% → 25%), -1 avvicina. Il centro della vista resta. */
+  private setZoom(step: 1 | -1): void {
+    const i = EDITOR_ZOOMS.indexOf(this.zoom);
+    this.applyZoom(EDITOR_ZOOMS[Math.max(0, Math.min(EDITOR_ZOOMS.length - 1, i + step))]);
+  }
+
+  private applyZoom(next: EditorZoom): void {
+    if (next === this.zoom) return;
+    const c = zoomAround(this.camX, this.camY, this.zoom, next);
+    this.zoom = next;
+    this.camX = c.camX;
+    this.camY = c.camY;
+    this.clampCamera();
+    this.showToast(`ZOOM ${Math.round(next * 100)}%`);
+    this.syncToolbarUI();
+  }
+
+  /**
+   * Playtest dal cursore (F6) o dall'ultimo segnapunti prima del cursore (F7). Si gioca una copia con la partenza
+   * spostata; al ritorno l'editor rimette la partenza vera.
+   */
+  private playtestFromHere(fromCheckpoint: boolean, tx = this.hoverTx, ty = this.hoverTy): void {
+    this.pickingPlaytestStart = false;
+    const out = playtestStartLevel(this.level, tx, ty, fromCheckpoint);
+    if ('error' in out) {
+      this.showToast(out.error);
+      return;
+    }
+    this.playtestSpawnRestore = { x: this.level.spawnX, y: this.level.spawnY };
+    this.callbacks.onPlaySfx('menu_confirm');
+    this.callbacks.onPlaytest(out.level);
+  }
+
+  /** Attraversamento automatico con il giocatore dei test, disegnato sopra il livello; P di nuovo lo nasconde. */
+  private toggleBotPath(): void {
+    if (this.botPathResult && this.botPathLevel === this.level) {
+      this.botPathResult = null;
+      this.showToast('PERCORSO AUTOMATICO NASCOSTO');
+      return;
+    }
+    const r = botPath(this.level, 'sonic');
+    this.botPathResult = r;
+    this.botPathLevel = this.level;
+    const secs = (r.frames / 60).toFixed(1).replace('.', ',');
+    this.showToast(
+      `PERCORSO: ${r.reached ? `ARRIVA IN ${secs} S` : `NON ARRIVA (${secs} S)`} · ${r.stalls.length} BLOCCHI · ${r.deaths.length} MORTI · ${r.warps} SALTI AVANTI`
     );
+    this.callbacks.onPlaySfx(r.reached ? 'menu_confirm' : 'menu_move');
+  }
+
+  private hudPillText(): string {
+    const spec = editorTool(this.tool);
+    const size = spec?.sizes ? ` ${spec.sizes.label(this.sizeOf(this.tool))}` : '';
+    const brush = spec?.brush ? ` · ${this.brushText()}` : '';
+    const zoom = this.zoom !== 1 ? ` · ${Math.round(this.zoom * 100)}%` : '';
+    return `EDITOR [${this.tool.toUpperCase()}]${size}${brush} TX:${this.hoverTx} TY:${this.hoverTy}${zoom}`;
+  }
+
+  /** Cambi di strato posati a mano, traiettorie di salto e percorso automatico (in coordinate del mondo). */
+  private renderDesignOverlay(ctx: CanvasRenderingContext2D, camX: number, camY: number): void {
+    // un pixel dello schermo in unità del mondo: linee e scritte restano leggibili anche a 25%
+    const px = 1 / this.zoom;
+    ctx.save();
+    ctx.font = `bold ${7 * px}px "Courier New", monospace`;
+    for (const sw of this.level.terrain.getManualSwitchers()) {
+      ctx.fillStyle = 'rgba(200, 120, 255, 0.18)';
+      ctx.fillRect(sw.x - camX, sw.y - camY, sw.w, sw.h);
+      ctx.strokeStyle = '#c878ff';
+      ctx.lineWidth = px;
+      ctx.strokeRect(sw.x - camX + 0.5, sw.y - camY + 0.5, sw.w - 1, sw.h - 1);
+      ctx.fillStyle = '#ffffff';
+      const label = sw.mode === 'set' ? `=${sw.targetLayerRight ? 'B' : 'A'}` : `${sw.targetLayerLeft ? 'B' : 'A'}|${sw.targetLayerRight ? 'B' : 'A'}`;
+      ctx.fillText(label, sw.x - camX - 3, sw.y - camY - 2);
+    }
+
+    if (this.jumpArcDir !== 0 && this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
+      const key = `${this.hoverTx},${this.hoverTy},${this.jumpArcDir},${this.editSerial}`;
+      if (this.jumpArcCache?.key !== key) {
+        // si parte come dal punto di partenza: in piedi sul pavimento sotto il cursore
+        const at = standingSpotNear(this.level, this.hoverTx, this.hoverTy);
+        const arcs = at.valid
+          ? jumpArcs(this.level, at.tx * TILE_SIZE + 8, (at.ty + 1) * TILE_SIZE - 22, 'sonic', this.jumpArcDir)
+          : [];
+        this.jumpArcCache = { key, arcs };
+      }
+      const colors = ['#ffffff', '#40ff80', '#ffd820', '#ff7a14'];
+      this.jumpArcCache.arcs.forEach((arc, i) => {
+        ctx.strokeStyle = colors[i % colors.length];
+        ctx.lineWidth = px;
+        ctx.setLineDash(arc.landed ? [] : [3 * px, 3 * px]);
+        ctx.beginPath();
+        arc.points.forEach((pt, k) => (k === 0 ? ctx.moveTo(pt.x - camX, pt.y - camY) : ctx.lineTo(pt.x - camX, pt.y - camY)));
+        ctx.stroke();
+        const end = arc.points[arc.points.length - 1];
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.fillText(String(arc.speed), end.x - camX + 3, end.y - camY);
+      });
+      ctx.setLineDash([]);
+    }
+
+    const path = this.botPathLevel === this.level ? this.botPathResult : null;
+    if (path) {
+      ctx.strokeStyle = path.reached ? 'rgba(64, 255, 128, 0.9)' : 'rgba(255, 122, 20, 0.9)';
+      ctx.lineWidth = 2 * px;
+      ctx.beginPath();
+      // un salto avanti (o una rinascita) interrompe la linea invece di attraversare il terreno
+      path.points.forEach((pt, k) => {
+        const prev = path.points[k - 1];
+        if (!prev || Math.abs(pt.x - prev.x) + Math.abs(pt.y - prev.y) > 96) ctx.moveTo(pt.x - camX, pt.y - camY);
+        else ctx.lineTo(pt.x - camX, pt.y - camY);
+      });
+      ctx.stroke();
+      ctx.fillStyle = '#ff3848';
+      for (const sx of path.stalls) {
+        const near = path.points.reduce((a, b) => (Math.abs(b.x - sx) < Math.abs(a.x - sx) ? b : a));
+        ctx.fillRect(sx - camX - 3 * px, near.y - camY - 3 * px, 6 * px, 6 * px);
+      }
+      for (const d of path.deaths) {
+        ctx.fillText('✕', d.x - camX - 3, d.y - camY + 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  private isDragPaintTool(t: EditorToolId): boolean {
+    return editorTool(t)?.paint === true;
   }
 
   private rebuildLoops(): void {
-    const t = this.level.terrain;
-    t.clearLoops();
-    for (const l of this.level.loops ?? []) {
-      t.stampLoop(l.centerTx, l.bottomFloorTy, l.radiusTiles);
-    }
-  }
-
-  private fillDirtBelow(tx: number, startTy: number): void {
-    const t = this.level.terrain;
-    for (let ty = startTy + 1; ty < t.height; ty++) {
-      if (t.solid[ty * t.width + tx] === TILE.EMPTY) {
-        t.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
-      }
-    }
+    rebuildLevelLoops(this.level);
   }
 
   private applyToolAt(rawTx: number, rawTy: number, isClick: boolean): void {
@@ -2492,361 +2543,17 @@ export class LevelEditor {
 
     this.ensureStrokeUndo();
 
-    const t = this.level.terrain;
-    const cx = tx * TILE_SIZE + 8;
-    const cy = ty * TILE_SIZE + 8;
-    const floorY = (ty + 1) * TILE_SIZE;
-    const objs = this.level.objects;
-
-    switch (this.tool) {
-      case 'grass':
-        t.setTile(tx, ty, TILE.GRASS_FLAT, 'solid');
-        this.fillDirtBelow(tx, ty);
-        break;
-      case 'dirt':
-        t.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
-        break;
-      case 'platform':
-        t.setTile(tx, ty, TILE.PLATFORM_GRASS, 'solid');
-        break;
-      case 'slope45_up':
-        t.setTile(tx, ty, TILE.SLOPE_45_UP, 'solid');
-        this.fillDirtBelow(tx, ty);
-        break;
-      case 'slope45_down':
-        t.setTile(tx, ty, TILE.SLOPE_45_DOWN, 'solid');
-        this.fillDirtBelow(tx, ty);
-        break;
-      case 'slope26_up':
-        t.setTile(tx, ty, TILE.SLOPE_26_UP_A, 'solid');
-        this.fillDirtBelow(tx, ty);
-        if (t.inBounds(tx + 1, ty)) {
-          t.setTile(tx + 1, ty, TILE.SLOPE_26_UP_B, 'solid');
-          this.fillDirtBelow(tx + 1, ty);
-        }
-        break;
-      case 'slope26_down':
-        t.setTile(tx, ty, TILE.SLOPE_26_DOWN_A, 'solid');
-        this.fillDirtBelow(tx, ty);
-        if (t.inBounds(tx + 1, ty)) {
-          t.setTile(tx + 1, ty, TILE.SLOPE_26_DOWN_B, 'solid');
-          this.fillDirtBelow(tx + 1, ty);
-        }
-        break;
-      case 'loop360': {
-        this.level.loops = this.level.loops ?? [];
-        for (let lx = tx - 10; lx <= tx + 10; lx++) {
-          if (t.inBounds(lx, ty)) {
-            t.setTile(lx, ty, TILE.GRASS_FLAT, 'solid');
-            this.fillDirtBelow(lx, ty);
-          }
-        }
-        this.level.loops.push({ centerTx: tx, bottomFloorTy: ty, radiusTiles: 8 });
-        this.rebuildLoops();
-        this.callbacks.onPlaySfx('menu_confirm');
-        this.showToast('LOOP 360° STAMPATO!');
-        break;
-      }
-      case 'ring':
-        if (!objs.rings.some((r) => Math.hypot(r.x - cx, r.y - cy) < 12)) {
-          objs.addRing(cx, cy);
-        }
-        break;
-      case 'ring_row':
-        objs.addRingLine(cx, cy, 5, 22, 0);
-        this.callbacks.onPlaySfx('ring');
-        break;
-      case 'giant_ring':
-        objs.giantRings = [{ x: cx, y: cy, collected: false, flashTimer: 0 }];
-        this.callbacks.onPlaySfx('menu_confirm');
-        this.showToast('GIANT RING SPOSTATO (MAX 1 PER LIVELLO)');
-        break;
-      case 'spring_up':
-        objs.springs.push({ x: cx, y: floorY, dir: 'up', color: 'red', animTimer: 0 });
-        break;
-      case 'spring_diag':
-        objs.springs.push({ x: cx, y: floorY, dir: 'up_right', color: 'red', animTimer: 0 });
-        break;
-      case 'dash_pad':
-        objs.dashPads.push({ x: cx, y: floorY, dir: 1, cooldown: 0 });
-        break;
-      case 'bumper':
-        objs.addBumper(cx, cy);
-        break;
-      case 'push_block':
-        objs.addPushBlock(cx, floorY);
-        break;
-      case 'monitor':
-        objs.monitors.push({ x: cx, y: floorY, kind: this.monitorKind, broken: false });
-        break;
-      case 'bridge':
-        objs.addBridge(tx * TILE_SIZE, ty * TILE_SIZE, 12);
-        this.showToast('PONTE FISICO (12 TRONCHI) POSIZIONATO');
-        break;
-      case 'collapsing':
-        objs.addCollapsingLedge(cx, ty * TILE_SIZE, 64);
-        this.showToast('PIATTAFORMA CROLLANTE POSIZIONATA');
-        break;
-      case 'swing':
-        objs.addSwingingPlatform(cx, ty * TILE_SIZE, 5, 1.0, 0.032, 0);
-        this.showToast('PIATTAFORMA A PENDOLO POSIZIONATA');
-        break;
-      case 'speed_tube':
-        objs.speedTubes.push({ x: cx, y: cy, w: 96, h: 40, exitDir: 1, boostSpeed: 12.5 });
-        this.showToast('ZONA TUNNEL S-TUBE POSIZIONATA');
-        break;
-      case 'conveyor':
-        objs.addConveyor(cx, ty * TILE_SIZE, 128, 2);
-        this.showToast('NASTRO TRASPORTATORE POSIZIONATO (VERSO E VELOCITÀ NELL\'INSPECTOR)');
-        break;
-      case 'flame_jet':
-        objs.addFlameJet(cx, floorY);
-        this.showToast('GETTO DI FIAMMA POSIZIONATO (RITMO NELL\'INSPECTOR)');
-        break;
-      case 'air_bubbler':
-        objs.airBubblers.push({ x: cx, y: floorY, timer: 0 });
-        break;
-      case 'breakable_wall':
-        objs.breakableWalls.push({ x: cx, y: floorY, broken: false });
-        break;
-      case 'rock':
-        objs.rocks.push({ x: cx, y: floorY });
-        break;
-      case 'spikes':
-        objs.spikes.push({ x: cx, y: floorY });
-        break;
-      case 'motobug':
-        objs.enemies.push({
-          x: cx,
-          y: floorY - 14,
-          startX: cx,
-          startY: floorY - 14,
-          vx: -1.0,
-          patrolRange: 48,
-          kind: 'motobug',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'crabmeat':
-        objs.enemies.push({
-          x: cx,
-          y: floorY - 15,
-          startX: cx,
-          startY: floorY - 15,
-          vx: -0.7,
-          patrolRange: 42,
-          kind: 'crabmeat',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'buzzbomber':
-        objs.enemies.push({
-          x: cx,
-          y: cy,
-          startX: cx,
-          startY: cy,
-          vx: -1.2,
-          patrolRange: 56,
-          kind: 'buzzbomber',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'chopper':
-        objs.enemies.push({
-          x: cx,
-          y: floorY,
-          startX: cx,
-          startY: floorY,
-          vx: 0,
-          vy: -7.0,
-          patrolRange: 0,
-          kind: 'chopper',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'coconuts':
-        objs.enemies.push({
-          x: cx,
-          y: cy,
-          startX: cx,
-          startY: cy,
-          vx: 0,
-          vy: 0.75,
-          patrolRange: 34,
-          kind: 'coconuts',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'newtron':
-        objs.enemies.push({
-          x: cx,
-          y: floorY - 19,
-          startX: cx,
-          startY: floorY - 19,
-          vx: 0,
-          patrolRange: 0,
-          kind: 'newtron',
-          alive: true,
-          phase: 0,
-          cloakAlpha: 0.25,
-        });
-        break;
-      case 'sol':
-        objs.enemies.push({
-          x: cx,
-          y: cy,
-          startX: cx,
-          startY: cy,
-          vx: -0.9,
-          patrolRange: 52,
-          kind: 'sol',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'masher':
-        objs.enemies.push({
-          x: cx,
-          y: floorY,
-          startX: cx,
-          startY: floorY,
-          vx: 0,
-          vy: -6.8,
-          patrolRange: 0,
-          kind: 'masher',
-          alive: true,
-          phase: 0,
-        });
-        break;
-      case 'checkpoint':
-        objs.checkpoints.push({ x: cx, y: floorY, activated: false });
-        break;
-      case 'signpost':
-        if (objs.boss?.dropSignpostOnDefeat) {
-          this.showToast('IL CARTELLO CADE DAL BOSS: CAMBIA FINALE NELL\'INSPECTOR');
-          break;
-        }
-        objs.signpost = { x: cx, y: floorY, groundY: floorY, triggered: false, spinTimer: 0 };
-        this.showToast('CARTELLO FINE LIVELLO SPOSTATO');
-        break;
-      case 'boss_wrecker':
-      case 'boss_giganorbi':
-      case 'boss_poseidon':
-      case 'boss_inferno':
-      case 'boss_vulcan':
-        this.placeBossFromTool(this.tool, cx, floorY);
-        break;
-      case 'capsule':
-        placeCapsule(this.level, cx, floorY);
-        this.callbacks.onPlaySfx('menu_confirm');
-        this.showToast(objs.boss ? 'CAPSULE: ORA È IL FINALE DEL BOSS' : 'ANIMAL CAPSULE POSIZIONATA');
-        break;
-      case 'moving_platform':
-        objs.movingPlatforms.push({ x: cx, y: cy, baseX: cx, baseY: cy, ampX: 64, ampY: 0, speed: 0.02, phase: 0 });
-        this.showToast('PIATTAFORMA MOBILE POSIZIONATA');
-        break;
-      case 'palm':
-        objs.scenery.push({ x: cx, y: floorY, kind: 'palm' });
-        break;
-      case 'ruins_pillar':
-        objs.scenery.push({ x: cx, y: floorY, kind: 'ruins_pillar' });
-        break;
-      case 'waterfall':
-        objs.scenery.push({ x: cx, y: floorY, kind: 'waterfall' });
-        break;
-      case 'lavafall':
-        objs.scenery.push({ x: cx, y: floorY, kind: 'lavafall' });
-        break;
-      case 'foundry_stack':
-        objs.scenery.push({ x: cx, y: floorY, kind: 'foundry_stack' });
-        break;
-      case 'zone_prop':
-        objs.scenery.push({ x: cx, y: floorY, kind: this.currentZoneProp() });
-        break;
-      case 'ice_sheet':
-        objs.addIceSheet(cx, floorY, 160);
-        this.showToast('LASTRA DI GHIACCIO POSIZIONATA (LARGHEZZA NELL\'INSPECTOR)');
-        break;
-      case 'vine':
-        objs.addVine(cx, ty * TILE_SIZE, 96, 0.85, 0.035, 0);
-        this.showToast('LIANA POSIZIONATA: SI AFFERRA AL VOLO');
-        break;
-      case 'quicksand':
-        objs.addQuicksand(cx, ty * TILE_SIZE, 128);
-        this.showToast('SABBIE MOBILI: METTILE SOPRA UNA FOSSA PROFONDA 3 TILE');
-        break;
-      case 'neon_platform':
-        objs.addNeonPlatform(cx, ty * TILE_SIZE, 64, 150, 100, 0);
-        this.showToast('PIATTAFORMA NEON POSIZIONATA (RITMO NELL\'INSPECTOR)');
-        break;
-      case 'gravity_zone':
-        objs.addGravityZone(cx, 128, 0.45);
-        this.showToast('CAMPO ANTI-GRAVITÀ POSIZIONATO');
-        break;
-      case 'laser_gate':
-        objs.addLaserGate(cx, floorY);
-        this.showToast('BARRIERA LASER POSIZIONATA (RITMO NELL\'INSPECTOR)');
-        break;
-      case 'spawn':
-        this.level.spawnX = cx;
-        this.level.spawnY = floorY - 22;
-        this.showToast('PUNTO DI PARTENZA SPOSTATO');
-        break;
-      default:
-        if (isZoneBossTool(this.tool)) this.placeBossFromTool(this.tool, cx, floorY);
-        else this.placePluginObject(this.tool, cx, cy, floorY);
-        break;
-    }
-
+    const out = applyEditorTool(this.tool, this.level, tx, ty, {
+      monitorKind: this.monitorKind,
+      zoneProp: this.currentZoneProp(),
+      brush: this.brush,
+      size: this.sizeOf(this.tool),
+    });
+    if (out.sfx) this.callbacks.onPlaySfx(out.sfx);
+    if (out.toast) this.showToast(out.toast);
     // Freshly placed configurable objects open straight in the Inspector.
-    const placed = this.placedSelection(this.tool);
-    if (placed) {
-      this.select(placed);
-    }
+    if (out.selection) this.select(out.selection);
     this.syncToolbarUI();
-  }
-
-  /** Badnik o gimmick di un plugin: a terra il centro sta sopra il pavimento, in aria sulla tile cliccata. */
-  private placePluginObject(tool: EditorToolId, cx: number, cy: number, floorY: number): void {
-    const objs = this.level.objects;
-    const badnik = pluginBadnikKind(tool);
-    if (badnik !== null) {
-      const plugin = getBadnikPlugin(badnik);
-      if (!plugin) return;
-      const y = (plugin.placement ?? 'ground') === 'ground' ? floorY - Math.max(4, plugin.hitboxRadius) : cy;
-      objs.addPluginBadnik(badnik, cx, y);
-      this.showToast(`NEMICO ${plugin.label.toUpperCase()} POSIZIONATO`);
-      return;
-    }
-    const gimmick = pluginGimmickKind(tool);
-    if (gimmick !== null) {
-      const plugin = getGimmickPlugin(gimmick);
-      if (!plugin) return;
-      const y = (plugin.placement ?? 'ground') === 'ground' ? floorY - (plugin.size ?? 16) : cy;
-      objs.addPluginGimmick(gimmick, cx, y);
-      this.showToast(`${plugin.label.toUpperCase()} POSIZIONATO`);
-    }
-  }
-
-  private placeBossFromTool(tool: EditorToolId, cx: number, floorY: number): void {
-    const kind = BOSS_TOOL_KIND[tool];
-    if (!kind) return;
-    const b = placeBoss(this.level, kind, cx, floorY);
-    this.callbacks.onPlaySfx('menu_confirm');
-    if (this.level.spawnX >= b.triggerX - 24 && this.level.spawnX <= b.arenaMaxX) {
-      this.showToast('ATTENZIONE: LO SPAWN È NELL\'ARENA, IL BOSS PARTE SUBITO');
-    } else {
-      this.showToast(
-        `BOSS ${b.name}: ARENA ${Math.round(b.arenaMinX / TILE_SIZE)}-${Math.round(b.arenaMaxX / TILE_SIZE)} TX, FINALE ${
-          b.dropSignpostOnDefeat ? 'CARTELLO' : 'CAPSULE'
-        }`
-      );
-    }
   }
 
   /** Prop placed by the "Decoro" tool: the level biome's props (all of them elsewhere). */
@@ -2855,72 +2562,8 @@ export class LevelEditor {
     return list[this.zonePropIndex % list.length];
   }
 
-  private placedSelection(tool: EditorToolId): Selection | null {
-    const o = this.level.objects;
-    const last = (arr: unknown[], type: Selection['type']): Selection | null =>
-      arr.length > 0 ? { type, index: arr.length - 1 } : null;
-    switch (tool) {
-      case 'boss_wrecker':
-      case 'boss_giganorbi':
-      case 'boss_poseidon':
-      case 'boss_inferno':
-      case 'boss_vulcan':
-        return o.boss ? { type: 'boss', index: 0 } : null;
-      case 'conveyor':
-        return last(o.conveyors, 'conveyor');
-      case 'flame_jet':
-      case 'laser_gate':
-        return last(o.flameJets, 'flameJet');
-      case 'ice_sheet':
-        return last(o.iceSheets, 'iceSheet');
-      case 'vine':
-        return last(o.vines, 'vine');
-      case 'quicksand':
-        return last(o.quicksands, 'quicksand');
-      case 'neon_platform':
-        return last(o.neonPlatforms, 'neon');
-      case 'gravity_zone':
-        return last(o.gravityZones, 'gravity');
-      case 'capsule':
-        return o.capsule ? { type: 'capsule', index: 0 } : null;
-      case 'spring_up':
-      case 'spring_diag':
-        return last(o.springs, 'spring');
-      case 'dash_pad':
-        return last(o.dashPads, 'dashPad');
-      case 'monitor':
-        return last(o.monitors, 'monitor');
-      case 'bridge':
-        return last(o.bridges, 'bridge');
-      case 'collapsing':
-        return last(o.collapsingLedges, 'collapsing');
-      case 'swing':
-        return last(o.swingingPlatforms, 'swing');
-      case 'moving_platform':
-        return last(o.movingPlatforms, 'moving');
-      case 'speed_tube':
-        return last(o.speedTubes, 'speedTube');
-      case 'motobug':
-      case 'crabmeat':
-      case 'buzzbomber':
-      case 'chopper':
-      case 'coconuts':
-      case 'newtron':
-      case 'sol':
-      case 'masher':
-        return last(o.enemies, 'enemy');
-      default:
-        if (pluginBadnikKind(tool) !== null) return last(o.pluginBadniks, 'pluginBadnik');
-        if (pluginGimmickKind(tool) !== null) return last(o.pluginGimmicks, 'pluginGimmick');
-        return isZoneBossTool(tool) && o.boss ? { type: 'boss', index: 0 } : null;
-    }
-  }
-
   private eraseAt(tx: number, ty: number, wx: number, wy: number): void {
-    const t = this.level.terrain;
-    if (t.inBounds(tx, ty)) {
-      t.setTile(tx, ty, TILE.EMPTY, 'solid');
-    }
+    eraseTerrainAt(this.level, tx, ty, wx, wy, this.brush.layer);
 
     const objs = this.level.objects;
     const rad = 20;
@@ -3017,213 +2660,28 @@ export class LevelEditor {
         const wy = ground ? floorY + camY - r : cy + camY;
         drawPluginGimmick(ctx, { kind: gimmickKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick);
       }
-    } else switch (this.tool) {
-      case 'loop360':
-        ctx.strokeStyle = '#38e8ff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(gx, gy - 8 * TILE_SIZE, 7.5 * TILE_SIZE, 0, Math.PI * 2);
-        ctx.stroke();
-        break;
-      case 'bridge':
-        ctx.fillStyle = 'rgba(255, 210, 64, 0.45)';
-        ctx.fillRect(gx, gy, 12 * TILE_SIZE, 12);
-        break;
-      case 'collapsing':
-        atlas.draw(ctx, 'spr_collapsing_floor', 0, cx, gy);
-        break;
-      case 'swing':
-        ctx.strokeStyle = '#ffd820';
-        ctx.beginPath();
-        ctx.moveTo(cx, gy);
-        ctx.lineTo(cx, gy + 5 * 16);
-        ctx.stroke();
-        atlas.draw(ctx, biomeStyle(this.level.biome).swingDeck, 0, cx, gy + 5 * 16);
-        break;
-      case 'conveyor': {
-        // 128px belt centred on the cursor, top edge on the tile top
-        ctx.fillStyle = '#3a2a2a';
-        ctx.fillRect(cx - 64, gy, 128, 14);
-        ctx.fillStyle = '#ffb020';
-        for (let i = 0; i < 8; i++) {
-          const ox = (i * 16 + Math.floor(tick / 2)) % 128;
-          ctx.fillRect(cx - 64 + ox, gy + 2, 6, 3);
-        }
-        ctx.strokeStyle = '#ff7a14';
-        ctx.strokeRect(cx - 64 + 0.5, gy + 0.5, 127, 13);
-        break;
-      }
-      case 'flame_jet': {
-        ctx.fillStyle = '#4a3a3a';
-        ctx.fillRect(cx - 8, floorY - 8, 16, 8);
-        const flicker = Math.sin(tick / 3) * 3;
-        ctx.fillStyle = 'rgba(255, 122, 20, 0.7)';
-        ctx.fillRect(cx - 6, floorY - 80 + flicker, 12, 72 - flicker);
-        ctx.fillStyle = 'rgba(255, 232, 120, 0.8)';
-        ctx.fillRect(cx - 3, floorY - 70 + flicker, 6, 62 - flicker);
-        break;
-      }
-      case 'lavafall':
-        ctx.fillStyle = '#d83a0a';
-        ctx.fillRect(cx - 12, floorY + 6, 24, 96);
-        ctx.fillStyle = '#ff7a14';
-        ctx.fillRect(cx - 9, floorY + 6, 18, 96);
-        ctx.fillStyle = '#ffd060';
-        ctx.fillRect(cx - 12, floorY, 24, 6);
-        break;
-      case 'foundry_stack':
-        atlas.draw(ctx, 'spr_foundry_stack', 0, cx, floorY);
-        break;
-      case 'zone_prop':
-        drawZoneScenery(ctx, this.currentZoneProp(), cx, floorY, tick);
-        break;
-      case 'ice_sheet':
-        drawIceSheet(ctx, cx - 80, floorY, 160, tick);
-        break;
-      case 'vine': {
-        const ang = Math.sin(tick * 0.035) * 0.85;
-        drawVine(ctx, cx, gy, cx + Math.sin(ang) * 96, gy + Math.cos(ang) * 96, tick);
-        break;
-      }
-      case 'quicksand':
-        drawQuicksand(ctx, cx - 64, gy, 128, 48, tick);
-        break;
-      case 'neon_platform':
-        drawNeonPlatform(ctx, cx - 32, gy, 64, 'on', tick, 'pink');
-        break;
-      case 'gravity_zone':
-        drawGravityZone(ctx, cx - 64, 128, tick);
-        break;
-      case 'laser_gate':
-        ctx.fillStyle = '#2a2e3a';
-        ctx.fillRect(cx - 8, floorY - 6, 16, 6);
-        ctx.fillStyle = 'rgba(255, 60, 60, 0.75)';
-        ctx.fillRect(cx - 2, floorY - 96, 4, 90);
-        break;
-      case 'speed_tube':
-        ctx.fillStyle = 'rgba(56, 232, 255, 0.35)';
-        ctx.fillRect(cx - 48, cy - 20, 96, 40);
-        ctx.strokeStyle = '#38e8ff';
-        ctx.strokeRect(cx - 48, cy - 20, 96, 40);
-        break;
-      case 'ring':
-        atlas.draw(ctx, 'spr_ring', Math.floor(tick / 8) % 4, cx, cy);
-        break;
-      case 'ring_row':
-        for (let i = 0; i < 5; i++) atlas.draw(ctx, 'spr_ring', Math.floor(tick / 8) % 4, cx + i * 22, cy);
-        break;
-      case 'giant_ring':
-        atlas.draw(ctx, 'spr_giant_ring', Math.floor(tick / 8) % 4, cx, cy);
-        break;
-      case 'monitor':
-        atlas.draw(ctx, 'spr_item_box', 0, cx, floorY - 15);
-        atlas.draw(ctx, 'spr_item_card', MONITOR_CARD_FRAME[this.monitorKind], cx, floorY - 19);
-        break;
-      case 'dash_pad':
-        atlas.draw(ctx, 'spr_dash_pad', Math.floor(tick / 4) % 4, cx, floorY);
-        break;
-      case 'bumper':
-        atlas.draw(ctx, 'spr_bumper', 0, cx, cy);
-        break;
-      case 'push_block':
-        atlas.draw(ctx, biomeStyle(this.level.biome).pushBlock, 0, cx, floorY - 16);
-        break;
-      case 'spring_up':
-        atlas.draw(ctx, 'spr_spring_v_red', 0, cx, floorY - 8);
-        break;
-      case 'spring_diag':
-        atlas.draw(ctx, 'spr_spring_d_red', 0, cx, floorY - 14);
-        break;
-      case 'rock':
-        atlas.draw(ctx, 'spr_rock_ghz', 0, cx, floorY - 16);
-        break;
-      case 'spikes':
-        atlas.draw(ctx, 'spr_spikes_v', 0, cx, floorY - 16);
-        break;
-      case 'breakable_wall':
-        atlas.draw(
-          ctx,
-          biomeStyle(this.level.biome).breakWall,
-          biomeStyle(this.level.biome).breakWallFrame,
-          cx,
-          floorY - 32
-        );
-        break;
-      case 'checkpoint':
-        atlas.draw(ctx, 'spr_star_post', 0, cx, floorY - 24);
-        break;
-      case 'signpost':
-        atlas.draw(ctx, 'spr_sign_post_sonic', 0, cx, floorY - 24);
-        break;
-      case 'motobug':
-        atlas.draw(ctx, 'spr_moto_bug', 0, cx, floorY - 14);
-        break;
-      case 'crabmeat':
-        atlas.draw(ctx, 'spr_crabmeat_idle', 0, cx, floorY - 15);
-        break;
-      case 'buzzbomber':
-        atlas.draw(ctx, 'spr_buzz_bomber_roam', 0, cx, cy);
-        break;
-      case 'chopper':
-        atlas.draw(ctx, 'spr_chopper', 0, cx, floorY);
-        break;
-      case 'coconuts':
-        atlas.draw(ctx, 'spr_coconuts', 0, cx, cy);
-        break;
-      case 'newtron':
-        atlas.draw(ctx, 'spr_newtron_fire_green', 0, cx, floorY - 19);
-        break;
-      case 'sol':
-        atlas.draw(ctx, 'spr_sol', 0, cx, cy);
-        break;
-      case 'masher':
-        atlas.draw(ctx, 'spr_masher', 0, cx, floorY);
-        break;
-      case 'palm':
-        atlas.draw(ctx, 'spr_palm_ehz', 0, cx, floorY);
-        break;
-      case 'ruins_pillar':
-        atlas.draw(ctx, 'spr_ruins_pillar', 0, cx, floorY);
-        break;
-      case 'waterfall':
-        atlas.draw(ctx, 'spr_waterfall', 0, cx, floorY - 144);
-        break;
-      case 'air_bubbler':
-        atlas.draw(ctx, 'spr_air_bubbler', 0, cx, floorY - 8);
-        break;
-      case 'spawn':
-        atlas.draw(ctx, 'spr_sonic_idle', 0, cx, floorY - 22);
-        break;
-      case 'moving_platform':
-        atlas.draw(ctx, biomeStyle(this.level.biome).movingPlatform, 0, cx, cy);
-        break;
-      case 'capsule':
-        atlas.draw(ctx, 'spr_capsule_button', 0, cx, floorY - 66);
-        atlas.draw(ctx, 'spr_capsule', 0, cx, floorY - 33);
-        atlas.draw(ctx, 'spr_capsule_gate', 0, cx, floorY - 38);
-        break;
-      case 'boss_wrecker':
-      case 'boss_giganorbi':
-      case 'boss_poseidon':
-      case 'boss_inferno':
-      case 'boss_vulcan':
-      default: {
-        const kind = BOSS_TOOL_KIND[this.tool];
-        if (!kind) break;
-        const worldCx = check.tx * TILE_SIZE + 8;
-        const maxMin = Math.max(0, this.level.terrain.pixelWidth - SCREEN_WIDTH);
-        const arenaMinX = Math.max(0, Math.min(maxMin, Math.round(worldCx - SCREEN_WIDTH / 2)));
-        const homeSx = arenaMinX + SCREEN_WIDTH / 2 - camX;
-        const homeSy = floorY - BOSS_PRESETS[kind].homeOffset;
-        ctx.fillStyle = 'rgba(255, 56, 72, 0.12)';
-        ctx.fillRect(arenaMinX - camX, homeSy - 76, SCREEN_WIDTH, floorY - (homeSy - 76));
-        ctx.strokeStyle = '#ff3848';
-        ctx.setLineDash([4, 3]);
-        ctx.strokeRect(arenaMinX - camX + 0.5, homeSy - 76 + 0.5, SCREEN_WIDTH - 1, floorY - (homeSy - 76) - 1);
-        ctx.setLineDash([]);
-        this.drawBossSprite(ctx, atlas, kind, homeSx, homeSy);
-        break;
-      }
+    } else {
+      editorTool(this.tool)?.ghost?.({
+        ctx,
+        atlas,
+        level: this.level,
+        gx,
+        gy,
+        cx,
+        cy,
+        floorY,
+        camX,
+        camY,
+        worldCx: check.tx * TILE_SIZE + 8,
+        tick,
+        monitorKind: this.monitorKind,
+        zoneProp: this.currentZoneProp(),
+        brush: this.brush,
+        size: this.sizeOf(this.tool),
+        tx: check.tx,
+        ty: check.ty,
+        drawBoss: (kind, sx, sy) => this.drawBossSprite(ctx, atlas, kind, sx, sy),
+      });
     }
 
     // Crisp validity border (gold = OK, cyan = auto-snapped to floor, red X = forbidden inside solid!)
@@ -3287,7 +2745,8 @@ export class LevelEditor {
     const ax = Math.floor(b.arenaMinX - camX);
     const ay = Math.floor(top - camY);
     const ah = floorY - top;
-    if (ax > SCREEN_WIDTH || ax + SCREEN_WIDTH < 0) return;
+    const viewW = viewSize(this.zoom).w;
+    if (ax > viewW || ax + viewW < 0) return;
 
     ctx.save();
     ctx.fillStyle = 'rgba(255, 56, 72, 0.08)';
@@ -3399,8 +2858,9 @@ export class LevelEditor {
     // Live camera viewport frame!
     const vx = MINIMAP_X + (this.camX / t.pixelWidth) * MINIMAP_W;
     const vy = MINIMAP_Y + (this.camY / t.pixelHeight) * MINIMAP_H;
-    const vw = Math.max(8, (SCREEN_WIDTH / t.pixelWidth) * MINIMAP_W);
-    const vh = Math.max(6, (SCREEN_HEIGHT / t.pixelHeight) * MINIMAP_H);
+    const view = viewSize(this.zoom);
+    const vw = Math.max(8, Math.min(MINIMAP_W, (view.w / t.pixelWidth) * MINIMAP_W));
+    const vh = Math.max(6, Math.min(MINIMAP_H, (view.h / t.pixelHeight) * MINIMAP_H));
     ctx.strokeStyle = '#ffffff';
     ctx.strokeRect(vx, vy, vw, vh);
     ctx.restore();
@@ -3409,22 +2869,26 @@ export class LevelEditor {
   renderOverlay(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas, tick: number): void {
     const camX = Math.floor(this.camX);
     const camY = Math.floor(this.camY);
+    const view = viewSize(this.zoom);
+    // Tutto ciò che sta nel mondo si disegna ingrandito come il livello; la barra, la minimappa e i messaggi no.
+    ctx.save();
+    ctx.scale(this.zoom, this.zoom);
 
-    // 1. Subtle 16x16 snap grid
-    if (this.showGrid) {
+    // 1. Subtle 16x16 snap grid (da ½ in giù sarebbe troppo fitta)
+    if (this.showGrid && this.zoom >= 0.5) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
       ctx.lineWidth = 1;
       const offX = -(camX % TILE_SIZE);
       const offY = -(camY % TILE_SIZE);
       ctx.beginPath();
-      for (let x = offX; x < SCREEN_WIDTH; x += TILE_SIZE) {
+      for (let x = offX; x < view.w; x += TILE_SIZE) {
         ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, SCREEN_HEIGHT);
+        ctx.lineTo(x + 0.5, view.h);
       }
-      for (let y = offY; y < SCREEN_HEIGHT; y += TILE_SIZE) {
+      for (let y = offY; y < view.h; y += TILE_SIZE) {
         ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(SCREEN_WIDTH, y + 0.5);
+        ctx.lineTo(view.w, y + 0.5);
       }
       ctx.stroke();
       ctx.restore();
@@ -3451,7 +2915,7 @@ export class LevelEditor {
     // 3. Spawn point marker
     const spX = Math.floor(this.level.spawnX - camX);
     const spY = Math.floor(this.level.spawnY - camY);
-    if (spX > -32 && spX < SCREEN_WIDTH + 32) {
+    if (spX > -32 && spX < view.w + 32) {
       ctx.save();
       ctx.globalAlpha = 0.85;
       atlas.draw(ctx, 'spr_sonic_idle', 0, spX, spY - 1);
@@ -3493,15 +2957,20 @@ export class LevelEditor {
       this.renderGhostSprite(ctx, atlas, check, camX, camY, tick);
     }
 
+    this.renderDesignOverlay(ctx, camX, camY);
+    ctx.restore();
+
     // 5. Compact top-left HUD pill
+    const pill = this.hudPillText();
+    ctx.font = 'bold 8px "Courier New", monospace';
+    const pillW = Math.min(SCREEN_WIDTH - 12, Math.max(226, Math.ceil(ctx.measureText(pill).width) + 10));
     ctx.fillStyle = 'rgba(6, 12, 28, 0.84)';
-    ctx.fillRect(6, 6, 226, 16);
+    ctx.fillRect(6, 6, pillW, 16);
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1;
-    ctx.strokeRect(6, 6, 226, 16);
-    ctx.font = 'bold 8px "Courier New", monospace';
+    ctx.strokeRect(6, 6, pillW, 16);
     ctx.fillStyle = '#ffd820';
-    ctx.fillText(`EDITOR [${this.tool.toUpperCase()}] TX:${this.hoverTx} TY:${this.hoverTy}`, 11, 17);
+    ctx.fillText(pill, 11, 17, pillW - 10);
 
     // 6. Interactive Minimap Scrubber (bottom-right)
     this.renderMinimap(ctx);
