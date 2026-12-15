@@ -1835,18 +1835,18 @@ function frame(now: number): void {
 
 function renderScreen(): void {
   if (screen === 'title') {
-    renderer.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended());
+    renderer.menus.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended());
   } else if (screen === 'select') {
-    renderer.renderSelectScreen(ctx, tick, selectState);
+    renderer.menus.renderSelectScreen(ctx, tick, selectState);
   } else if (screen === 'levelselect') {
-    renderer.renderLevelSelect(ctx, tick, levelSelectState);
+    renderer.menus.renderLevelSelect(ctx, tick, levelSelectState);
   } else if (screen === 'options') {
-    renderer.renderOptionsScreen(ctx, tick, optionsState);
+    renderer.menus.renderOptionsScreen(ctx, tick, optionsState);
   } else if (screen === 'controls') {
-    renderer.renderControls(ctx, tick, controlsState, keyBindings);
+    renderer.menus.renderControls(ctx, tick, controlsState, keyBindings);
   } else if (screen === 'soundcheck') {
     const playing = audio.getTrack();
-    renderer.renderSoundCheck(ctx, tick, {
+    renderer.menus.renderSoundCheck(ctx, tick, {
       state: soundCheckState,
       music: soundCheckMusic,
       sfx: soundCheckSfx,
@@ -1878,7 +1878,7 @@ function renderScreen(): void {
   } else if (screen === 'bonus') {
     bonusStage.render(ctx, atlas);
   } else if (screen === 'ending') {
-    renderer.renderEndingScreen(
+    renderer.menus.renderEndingScreen(
       ctx,
       tick,
       heroChoiceToChar(selectState.heroChoice),

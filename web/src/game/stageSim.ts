@@ -1,3 +1,4 @@
+import { baseBiome } from './biome';
 import { Camera } from '../engine/camera';
 import { PHYS } from '../engine/constants';
 import { CharacterId, InputState, Player } from '../engine/player';
@@ -180,7 +181,7 @@ export class StageSim {
     player.updateWater(level.waterLevelY, terrain);
     if (!wasGrounded && player.grounded && preStepYsp >= 4.2 && !player.underwater && !player.skimmingWater) {
       objects.spawnLandDust(player.x, player.y + player.heightRadius);
-      objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 5);
+      objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, baseBiome(level.biome), 5);
     }
 
     // Super Sonic consuma un anello al secondo a terra, più in fretta in volo; scia di scintille
@@ -284,7 +285,7 @@ export class StageSim {
         this.cues.push({ kind: 'sfx', name: 'spindash_rev', rate: 1.0 + player.spindashRev * 0.065 });
       } else if (ev === 'drop_dash') {
         objects.spawnDropDashDust(player.x, player.y + player.heightRadius, player.facing);
-        objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 6);
+        objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, baseBiome(level.biome), 6);
         this.cues.push({ kind: 'sfx', name: 'drop_dash' });
       } else if (ev === 'splash') {
         if (level.waterLevelY !== undefined) objects.spawnWaterSplash(player.x, level.waterLevelY);
@@ -293,7 +294,7 @@ export class StageSim {
         objects.spawnLightningSparks(player.x, player.y);
         this.cues.push({ kind: 'sfx', name: 'lightning_jump' });
       } else if (ev === 'skid') {
-        if (this.frame % 4 === 0) objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, level.biome, 2);
+        if (this.frame % 4 === 0) objects.spawnBiomeBurst(player.x, player.y + player.heightRadius, baseBiome(level.biome), 2);
         this.cues.push({ kind: 'skid' });
       } else if (ev === 'super_fly') {
         objects.spawnSuperDashBurst(player.x, player.y);

@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 import { TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
-import type { MusicTrack } from './audio';
-import { BiomeId } from './biome';
+import { pluginMusicTrack, type MusicTrack } from './audio';
+import { BiomeId, BiomeKey, baseBiome, isBuiltinBiome } from './biome';
+import { getBiomePlugin } from './plugins';
 import type { LevelData } from './levelEmeraldCoast';
 import { SonicLevelJSON, deserializeLevel } from './levelSerializer';
 
@@ -164,9 +165,16 @@ export function stageInfo(id: BuiltInStageId): StageInfo {
   return STAGES.find((s) => s.id === id) ?? STAGES[0];
 }
 
-/** Music of a biome's act: the built-in stage that uses it (custom levels follow their biome). */
-export function musicForBiome(biome: BiomeId | undefined, act: number, theme?: 'morning' | 'sunset'): MusicTrack {
-  const b = biome ?? 'emerald';
+/**
+ * Music of a biome's act: the built-in stage that uses it (custom levels follow their biome). Il bioma di un plugin
+ * suona la sua `defaultMusic` (una traccia di serie o una musica di un plugin), altrimenti quella del suo `base`.
+ */
+export function musicForBiome(biome: BiomeKey | undefined, act: number, theme?: 'morning' | 'sunset'): MusicTrack {
+  if (biome && !isBuiltinBiome(biome)) {
+    const own = pluginMusicTrack(getBiomePlugin(biome)?.defaultMusic);
+    if (own) return own;
+  }
+  const b = baseBiome(biome);
   if (b === 'emerald') return theme === 'sunset' || act === 2 ? 'stage2' : 'stage';
   const same = STAGES.filter((s) => s.biome === b);
   return (same.find((s) => s.act === act) ?? same[0])?.music ?? 'stage';

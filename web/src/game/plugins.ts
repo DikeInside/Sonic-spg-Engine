@@ -10,6 +10,7 @@
  */
 import type { Player, TerrainMap } from '../engine';
 import type { BiomeStyle } from '../gfx/biomeStyle';
+import type { BiomeId } from './biome';
 
 /** Dove l'editor mette l'oggetto: 'ground' lo appoggia sul pavimento, 'air' resta dove si clicca. */
 export type PluginPlacement = 'ground' | 'air';
@@ -62,13 +63,40 @@ export interface PluginProjectile {
 /** Disegno di un plugin: coordinate già sullo schermo, origine al centro dell'oggetto. */
 export type PluginDraw<T> = (ctx: CanvasRenderingContext2D, inst: T, screenX: number, screenY: number, tick: number) => void;
 
+/**
+ * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
+ * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`. Si sceglie nell'editor con il
+ * pulsante del bioma e si salva nel livello con il suo `id`: un livello che lo usa si apre anche dove il plugin non
+ * c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
+ */
 export interface BiomePlugin {
   id: string;
+  /** Nome sul pulsante del bioma nell'editor. */
   label: string;
-  /** Visual tile/platform/bridge style used by renderer & editor previews. */
+  /** Terreno, ponti, piattaforme e blocchi: usati dal gioco e dalle anteprime dell'editor. */
   style: BiomeStyle;
-  /** Default soundtrack key or custom URL. */
+  /** Bioma di serie da cui prende cielo, parallasse, meteo, scenografie e acqua (di serie `emerald`). */
+  base?: BiomeId;
+  /** Nome della Zona che un livello prende passando a questo bioma nell'editor (di serie `label` in maiuscolo). */
+  zoneName?: string;
+  /**
+   * Musica: una traccia di serie (per esempio `'neon'`) o l'id di una musica registrata con `registerMusicPlugin`.
+   * Senza, quella del bioma `base`.
+   */
   defaultMusic?: string;
+}
+
+/**
+ * Musica aggiunta da un plugin: un file audio con, se serve, un'introduzione che suona una volta sola.
+ * `loopStart` e `loopEnd` in secondi: finita l'introduzione la musica ripete il tratto da `loopStart` a `loopEnd`
+ * (di serie tutto il file).
+ */
+export interface MusicPlugin {
+  id: string;
+  /** Indirizzo del file (relativo al sito o assoluto). */
+  url: string;
+  loopStart?: number;
+  loopEnd?: number;
 }
 
 export interface BadnikPluginContext {
@@ -278,11 +306,12 @@ export function clampPluginConfigValue(field: PluginConfigField, raw: unknown): 
 }
 
 const biomeRegistry = new Map<string, BiomePlugin>();
+const musicRegistry = new Map<string, MusicPlugin>();
 const badnikRegistry = new Map<string, BadnikPlugin>();
 const gimmickRegistry = new Map<string, GimmickPlugin>();
 
 function assertValidId(id: string, kind: string): void {
-  if (!/^[a-z0-9_-]{2,40}$/.test(id)) {
+  if (!/^[a-z0-9_-]{2,40}$/.test(id) || id in Object.prototype) {
     throw new Error(`Invalid ${kind} plugin id "${id}": use 2-40 lowercase letters, digits, '-' or '_'.`);
   }
 }
@@ -298,6 +327,25 @@ export function unregisterBiomePlugin(id: string): boolean {
 
 export function getBiomePlugin(id: string): BiomePlugin | undefined {
   return biomeRegistry.get(id);
+}
+
+/** Biomi dei plugin, nell'ordine di registrazione (il pulsante del bioma dell'editor li propone dopo quelli di serie). */
+export function listBiomePlugins(): BiomePlugin[] {
+  return [...biomeRegistry.values()];
+}
+
+export function registerMusicPlugin(plugin: MusicPlugin): void {
+  assertValidId(plugin.id, 'music');
+  if (typeof plugin.url !== 'string' || plugin.url.length === 0) throw new Error(`Music plugin "${plugin.id}" needs a url.`);
+  musicRegistry.set(plugin.id, plugin);
+}
+
+export function unregisterMusicPlugin(id: string): boolean {
+  return musicRegistry.delete(id);
+}
+
+export function getMusicPlugin(id: string): MusicPlugin | undefined {
+  return musicRegistry.get(id);
 }
 
 export function registerBadnikPlugin(plugin: BadnikPlugin): void {
@@ -335,9 +383,10 @@ export function listGimmickPlugins(): GimmickPlugin[] {
   return [...gimmickRegistry.values()];
 }
 
-export function listPlugins(): { biomes: string[]; badniks: string[]; gimmicks: string[] } {
+export function listPlugins(): { biomes: string[]; badniks: string[]; gimmicks: string[]; music: string[] } {
   return {
     biomes: [...biomeRegistry.keys()],
+    music: [...musicRegistry.keys()],
     badniks: [...badnikRegistry.keys()],
     gimmicks: [...gimmickRegistry.keys()],
   };
@@ -345,6 +394,7 @@ export function listPlugins(): { biomes: string[]; badniks: string[]; gimmicks: 
 
 export function clearCustomPlugins(): void {
   biomeRegistry.clear();
+  musicRegistry.clear();
   badnikRegistry.clear();
   gimmickRegistry.clear();
 }

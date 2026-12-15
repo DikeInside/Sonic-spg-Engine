@@ -8,7 +8,7 @@ import {
   decodeTileMask,
   encodeTileMask,
 } from '../engine/tiles';
-import { BiomeId, parseBiome } from './biome';
+import { BiomeKey, parseBiome } from './biome';
 import { LevelData, LoopPlacement } from './levelEmeraldCoast';
 import {
   BossObj,
@@ -54,7 +54,7 @@ export interface SonicLevelJSON {
   name: string;
   zoneName: string;
   actNumber: 1 | 2;
-  biome?: BiomeId;
+  biome?: BiomeKey;
   theme: 'morning' | 'sunset';
   waterLevelY?: number | null;
   lavaLevelY?: number | null;

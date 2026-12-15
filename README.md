@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1034 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1045 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -245,7 +245,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata, posizioni a metà strada)
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock, confini per zona, sguardo 104/88 px
 │   │   ├── game/
-│   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom: solidi a scatola, collegamenti, livello di disegno, rinascita, suoni (i Biomi si registrano, ma non si usano ancora)
+│   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom: solidi a scatola, collegamenti, livello di disegno, rinascita, suoni; biomi (stile proprio, sfondo di un bioma di serie) e musiche con introduzione
 │   │   │   ├── objectRegistry.ts # Registro unico degli oggetti: per ogni elenco salvataggio, caricamento, posizione, gomma e riquadro
 │   │   │   ├── builtinPlugins.ts # Plugin di esempio: nemico Hopbot e gimmick Ventola
 │   │   │   ├── zoneBadniks.ts  # Gli 8 Badnik plugin delle Zone (uno per bioma)
@@ -269,7 +269,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── stageBuilders.ts          # Costruttori procedurali originali dei 16 Act (usati dai test di regressione, non dal bundle di gioco)
 │   │   │   ├── levels/                   # I 16 Act della campagna in formato SonicLevelJSON (act1.json..fortress2.json)
 │   │   │   ├── stageSim.ts               # Passo di gioco senza grafica (eroe, Tails, oggetti, camera): lo usano gioco e test
-│   │   │   ├── biome.ts                  # Gli 8 biomi (emerald, ruins, foundry, ice, jungle, desert, neon, fortress)
+│   │   │   ├── biome.ts                  # Gli 8 biomi (emerald, ruins, foundry, ice, jungle, desert, neon, fortress) e quelli dei plugin
 │   │   │   ├── specialStage.ts           # Special Stage pseudo-3D ("Emerald Rush")
 │   │   │   ├── bonusStage.ts             # Pinball Bonus Stage (portale Starpost)
 │   │   │   ├── editor.ts                 # Level Editor visuale completo (in sviluppo salva anche gli Act della campagna su disco)
@@ -284,7 +284,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE (incluse phase/cloakAlpha dei nemici)
 │   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize libero (W 40..2048, H 20..256)
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
-│   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria)
+│   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria), introduzioni e punto del loop
 │   │   │   ├── soundCheck.ts             # Schermata Sound Check (musiche ed effetti)
 │   │   │   ├── controlsScreen.ts         # Schermata TASTI (rimappatura)
 │   │   │   ├── accessibility.ts          # Tasti salvati e opzione «riduci lampi e scossoni»
@@ -310,7 +310,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
 │   │       ├── zoneBossArt.ts  # Sprite e segnali d'attacco dei 10 boss nuovi
-│   │       └── renderer.ts     # Renderer 16-bit pixel-art (8 biomi, lava, HUD, Intro)
+│   │       ├── menuRenderer.ts # Schermate dei menu (titolo, Data Select, Level Select, opzioni, finale), separate dal mondo
+│   │       └── renderer.ts     # Renderer 16-bit pixel-art del mondo (biomi, lava, HUD)
 │   ├── scripts/
 │   │   ├── pick-masonry-seeds.ts  # Sceglie il seme delle murature delle Zone 4–6
 │   │   ├── make-app-icons.mjs     # Icone della web app
@@ -335,6 +336,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
+│       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica) e musiche con introduzione e loop (9 test)
+│       ├── menuRenderer.test.ts   # Menu disegnati a parte dal mondo (2 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
 │       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)

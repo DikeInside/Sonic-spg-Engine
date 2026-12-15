@@ -1,9 +1,11 @@
+import { getMusicPlugin } from './plugins';
+
 // Authentic 16-bit Mega Drive Audio Manager
 // - Sample-exact GAPLESS Web Audio looping for original 16-bit FM soundtrack
 // - Dynamic 1.25x playback speed for Speed Shoes + Invincibility theme + 1UP fanfare
 // - 100% authentic Mega Drive 1:1 SFX (including pitch-rising Spindash rev, Insta-Shield, Skid, Wall Crumble!)
 
-export type MusicTrack =
+export type BuiltinMusicTrack =
   | 'title'
   | 'select'
   | 'stage'
@@ -31,6 +33,63 @@ export type MusicTrack =
   | 'game_over'
   | 'emerald'
   | 'none';
+
+/** Musica registrata da un plugin con `registerMusicPlugin` (Milestone 8, punto 13): «plugin:<id>». */
+export type PluginMusicTrack = `plugin:${string}`;
+export type MusicTrack = BuiltinMusicTrack | PluginMusicTrack;
+
+/**
+ * Introduzione e loop di una musica, in secondi: si suona dall'inizio, poi si ripete il tratto da `start` a `end`
+ * (di serie fino alla fine del file).
+ */
+export interface MusicLoop {
+  start: number;
+  end?: number;
+}
+
+/**
+ * Tratto da ripetere di una musica lunga `duration` secondi, o null se si ripete tutto il file. Valori fuori dal file
+ * o un tratto più corto di 50 ms valgono «tutto il file».
+ */
+export function loopRegion(loop: MusicLoop | undefined, duration: number): { start: number; end: number } | null {
+  if (!loop || !(duration > 0)) return null;
+  const start = Number.isFinite(loop.start) ? Math.max(0, loop.start) : 0;
+  const end = loop.end !== undefined && Number.isFinite(loop.end) ? Math.min(duration, loop.end) : duration;
+  if (start >= end - 0.05) return null;
+  if (start === 0 && end === duration) return null;
+  return { start, end };
+}
+
+/**
+ * Introduzioni delle musiche di serie. Vuoto: i file di serie sono già fatti per ripetersi da capo senza stacchi.
+ * Una traccia nuova con un'introduzione aggiunge qui il punto in cui il loop riparte.
+ */
+export const MUSIC_LOOPS: Readonly<Partial<Record<BuiltinMusicTrack, MusicLoop>>> = {};
+
+/** Traccia da suonare per il nome dato da un plugin di bioma: una di serie, una musica di un plugin, o null. */
+export function pluginMusicTrack(name: string | undefined): MusicTrack | null {
+  if (!name || name === 'none') return null;
+  if (Object.prototype.hasOwnProperty.call(MUSIC_FILES, name)) {
+    // Le fanfare suonano una volta sola: non vanno bene come musica di un livello.
+    return ONE_SHOT_TRACKS.has(name as BuiltinMusicTrack) ? null : (name as BuiltinMusicTrack);
+  }
+  return getMusicPlugin(name) ? `plugin:${name}` : null;
+}
+
+/** Indirizzo del file di una traccia (le musiche dei plugin col loro `url`). */
+export function musicTrackUrl(track: Exclude<MusicTrack, 'none'>): string | null {
+  if (track.startsWith('plugin:')) return getMusicPlugin(track.slice('plugin:'.length))?.url ?? null;
+  return MUSIC_FILES[track as Exclude<BuiltinMusicTrack, 'none'>] ?? null;
+}
+
+/** Introduzione e loop di una traccia. */
+export function musicTrackLoop(track: MusicTrack): MusicLoop | undefined {
+  if (track.startsWith('plugin:')) {
+    const p = getMusicPlugin(track.slice('plugin:'.length));
+    return p && (p.loopStart !== undefined || p.loopEnd !== undefined) ? { start: p.loopStart ?? 0, end: p.loopEnd } : undefined;
+  }
+  return MUSIC_LOOPS[track as BuiltinMusicTrack];
+}
 
 /**
  * Quante musiche decodificate tenere in memoria. Una traccia lunga decodificata
@@ -80,6 +139,35 @@ export function rememberTrack<T>(
     if (key !== track && !keep.includes(key)) cache.delete(key);
   }
 }
+
+const MUSIC_FILES: Readonly<Record<Exclude<BuiltinMusicTrack, 'none'>, string>> = {
+  title: '/music/title_theme.ogg',
+  select: '/orbinaut_audio/snd_bgm_level_select.ogg',
+  stage: '/orbinaut_audio/snd_bgm_ehz.ogg',
+  stage2: '/orbinaut_audio/snd_bgm_ghz.ogg',
+  ruins: '/orbinaut_audio/snd_bgm_tsz.ogg',
+  ruins2: '/music/marble_ruins_fm.ogg',
+  foundry: '/music/magma_foundry.ogg',
+  glacier: '/music/sky_sanctuary.ogg',
+  glacier2: '/music/hydro_cavern.ogg',
+  jungle: '/music/green_coast.ogg',
+  jungle2: '/music/marble_ruins.ogg',
+  desert: '/orbinaut_audio/snd_bgm_high_speed.ogg',
+  desert2: '/music/mania_title.ogg',
+  neon: '/music/neon_metro.ogg',
+  neon2: '/music/casino_carnival.ogg',
+  fortress: '/music/industrial_light.ogg',
+  fortress2: '/music/cyber_fortress.ogg',
+  boss: '/orbinaut_audio/snd_bgm_boss.ogg',
+  special: '/orbinaut_audio/snd_bgm_special_stage.ogg',
+  bonus: '/orbinaut_audio/snd_bgm_bonus_stage.ogg',
+  super: '/orbinaut_audio/snd_bgm_super_character.ogg',
+  invincibility: '/orbinaut_audio/snd_bgm_invincibility.ogg',
+  drowning: '/orbinaut_audio/snd_bgm_drowning.ogg',
+  act_clear: '/orbinaut_audio/snd_bgm_act_clear.ogg',
+  game_over: '/orbinaut_audio/snd_bgm_game_over.ogg',
+  emerald: '/orbinaut_audio/snd_bgm_emerald.ogg',
+};
 
 function assetUrl(p: string): string {
   const base = ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './').replace(/\/?$/, '/');
@@ -163,34 +251,7 @@ export class SoundManager {
     extra_life: '/music/extra_life_fm.ogg',
   };
 
-  readonly musicFiles: Readonly<Record<Exclude<MusicTrack, 'none'>, string>> = {
-    title: '/music/title_theme.ogg',
-    select: '/orbinaut_audio/snd_bgm_level_select.ogg',
-    stage: '/orbinaut_audio/snd_bgm_ehz.ogg',
-    stage2: '/orbinaut_audio/snd_bgm_ghz.ogg',
-    ruins: '/orbinaut_audio/snd_bgm_tsz.ogg',
-    ruins2: '/music/marble_ruins_fm.ogg',
-    foundry: '/music/magma_foundry.ogg',
-    glacier: '/music/sky_sanctuary.ogg',
-    glacier2: '/music/hydro_cavern.ogg',
-    jungle: '/music/green_coast.ogg',
-    jungle2: '/music/marble_ruins.ogg',
-    desert: '/orbinaut_audio/snd_bgm_high_speed.ogg',
-    desert2: '/music/mania_title.ogg',
-    neon: '/music/neon_metro.ogg',
-    neon2: '/music/casino_carnival.ogg',
-    fortress: '/music/industrial_light.ogg',
-    fortress2: '/music/cyber_fortress.ogg',
-    boss: '/orbinaut_audio/snd_bgm_boss.ogg',
-    special: '/orbinaut_audio/snd_bgm_special_stage.ogg',
-    bonus: '/orbinaut_audio/snd_bgm_bonus_stage.ogg',
-    super: '/orbinaut_audio/snd_bgm_super_character.ogg',
-    invincibility: '/orbinaut_audio/snd_bgm_invincibility.ogg',
-    drowning: '/orbinaut_audio/snd_bgm_drowning.ogg',
-    act_clear: '/orbinaut_audio/snd_bgm_act_clear.ogg',
-    game_over: '/orbinaut_audio/snd_bgm_game_over.ogg',
-    emerald: '/orbinaut_audio/snd_bgm_emerald.ogg',
-  };
+  readonly musicFiles: Readonly<Record<Exclude<BuiltinMusicTrack, 'none'>, string>> = MUSIC_FILES;
 
   unlock(desiredTrack?: MusicTrack): void {
     if (this.initialized) {
@@ -245,10 +306,11 @@ export class SoundManager {
 
   private ensureTrackLoaded(track: Exclude<MusicTrack, 'none'>): void {
     if (!this.ctx || this.bgmBuffers.has(track) || this.bgmLoading.has(track)) return;
-    const url = this.musicFiles[track];
+    const url = musicTrackUrl(track);
     if (!url) return;
     this.bgmLoading.add(track);
-    fetch(assetUrl(url))
+    // Indirizzi completi (https:, data:, //host…) così come sono; gli altri sono file del sito.
+    fetch(/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url) ? url : assetUrl(url))
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
       .then((decoded) => {
@@ -344,6 +406,7 @@ export class SoundManager {
 
   private isStageTrack(track: MusicTrack): boolean {
     return (
+      track.startsWith('plugin:') ||
       track === 'stage' ||
       track === 'stage2' ||
       track === 'ruins' ||
@@ -401,6 +464,12 @@ export class SoundManager {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = !ONE_SHOT_TRACKS.has(track);
+    // Un'introduzione suona una volta sola, poi si ripete il tratto del loop.
+    const region = src.loop ? loopRegion(musicTrackLoop(track), buf.duration) : null;
+    if (region) {
+      src.loopStart = region.start;
+      src.loopEnd = region.end;
+    }
     if (this.isStageTrack(track)) {
       src.playbackRate.value = this.playbackRate;
     }

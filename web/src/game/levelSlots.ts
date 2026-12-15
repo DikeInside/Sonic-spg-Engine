@@ -1,3 +1,4 @@
+import { baseBiome } from './biome';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { SonicLevelJSON, deserializeLevel, serializeLevel } from './levelSerializer';
@@ -134,8 +135,9 @@ export function renderLevelThumbnail(level: LevelData, width = 120, height = 30)
     const ctx = cv.getContext('2d');
     if (!ctx) return '';
     const t = level.terrain;
-    const ruins = level.biome === 'ruins';
-    const foundry = level.biome === 'foundry';
+    const look = baseBiome(level.biome);
+    const ruins = look === 'ruins';
+    const foundry = look === 'foundry';
     const sunset = level.theme === 'sunset';
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, foundry ? '#1a0608' : ruins ? '#140c38' : sunset ? '#f86828' : '#2878f8');

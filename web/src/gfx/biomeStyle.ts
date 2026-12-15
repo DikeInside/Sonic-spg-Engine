@@ -114,6 +114,6 @@ export const BIOME_STYLE: Record<BiomeId, BiomeStyle> = {
 
 export function biomeStyle(biome: BiomeId | string | undefined): BiomeStyle {
   if (!biome) return BIOME_STYLE.emerald;
-  if (biome in BIOME_STYLE) return BIOME_STYLE[biome as BiomeId];
+  if (Object.prototype.hasOwnProperty.call(BIOME_STYLE, biome)) return BIOME_STYLE[biome as BiomeId];
   return getBiomePlugin(biome)?.style ?? BIOME_STYLE.emerald;
 }

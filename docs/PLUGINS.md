@@ -3,8 +3,8 @@
 Un plugin aggiunge al gioco un nemico (badnik) o un oggetto (gimmick) senza toccare il motore.
 L'API è in [web/src/game/plugins.ts](../web/src/game/plugins.ts); i plugin di serie si registrano in
 [web/src/game/builtinPlugins.ts](../web/src/game/builtinPlugins.ts), da `registerBuiltinPlugins()`, all'avvio,
-prima che si carichi un livello. L'API ha anche i plugin di bioma, che però oggi non hanno effetto nel gioco
-(vedi [Biomi](#biomi-oggi-senza-effetto)).
+prima che si carichi un livello. L'API ha anche i plugin di bioma e di musica (vedi
+[Biomi e musiche](#biomi-e-musiche)).
 
 Un badnik o un gimmick registrato è collegato a tutto il gioco:
 
@@ -160,19 +160,40 @@ Gli oggetti dei plugin stanno in due elenchi facoltativi del formato
 
 `x` e `y` sono in pixel del mondo; `config` si può omettere.
 
-## Biomi: oggi senza effetto
+## Biomi e musiche
 
-`registerBiomePlugin({ id, label, style })` salva uno stile di tile, piattaforme e ponti che solo `biomeStyle(id)`
-restituisce: nel gioco non compare mai. Infatti:
+```ts
+import { registerBiomePlugin, registerMusicPlugin } from './game/plugins';
+import { BIOME_STYLE } from './gfx/biomeStyle';
 
-- l'editor sceglie solo fra gli 8 biomi di serie;
-- un livello con un `biome` sconosciuto si carica, e si salva, come `emerald` (anche dai link), quindi il
-  renderer e l'editor chiedono sempre lo stile di un bioma di serie;
-- un plugin con l'id di un bioma di serie (per esempio `ice`) non ne sostituisce lo stile;
-- `defaultMusic` non viene usato.
+registerMusicPlugin({ id: 'moon-theme', url: 'music/moon_theme.ogg', loopStart: 6.4 });
+registerBiomePlugin({
+  id: 'lava-moon',
+  label: 'Luna di lava',
+  base: 'foundry', // cielo, parallasse, meteo, scenografie e acqua di Volcano Foundry
+  style: { ...BIOME_STYLE.fortress, loopEdge: [255, 120, 40] }, // terreno, ponti, piattaforme, blocchi
+  zoneName: 'LAVA MOON',
+  defaultMusic: 'moon-theme', // oppure una traccia di serie, per esempio 'neon'
+});
+```
 
-Un bioma completo richiede ancora di toccare il motore (`BIOME_IDS` e `parseBiome` in
-[web/src/game/biome.ts](../web/src/game/biome.ts)).
+| Campo | Effetto |
+| --- | --- |
+| `style` | Terreno, ponti, piattaforme, catene, muri da rompere, blocchi: nel gioco e nelle anteprime dell'editor. I nomi sono quelli delle immagini del gioco (si possono riusare quelle degli altri biomi). |
+| `base` | Bioma di serie da cui vengono cielo, parallasse, meteo, scenografie, acqua, polvere dei passi e l'aspetto dei nemici (di serie `emerald`). |
+| `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
+| `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
+
+- Nell'editor il pulsante del bioma, dopo gli 8 di serie, propone i biomi dei plugin registrati, con «✦» davanti.
+- Il livello salva l'`id` del bioma. Se lo si apre dove il plugin non è registrato, si gioca con l'aspetto di Emerald
+  e l'editor scrive «PLUGIN MANCANTE», ma l'`id` resta e torna a valere quando il plugin c'è. Un `biome` che non ha la
+  forma di un id (2–40 lettere minuscole, cifre, `-` o `_`) diventa `emerald`.
+- Un plugin con l'id di un bioma di serie (per esempio `ice`) non ne cambia lo stile e non compare nell'editor.
+
+`registerMusicPlugin({ id, url, loopStart?, loopEnd? })` aggiunge una musica: si suona da capo, poi si ripete il
+tratto da `loopStart` a `loopEnd` (in secondi; di serie tutto il file), così un'introduzione si sente una volta
+sola. Con le scarpe veloci accelera come le musiche delle Zone. Le musiche di serie possono avere un'introduzione
+allo stesso modo, in `MUSIC_LOOPS` ([web/src/game/audio.ts](../web/src/game/audio.ts)).
 
 ## Plugin di serie
 

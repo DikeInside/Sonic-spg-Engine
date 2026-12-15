@@ -4,7 +4,7 @@ import { clientToScreen, containBox } from '../engine/screenCoords';
 import { TILE } from '../engine/tiles';
 import { CAMPAIGN_DEV_SAVE_ENDPOINT } from '../build/campaignDevSave';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
-import { BIOME_HINTS, BIOME_LABELS, BIOME_ZONE_NAMES, nextBiome } from './biome';
+import { BIOME_LABELS, baseBiome, biomeHint, biomeLabel, biomeZoneName, nextBiome } from './biome';
 import { BiomeId } from './biome';
 import { LevelData } from './levelEmeraldCoast';
 import { FOUNDRY_LAVA_TY } from './levelVolcanoFoundry';
@@ -949,11 +949,11 @@ export class LevelEditor {
       this.pushUndo();
       const biome = nextBiome(this.level.biome);
       this.level.biome = biome;
-      this.level.zoneName = BIOME_ZONE_NAMES[biome];
+      this.level.zoneName = biomeZoneName(biome);
       this.syncToolbarUI();
       this.callbacks.onPlaySfx('menu_move');
-      this.showToast(BIOME_HINTS[biome]);
-    }, 'Cambia bioma grafico (8 biomi: dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress)');
+      this.showToast(biomeHint(biome));
+    }, 'Cambia bioma grafico (gli 8 biomi delle Zone, poi quelli dei plugin di bioma)');
     rowTop.appendChild(this.biomeBtn);
 
     this.themeBtn = makeBtn('☀ MATTINA', 'ed-tpl', () => {
@@ -1634,7 +1634,7 @@ export class LevelEditor {
       }
     }
     if (this.biomeBtn) {
-      this.biomeBtn.textContent = BIOME_LABELS[this.level.biome ?? 'emerald'];
+      this.biomeBtn.textContent = biomeLabel(this.level.biome);
     }
     if (this.lavaBtn) {
       this.lavaBtn.textContent = this.level.objects.lavaLevelY !== null ? '🔥 LAVA: ON' : '🔥 LAVA: OFF';
@@ -2592,7 +2592,7 @@ export class LevelEditor {
 
   /** Prop placed by the "Decoro" tool: the level biome's props (all of them elsewhere). */
   private currentZoneProp(): ZoneSceneryKind {
-    const list = ZONE_PROPS[this.level.biome ?? 'emerald'] ?? ALL_ZONE_PROPS;
+    const list = ZONE_PROPS[baseBiome(this.level.biome)] ?? ALL_ZONE_PROPS;
     return list[this.zonePropIndex % list.length];
   }
 

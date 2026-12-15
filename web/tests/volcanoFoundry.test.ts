@@ -4,7 +4,7 @@ import { Player } from '../src/engine/player';
 import { TailsSidekick } from '../src/engine/sidekick';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
-import { nextBiome, parseBiome } from '../src/game/biome';
+import { baseBiome, nextBiome, parseBiome } from '../src/game/biome';
 import {
   applyInspectorField,
   bossFloorY,
@@ -85,8 +85,11 @@ describe('Zone 3 — Volcano Foundry Act 1 layout', () => {
     expect(rt.objects.scenery.some((s) => s.kind === 'foundry_stack')).toBe(true);
   });
 
-  it('keeps old levels valid: unknown biomes fall back to emerald and lava stays off', () => {
-    expect(parseBiome('volcano')).toBe('emerald');
+  it('keeps old levels valid: unknown biomes look like emerald and lava stays off', () => {
+    // Milestone 8, punto 13: un id con la forma di un plugin di bioma si conserva, ma senza plugin si disegna come Emerald
+    expect(parseBiome('volcano')).toBe('volcano');
+    expect(baseBiome('volcano')).toBe('emerald');
+    expect(parseBiome('Volcano Zone!')).toBe('emerald');
     expect(parseBiome('foundry')).toBe('foundry');
     expect(nextBiome('emerald')).toBe('ruins');
     expect(nextBiome('ruins')).toBe('foundry');

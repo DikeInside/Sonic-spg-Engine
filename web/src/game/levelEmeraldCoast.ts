@@ -1,5 +1,5 @@
 import type { TerrainMap } from '../engine/terrain';
-import type { BiomeId } from './biome';
+import type { BiomeKey } from './biome';
 import type { LevelObjects } from './objects';
 
 export interface LoopPlacement {
@@ -12,7 +12,7 @@ export interface LevelData {
   name: string;
   zoneName: string;
   actNumber: 1 | 2;
-  biome?: BiomeId;
+  biome?: BiomeKey;
   theme?: 'morning' | 'sunset';
   /** Optional underwater surface Y in world pixels (triggers authentic Mega Drive underwater physics!) */
   waterLevelY?: number;
