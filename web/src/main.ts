@@ -901,8 +901,8 @@ function stepTitle(): void {
     openLevelSelect('title');
     return;
   }
-  if (inp.leftPressed) cycleHero(-1);
-  if (inp.rightPressed) cycleHero(1);
+  if (inp.leftRepeat) cycleHero(-1);
+  if (inp.rightRepeat) cycleHero(1);
   if (inp.startPressed && titleIntroTimer > 58) {
     audio.unlock('select');
     audio.play('menu_confirm');
@@ -921,16 +921,16 @@ function stepSelect(): void {
   if (gamepadEl) {
     gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
   }
-  if (inp.leftPressed) {
+  if (inp.leftRepeat) {
     selectState.selectedSlot = (selectState.selectedSlot + 4) % 5;
     audio.play('menu_move');
-  } else if (inp.rightPressed) {
+  } else if (inp.rightRepeat) {
     selectState.selectedSlot = (selectState.selectedSlot + 1) % 5;
     audio.play('menu_move');
   }
 
-  if (inp.upPressed || inp.downPressed) {
-    const dir: 1 | -1 = inp.downPressed ? 1 : -1;
+  if (inp.upRepeat || inp.downRepeat) {
+    const dir: 1 | -1 = inp.downRepeat ? 1 : -1;
     if (selectState.selectedSlot === 2) {
       // Quick Stage Pick card: Up/Down steps through ALL 16 stages across all 8 Zones!
       cycleStagePick(dir);
@@ -1048,17 +1048,17 @@ function confirmLevelSelectRow(): void {
 function stepLevelSelect(): void {
   const inp = input.poll();
   const n = LEVEL_SELECT_ROWS.length;
-  if (inp.upPressed) {
+  if (inp.upRepeat) {
     levelSelectState.index = (levelSelectState.index + n - 1) % n;
     audio.play('menu_move');
-  } else if (inp.downPressed) {
+  } else if (inp.downRepeat) {
     levelSelectState.index = (levelSelectState.index + 1) % n;
     audio.play('menu_move');
   }
   levelSelectState.scroll = fitLevelSelectScroll(levelSelectState.index, levelSelectState.scroll);
   const row = LEVEL_SELECT_ROWS[levelSelectState.index];
-  if (inp.leftPressed) changeLevelSelectRow(row, -1);
-  else if (inp.rightPressed) changeLevelSelectRow(row, 1);
+  if (inp.leftRepeat) changeLevelSelectRow(row, -1);
+  else if (inp.rightRepeat) changeLevelSelectRow(row, 1);
 
   if (inp.pausePressed || inp.levelSelectPressed) {
     audio.play('menu_move');
@@ -1077,17 +1077,17 @@ function stepLevelSelect(): void {
 function stepOptions(): void {
   const inp = input.poll();
   const totalRows = OPTIONS_ROWS.length;
-  if (inp.upPressed) {
+  if (inp.upRepeat) {
     optionsState.selectedIndex = (optionsState.selectedIndex + totalRows - 1) % totalRows;
     audio.play('menu_move');
-  } else if (inp.downPressed) {
+  } else if (inp.downRepeat) {
     optionsState.selectedIndex = (optionsState.selectedIndex + 1) % totalRows;
     audio.play('menu_move');
   }
 
   const current = OPTIONS_ROWS[optionsState.selectedIndex];
-  if (inp.rightPressed) adjustOption(current, 1);
-  else if (inp.leftPressed) adjustOption(current, -1);
+  if (inp.rightRepeat) adjustOption(current, 1);
+  else if (inp.leftRepeat) adjustOption(current, -1);
 
   if (inp.pausePressed) {
     leaveOptions();
@@ -1264,10 +1264,10 @@ function stepControls(): void {
     if (inp.pausePressed) cancelKeyCapture();
     return;
   }
-  if (inp.upPressed) {
+  if (inp.upRepeat) {
     moveControls(controlsState, -1);
     audio.play('menu_move');
-  } else if (inp.downPressed) {
+  } else if (inp.downRepeat) {
     moveControls(controlsState, 1);
     audio.play('menu_move');
   }
@@ -1297,8 +1297,8 @@ function stepSoundCheck(): void {
   const st = soundCheckState;
   const total = st.tab === 'music' ? soundCheckMusic.length : soundCheckSfx.length;
   // Niente suoni di navigazione: si sente solo ciò che si sta provando.
-  if (inp.upPressed) moveSoundCheck(st, total, -1);
-  else if (inp.downPressed) moveSoundCheck(st, total, 1);
+  if (inp.upRepeat) moveSoundCheck(st, total, -1);
+  else if (inp.downRepeat) moveSoundCheck(st, total, 1);
   if (inp.leftPressed || inp.rightPressed || inp.tabPressed) switchSoundCheckTab(st);
   if (inp.pausePressed) leaveSoundCheck();
   else if (inp.startPressed) playSoundCheckEntry(st, soundCheckMusic, soundCheckSfx, audio, tick);
@@ -1424,10 +1424,10 @@ function stepPlaying(): void {
   if (pauseState.active) {
     const n = PAUSE_MENU_ITEMS.length;
     const item = inp.levelSelectPressed ? 'level_select' : inp.startPressed ? PAUSE_MENU_ITEMS[pauseState.selectedIndex] : null;
-    if (inp.upPressed) {
+    if (inp.upRepeat) {
       pauseState.selectedIndex = (pauseState.selectedIndex + n - 1) % n;
       audio.play('menu_move');
-    } else if (inp.downPressed) {
+    } else if (inp.downRepeat) {
       pauseState.selectedIndex = (pauseState.selectedIndex + 1) % n;
       audio.play('menu_move');
     } else if (item === 'resume') {

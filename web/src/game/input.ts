@@ -1,5 +1,6 @@
 import { InputState } from '../engine/player';
 import { BINDABLE_ACTIONS, BindableAction, DEFAULT_BINDINGS, KeyBindings, cloneBindings } from './accessibility';
+import { KeyRepeat } from './keyRepeat';
 
 export interface FullInputState extends InputState {
   leftPressed: boolean;
@@ -11,6 +12,14 @@ export interface FullInputState extends InputState {
   tabPressed: boolean;
   /** `L` key or the gamepad Select/Back button: open the Level Select. */
   levelSelectPressed: boolean;
+  /**
+   * Frecce per i menu (Milestone 8, punto 14): vere alla pressione e poi, se il tasto resta giù, ogni tanto
+   * (vedi `KeyRepeat`). Il gioco usa le pressioni semplici.
+   */
+  leftRepeat: boolean;
+  rightRepeat: boolean;
+  upRepeat: boolean;
+  downRepeat: boolean;
 }
 
 export class InputManager {
@@ -24,6 +33,8 @@ export class InputManager {
   private prevPause = false;
   private prevTab = false;
   private prevLevelSelect = false;
+  /** Ripetizione delle frecce tenute premute, per i menu: un passo a ogni `poll`, cioè a ogni fotogramma. */
+  private repeat = { left: new KeyRepeat(), right: new KeyRepeat(), up: new KeyRepeat(), down: new KeyRepeat() };
   private touchState = {
     left: false,
     right: false,
@@ -330,6 +341,10 @@ export class InputManager {
     const pausePressed = pauseHeld && !this.prevPause;
     const tabPressed = tabHeld && !this.prevTab;
     const levelSelectPressed = levelSelectHeld && !this.prevLevelSelect;
+    const leftRepeat = this.repeat.left.step(left);
+    const rightRepeat = this.repeat.right.step(right);
+    const upRepeat = this.repeat.up.step(up);
+    const downRepeat = this.repeat.down.step(down);
 
     this.prevJump = jumpHeld;
     this.prevLeft = left;
@@ -356,6 +371,10 @@ export class InputManager {
       pausePressed,
       tabPressed,
       levelSelectPressed,
+      leftRepeat,
+      rightRepeat,
+      upRepeat,
+      downRepeat,
     };
   }
 }

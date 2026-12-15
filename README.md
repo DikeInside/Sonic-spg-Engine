@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1045 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1049 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -291,7 +291,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── offline.ts                # Registrazione del service worker
 │   │   │   ├── lazyLoad.ts               # Caricamento alla prima richiesta (l'editor)
 │   │   │   ├── fullscreen.ts             # Schermo intero e orientamento
-│   │   │   └── input.ts                  # Tastiera + Gamepad API + controlli Touch
+│   │   │   ├── keyRepeat.ts              # Ripetizione del tasto tenuto premuto nei menu (scatta subito, poi dopo 20 fotogrammi ogni 6)
+│   │   │   └── input.ts                  # Tastiera + Gamepad API + controlli Touch, frecce con ripetizione per i menu
 │   │   ├── build/
 │   │   │   ├── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
 │   │   │   ├── serviceWorker.ts          # Genera dist/sw.js con l'elenco dei file pubblicati
@@ -350,6 +351,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── qualityFixes.test.ts   # Correzioni del motore (spine, oggetti contro i muri) (13 test)
 │       ├── soundCheck.test.ts     # Sound Check (28 test)
 │       ├── accessibility.test.ts  # Tasti rimappabili e riduci lampi (33 test)
+│       ├── keyRepeat.test.ts      # Ripetizione del tasto tenuto premuto nei menu, anche da InputManager (4 test)
 │       ├── offline.test.ts        # Service worker e gioco offline (27 test)
 │       ├── codeSplit.test.ts      # Editor caricato a richiesta, motore a parte, tipi degli oggetti (5 test)
 │       ├── lazyLoad.test.ts       # Caricamento dell'editor: aperture ripetute, uscita, nuovo tentativo (5 test)
