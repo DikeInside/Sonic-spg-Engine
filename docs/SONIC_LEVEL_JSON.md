@@ -93,6 +93,7 @@ Tutti gli array opzionali possono essere omessi se vuoti:
   - `pluginGimmicks`: `{ kind, x, y, config? }`: oggetti registrati con `registerGimmickPlugin`.
   - `kind` usa lettere minuscole, cifre, `-` e `_` (2–40 caratteri); `config` contiene solo numeri, al massimo 16 chiavi. Se il plugin non è registrato nel gioco che apre il livello, l'oggetto resta fermo e viene conservato al salvataggio.
 - **Confini della camera (`cameraZones`, facoltativo)**: `{ x, y, w, h }` in pixel, `w` da 424 e `h` da 240 fino a 4096. Finché l'eroe è dentro il rettangolo, l'inquadratura non ne esce (vale la prima zona che lo contiene; i bordi si spostano di 8 px per frame). Un livello senza confini non scrive la chiave.
+- **Pareti di fondo (`backWalls`, facoltativo)**: `{ x, y, w, h }` in pixel, allineati alle tile (multipli di 16, almeno 16, fino a 4096). La roccia della Zona, più scura, disegnata dietro il terreno e le decorazioni e senza collisione: regge le piattaforme, riempie le gallerie, fa da pilastro. Nell'editor (strumento «Parete») scende da sola fino al terreno sotto ogni colonna; si prende e si cancella dalla maniglia in alto a sinistra. Un livello senza pareti non scrive la chiave.
 - **Scenografia (`scenery`)**: decorazioni visive del bioma (`palm`, `pillar`, `waterfall`, `chimney`, `lavafall`, `pine`, `crystal`, `ruin_arch`, `cactus`, `neon_sign`, `beacon`, ecc.).
 - **Boss & Fine Atto**:
   - `boss`: `{ name, kind, homeX, homeY, arenaMinX, arenaMaxX, triggerX, maxHp, spikeCount, chainLinks?, dropSignpostOnDefeat }`

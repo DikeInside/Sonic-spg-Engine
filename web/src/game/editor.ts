@@ -98,7 +98,7 @@ import {
 } from './editorOps';
 import type { TerrainLayerTarget } from '../engine/terrain';
 import { eraseObjectsAt } from './objectRegistry';
-import { CAMERA_ZONE_HANDLE } from './objectTypes';
+import { BACK_WALL_HANDLE, CAMERA_ZONE_HANDLE } from './objectTypes';
 import {
   BotPath,
   DesignKey,
@@ -1920,9 +1920,11 @@ export class LevelEditor {
       d.dtx = c.dtx;
       d.dty = c.dty;
     } else if (d.kind === 'moveObject') {
-      d.dx = snapObjectDelta(wx - d.startWx, fine);
+      // Le pareti di fondo stanno sulle tile: si spostano di tile intere.
+      const grid = d.target.key === 'backWalls' ? TILE_SIZE : undefined;
+      d.dx = snapObjectDelta(wx - d.startWx, fine, grid);
       // Le colonne anti-G occupano tutta l'altezza: si spostano solo di lato.
-      d.dy = d.target.key === 'gravityZones' ? 0 : snapObjectDelta(wy - d.startWy, fine);
+      d.dy = d.target.key === 'gravityZones' ? 0 : snapObjectDelta(wy - d.startWy, fine, grid);
     }
   }
 
@@ -2484,6 +2486,22 @@ export class LevelEditor {
       for (const z of this.level.objects.cameraZones) ctx.fillText('CAM', z.x - camX + 2 * px, z.y - camY + 14);
     }
 
+    // Pareti di fondo: contorno tratteggiato color sabbia (si vede anche dietro il terreno) e la maniglia in alto a
+    // sinistra, da cui si prendono e si cancellano.
+    if (this.level.objects.backWalls.length > 0) {
+      ctx.lineWidth = px;
+      ctx.setLineDash([3 * px, 3 * px]);
+      ctx.strokeStyle = 'rgba(232, 200, 144, 0.7)';
+      for (const w of this.level.objects.backWalls) ctx.strokeRect(w.x - camX + px / 2, w.y - camY + px / 2, w.w - px, w.h - px);
+      ctx.setLineDash([]);
+      for (const w of this.level.objects.backWalls) {
+        ctx.fillStyle = '#e8c890';
+        ctx.fillRect(w.x - camX, w.y - camY, BACK_WALL_HANDLE, BACK_WALL_HANDLE);
+        ctx.fillStyle = '#2a1808';
+        ctx.fillText('P', w.x - camX + 5, w.y - camY + 12);
+      }
+    }
+
     // Collegamenti fra oggetti dei plugin: stesso canale (parametro «channel»), linea tratteggiata e numero.
     const links = pluginLinkGroups(this.level.objects);
     if (links.size > 0) {
@@ -2597,10 +2615,10 @@ export class LevelEditor {
   }
 
   private eraseAt(tx: number, ty: number, wx: number, wy: number): void {
-    eraseTerrainAt(this.level, tx, ty, wx, wy, this.brush.layer);
+    const erased = eraseTerrainAt(this.level, tx, ty, wx, wy, this.brush.layer);
 
     const objs = this.level.objects;
-    eraseObjectsAt(objs, wx, wy);
+    eraseObjectsAt(objs, wx, wy, erased.tile !== null);
 
     const inBox = (b: { x: number; y: number; w: number; h: number } | null) =>
       b !== null && wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;

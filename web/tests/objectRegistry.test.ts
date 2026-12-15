@@ -36,8 +36,9 @@ describe('Registro unico degli oggetti (Milestone 8, punto 10)', () => {
     const at = keys.indexOf('loops');
     expect(keys.slice(at + 1, at + 1 + ALWAYS.length)).toEqual(ALWAYS);
     expect(keys[at + 1 + ALWAYS.length]).toBe('boss');
-    expect([...OPTIONAL_OBJECT_LISTS]).toEqual(['cameraZones']);
+    expect([...OPTIONAL_OBJECT_LISTS]).toEqual(['cameraZones', 'backWalls']);
     level.objects.addCameraZone(0, 0, 500, 300);
+    level.objects.addBackWall(0, 0, 64, 64);
     const withZone = Object.keys(serializeLevel(level));
     expect(withZone.slice(at + 1, at + 1 + KEYS.length)).toEqual(KEYS);
   });

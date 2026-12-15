@@ -1,4 +1,4 @@
-import { PHYS, SensorDir } from '../engine/constants';
+import { PHYS, SensorDir, TILE_SIZE } from '../engine/constants';
 import { Player, ShieldType } from '../engine/player';
 import { SeededRandom } from '../engine/rng';
 import { TerrainMap } from '../engine/terrain';
@@ -52,6 +52,7 @@ import {
   neonPlatformState,
   GravityZoneObj,
   CameraZoneObj,
+  BackWallObj,
   CAMERA_ZONE_MIN_W,
   CAMERA_ZONE_MIN_H,
   flameJetPhase,
@@ -192,6 +193,8 @@ export class LevelObjects {
   gravityZones: GravityZoneObj[] = [];
   /** Confini della camera per zona (vedi `Camera`). */
   cameraZones: CameraZoneObj[] = [];
+  /** Pareti di fondo: roccia scura dietro il terreno, senza collisione (solo disegno). */
+  backWalls: BackWallObj[] = [];
   /** Vine the hero is hanging from (null = none). */
   private heldVine: VineObj | null = null;
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
@@ -334,6 +337,12 @@ export class LevelObjects {
 
   addCameraZone(x: number, y: number, w: number, h: number): void {
     this.cameraZones.push({ x, y, w: Math.max(CAMERA_ZONE_MIN_W, w), h: Math.max(CAMERA_ZONE_MIN_H, h) });
+  }
+
+  /** Parete di fondo, allineata alle tile (almeno una tile per lato). */
+  addBackWall(x: number, y: number, w: number, h: number): void {
+    const snap = (v: number) => Math.round(v / TILE_SIZE) * TILE_SIZE;
+    this.backWalls.push({ x: snap(x), y: snap(y), w: Math.max(TILE_SIZE, snap(w)), h: Math.max(TILE_SIZE, snap(h)) });
   }
 
   addGravityZone(centerX: number, width = 128, scale = 0.45): void {

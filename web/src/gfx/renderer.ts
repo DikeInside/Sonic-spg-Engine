@@ -8,6 +8,7 @@ import { BiomeId, BiomeKey, baseBiome } from '../game/biome';
 import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
 import {
+  BackWallObj,
   BossObj,
   FLAME_JET_WARNING_FRAMES,
   INFERNO_FLAME_OFFSET_Y,
@@ -251,6 +252,7 @@ export class PixelRenderer {
     const look = baseBiome(biome);
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     this.renderParallaxBackground(ctx, cx, cy, tick, theme, look);
+    this.renderBackWalls(ctx, level.objects, cx, cy, biome, level.terrain);
     this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY);
     if (level.objects.lavaLevelY !== null) {
       this.renderLava(ctx, level.objects.lavaLevelY, cx, cy, tick);
@@ -304,6 +306,7 @@ export class PixelRenderer {
         const px = cx + i * SCREEN_WIDTH;
         const py = cy + j * SCREEN_HEIGHT;
         zc.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+        this.renderBackWalls(zc, level.objects, px, py, biome, level.terrain);
         this.renderScenery(zc, level.objects, px, py, tick, biome, level.terrain, level.waterLevelY);
         if (level.objects.lavaLevelY !== null) this.renderLava(zc, level.objects.lavaLevelY, px, py, tick);
         this.renderTerrain(zc, level.terrain, px, py, 0, false, biome);
@@ -355,6 +358,9 @@ export class PixelRenderer {
 
     // 1. Authentic seamless 16-bit Parallax Background (Emerald Coast or Hydro Ruins!)
     this.renderParallaxBackground(ctx, camX, camY, tick, theme, look);
+
+    // 1b. Pareti di fondo: roccia scura dietro tutto il resto del livello
+    this.renderBackWalls(ctx, objects, camX, camY, biome, terrain);
 
     // 2. Palms, Temple Pillars, Waterfalls, Flowers & Scenery behind terrain edge
     this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY);
@@ -1219,6 +1225,71 @@ export class PixelRenderer {
     }
     ctx.restore();
   }
+
+  /**
+   * Pareti di fondo (Milestone 7): la trama di roccia della Zona scurita come lo strato non attivo, allineata a quella
+   * del terreno, con il bordo scuro sui lati che restano scoperti. Solo le tile che si vedono.
+   */
+  private renderBackWalls(
+    ctx: CanvasRenderingContext2D,
+    objects: LevelObjects,
+    camX: number,
+    camY: number,
+    biome: BiomeKey,
+    terrain: TerrainMap
+  ): void {
+    if (objects.backWalls.length === 0) return;
+    const style = biomeStyle(biome);
+    const rock = terrain.registry.get(TILE.DIRT_FULL);
+    // Le tile visibili coperte da almeno una parete: ognuna si disegna una volta sola, anche dove le pareti si sovrappongono
+    const vx0 = Math.floor(camX / TILE_SIZE);
+    const vy0 = Math.floor(camY / TILE_SIZE);
+    const vw = Math.ceil(SCREEN_WIDTH / TILE_SIZE) + 2;
+    const vh = Math.ceil(SCREEN_HEIGHT / TILE_SIZE) + 2;
+    if (!this.backWallCover || this.backWallCover.length < vw * vh) this.backWallCover = new Uint8Array(vw * vh);
+    const cover = this.backWallCover;
+    cover.fill(0, 0, vw * vh);
+    const visible: BackWallObj[] = [];
+    for (const w of objects.backWalls) {
+      const tx0 = Math.max(Math.floor(w.x / TILE_SIZE), vx0);
+      const tx1 = Math.min(Math.ceil((w.x + w.w) / TILE_SIZE), vx0 + vw);
+      const ty0 = Math.max(Math.floor(w.y / TILE_SIZE), vy0);
+      const ty1 = Math.min(Math.ceil((w.y + w.h) / TILE_SIZE), vy0 + vh);
+      if (tx0 >= tx1 || ty0 >= ty1) continue;
+      visible.push(w);
+      for (let ty = ty0; ty < ty1; ty++) cover.fill(1, (ty - vy0) * vw + (tx0 - vx0), (ty - vy0) * vw + (tx1 - vx0));
+    }
+    for (let j = 0; j < vh; j++) {
+      for (let i = 0; i < vw; i++) {
+        if (!cover[j * vw + i]) continue;
+        const tx = vx0 + i;
+        const ty = vy0 + j;
+        // Dietro il terreno pieno non si vede niente
+        if (terrain.inBounds(tx, ty) && terrain.solid[ty * terrain.width + tx] === TILE.DIRT_FULL) continue;
+        ctx.drawImage(this.getTileCanvas(rock, tx, ty, true, biome), tx * TILE_SIZE - camX, ty * TILE_SIZE - camY);
+      }
+    }
+    for (const w of visible) {
+      const left = w.x - camX;
+      const top = w.y - camY;
+      const right = left + w.w;
+      const bottom = top + w.h;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(right - 3, top, 2, w.h);
+      ctx.fillRect(left, bottom - 3, w.w, 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.fillRect(left + 1, top + 1, 2, w.h - 2);
+      ctx.fillRect(left + 1, top + 1, w.w - 2, 2);
+      ctx.fillStyle = style.edgeDark;
+      ctx.fillRect(left, top, 1, w.h);
+      ctx.fillRect(right - 1, top, 1, w.h);
+      ctx.fillRect(left, top, w.w, 1);
+      ctx.fillRect(left, bottom - 1, w.w, 1);
+    }
+  }
+
+  /** Tile visibili coperte dalle pareti di fondo, riusate a ogni fotogramma. */
+  private backWallCover: Uint8Array | null = null;
 
   private renderScenery(
     ctx: CanvasRenderingContext2D,

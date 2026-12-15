@@ -1,6 +1,6 @@
 import type { SonicLevelJSON } from './levelSerializer';
 import type { LevelObjects } from './objects';
-import { CAMERA_ZONE_HANDLE, CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W } from './objectTypes';
+import { BACK_WALL_HANDLE, CAMERA_ZONE_HANDLE, CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W } from './objectTypes';
 
 /**
  * Registro unico degli oggetti dei livelli (Milestone 8, punto 10). Per ogni elenco del livello (`rings`, `springs`…)
@@ -44,7 +44,8 @@ export type ObjectListKey =
   | 'pluginBadniks'
   | 'pluginGimmicks'
   | 'scenery'
-  | 'cameraZones';
+  | 'cameraZones'
+  | 'backWalls';
 
 type JsonItem<K extends ObjectListKey> = NonNullable<SonicLevelJSON[K]>[number];
 type GameItem<K extends ObjectListKey> = LevelObjects[K][number];
@@ -71,6 +72,8 @@ export interface ObjectKindSpec<K extends ObjectListKey = ObjectListKey> {
   bounds?: (o: GameItem<K>) => ObjectBounds;
   /** Elenco nuovo: vuoto non si scrive nel file (così i livelli salvati prima restano identici). */
   optional?: boolean;
+  /** Sta dietro il terreno: la gomma lo toglie solo con un clic che non ha tolto terreno. */
+  behindTerrain?: boolean;
 }
 
 const kind = <K extends ObjectListKey>(spec: ObjectKindSpec<K>): ObjectKindSpec<K> => spec;
@@ -360,6 +363,19 @@ export const OBJECT_KINDS = [
     erase: (z, wx, wy) => near(z.x + CAMERA_ZONE_HANDLE / 2, z.y + CAMERA_ZONE_HANDLE / 2, wx, wy, ERASE_R),
     bounds: (z) => ({ x: z.x, y: z.y, w: CAMERA_ZONE_HANDLE, h: CAMERA_ZONE_HANDLE }),
   }),
+  kind({
+    // Pareti di fondo (Milestone 7): come i confini della camera si prendono e si cancellano dalla maniglia in alto a
+    // sinistra. La maniglia sta spesso dentro una mensola: la gomma toglie prima il terreno, e la parete solo con un
+    // clic successivo sulla maniglia, dove il terreno non c'è più.
+    list: 'backWalls',
+    pos: ['x', 'y'],
+    optional: true,
+    save: (w) => ({ x: round(w.x), y: round(w.y), w: round(w.w), h: round(w.h) }),
+    load: (o, j) => o.addBackWall(j.x, j.y, num(j.w, 64, 16, 4096), num(j.h, 64, 16, 4096)),
+    erase: (w, wx, wy) => wx >= w.x && wx < w.x + BACK_WALL_HANDLE && wy >= w.y && wy < w.y + BACK_WALL_HANDLE,
+    behindTerrain: true,
+    bounds: (w) => ({ x: w.x, y: w.y, w: BACK_WALL_HANDLE, h: BACK_WALL_HANDLE }),
+  }),
 ] as const;
 
 type Item = Record<string, unknown>;
@@ -372,6 +388,7 @@ interface AnySpec {
   erase: (o: Item, wx: number, wy: number) => boolean;
   bounds?: (o: Item) => ObjectBounds;
   optional?: boolean;
+  behindTerrain?: boolean;
 }
 const specs = OBJECT_KINDS as unknown as readonly AnySpec[];
 const gameList = (objects: LevelObjects, key: ObjectListKey) => objects[key] as unknown as Item[];
@@ -412,10 +429,14 @@ export function loadObjectLists(objects: LevelObjects, json: SonicLevelJSON): vo
   }
 }
 
-/** Toglie gli oggetti che la gomma prende in (wx, wy); restituisce quanti. */
-export function eraseObjectsAt(objects: LevelObjects, wx: number, wy: number): number {
+/**
+ * Toglie gli oggetti che la gomma prende in (wx, wy); restituisce quanti. Con `terrainErased` (lo stesso clic ha tolto
+ * del terreno) restano gli oggetti che stanno dietro il terreno, come le pareti di fondo.
+ */
+export function eraseObjectsAt(objects: LevelObjects, wx: number, wy: number, terrainErased = false): number {
   let removed = 0;
   for (const s of specs) {
+    if (terrainErased && s.behindTerrain) continue;
     const list = gameList(objects, s.list);
     const kept = list.filter((o) => !s.erase(o, wx, wy));
     removed += list.length - kept.length;

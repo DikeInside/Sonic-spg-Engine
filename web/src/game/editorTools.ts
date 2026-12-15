@@ -8,7 +8,7 @@ import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVin
 import { BOSS_PRESETS, BossKind, Selection, placeBoss, placeCapsule } from './editorOps';
 import type { LevelData } from './levelEmeraldCoast';
 import type { MonitorKind, ZoneSceneryKind } from './objects';
-import { CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W } from './objectTypes';
+import { CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W, backWallRowsToGround } from './objectTypes';
 import { getBadnikPlugin, getGimmickPlugin } from './plugins';
 import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
@@ -44,6 +44,7 @@ export type EditorToolId =
   | 'gravity_zone'
   | 'laser_gate'
   | 'camera_zone'
+  | 'back_wall'
   | 'zone_prop'
   | ZoneBossToolId
   | 'lavafall'
@@ -453,6 +454,30 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     place: (a) => a.level.terrain.setTile(a.tx, a.ty, TILE.DIRT_FULL, a.brush.layer),
   },
   { id: 'box_fill', label: '▭ Box', title: 'Trascina un rettangolo per riempire (tasto destro = svuota area)', anchor: 'terrain' },
+  {
+    id: 'back_wall',
+    label: 'Parete',
+    title:
+      'Parete di fondo: roccia della Zona, più scura, dietro il terreno e senza collisione (regge le piattaforme, riempie le gallerie). Si posa dall\'angolo in alto a sinistra e scende da sola fino al terreno; larghezza con [ ]. Si sposta e si cancella dalla maniglia in quell\'angolo',
+    anchor: 'terrain',
+    sizes: { values: [1, 2, 3, 4, 6, 8, 12, 16], initial: 4, label: (v) => `LARGA ${v} TILE` },
+    place: (a) => {
+      // Non esce dal bordo destro della mappa
+      const w = Math.max(1, Math.min(a.size, a.level.terrain.width - a.tx));
+      const rows = backWallRowsToGround(a.level.terrain, a.tx, a.ty, w);
+      a.level.objects.addBackWall(a.tx * TILE_SIZE, a.ty * TILE_SIZE, w * TILE_SIZE, rows * TILE_SIZE);
+      return { toast: `PARETE DI FONDO ${w}×${rows} TILE` };
+    },
+    ghost: ({ ctx, level, gx, gy, tx, ty, size: wanted }) => {
+      const size = Math.max(1, Math.min(wanted, level.terrain.width - tx));
+      const rows = backWallRowsToGround(level.terrain, tx, ty, size);
+      ctx.fillStyle = 'rgba(40, 24, 12, 0.75)';
+      ctx.fillRect(gx, gy, size * TILE_SIZE, rows * TILE_SIZE);
+      ctx.strokeStyle = '#e8c890';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(gx + 0.5, gy + 0.5, size * TILE_SIZE - 1, rows * TILE_SIZE - 1);
+    },
+  },
   {
     id: 'platform',
     label: 'Isola',
@@ -1170,6 +1195,7 @@ export const EDITOR_TABS: Array<{ id: EditorTabId; label: string; tools: EditorT
       'grass',
       'dirt',
       'box_fill',
+      'back_wall',
       'platform',
       'slope45_up',
       'slope45_down',

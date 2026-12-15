@@ -3,6 +3,7 @@
  * e le funzioni pure che li descrivono. La logica che li fa vivere è in objects.ts, che riesporta
  * tutto questo modulo: chi importa da "./objects" continua a funzionare.
  */
+import { TILE } from '../engine/tiles';
 import type { BadnikInstance, GimmickInstance } from './plugins';
 import type { ZoneBossKind } from './zoneBosses';
 
@@ -363,6 +364,42 @@ export const CAMERA_ZONE_MIN_W = 424;
 export const CAMERA_ZONE_MIN_H = 240;
 /** Lato della maniglia in alto a sinistra con cui l'editor lo prende. */
 export const CAMERA_ZONE_HANDLE = 24;
+
+/**
+ * Parete di fondo (Milestone 7): la roccia della Zona, più scura, dietro il terreno e senza collisione. Regge le
+ * piattaforme, riempie le gallerie e fa da pilastro, così il livello non sembra appeso al cielo. In pixel del mondo,
+ * allineata alle tile (la trama combacia con quella del terreno).
+ */
+export interface BackWallObj {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** Lato della maniglia in alto a sinistra con cui l'editor prende e cancella una parete di fondo. */
+export const BACK_WALL_HANDLE = 16;
+
+/**
+ * Quante righe di tile scende una parete di fondo larga `wTiles` posata in (`tx`, `ty`): attraversa il terreno pieno
+ * da cui parte (una mensola), poi scende nel vuoto fino al terreno sotto ogni colonna, la più profonda. Almeno una riga;
+ * senza terreno sotto arriva al fondo del livello.
+ */
+export function backWallRowsToGround(
+  terrain: { width: number; height: number; solid: ArrayLike<number> },
+  tx: number,
+  ty: number,
+  wTiles: number
+): number {
+  const solidAt = (x: number, y: number) => terrain.solid[y * terrain.width + x] !== TILE.EMPTY;
+  let deepest = ty + 1;
+  for (let x = Math.max(0, tx); x < Math.min(terrain.width, tx + wTiles); x++) {
+    let y = Math.max(0, ty);
+    while (y < terrain.height && solidAt(x, y)) y++;
+    while (y < terrain.height && !solidAt(x, y)) y++;
+    deepest = Math.max(deepest, y);
+  }
+  return deepest - ty;
+}
 
 export const FLAME_JET_WARNING_FRAMES = 36;
 

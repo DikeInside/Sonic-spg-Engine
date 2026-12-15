@@ -121,6 +121,8 @@ export interface SonicLevelJSON {
   gravityZones?: Array<{ x: number; width: number; scale: number }>;
   /** Confini della camera per zona (facoltativo: manca nei livelli che non ne hanno). */
   cameraZones?: Array<{ x: number; y: number; w: number; h: number }>;
+  /** Pareti di fondo, senza collisione (facoltativo: manca nei livelli che non ne hanno). */
+  backWalls?: Array<{ x: number; y: number; w: number; h: number }>;
   enemies: Array<{
     startX: number;
     startY: number;

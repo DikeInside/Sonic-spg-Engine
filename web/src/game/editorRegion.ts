@@ -664,9 +664,10 @@ export function moveObject(json: SonicLevelJSON, key: string, index: number, dx:
 
 // --- Aiuti per lo strumento Selezione dell'Editor ---
 
-/** Passo dello spostamento di un oggetto trascinato: 8 px (mezza tile), 1 px con Maiusc. */
-export function snapObjectDelta(d: number, fine: boolean): number {
-  const step = fine ? 1 : 8;
+/** Passo dello spostamento di un oggetto trascinato: 8 px (mezza tile), 1 px con Maiusc; `grid` lo fissa (16 px per le pareti). */
+export function snapObjectDelta(d: number, fine: boolean, grid?: number): number {
+  // `grid`: oggetti che stanno sulle tile (pareti di fondo) e si spostano solo di tile intere, anche con Maiusc
+  const step = grid ?? (fine ? 1 : 8);
   return Math.round(d / step) * step;
 }
 
