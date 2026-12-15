@@ -1,7 +1,7 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
 import { Camera } from './engine/camera';
 import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
-import { FrameInterpolator, RefreshMeter } from './engine/frameInterp';
+import { FrameInterpolator, RefreshMeter, movingObjectTargets } from './engine/frameInterp';
 import { Player } from './engine/player';
 import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
@@ -1740,7 +1740,7 @@ let lastTime = performance.now();
 /** Frequenza dello schermo e posizioni del passo prima, per il disegno interpolato oltre 60 Hz. */
 const refreshMeter = new RefreshMeter();
 const frameInterp = new FrameInterpolator();
-const interpTargets = () => [camera, player, sidekick?.player];
+const interpTargets = () => [camera, player, sidekick?.player, ...movingObjectTargets(level.objects)];
 
 // Scheda nascosta: musica ferma e pausa aperta; al ritorno nessun passo di recupero.
 document.addEventListener('visibilitychange', () => {
@@ -1889,7 +1889,7 @@ function renderScreen(): void {
     const ghostSample = settings.timeAttackGhost
       ? ghostRecorder.getPlaybackSample(gameState.timeFrames)
       : null;
-    // Schermi oltre 60 Hz: camera ed eroi a metà strada fra l'ultimo passo e quello prima (solo per il disegno).
+    // Schermi oltre 60 Hz: camera, eroi e oggetti mobili a metà strada fra l'ultimo passo e quello prima (solo per il disegno).
     const restoreInterp =
       screen === 'playing' && !pauseState.active && refreshMeter.highRefresh
         ? frameInterp.apply(interpTargets(), accumulator / FIXED_DT)

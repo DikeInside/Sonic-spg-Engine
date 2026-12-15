@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1049 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1051 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -242,7 +242,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
-│   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata, posizioni a metà strada)
+│   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata; camera, eroi e oggetti mobili a metà strada)
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock, confini per zona, sguardo 104/88 px
 │   │   ├── game/
 │   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom: solidi a scatola, collegamenti, livello di disegno, rinascita, suoni; biomi (stile proprio, sfondo di un bioma di serie) e musiche con introduzione
@@ -332,7 +332,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, partenza dal boss, Super Sonic e Tails (20 test)
-│       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo, disegno interpolato oltre 60 Hz, strumento e salvataggio dei confini (13 test)
+│       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo, disegno interpolato oltre 60 Hz anche su piattaforme mobili, strumento e salvataggio dei confini (15 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera (12 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)

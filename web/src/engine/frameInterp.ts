@@ -1,7 +1,7 @@
 /**
  * Disegno interpolato sugli schermi oltre 60 Hz (Milestone 8, punto 12). La fisica resta a 60 passi al secondo;
  * fra un passo e l'altro lo schermo a 120 o 144 Hz mostrerebbe due o tre volte la stessa immagine, e lo scorrimento
- * sembrerebbe a scatti. Si disegnano invece camera ed eroi a metà strada fra il passo prima e quello dopo, secondo
+ * sembrerebbe a scatti. Si disegnano invece camera, eroi e oggetti mobili a metà strada fra il passo prima e quello dopo, secondo
  * quanto tempo è passato (`alpha`, da 0 a 1). Sui 60 Hz non cambia niente.
  */
 
@@ -73,4 +73,73 @@ export class FrameInterpolator {
       }
     };
   }
+}
+
+/**
+ * Oggetti del livello che si muovono (come li tiene `LevelObjects`): si interpolano con camera ed eroi, così chi sta
+ * su una piattaforma mobile non trema rispetto a lei e i nemici scorrono lisci come il resto.
+ */
+export interface MovingObjectLists {
+  rings: readonly Positioned[];
+  movingPlatforms: readonly Positioned[];
+  swingingPlatforms: readonly Positioned[];
+  pushBlocks: readonly Positioned[];
+  waterBubbles: readonly Positioned[];
+  enemies: readonly Positioned[];
+  projectiles: readonly Positioned[];
+  critters: readonly Positioned[];
+  pluginBadniks: readonly { inst: Positioned | null }[];
+  pluginGimmicks: readonly { inst: Positioned | null }[];
+  boss: (Positioned & { ballX?: number; ballY?: number }) | null;
+  signpost: Positioned | null;
+}
+
+/** La palla del boss (`ballX`/`ballY`) vista come un punto: sempre lo stesso oggetto per lo stesso boss. */
+const ballViews = new WeakMap<object, Positioned>();
+function ballView(b: { ballX?: number; ballY?: number }): Positioned | null {
+  if (b.ballX === undefined || b.ballY === undefined) return null;
+  let v = ballViews.get(b);
+  if (!v) {
+    v = {
+      get x() {
+        return b.ballX ?? 0;
+      },
+      set x(n: number) {
+        b.ballX = n;
+      },
+      get y() {
+        return b.ballY ?? 0;
+      },
+      set y(n: number) {
+        b.ballY = n;
+      },
+    };
+    ballViews.set(b, v);
+  }
+  return v;
+}
+
+/** Tutti i punti mobili degli oggetti del livello, da passare a `capture` e `apply` insieme a camera ed eroi. */
+export function movingObjectTargets(o: MovingObjectLists): Positioned[] {
+  const out: Positioned[] = [];
+  const lists = [
+    o.rings,
+    o.movingPlatforms,
+    o.swingingPlatforms,
+    o.pushBlocks,
+    o.waterBubbles,
+    o.enemies,
+    o.projectiles,
+    o.critters,
+  ];
+  for (const list of lists) for (const it of list) out.push(it);
+  for (const b of o.pluginBadniks) if (b.inst) out.push(b.inst);
+  for (const g of o.pluginGimmicks) if (g.inst) out.push(g.inst);
+  if (o.boss) {
+    out.push(o.boss);
+    const ball = ballView(o.boss);
+    if (ball) out.push(ball);
+  }
+  if (o.signpost) out.push(o.signpost);
+  return out;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Camera, CAMERA_BOUND_SPEED, cameraBoundsFor } from '../src/engine/camera';
 import { CAMERA_LOOK_DOWN, CAMERA_LOOK_UP, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants';
-import { FrameInterpolator, INTERP_MAX_JUMP, RefreshMeter, lerpPoint } from '../src/engine/frameInterp';
+import { FrameInterpolator, INTERP_MAX_JUMP, RefreshMeter, lerpPoint, movingObjectTargets } from '../src/engine/frameInterp';
 import { Player } from '../src/engine/player';
 import { applyEditorTool, CAMERA_ZONE_PRESETS, CAMERA_ZONE_STEP_H, CAMERA_ZONE_STEP_W } from '../src/game/editorTools';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
@@ -169,6 +169,66 @@ describe('Disegno interpolato oltre 60 Hz', () => {
     restore();
     expect(cam).toEqual({ x: 8, y: 0 });
     expect(hero).toEqual({ x: 50, y: 54 });
+  });
+
+  it('chi sta su una piattaforma mobile non trema: disegnati a metà strada, eroe e piattaforma restano alla stessa distanza', () => {
+    const level = createBlankCustomLevel();
+    level.objects = new LevelObjects();
+    const px = 40 * T;
+    const py = FLOOR_Y - 96;
+    // si muove in diagonale, 2–3 px per passo
+    level.objects.movingPlatforms.push({ x: px, y: py, baseX: px, baseY: py, ampX: 96, ampY: 48, speed: 0.03, phase: 0 });
+    // appena sopra la piattaforma, che sale: ci si posa subito
+    const p = new Player(px, py + 48 - 22);
+    const sim = new StageSim({ level, player: p, state: freshState(10, p.x, p.y) });
+    for (let f = 0; f < 60; f++) sim.step(NO_INPUT);
+    const plat = level.objects.movingPlatforms[0];
+    expect(p.grounded).toBe(true);
+    const interp = new FrameInterpolator();
+    const targets = () => [sim.camera, p, ...movingObjectTargets(level.objects)];
+    let moved = 0;
+    for (let f = 0; f < 120; f++) {
+      interp.capture(targets());
+      const before = { x: plat.x, y: plat.y };
+      sim.step(NO_INPUT);
+      expect(p.grounded).toBe(true);
+      moved = Math.max(moved, Math.hypot(plat.x - before.x, plat.y - before.y));
+      const dx = p.x - plat.x;
+      const dy = p.y - plat.y;
+      const truth = { px: p.x, py: p.y, ex: plat.x, ey: plat.y };
+      for (const alpha of [0.25, 0.5, 0.75]) {
+        const restore = interp.apply(targets(), alpha);
+        expect(p.x - plat.x).toBeCloseTo(dx, 6);
+        expect(p.y - plat.y).toBeCloseTo(dy, 6);
+        restore();
+        expect({ px: p.x, py: p.y, ex: plat.x, ey: plat.y }).toEqual(truth);
+      }
+    }
+    expect(moved).toBeGreaterThan(1.5);
+  });
+
+  it('anche nemici, gimmick e badnik dei plugin, il boss e la sua palla; senza boss né cartello nessun errore', () => {
+    const objs = new LevelObjects();
+    objs.enemies.push({ x: 10, y: 10, startX: 10, startY: 10, vx: 1, patrolRange: 64, kind: 'motobug', alive: true, phase: 0 });
+    objs.pluginBadniks.push({ kind: 'x', startX: 0, startY: 0, config: {}, inst: { x: 0, y: 0, vx: 0, vy: 0, alive: true, data: {} } });
+    objs.pluginBadniks.push({ kind: 'y', startX: 0, startY: 0, config: {}, inst: null });
+    objs.pluginGimmicks.push({ kind: 'z', startX: 0, startY: 0, config: {}, inst: { x: 5, y: 5, data: {} } });
+    expect(movingObjectTargets(objs)).toHaveLength(3);
+    const boss = { x: 100, y: 100, ballX: 100, ballY: 160 };
+    objs.boss = boss as unknown as typeof objs.boss;
+    const targets = movingObjectTargets(objs);
+    expect(targets).toHaveLength(5);
+    // la palla è lo stesso punto a ogni chiamata, così il passo prima si ritrova
+    expect(movingObjectTargets(objs)[4]).toBe(targets[4]);
+    const interp = new FrameInterpolator();
+    interp.capture(movingObjectTargets(objs));
+    boss.x = 104;
+    boss.ballX = 120;
+    boss.ballY = 150;
+    const restore = interp.apply(movingObjectTargets(objs), 0.5);
+    expect(boss).toEqual({ x: 102, y: 100, ballX: 110, ballY: 155 });
+    restore();
+    expect(boss).toEqual({ x: 104, y: 100, ballX: 120, ballY: 150 });
   });
 });
 
