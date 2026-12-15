@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1051 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1052 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -284,7 +284,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE (incluse phase/cloakAlpha dei nemici)
 │   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize libero (W 40..2048, H 20..256)
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
-│   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria), introduzioni e punto del loop
+│   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria), introduzioni e punti del loop (quelli delle tracce di Orbinaut Framework)
 │   │   │   ├── soundCheck.ts             # Schermata Sound Check (musiche ed effetti)
 │   │   │   ├── controlsScreen.ts         # Schermata TASTI (rimappatura)
 │   │   │   ├── accessibility.ts          # Tasti salvati e opzione «riduci lampi e scossoni»
@@ -337,7 +337,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
-│       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica) e musiche con introduzione e loop (9 test)
+│       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (10 test)
 │       ├── menuRenderer.test.ts   # Menu disegnati a parte dal mondo (2 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)

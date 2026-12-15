@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { loopRegion, musicTrackLoop, musicTrackUrl, pluginMusicTrack } from '../src/game/audio';
+import { MUSIC_LOOPS, ONE_SHOT_TRACKS, loopRegion, musicTrackLoop, musicTrackUrl, pluginMusicTrack } from '../src/game/audio';
+import type { BuiltinMusicTrack } from '../src/game/audio';
 import { BIOME_IDS, allBiomes, baseBiome, biomeLabel, biomeZoneName, nextBiome, parseBiome } from '../src/game/biome';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
@@ -125,12 +126,51 @@ describe('Musiche con introduzione e punto di ripartenza del loop', () => {
     expect(musicTrackLoop('plugin:moon-theme')).toEqual({ start: 6.4, end: 40 });
     expect(pluginMusicTrack('boss')).toBe('boss');
     expect(musicTrackUrl('boss')).toMatch(/\.ogg$/);
-    expect(musicTrackLoop('boss')).toBeUndefined();
+    expect(musicTrackLoop('boss')).toEqual({ start: 19.4, end: 83.2 });
+    expect(musicTrackLoop('neon')).toBeUndefined();
     expect(pluginMusicTrack('nessuna')).toBeNull();
     expect(pluginMusicTrack('none')).toBeNull();
     // le fanfare non sono musiche da livello
     expect(pluginMusicTrack('act_clear')).toBeNull();
     expect(musicTrackUrl('plugin:nessuna')).toBeNull();
+  });
+
+  it('le musiche di serie: il loop sta dentro il file e finisce dove finisce la musica, prima del silenzio in fondo', async () => {
+    // i test girano in Node, ma i tipi del progetto sono quelli del browser
+    const fs = (await import('node:fs' as string)) as { readFileSync(p: URL): Uint8Array };
+    const find = (b: Uint8Array, text: string, fromEnd: boolean): number => {
+      const codes = [...text].map((c) => c.charCodeAt(0));
+      const at = (i: number) => codes.every((c, k) => b[i + k] === c);
+      if (fromEnd) {
+        for (let i = b.length - codes.length; i >= 0; i--) if (at(i)) return i;
+      } else {
+        for (let i = 0; i + codes.length <= b.length; i++) if (at(i)) return i;
+      }
+      return -1;
+    };
+    /** Durata di un file OGG Vorbis dalle intestazioni: frequenza dal primo pacchetto, campioni dall'ultima pagina. */
+    const oggDuration = (url: string): number => {
+      const b = fs.readFileSync(new URL(`../../assets${url}`, import.meta.url));
+      const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const rate = view.getUint32(find(b, '\x01vorbis', false) + 12, true);
+      return Number(view.getBigUint64(find(b, 'OggS', true) + 6, true)) / rate;
+    };
+    const tracks = Object.keys(MUSIC_LOOPS) as Exclude<BuiltinMusicTrack, 'none'>[];
+    expect(tracks).toHaveLength(10);
+    for (const t of tracks) {
+      const loop = MUSIC_LOOPS[t]!;
+      const url = musicTrackUrl(t)!;
+      expect(url, t).toMatch(/^\/orbinaut_audio\//);
+      expect(ONE_SHOT_TRACKS.has(t), t).toBe(false);
+      const duration = oggDuration(url);
+      // dentro il file, non tagliato da loopRegion, e al più 0,45 s prima della fine (silenzio, o una coda breve)
+      expect(loopRegion(loop, duration), t).toEqual({ start: loop.start, end: loop.end });
+      expect(duration - loop.end!, t).toBeGreaterThanOrEqual(0);
+      expect(duration - loop.end!, t).toBeLessThan(0.45);
+      expect(loop.start, t).toBeLessThan(20);
+    }
+    // le tracce generate non hanno punti: durano esattamente le loro battute (8 battute a 128 BPM = 15 s)
+    expect(oggDuration(musicTrackUrl('neon')!)).toBeCloseTo(15, 3);
   });
 
   it('una musica di un plugin vuole un id valido e un indirizzo', () => {

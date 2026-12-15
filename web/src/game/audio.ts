@@ -61,10 +61,25 @@ export function loopRegion(loop: MusicLoop | undefined, duration: number): { sta
 }
 
 /**
- * Introduzioni delle musiche di serie. Vuoto: i file di serie sono già fatti per ripetersi da capo senza stacchi.
- * Una traccia nuova con un'introduzione aggiunge qui il punto in cui il loop riparte.
+ * Introduzioni e loop delle musiche di serie, in secondi. I valori delle tracce in `orbinaut_audio/` sono quelli
+ * del progetto da cui vengono (Orbinaut Framework, `scripts/scr_game_setup/scr_game_setup.gml`, `audio_bgm_set_loop`):
+ * ognuna ha una breve introduzione, e il loop finisce dove finisce la musica, prima dei 100–160 ms di silenzio in
+ * fondo al file (misurati decodificando i file: senza questi punti ogni ripetizione aveva una pausa e ripartiva
+ * dall'introduzione). Le tracce in `music/` (generate dagli script in `tools/`) durano esattamente le loro
+ * battute e si ripetono da capo: non stanno qui.
  */
-export const MUSIC_LOOPS: Readonly<Partial<Record<BuiltinMusicTrack, MusicLoop>>> = {};
+export const MUSIC_LOOPS: Readonly<Partial<Record<BuiltinMusicTrack, MusicLoop>>> = {
+  select: { start: 0.92, end: 60.65 },
+  stage: { start: 3.47, end: 44.94 },
+  stage2: { start: 14.8, end: 53.2 },
+  ruins: { start: 7.296, end: 110.936 },
+  desert: { start: 1.4, end: 27.37 },
+  boss: { start: 19.4, end: 83.2 },
+  special: { start: 1.71, end: 51.21 },
+  bonus: { start: 10.85, end: 39.85 },
+  super: { start: 0.307, end: 38.707 },
+  invincibility: { start: 0, end: 10.3 },
+};
 
 /** Traccia da suonare per il nome dato da un plugin di bioma: una di serie, una musica di un plugin, o null. */
 export function pluginMusicTrack(name: string | undefined): MusicTrack | null {
