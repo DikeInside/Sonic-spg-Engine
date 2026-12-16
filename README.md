@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1098 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1099 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1098 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1099 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -154,7 +154,7 @@ Per ogni Zona, nella scheda GIMMICK dell'editor ([docs/PLUGINS.md](docs/PLUGINS.
 Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVELLI DI PROVA», fuori dalla campagna) presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro e poi con una variante.
 
 ### Pinball Bonus Stage
-- Toccando uno **Starpost con ≥ 25 Ring** appare per alcuni secondi il cerchio di stelle: entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost) per guadagnare Ring e Scudi Elementali.
+- Toccando uno **Starpost con ≥ 50 Ring** appare per alcuni secondi il cerchio di stelle, in alto, all'altezza di un salto pieno fatto accanto al palo: chi passa correndo non ci entra per caso. Entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost) per guadagnare Ring e Scudi Elementali.
 - **Pad-Flipper attivi**: premi **`Salto`** al rimbalzo su un Floor Pad per un **Super-Launch** potenziato che **non danneggia** il pad!
 - **Bumper Combo**: ogni 3 colpi consecutivi sui bumper regala **+1 Ring**; rompere capsule scudo extra regala **+8 Ring**; svuotare l'intera stanza assegna un **Perfect Bonus (+15 Ring)**.
 
@@ -321,7 +321,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   ├── make-app-icons.mjs     # Icone della web app
 │   │   └── generate_fm_ost.py     # Tracce FM originali
 │   └── tests/
-│       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick (32 test)
+│       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick, portale del bonus (33 test)
 │       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità e solidità lrb_only comprese (135 test)
 │       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (25 test)
 │       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON (13 test)

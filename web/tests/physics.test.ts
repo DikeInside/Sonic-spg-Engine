@@ -12,7 +12,7 @@ import { buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoast';
 import { buildEmeraldCoastAct2 } from '../src/game/levelEmeraldCoastAct2';
 import { buildHydroRuinsAct1 } from '../src/game/levelHydroRuins';
 import { buildHydroRuinsAct2 } from '../src/game/levelHydroRuinsAct2';
-import { LevelObjects } from '../src/game/objects';
+import { BONUS_PORTAL_RINGS, BONUS_PORTAL_RISE, LevelObjects } from '../src/game/objects';
 import { deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import {
   applyBoxFill,
@@ -21,7 +21,7 @@ import {
   resizeLevelWidth,
 } from '../src/game/levelShare';
 import { SpecialStage } from '../src/game/specialStage';
-import { NO_INPUT } from './kit';
+import { NO_INPUT, frame, freshState } from './kit';
 
 
 function makeFlatTerrain(w = 60, h = 20): TerrainMap {
@@ -932,11 +932,56 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(rt.objects.boss?.kind).toBe('eggmobile_laser');
   });
 
-  it('opens Starpost Bonus Portal with 25+ rings and plays the Pinball Bonus Stage cleanly', () => {
+  it('portale del bonus: con meno di 50 anelli non compare; chi salta accanto al palo ci entra (anche Knuckles), chi corre e salta passando dal palo no', () => {
+    const level = (rings: number) => {
+      const objects = new LevelObjects();
+      objects.checkpoints.push({ x: 480, y: 12 * 16, activated: false });
+      return {
+        level: { name: 'prova', zoneName: 'PROVA', actNumber: 1 as const, terrain: makeFlatTerrain(60, 24), objects, spawnX: 64, spawnY: 160 },
+        state: freshState(rings, 64, 160),
+      };
+    };
+    // Sotto la soglia: il segnapunti si accende, il portale no
+    {
+      const { level: lv, state } = level(BONUS_PORTAL_RINGS - 1);
+      const p = new Player(480, 12 * 16 - 20, 'sonic');
+      frame(lv, p, NO_INPUT, state);
+      expect(lv.objects.checkpoints[0].activated).toBe(true);
+      expect(lv.objects.checkpoints[0].bonusPortalTimer ?? 0).toBe(0);
+    }
+    // Fermi accanto al palo, un salto pieno: ci si entra con ogni eroe
+    for (const hero of ['sonic', 'tails', 'knuckles'] as const) {
+      const { level: lv, state } = level(BONUS_PORTAL_RINGS);
+      const p = new Player(480, 12 * 16 - 20, hero);
+      for (let f = 0; f < 10; f++) frame(lv, p, NO_INPUT, state);
+      for (let f = 0; f < 60 && !lv.objects.checkpoints[0].bonusUsed; f++) {
+        frame(lv, p, { ...NO_INPUT, jumpPressed: f === 0, jumpHeld: true }, state);
+      }
+      expect(lv.objects.checkpoints[0].bonusUsed, hero).toBe(true);
+    }
+    // Di corsa a 6 px/f con un salto pieno, da 20 tile prima del palo a 3 dopo: entra solo chi stacca a ridosso del palo
+    const entered: number[] = [];
+    for (let off = -320; off <= 48; off += 8) {
+      const { level: lv, state } = level(BONUS_PORTAL_RINGS);
+      const p = new Player(480 - 400, 12 * 16 - 20, 'sonic');
+      frame(lv, p, NO_INPUT, state);
+      p.gsp = p.xsp = 6;
+      let jumped = -1;
+      for (let f = 0; f < 160 && !lv.objects.checkpoints[0].bonusUsed; f++) {
+        const jump = jumped < 0 && p.grounded && p.x >= 480 + off;
+        if (jump) jumped = f;
+        frame(lv, p, { ...NO_INPUT, right: true, jumpPressed: jump, jumpHeld: jumped >= 0 && f - jumped < 40 }, state);
+      }
+      if (lv.objects.checkpoints[0].bonusUsed) entered.push(off);
+    }
+    expect(entered.every((off) => off >= -48 && off <= 0), `stacchi che entrano: ${entered}`).toBe(true);
+  });
+
+  it('opens Starpost Bonus Portal with 50+ rings and plays the Pinball Bonus Stage cleanly', () => {
     const terrain = makeFlatTerrain(60, 24);
     const objs = new LevelObjects();
     objs.checkpoints.push({ x: 160, y: 12 * 16, activated: false });
-    const state = { score: 0, rings: 30, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 160, actClear: false };
+    const state = { score: 0, rings: 50, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 160, actClear: false };
 
     const p = new Player(160, 12 * 16 - 20, 'sonic');
     objs.update(p, terrain, state);
@@ -945,7 +990,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
 
     // Leap into the spinning star portal above the Starpost -> emits bonus_warp!
     p.grounded = false;
-    p.y = 12 * 16 - 68;
+    p.y = 12 * 16 - BONUS_PORTAL_RISE;
     objs.update(p, terrain, state);
     expect(objs.events).toContain('bonus_warp');
     expect(objs.checkpoints[0].bonusUsed).toBe(true);

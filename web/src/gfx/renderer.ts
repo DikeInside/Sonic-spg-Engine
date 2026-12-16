@@ -10,6 +10,7 @@ import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
 import {
   BackWallObj,
+  BONUS_PORTAL_RISE,
   BossObj,
   CollapsingLedgeObj,
   PLANK_WIDTH,
@@ -2050,9 +2051,9 @@ export class PixelRenderer {
         const lampFrame = blinkOn(tick, 8, 4) ? 0 : 1;
         this.atlas.draw(ctx, 'spr_star_post_lamp', lampFrame, lx, ly);
 
-        // Spinning S3&K Star Ring Bonus Stage Portal (when activated with 25+ rings!)
+        // Il portale del bonus: un cerchio di stelle in cima al salto, sopra il segnapunti
         if (cp.bonusPortalTimer && cp.bonusPortalTimer > 0) {
-          const portalY = sy - 68;
+          const portalY = sy - BONUS_PORTAL_RISE;
           const starFrame = Math.floor(tick / 3) % 4;
           const radius = 16 + Math.sin(tick * 0.14) * 2;
           for (let si = 0; si < 6; si++) {

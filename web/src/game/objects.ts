@@ -32,6 +32,10 @@ import {
   LEDGE_SHAKE_FRAMES,
   LedgeStyle,
   PLANK_WIDTH,
+  BONUS_PORTAL_FRAMES,
+  BONUS_PORTAL_RADIUS,
+  BONUS_PORTAL_RINGS,
+  BONUS_PORTAL_RISE,
   rebuildLedgePlanks,
   SwingingPlatformObj,
   SpeedTubeObj,
@@ -1935,7 +1939,7 @@ export class LevelObjects {
     }
   }
 
-  /** 5. Checkpoints (Starpost + S3&K 25-Ring Bonus Stage Portal!) */
+  /** 5. Segnapunti; con BONUS_PORTAL_RINGS anelli sopra si apre per poco il portale del bonus, che si prende saltando. */
   private updateCheckpoints(player: Player, state: ObjectUpdateState): void {
     for (const cp of this.checkpoints) {
       if (cp.spinTimer && cp.spinTimer > 0) cp.spinTimer--;
@@ -1944,7 +1948,7 @@ export class LevelObjects {
         if (
           !player.dead &&
           !player.grounded &&
-          Math.hypot(player.x - cp.x, player.y - (cp.y - 68)) < 24
+          Math.hypot(player.x - cp.x, player.y - (cp.y - BONUS_PORTAL_RISE)) < BONUS_PORTAL_RADIUS
         ) {
           cp.bonusPortalTimer = 0;
           cp.bonusUsed = true;
@@ -1957,8 +1961,8 @@ export class LevelObjects {
         cp.spinTimer = 36;
         state.respawnX = cp.x;
         state.respawnY = cp.y - 24;
-        if (state.rings >= 25 && !cp.bonusUsed) {
-          cp.bonusPortalTimer = 420;
+        if (state.rings >= BONUS_PORTAL_RINGS && !cp.bonusUsed) {
+          cp.bonusPortalTimer = BONUS_PORTAL_FRAMES;
         }
         this.events.push('checkpoint');
       }

@@ -56,6 +56,18 @@ export interface CheckpointObj {
   bonusUsed?: boolean;
 }
 
+/** Anelli che servono, passando dal segnapunti, perché sopra compaia il portale del bonus. */
+export const BONUS_PORTAL_RINGS = 50;
+/**
+ * Altezza del centro del portale sopra la base del segnapunti: in cima al salto di chi salta accanto al palo (Sonic e
+ * Tails arrivano a 110 px, Knuckles a 96), sopra la parabola di chi ci passa correndo e saltando per caso.
+ */
+export const BONUS_PORTAL_RISE = 104;
+/** Raggio del portale. */
+export const BONUS_PORTAL_RADIUS = 24;
+/** Fotogrammi in cui il portale resta aperto. */
+export const BONUS_PORTAL_FRAMES = 420;
+
 export interface BumperObj {
   x: number;
   y: number;
