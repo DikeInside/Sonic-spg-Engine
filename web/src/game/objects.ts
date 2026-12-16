@@ -28,6 +28,11 @@ import {
   BridgeObj,
   MovingPlatformObj,
   CollapsingLedgeObj,
+  LEDGE_RESPAWN_FRAMES,
+  LEDGE_SHAKE_FRAMES,
+  LedgeStyle,
+  PLANK_WIDTH,
+  rebuildLedgePlanks,
   SwingingPlatformObj,
   SpeedTubeObj,
   GiantRingObj,
@@ -720,15 +725,20 @@ export class LevelObjects {
     });
   }
 
-  addCollapsingLedge(centerX: number, topY: number, width = 64): void {
-    this.collapsingLedges.push({
+  addCollapsingLedge(centerX: number, topY: number, width = 64, style: LedgeStyle = 'floor'): CollapsingLedgeObj {
+    const cl: CollapsingLedgeObj = {
       x: centerX,
       y: topY,
       width,
+      style,
       state: 'intact',
       timer: 0,
       respawnTimer: 0,
-    });
+      planks: [],
+    };
+    rebuildLedgePlanks(cl);
+    this.collapsingLedges.push(cl);
+    return cl;
   }
 
   addSwingingPlatform(pivotX: number, pivotY: number, chainLinks = 5, maxAngle = 1.0, speed = 0.032, phase = 0): void {
@@ -1117,6 +1127,10 @@ export class LevelObjects {
   /** 0c. Collapsing Ledges (crumble cleanly 26 frames after stepping on them!) */
   private updateCollapsingLedges(player: Player, sidekick: Player | undefined): void {
     for (const cl of this.collapsingLedges) {
+      if (cl.style === 'planks') {
+        this.updatePlankBridge(cl, player, sidekick);
+        continue;
+      }
       if (cl.state === 'collapsed') {
         cl.respawnTimer--;
         if (cl.respawnTimer <= 0) {
@@ -1131,7 +1145,7 @@ export class LevelObjects {
         player.landOnSolidObject(cl.y);
         if (cl.state === 'intact') {
           cl.state = 'shaking';
-          cl.timer = 26;
+          cl.timer = LEDGE_SHAKE_FRAMES;
         }
       }
       if (sidekick && this.isStandingOnSolidTop(sidekick, cl.x, cl.y, halfW)) {
@@ -1142,12 +1156,75 @@ export class LevelObjects {
         cl.timer--;
         if (cl.timer <= 0) {
           cl.state = 'collapsed';
-          cl.respawnTimer = 300;
+          cl.respawnTimer = LEDGE_RESPAWN_FRAMES;
           this.spawnLedgeCrumble(cl.x, cl.y, cl.width);
           this.events.push('break_ledge');
         }
       }
     }
+  }
+
+  /**
+   * Ponte di assi che crolla: ogni asse è una piccola mensola. Chi ci sta sopra la fa tremare; dopo 26 fotogrammi cade,
+   * dopo 5 secondi torna. Di corsa si passa, perché le assi cadono dietro; fermandosi si cade. Come la mensola, le fa
+   * cadere solo l'eroe che guida; Tails ci si appoggia finché ci sono.
+   */
+  private updatePlankBridge(cl: CollapsingLedgeObj, player: Player, sidekick: Player | undefined): void {
+    const left = cl.x - cl.width / 2;
+    const half = PLANK_WIDTH / 2;
+    // Chi è lontano dal ponte non ci sta sopra: il ciclo fa solo correre i tempi delle assi
+    const near = (a: Player) => a.x >= left - 32 && a.x <= left + cl.width + 32;
+    const leader = near(player);
+    const follower = sidekick !== undefined && near(sidekick);
+    let broke = false;
+    for (let i = 0; i < cl.planks.length; i++) {
+      const pk = cl.planks[i];
+      const cx = left + i * PLANK_WIDTH + half;
+      if (pk.state === 'collapsed') {
+        pk.respawnTimer--;
+        if (pk.respawnTimer <= 0) {
+          pk.state = 'intact';
+          pk.timer = 0;
+        }
+        continue;
+      }
+      if (leader && this.isStandingOnSolidTop(player, cx, cl.y, half)) {
+        player.landOnSolidObject(cl.y);
+        if (pk.state === 'intact') {
+          pk.state = 'shaking';
+          pk.timer = LEDGE_SHAKE_FRAMES;
+        }
+      }
+      if (follower && sidekick && this.isStandingOnSolidTop(sidekick, cx, cl.y, half)) {
+        sidekick.landOnSolidObject(cl.y);
+      }
+      if (pk.state === 'shaking') {
+        pk.timer--;
+        if (pk.timer <= 0) {
+          pk.state = 'collapsed';
+          pk.respawnTimer = LEDGE_RESPAWN_FRAMES;
+          this.spawnPlankFall(cx, cl.y, i);
+          broke = true;
+        }
+      }
+    }
+    // Un suono solo per ponte e per fotogramma, anche se cadono più assi insieme
+    if (broke) this.events.push('break_ledge');
+  }
+
+  /** L'asse che cade: un pezzo di legno che ruzzola giù. */
+  private spawnPlankFall(cx: number, topY: number, index: number): void {
+    this.particles.push({
+      x: cx,
+      y: topY + 3,
+      vx: index % 2 === 0 ? -0.3 : 0.3,
+      vy: 0.5,
+      gravity: 0.22,
+      life: 50,
+      color: '#a8682c',
+      size: 8,
+      kind: 'debris',
+    });
   }
 
   /** 0d. Swinging Pendulum Platforms (chain + arc momentum!) */

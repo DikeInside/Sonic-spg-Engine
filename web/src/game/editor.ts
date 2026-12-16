@@ -1920,8 +1920,11 @@ export class LevelEditor {
       d.dtx = c.dtx;
       d.dty = c.dty;
     } else if (d.kind === 'moveObject') {
-      // Le pareti di fondo stanno sulle tile: si spostano di tile intere.
-      const grid = d.target.key === 'backWalls' ? TILE_SIZE : undefined;
+      // Le pareti di fondo, le mensole di roccia e i ponti di assi stanno sulle tile: si spostano di tile intere.
+      const onTiles =
+        d.target.key === 'backWalls' ||
+        (d.target.key === 'collapsingLedges' && this.level.objects.collapsingLedges[d.target.index]?.style !== 'floor');
+      const grid = onTiles ? TILE_SIZE : undefined;
       d.dx = snapObjectDelta(wx - d.startWx, fine, grid);
       // Le colonne anti-G occupano tutta l'altezza: si spostano solo di lato.
       d.dy = d.target.key === 'gravityZones' ? 0 : snapObjectDelta(wy - d.startWy, fine, grid);

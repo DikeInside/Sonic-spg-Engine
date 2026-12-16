@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1083 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–886 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1093 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1083 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1093 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -164,7 +164,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **8 ondate coreografate**: muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)** che attivano il **Turbo Smash** per distruggere le bombe attraversandole (+1 Ring!).
 
 ### Level Editor Visuale Integrato (`F2`)
-- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, **pareti di fondo** senza collisione che scendono da sole fino al terreno, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**, e i gimmick plugin **Ventola, Pistone, Amaca, Zattera, Anello bussola, Aquilone**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**, e i badnik plugin: **Hopbot** e gli 8 delle Zone), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
+- **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, **pareti di fondo** senza collisione che scendono da sole fino al terreno, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, **mensola di roccia e ponte di assi che crollano**, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**, e i gimmick plugin **Ventola, Pistone, Amaca, Zattera, Anello bussola, Aquilone**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**, e i badnik plugin: **Hopbot** e gli 8 delle Zone), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
 - **Boss dall'Editor**: arena bloccata esatta di 1 schermata, linea di trigger, finale a scelta tra **cartello nascosto** e **Animal Capsule**, avviso se lo spawn cade nell'arena.
 - **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma e tipo fiamma/laser, parametri di ghiaccio, liane, sabbie mobili, piattaforme neon e campi anti-gravità); senza selezione mostra **nome del livello**, zona, **altezza della lava** e, se il livello ha la lava che sale, **tetto e velocità della salita**.
 - **Trascina, seleziona, copia e incolla**: con `↖ SELEZIONA` si trascina qualunque oggetto (Ring, spine, Badnik, spawn, cartello, boss, capsule, loop, colonne anti-gravità); un riquadro seleziona una zona di tile da spostare, copiare (`Ctrl+C`), tagliare (`Ctrl+X`), incollare (`Ctrl+V`) o svuotare (`Canc`). La copia incollata resta sospesa sopra il livello finché non la si posa, e ogni modifica si annulla con un solo Undo.
@@ -308,6 +308,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── zoneBackdrop.ts # Parallax delle Zone 4–8 (nebulosa a dithering nella Zona 8)
 │   │       ├── zoneBadnikArt.ts # Pixel-art degli 8 Badnik delle Zone
 │   │       ├── zoneGimmickArt.ts # Pixel-art dei 5 gimmick delle Zone
+│   │       ├── ledgeArt.ts     # Pixel-art del ponte di assi che crolla (assi e funi)
 │   │       ├── stockGimmickArt.ts # Pixel-art dei 7 gimmick di serie
 │   │       ├── pluginArt.ts    # Disegno dei plugin e dei loro proiettili
 │   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
@@ -330,7 +331,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── waterRules.test.ts     # Pesci e cascate: regole su lagune di prova e su tutti i 16 Act (eccezione scritta: gli acquedotti di Hydro Ruins) (10 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (33 test)
-│       ├── editorTools.test.ts    # Tabella degli strumenti dell'editor: posa di ogni strumento, appoggio, pennello, forme e misure, gomma, playtest da un punto (102 test)
+│       ├── editorTools.test.ts    # Tabella degli strumenti dell'editor: posa di ogni strumento, appoggio, pennello, forme e misure, gomma, playtest da un punto (104 test)
 │       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto, percorso automatico, tasti su tastiere diverse (10 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
@@ -346,6 +347,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
 │       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)
 │       ├── backWalls.test.ts      # Pareti di fondo: discesa fino al terreno, tile intere, salvataggio e controllo dei file, nessuna collisione, strumento, maniglia, gomma e trascinamento nell'editor (6 test)
+│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, salvataggio dello stile, strumenti e Inspector (8 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
 │       ├── zoneGimmicks.test.ts   # I 5 gimmick delle Zone (34 test)

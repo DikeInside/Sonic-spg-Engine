@@ -100,13 +100,67 @@ export interface MovingPlatformObj {
   phase: number;
 }
 
+/**
+ * Disegno della piattaforma che crolla: `floor` la piastrella di serie, `cliff` la roccia della Zona (mensola della
+ * scogliera, crolla tutta insieme), `planks` un ponte di assi su due funi che cede un'asse alla volta, sotto i piedi.
+ */
+export type LedgeStyle = 'floor' | 'cliff' | 'planks';
+export const LEDGE_STYLES: readonly LedgeStyle[] = ['floor', 'cliff', 'planks'];
+/** Fotogrammi fra il primo passo e il crollo, e fra il crollo e il ritorno (5 secondi). */
+export const LEDGE_SHAKE_FRAMES = 26;
+export const LEDGE_RESPAWN_FRAMES = 300;
+/** Larghezza di un'asse del ponte. */
+export const PLANK_WIDTH = 16;
+/** Larghezza massima nell'editor (40 tile). */
+export const LEDGE_MAX_WIDTH = 640;
+
+export type CrumbleState = 'intact' | 'shaking' | 'collapsed';
+
+/** Un'asse del ponte: crolla e torna per conto suo. */
+export interface LedgePlank {
+  state: CrumbleState;
+  timer: number;
+  respawnTimer: number;
+}
+
 export interface CollapsingLedgeObj {
   x: number; // center X
   y: number; // top surface Y
   width: number; // default 64
-  state: 'intact' | 'shaking' | 'collapsed';
+  style: LedgeStyle;
+  state: CrumbleState;
   timer: number;
   respawnTimer: number;
+  /** Solo per `planks`: un'asse ogni 16 px, da sinistra. */
+  planks: LedgePlank[];
+}
+
+/** Lo stile letto da un file: quello che non si conosce è la piastrella di serie. */
+export function ledgeStyle(v: unknown): LedgeStyle {
+  return typeof v === 'string' && (LEDGE_STYLES as readonly string[]).includes(v) ? (v as LedgeStyle) : 'floor';
+}
+
+/**
+ * Larghezze ammesse per aspetto: la piastrella di serie è disegnata larga 64 px e resta fra 32 e 128 come prima;
+ * roccia e assi vanno da un'asse a 40 tile.
+ */
+export function ledgeWidthRange(style: LedgeStyle): readonly [number, number] {
+  return style === 'floor' ? [32, 128] : [PLANK_WIDTH, LEDGE_MAX_WIDTH];
+}
+
+/**
+ * Rifà le assi dopo un cambio di larghezza o di stile (le assi nuove sono intere). Roccia e assi non superano
+ * `LEDGE_MAX_WIDTH`, anche se il file dice altro: un ponte resta di al più 40 assi. La piastrella di serie tiene la
+ * larghezza del file, come prima.
+ */
+export function rebuildLedgePlanks(cl: CollapsingLedgeObj): void {
+  if (cl.style !== 'floor') cl.width = Math.min(cl.width, LEDGE_MAX_WIDTH);
+  if (cl.style !== 'planks') {
+    cl.planks = [];
+    return;
+  }
+  cl.width = Math.max(PLANK_WIDTH, Math.round(cl.width / PLANK_WIDTH) * PLANK_WIDTH);
+  cl.planks = Array.from({ length: cl.width / PLANK_WIDTH }, () => ({ state: 'intact' as const, timer: 0, respawnTimer: 0 }));
 }
 
 export interface SwingingPlatformObj {

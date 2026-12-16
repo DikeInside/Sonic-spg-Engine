@@ -95,7 +95,7 @@ export interface SonicLevelJSON {
     speed: number;
     phase: number;
   }>;
-  collapsingLedges?: Array<{ x: number; y: number; width: number }>;
+  collapsingLedges?: Array<{ x: number; y: number; width: number; style?: string }>;
   swingingPlatforms?: Array<{
     pivotX: number;
     pivotY: number;

@@ -4,12 +4,15 @@ import { Camera } from '../engine/camera';
 import { CharacterId, Player } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { TILE, TileDef } from '../engine/tiles';
+import { drawPlank, drawPlankRopes } from './ledgeArt';
 import { BiomeId, BiomeKey, baseBiome } from '../game/biome';
 import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
 import {
   BackWallObj,
   BossObj,
+  CollapsingLedgeObj,
+  PLANK_WIDTH,
   FLAME_JET_WARNING_FRAMES,
   INFERNO_FLAME_OFFSET_Y,
   INFERNO_FLAME_REACH,
@@ -258,7 +261,7 @@ export class PixelRenderer {
       this.renderLava(ctx, level.objects.lavaLevelY, cx, cy, tick);
     }
     this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
-    this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome);
+    this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain);
     drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front');
     if (level.waterLevelY !== undefined) {
       this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, look);
@@ -310,7 +313,7 @@ export class PixelRenderer {
         this.renderScenery(zc, level.objects, px, py, tick, biome, level.terrain, level.waterLevelY);
         if (level.objects.lavaLevelY !== null) this.renderLava(zc, level.objects.lavaLevelY, px, py, tick);
         this.renderTerrain(zc, level.terrain, px, py, 0, false, biome);
-        this.renderObjects(zc, level.objects, px, py, tick, character, biome);
+        this.renderObjects(zc, level.objects, px, py, tick, character, biome, level.terrain);
         drawPluginGimmicks(zc, level.objects, px, py, tick, 'front');
         if (level.waterLevelY !== undefined) this.renderWater(zc, level.waterLevelY, px, py, tick, theme, look);
         ctx.imageSmoothingEnabled = true;
@@ -374,7 +377,7 @@ export class PixelRenderer {
     this.renderTerrain(ctx, terrain, camX, camY, player.layer, false, biome);
 
     // 4. World Objects (Bridges, Collapsing Ledges, Swinging Platforms, Dash Pads, Boss, etc.)
-    this.renderObjects(ctx, objects, camX, camY, tick, player.character, biome);
+    this.renderObjects(ctx, objects, camX, camY, tick, player.character, biome, terrain);
 
     // 4b. Translucent Cyan Time Attack Ghost Replay!
     if (ghostSample) {
@@ -1603,7 +1606,8 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     character: CharacterId,
-    biome: BiomeKey = 'emerald'
+    biome: BiomeKey = 'emerald',
+    terrain?: TerrainMap
   ): void {
     const style = biomeStyle(biome);
     // 0a. Physical Sagging Log Bridges
@@ -1613,7 +1617,7 @@ export class PixelRenderer {
     this.renderMovingPlatforms(ctx, objects, camX, camY, style);
 
     // 0c. Collapsing Ledges (shake dramatically right before crumbling!)
-    this.renderCollapsingLedges(ctx, objects, camX, camY, tick);
+    this.renderCollapsingLedges(ctx, objects, camX, camY, tick, biome, terrain);
 
     // 0d. Swinging Pendulum Platforms (chain links from pivot -> swinging deck!)
     this.renderSwingingPlatforms(ctx, objects, camX, camY, style);
@@ -1713,14 +1717,94 @@ export class PixelRenderer {
   }
 
   /** 0c. Collapsing Ledges (shake dramatically right before crumbling!) */
-  private renderCollapsingLedges(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
+  private renderCollapsingLedges(
+    ctx: CanvasRenderingContext2D,
+    objects: LevelObjects,
+    camX: number,
+    camY: number,
+    tick: number,
+    biome: BiomeKey,
+    terrain: TerrainMap | undefined
+  ): void {
     for (const cl of objects.collapsingLedges) {
+      const left = Math.floor(cl.x - cl.width / 2 - camX);
+      const sy = Math.floor(cl.y - camY);
+      if (cl.style === 'planks') {
+        if (left > SCREEN_WIDTH || left + cl.width < 0) continue;
+        // Le funi restano anche dove le assi sono cadute; l'asse che trema sobbalza di un pixel. Solo il pezzo
+        // nello schermo.
+        const ropeL = Math.max(left, -1);
+        drawPlankRopes(ctx, ropeL, sy, Math.min(left + cl.width, SCREEN_WIDTH + 1) - ropeL);
+        const i0 = Math.max(0, Math.floor(-left / PLANK_WIDTH) - 1);
+        const i1 = Math.min(cl.planks.length - 1, Math.floor((SCREEN_WIDTH - left) / PLANK_WIDTH));
+        for (let i = i0; i <= i1; i++) {
+          const pk = cl.planks[i];
+          if (pk.state === 'collapsed') continue;
+          drawPlank(ctx, left + i * PLANK_WIDTH, sy + (pk.state === 'shaking' ? (tick + i) % 2 : 0), i);
+        }
+        continue;
+      }
       if (cl.state === 'collapsed') continue;
       const shake = cl.state === 'shaking' ? (tick % 2 === 0 ? 1 : -1) : 0;
+      if (cl.style === 'cliff' && terrain) {
+        if (left > SCREEN_WIDTH + 2 || left + cl.width < -2) continue;
+        this.drawCliffLedge(ctx, cl, left + shake, sy, biome, terrain);
+        continue;
+      }
       const sx = Math.floor(cl.x - camX) + shake;
-      const sy = Math.floor(cl.y - camY);
       if (sx < -72 || sx > SCREEN_WIDTH + 72) continue;
       this.atlas.draw(ctx, 'spr_collapsing_floor', 0, sx, sy);
+    }
+  }
+
+  /**
+   * Mensola della scogliera: una fila d'erba e una di roccia della Zona, larghe quanto la mensola, con la base
+   * frastagliata e due crepe che dicono che cederà.
+   */
+  private drawCliffLedge(
+    ctx: CanvasRenderingContext2D,
+    cl: CollapsingLedgeObj,
+    left: number,
+    top: number,
+    biome: BiomeKey,
+    terrain: TerrainMap
+  ): void {
+    const grass = terrain.registry.get(TILE.GRASS_FLAT);
+    const rock = terrain.registry.get(TILE.DIRT_FULL);
+    const cols = Math.max(1, Math.round(cl.width / TILE_SIZE));
+    const tx0 = Math.floor((cl.x - cl.width / 2) / TILE_SIZE);
+    const ty0 = Math.floor(cl.y / TILE_SIZE);
+    // Solo le colonne nello schermo
+    const c0 = Math.max(0, Math.floor(-left / TILE_SIZE) - 1);
+    const c1 = Math.min(cols - 1, Math.floor((SCREEN_WIDTH - left) / TILE_SIZE));
+    for (let i = c0; i <= c1; i++) {
+      ctx.drawImage(this.getTileCanvas(grass, tx0 + i, ty0, false, biome), left + i * TILE_SIZE, top);
+      ctx.drawImage(this.getTileCanvas(rock, tx0 + i, ty0 + 1, false, biome), left + i * TILE_SIZE, top + TILE_SIZE);
+    }
+    const w = cols * TILE_SIZE;
+    const style = biomeStyle(biome);
+    // l'erba in cima, come sul terreno
+    const grassSpr = this.atlas.get(style.topTex);
+    if (grassSpr) {
+      for (let i = c0; i <= c1; i++) {
+        const gx = ((tx0 + i) * TILE_SIZE) & 127;
+        ctx.drawImage(grassSpr.img, gx, 0, TILE_SIZE, grassSpr.height, left + i * TILE_SIZE, top - style.topOffset, TILE_SIZE, grassSpr.height);
+      }
+    }
+    ctx.fillStyle = style.edgeDark;
+    // contorno ai lati e base frastagliata: denti di 2 px ogni 6 px
+    ctx.fillRect(left, top, 1, 2 * TILE_SIZE);
+    ctx.fillRect(left + w - 1, top, 1, 2 * TILE_SIZE);
+    ctx.fillRect(left, top + 2 * TILE_SIZE - 1, w, 1);
+    for (let x = Math.max(3, 3 + Math.floor(-left / 6) * 6); x < w - 2 && left + x <= SCREEN_WIDTH; x += 6) {
+      ctx.fillRect(left + x, top + 2 * TILE_SIZE, 2, 2);
+    }
+    // due crepe a zig-zag, a un terzo e a due terzi
+    for (const at of [Math.floor(w / 3), Math.floor((2 * w) / 3)]) {
+      for (let y = 6; y < 2 * TILE_SIZE - 2; y += 2) {
+        const dx = ((y >> 1) % 3) - 1;
+        ctx.fillRect(left + at + dx, top + y, 1, 2);
+      }
     }
   }
 

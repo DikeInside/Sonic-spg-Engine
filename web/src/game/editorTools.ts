@@ -3,6 +3,7 @@ import type { TerrainLayerTarget } from '../engine/terrain';
 import { LOOP_RADIUS_MAX, LOOP_RADIUS_MIN, type CurveCorner } from '../engine/terrainShapes';
 import { TILE, flipTileId } from '../engine/tiles';
 import { biomeStyle } from '../gfx/biomeStyle';
+import { drawPlank, drawPlankRopes } from '../gfx/ledgeArt';
 import type { SpriteAtlas } from '../gfx/pixelAtlas';
 import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVine, drawZoneScenery } from '../gfx/zoneObjectsArt';
 import { BOSS_PRESETS, BossKind, Selection, placeBoss, placeCapsule } from './editorOps';
@@ -69,6 +70,8 @@ export type EditorToolId =
   | 'erase'
   | 'bridge'
   | 'collapsing'
+  | 'cliff_ledge'
+  | 'plank_bridge'
   | 'swing'
   | 'speed_tube'
   | 'spring_up'
@@ -696,6 +699,44 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     ghost: ({ atlas, ctx, cx, gy }) => atlas.draw(ctx, 'spr_collapsing_floor', 0, cx, gy),
   },
   {
+    id: 'cliff_ledge',
+    label: 'Mensola',
+    title:
+      'Mensola di roccia che crolla tutta insieme 26 fotogrammi dopo che ci sali, e torna dopo 5 secondi. Si posa dall\'angolo in alto a sinistra; larghezza con [ ]. Sotto metti spiaggia o mare, non una fossa',
+    anchor: 'terrain',
+    sizes: { values: [1, 2, 3, 4, 6, 8], initial: 4, label: (v) => `LARGA ${v} TILE` },
+    place: (a) => {
+      const w = Math.max(1, Math.min(a.size, a.level.terrain.width - a.tx)) * TILE_SIZE;
+      a.level.objects.addCollapsingLedge(a.tx * TILE_SIZE + w / 2, a.ty * TILE_SIZE, w, 'cliff');
+      return { toast: `MENSOLA CHE CROLLA ${w / TILE_SIZE} TILE` };
+    },
+    selection: (l) => last(l.objects.collapsingLedges, 'collapsing'),
+    ghost: ({ ctx, gx, gy, size }) => {
+      ctx.fillStyle = 'rgba(96, 56, 24, 0.75)';
+      ctx.fillRect(gx, gy, size * TILE_SIZE, 2 * TILE_SIZE);
+      ctx.fillStyle = 'rgba(64, 200, 64, 0.85)';
+      ctx.fillRect(gx, gy, size * TILE_SIZE, 4);
+    },
+  },
+  {
+    id: 'plank_bridge',
+    label: 'Ponte assi',
+    title:
+      'Ponte di assi che crolla: ogni asse cede 26 fotogrammi dopo che ci passi e torna dopo 5 secondi. Di corsa si passa, fermandosi si cade. Si posa dall\'angolo in alto a sinistra; lunghezza con [ ]. Sotto metti spiaggia o mare, non una fossa',
+    anchor: 'terrain',
+    sizes: { values: [4, 6, 8, 10, 14, 18, 24, 32], initial: 10, label: (v) => `${v} ASSI` },
+    place: (a) => {
+      const w = Math.max(1, Math.min(a.size, a.level.terrain.width - a.tx)) * TILE_SIZE;
+      a.level.objects.addCollapsingLedge(a.tx * TILE_SIZE + w / 2, a.ty * TILE_SIZE, w, 'planks');
+      return { toast: `PONTE CHE CROLLA DI ${w / TILE_SIZE} ASSI` };
+    },
+    selection: (l) => last(l.objects.collapsingLedges, 'collapsing'),
+    ghost: ({ ctx, gx, gy, size }) => {
+      drawPlankRopes(ctx, gx, gy, size * TILE_SIZE);
+      for (let i = 0; i < size; i++) drawPlank(ctx, gx + i * TILE_SIZE, gy, i);
+    },
+  },
+  {
     id: 'swing',
     label: 'Pendolo',
     title: 'Piattaforma a pendolo con catena',
@@ -1222,6 +1263,8 @@ export const EDITOR_TABS: Array<{ id: EditorTabId; label: string; tools: EditorT
       'spring_diag',
       'bridge',
       'collapsing',
+      'cliff_ledge',
+      'plank_bridge',
       'swing',
       'moving_platform',
       'speed_tube',

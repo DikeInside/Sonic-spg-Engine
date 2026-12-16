@@ -2,6 +2,8 @@ import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
+import { ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
+import type { CollapsingLedgeObj } from './objectTypes';
 import { PLUGIN_EDITOR_BOX_MAX, clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
 import type { GimmickPlugin, PluginConfigField, PluginEditorBox } from './plugins';
 import { SIMPLE_BOUNDS_LISTS, simpleObjectBounds } from './objectRegistry';
@@ -750,9 +752,30 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
       const cl = o.collapsingLedges[sel.index];
       if (!cl) return null;
       return {
-        title: 'PIATTAFORMA CROLLANTE',
+        title: cl.style === 'planks' ? 'PONTE CHE CROLLA' : cl.style === 'cliff' ? 'MENSOLA CHE CROLLA' : 'PIATTAFORMA CROLLANTE',
         deletable: true,
-        fields: [{ key: 'collapseWidth', label: 'Larghezza', kind: 'number', value: cl.width, min: 32, max: 128, step: 16 }],
+        fields: [
+          {
+            key: 'collapseStyle',
+            label: 'Aspetto',
+            kind: 'select',
+            value: cl.style,
+            options: [
+              { value: 'floor', label: 'Piastrella' },
+              { value: 'cliff', label: 'Roccia (crolla tutta)' },
+              { value: 'planks', label: 'Assi (una alla volta)' },
+            ],
+          },
+          {
+            key: 'collapseWidth',
+            label: 'Larghezza',
+            kind: 'number',
+            value: cl.width,
+            min: ledgeWidthRange(cl.style)[0],
+            max: ledgeWidthRange(cl.style)[1],
+            step: 16,
+          },
+        ],
       };
     }
     case 'speedTube': {
@@ -935,6 +958,17 @@ function clampNum(raw: string | number, min: number, max: number): number | null
   return Math.max(min, Math.min(max, n));
 }
 
+/**
+ * Nuova larghezza di una piattaforma che crolla, con il bordo sinistro fermo: un ponte posato sulle tile resta
+ * sulla griglia anche quando si aggiunge o si toglie un'asse.
+ */
+function resizeLedgeKeepingLeft(cl: CollapsingLedgeObj, width: number): void {
+  const left = cl.x - cl.width / 2;
+  cl.width = width;
+  rebuildLedgePlanks(cl);
+  cl.x = left + cl.width / 2;
+}
+
 function cleanName(raw: string | number, fallback: string): string {
   const s = String(raw).toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 28);
   return s || fallback;
@@ -1107,10 +1141,18 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
     }
     case 'collapsing': {
       const cl = o.collapsingLedges[sel.index];
-      if (!cl || key !== 'collapseWidth') return false;
-      const v = clampNum(raw, 32, 128);
+      if (!cl) return false;
+      if (key === 'collapseStyle') {
+        cl.style = ledgeStyle(raw);
+        const [min, max] = ledgeWidthRange(cl.style);
+        resizeLedgeKeepingLeft(cl, Math.min(max, Math.max(min, cl.width)));
+        return true;
+      }
+      if (key !== 'collapseWidth') return false;
+      const [min, max] = ledgeWidthRange(cl.style);
+      const v = clampNum(raw, min, max);
       if (v === null) return false;
-      cl.width = Math.round(v / 16) * 16;
+      resizeLedgeKeepingLeft(cl, Math.round(v / 16) * 16);
       return true;
     }
     case 'speedTube': {
