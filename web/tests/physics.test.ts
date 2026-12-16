@@ -355,15 +355,16 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     expect(modes.has(CollisionMode.CEILING)).toBe(true);
     expect(pLoop.x).toBeGreaterThan(58 * 16);
 
-    // 2. Jump onto Act 2 Animal Capsule button -> opens capsule, unleashes 12 critters, clears Act 2!
+    // 2. Jump onto Act 2 Animal Capsule button -> opens capsule, clears Act 2; it breaks and unleashes 12 critters
     const cap = level.objects.capsule!;
     const pCap = new Player(cap.x, cap.y - 84);
     pCap.ysp = 3.0;
     pCap.jumping = true;
     level.objects.update(pCap, level.terrain, state);
     expect(cap.opened).toBe(true);
-    expect(level.objects.critters.length).toBeGreaterThanOrEqual(12);
     expect(state.actClear).toBe(true);
+    for (let i = 0; i < 50; i++) level.objects.update(pCap, level.terrain, state);
+    expect(level.objects.critters.length).toBeGreaterThanOrEqual(12);
   });
 
   it('never gets stuck in hurt state when hit with Speed Shoes and landing on a solid object (bridge/platform)', () => {

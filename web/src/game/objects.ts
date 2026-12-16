@@ -3,6 +3,7 @@ import { Player, ShieldType } from '../engine/player';
 import { SeededRandom } from '../engine/rng';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
+import { CAPSULE_ANIMAL_WAVES, CAPSULE_BOOMS, CAPSULE_BREAK_FRAME } from './capsuleBreak';
 import {
   PLUGIN_EVENT_SOUNDS,
   PLUGIN_PROJECTILE_SKINS,
@@ -2915,6 +2916,24 @@ export class LevelObjects {
       const cap = this.capsule;
       if (cap.opened) {
         cap.openTimer++;
+        // Trema con tre piccoli scoppi, poi si spacca e gli animali saltano fuori a ondate (capsuleBreak.ts)
+        const t = cap.openTimer;
+        for (const b of CAPSULE_BOOMS) {
+          if (b.t !== t) continue;
+          this.spawnExplosion(cap.x + b.dx, cap.y + b.dy);
+          this.events.push('explosion');
+        }
+        if (t === CAPSULE_BREAK_FRAME) {
+          this.spawnExplosion(cap.x - 12, cap.y - 40);
+          this.spawnExplosion(cap.x + 12, cap.y - 34);
+          this.events.push('boss_explode');
+        }
+        for (const w of CAPSULE_ANIMAL_WAVES) {
+          if (w.t !== t) continue;
+          for (let i = 0; i < w.count; i++) {
+            this.spawnCritter(cap.x + (this.random.next() - 0.5) * 40, cap.y - 30 - this.random.next() * 12);
+          }
+        }
       } else if (!player.dead) {
         const cx = cap.x;
         const capTopY = cap.y - 64;
@@ -2942,10 +2961,7 @@ export class LevelObjects {
           this.spawnExplosion(cx, capTopY + 12, '1000');
           state.score += 1000;
           state.actClear = true;
-          for (let i = 0; i < 12; i++) {
-            this.spawnCritter(cx + (this.random.next() - 0.5) * 40, cap.y - 36 - this.random.next() * 20);
-          }
-          this.events.push('boss_explode');
+          this.events.push('explosion');
           this.events.push('act_clear');
         } else if (this.isStandingOnSolidTop(player, cx, capTopY, 32)) {
           player.landOnSolidObject(capTopY);

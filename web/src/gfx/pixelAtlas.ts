@@ -207,6 +207,34 @@ export class SpriteAtlas {
   }
 
   /**
+   * Disegna un ritaglio (`sx`, `sy`, `sw`, `sh` dentro il fotogramma `frame`) centrato in (`cx`, `cy`), ruotato di
+   * `quarterTurns` quarti di giro: i pixel restano dritti. Serve ai pezzi degli oggetti che si rompono.
+   */
+  drawRegion(
+    ctx: CanvasRenderingContext2D,
+    name: string,
+    frame: number,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    cx: number,
+    cy: number,
+    quarterTurns = 0
+  ): boolean {
+    const s = this.get(name);
+    if (!s) return false;
+    const f = ((Math.floor(frame) % s.frameCount) + s.frameCount) % s.frameCount;
+    const q = ((quarterTurns % 4) + 4) % 4;
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy));
+    if (q !== 0) ctx.rotate((q * Math.PI) / 2);
+    ctx.drawImage(s.img, f * s.width + sx, sy, sw, sh, -Math.floor(sw / 2), -Math.floor(sh / 2), sw, sh);
+    ctx.restore();
+    return true;
+  }
+
+  /**
    * Draws a Sonic sprite using a pixel-exact Mega Drive CRAM palette swap for Super Sonic:
    * - Swaps ONLY Sonic's 4 blue fur shades into cycling golden-yellow shades (phase 0..3)
    * - Turns Sonic's eye pupils vivid ruby red (classic S3&K Super Sonic look!)

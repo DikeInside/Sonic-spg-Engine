@@ -6,6 +6,14 @@ import { TerrainMap } from '../engine/terrain';
 import { TILE, TileDef } from '../engine/tiles';
 import { drawPlank, drawPlankRopes } from './ledgeArt';
 import { BiomeId, BiomeKey, baseBiome } from '../game/biome';
+import {
+  CAPSULE_BASE_HEIGHT,
+  CAPSULE_BREAK_FRAME,
+  CAPSULE_SHARDS,
+  capsuleBroken,
+  capsuleShake,
+  capsuleShardPose,
+} from '../game/capsuleBreak';
 import { GhostSample } from '../game/ghost';
 import { LevelData } from '../game/levelEmeraldCoast';
 import {
@@ -2444,20 +2452,28 @@ export class PixelRenderer {
     }
   }
 
-  /** 6e. End-of-Act-2 Animal Capsule */
+  /** 6e. La capsula degli animali: intera, poi trema, poi si rompe (capsuleBreak.ts) */
   private renderCapsule(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
     if (objects.capsule) {
       const cap = objects.capsule;
       const sx = Math.floor(cap.x - camX);
       const sy = Math.floor(cap.y - camY);
-      if (sx > -80 && sx < SCREEN_WIDTH + 80) {
-        const btnOffset = cap.opened ? 8 : 0;
-        this.atlas.draw(ctx, 'spr_capsule_button', 0, sx, sy - 66 + btnOffset);
-        this.atlas.draw(ctx, 'spr_capsule', 0, sx, sy - 33);
-        if (!cap.opened) {
-          this.atlas.draw(ctx, 'spr_capsule_gate', 0, sx, sy - 38);
-        } else if (cap.openTimer < 18) {
-          this.atlas.draw(ctx, 'spr_capsule_gate', Math.min(2, Math.floor(cap.openTimer / 6)), sx, sy - 38);
+      if (sx > -160 && sx < SCREEN_WIDTH + 160) {
+        const t = cap.opened ? cap.openTimer : 0;
+        if (!capsuleBroken(t)) {
+          const jx = sx + capsuleShake(t);
+          this.atlas.draw(ctx, 'spr_capsule_button', 0, jx, sy - 66 + (cap.opened ? 8 : 0));
+          this.atlas.draw(ctx, 'spr_capsule', 0, jx, sy - 33);
+          this.atlas.draw(ctx, 'spr_capsule_gate', 0, jx, sy - 38);
+          return;
+        }
+        // Resta la base; i pezzi volano via
+        const H = CAPSULE_BASE_HEIGHT;
+        this.atlas.drawRegion(ctx, 'spr_capsule', 0, 0, 64 - H, 64, H, sx, sy - H / 2);
+        for (const s of CAPSULE_SHARDS) {
+          const pose = capsuleShardPose(s, t - CAPSULE_BREAK_FRAME);
+          if (!pose) continue;
+          this.atlas.drawRegion(ctx, s.sprite, 0, s.src[0], s.src[1], s.src[2], s.src[3], sx + pose.x, sy + pose.y, pose.quarterTurns);
         }
       }
     }
