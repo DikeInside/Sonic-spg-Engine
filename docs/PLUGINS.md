@@ -255,7 +255,8 @@ Del Pistone sono solidi il piano in cima e, quando è alzato, lo stelo: di lato 
 L'**Aquilone** tiene la maniglia 20 px sopra il punto d'appoggio, all'altezza delle mani. L'eroe che la tocca (Tails
 che lo segue no), di corsa o in salto, resta appeso 16 px sotto e segue la rotta (come il tubo, ogni tratto conta dal
 punto prima e un tratto 0,0 la chiude). Con Salto si lascia in palla, con la velocità dell'aquilone e 6 px/f in più
-verso l'alto; in fondo alla rotta lascia lui, senza spinta; se la rotta porterebbe il corpo nel terreno pieno, in un
+verso l'alto; in fondo alla rotta lascia lui, alla velocità della rotta nella direzione dell'ultimo tratto, senza spinta in
+su; se la rotta porterebbe il corpo nel terreno pieno, in un
 muro o fuori dalla mappa lascia prima (controlla ogni 4 px). Poi torna al palo in 120 frame e solo lì si riprende. Chi
 viene colpito o spostato dal gioco lo lascia; chi era portato da Tails lascia Tails.
 
