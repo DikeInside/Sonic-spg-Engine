@@ -359,6 +359,8 @@ export class StageSim {
       } else if (ev === 'lava_rumble') {
         camera.triggerShake(50);
         this.cues.push({ kind: 'sfx', name: 'boss_explode' });
+      } else if (ev === 'signpost_hit') {
+        this.cues.push({ kind: 'sfx', name: 'bumper' });
       } else if (ev === 'act_clear') {
         this.bossActive = false;
         this.cues.push({ kind: 'act_clear' });

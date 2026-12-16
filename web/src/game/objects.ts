@@ -33,6 +33,13 @@ import {
   LEDGE_SHAKE_FRAMES,
   LedgeStyle,
   PLANK_WIDTH,
+  SIGNPOST_FALL_GRAVITY,
+  SIGNPOST_HIT_BOUNCE,
+  SIGNPOST_HIT_COOLDOWN,
+  SIGNPOST_HIT_SCORE,
+  SIGNPOST_MAX_VX,
+  SIGNPOST_PANEL_RISE,
+  SIGNPOST_SCORED_HITS,
   BONUS_PORTAL_FRAMES,
   BONUS_PORTAL_RADIUS,
   BONUS_PORTAL_RINGS,
@@ -2903,6 +2910,11 @@ export class LevelObjects {
             this.signpost.x = Math.max(b.arenaMinX + 80, Math.min(b.arenaMaxX - 80, b.homeX + 40));
             this.signpost.y = b.homeY - 140;
             this.signpost.vy = 1.5;
+            this.signpost.vx = 0;
+            this.signpost.minX = b.arenaMinX + 24;
+            this.signpost.maxX = b.arenaMaxX - 24;
+            this.signpost.hits = 0;
+            this.signpost.hitCooldown = 0;
             this.signpost.spinTimer = 110;
           }
         }
@@ -2985,11 +2997,51 @@ export class LevelObjects {
     if (this.signpost && !this.signpost.hidden) {
       const sg = this.signpost;
       if (sg.falling) {
-        sg.vy = (sg.vy ?? 0) + 0.16;
+        // Chi lo colpisce in volo lo fa saltare: in alto e verso il lato opposto a dove lo si prende
+        if (sg.hitCooldown) sg.hitCooldown--;
+        if (
+          !player.dead &&
+          !player.grounded &&
+          !sg.hitCooldown &&
+          Math.abs(player.x - sg.x) < 18 + player.widthRadius &&
+          Math.abs(player.y - (sg.y - SIGNPOST_PANEL_RISE)) < 18 + player.heightRadius
+        ) {
+          sg.vy = SIGNPOST_HIT_BOUNCE;
+          const push = (sg.x - player.x) * 0.12 + player.xsp * 0.35;
+          sg.vx = Math.max(-SIGNPOST_MAX_VX, Math.min(SIGNPOST_MAX_VX, push));
+          sg.hitCooldown = SIGNPOST_HIT_COOLDOWN;
+          sg.hits = (sg.hits ?? 0) + 1;
+          if (sg.hits <= SIGNPOST_SCORED_HITS) {
+            state.score += SIGNPOST_HIT_SCORE;
+            this.particles.push({
+              x: sg.x - 8,
+              y: sg.y - SIGNPOST_PANEL_RISE - 26,
+              vx: 0,
+              vy: -0.65,
+              life: 48,
+              color: '#ffffff',
+              size: 8,
+              kind: 'score',
+              text: String(SIGNPOST_HIT_SCORE),
+            });
+          }
+          this.spawnRingSparkle(sg.x, sg.y - SIGNPOST_PANEL_RISE);
+          this.events.push('signpost_hit');
+        }
+        sg.vy = (sg.vy ?? 0) + SIGNPOST_FALL_GRAVITY;
         sg.y += sg.vy;
+        sg.x += sg.vx ?? 0;
+        if (sg.minX !== undefined && sg.x < sg.minX) {
+          sg.x = sg.minX;
+          sg.vx = Math.abs(sg.vx ?? 0) * 0.6;
+        } else if (sg.maxX !== undefined && sg.x > sg.maxX) {
+          sg.x = sg.maxX;
+          sg.vx = -Math.abs(sg.vx ?? 0) * 0.6;
+        }
         const floorY = sg.groundY ?? 26 * 16;
-        if (sg.y >= floorY) {
+        if (sg.vy > 0 && sg.y >= floorY) {
           sg.y = floorY;
+          sg.vx = 0;
           sg.falling = false;
           sg.triggered = true;
           sg.spinTimer = 90;

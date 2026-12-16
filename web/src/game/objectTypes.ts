@@ -573,7 +573,28 @@ export interface SignpostObj {
   hidden?: boolean;
   triggered: boolean;
   spinTimer: number;
+  /** Velocità orizzontale del cartello che cade, data dai colpi. */
+  vx?: number;
+  /** Limiti orizzontali del cartello che cade: l'arena del boss, dove rimbalza. */
+  minX?: number;
+  maxX?: number;
+  /** Colpi presi mentre cadeva. */
+  hits?: number;
+  /** Fotogrammi prima che un altro colpo lo faccia saltare di nuovo. */
+  hitCooldown?: number;
 }
+
+/** Il cartello che cade dopo il boss: gravità, salto quando lo si colpisce in volo, punti per colpo. */
+export const SIGNPOST_FALL_GRAVITY = 0.16;
+export const SIGNPOST_HIT_BOUNCE = -4.5;
+export const SIGNPOST_HIT_COOLDOWN = 14;
+export const SIGNPOST_HIT_SCORE = 100;
+/** Colpi che valgono punti; dopo si può continuare a farlo saltare, ma senza punti. */
+export const SIGNPOST_SCORED_HITS = 10;
+/** Altezza del centro del cartello sopra la sua base (lo sprite, 48 px, sta tutto sopra la base). */
+export const SIGNPOST_PANEL_RISE = 30;
+/** Velocità orizzontale massima del cartello colpito. */
+export const SIGNPOST_MAX_VX = 2.5;
 
 export interface SceneryProp {
   x: number;
@@ -631,7 +652,8 @@ export type ObjectEvent =
   | 'shield_lightning'
   | 'flame_jet'
   | 'lava_rumble'
-  | 'boss_slam';
+  | 'boss_slam'
+  | 'signpost_hit';
 
 /** Punteggio, anelli e vite che gli oggetti possono cambiare durante `LevelObjects.update`. */
 export interface ObjectUpdateState {
