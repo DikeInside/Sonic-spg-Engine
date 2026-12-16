@@ -3,11 +3,12 @@ import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
 import type { LevelData } from './levelEmeraldCoast';
 import { LevelObjects } from './objects';
+import { kiteRouteConfig } from './zoneGimmicks';
 
 /**
  * Livelli di prova: si caricano dall'editor (menu TEMPLATE) e non toccano la campagna.
  *
- * «Officina dei plugin» (Plugin Workshop) mette in fila gli otto nemici e i quattro gimmick dei plugin di zona.
+ * «Officina dei plugin» (Plugin Workshop) mette in fila gli otto nemici e i cinque gimmick dei plugin di zona.
  * Ogni sezione insegna una cosa sola, prima in un punto sicuro e poi con una piccola variante
  * (la regola dei grandi level designer: presenta, sviluppa, combina, chiudi):
  *  1. Gabbiadrone su un prato piatto: impari che picchia solo dopo l'avviso.
@@ -27,9 +28,10 @@ import { LevelObjects } from './objects';
  *     dopo un bordino. Squalo sulla riva opposta.
  *  8. Anello turbo: gli anelli disegnano la traiettoria fino alla terrazza; lo Strobodrone sta in fondo,
  *     lontano dal punto d'atterraggio. La Gravimina fa la guardia al cartello.
+ *  9. Aquilone: oltre la Gravimina, chi corre prende la maniglia e vola sopra il prato fino davanti al cartello.
  */
 
-const W = 272;
+const W = 300;
 const H = 44;
 const FLOOR = 26;
 /** Altopiano della Sentinella: 8 tile sopra il prato, più di quanto si salti (circa 7). */
@@ -149,7 +151,7 @@ export function buildPluginWorkshop(): LevelData {
   rings(170, 24, 8, 2);
   objects.addPluginBadnik('dune-lurker', px(195), py(FLOOR) - 12, { sniff: 160, leap: 64, patrol: 128 });
 
-  // 8. Anello turbo, terrazza dello Strobodrone (tx 217–244) e Gravimina (tx 245–271)
+  // 8. Anello turbo, terrazza dello Strobodrone (tx 217–244) e Gravimina (tx 245–260)
   ground(201, W - 1, FLOOR);
   // Freccia fissa (Giro 0): il primo incontro con l'anello è senza tempi da azzeccare.
   objects.addPluginGimmick('boost-hoop', px(205), py(FLOOR) - 24, { angle: 45, sweep: 0, speed: 12, size: 14 });
@@ -164,6 +166,10 @@ export function buildPluginWorkshop(): LevelData {
   objects.monitors.push({ x: px(243), y: py(PLATEAU), kind: 'ring', broken: false });
   objects.addPluginBadnik('grav-mine', px(253), py(22) + 8, { accel: 100, leash: 96, cycle: 150 });
   rings(248, FLOOR - 2, 4);
+
+  // 9. Aquilone (tx 264), oltre la portata della Gravimina: sale, passa sul prato e lascia l'eroe poco sopra l'erba
+  objects.addPluginGimmick('sea-kite', px(264), py(FLOOR) - 16, kiteRouteConfig([[4, -3], [6, 0], [4, 2]]));
+  rings(270, FLOOR - 5, 4);
 
   objects.signpost = { x: px(W - 12), y: py(FLOOR), groundY: py(FLOOR), triggered: false, spinTimer: 0, hidden: false };
 

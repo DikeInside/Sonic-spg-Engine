@@ -94,6 +94,15 @@ registerGimmickPlugin({
   cambiati qui valgono subito. Anche i badnik hanno `onRespawn`, chiamata pure per quelli già battuti
   (`alive = false`): può rimetterli in vita. Un `onRespawn` che va in errore spegne il plugin in quel livello, come
   `step`.
+- **Eroe appeso a un oggetto.** `player.hangFromObject()` lo prende (niente fisica né comandi, come con
+  `objectControl`, e la posa di chi si tiene: `objectHang`); se Tails lo portava, lo lascia. Restituisce `false`, e non
+  lo prende, mentre l'eroe sale su un bordo o si trasforma in Super. Mentre è appeso il gimmick
+  lo sposta scrivendo `x`/`y` e legge `player.objectJumpPressed`, vero nel frame in cui si preme Salto.
+  `player.releaseFromObject(xsp, ysp, jump)` lo lascia con quella velocità, in palla se `jump`. Va lasciato anche quando
+  `objectHang` torna falso da solo (colpito, morto, rinato). Se il gimmick va in errore, il motore lascia chi teneva
+  (`objectHolder`).
+- **Disegno largo.** Un gimmick che si allontana dal suo punto (un aquilone in volo) scrive in `inst.drawSpan`
+  `{ minX, maxX }`, la fascia in x che il disegno copre: il gioco lo salta solo quando tutta la fascia è fuori schermo.
 - **Riquadro nell'editor.** `size` è la mezza misura del riquadro di selezione (predefinita 16).
   Per oggetti larghi o alti si usa `editorBox(config)`, che restituisce `{ left, top, right, bottom }`
   in px rispetto al punto d'appoggio (ogni bordo al massimo 256).
@@ -197,9 +206,9 @@ allo stesso modo, in `MUSIC_LOOPS` ([web/src/game/audio.ts](../web/src/game/audi
 
 ## Plugin di serie
 
-I due esempi (Hopbot e Ventola), gli otto nemici di zona (uno per bioma) e i quattro gimmick di zona.
+I due esempi (Hopbot e Ventola), gli otto nemici di zona (uno per bioma) e i cinque gimmick di zona.
 Il livello di prova «Officina dei plugin» (nell'editor: TEMPLATE → LIVELLI DI PROVA → OFFICINA DEI PLUGIN (PROVA)) mette in fila
-gli otto nemici e i quattro gimmick di zona.
+gli otto nemici e i cinque gimmick di zona.
 
 ### Badnik
 
@@ -232,6 +241,7 @@ entro 160 px, altrimenti è un moncone corto.
 | `vine-hammock` | Amaca | jungle | terra | `power` 100 (60–160, 10) · `levels` 3 (1–3, 1) · `width` 40 (32–64, 8) |
 | `sand-skiff` | Zattera | desert | aria | `distance` 256 (64–960, 16) · `speed` 100 (50–200, 10) · `dir` 0 (0 destra, 1 sinistra) |
 | `boost-hoop` | Anello bussola | neon | aria | `angle` 0 (0–315, 45) · `sweep` 0 (0–180, 45; 0 = fisso) · `speed` 10 (6–16, 1) · `size` 14 (10–24, 2) |
+| `sea-kite` | Aquilone | emerald | terra | da `dx1`/`dy1` a `dx6`/`dy6` (−64–64 tile, passo 0,5; di serie 4/−4, 8/−2, 6/2) · `speed` 4 (4–8, 1) |
 | `spring-8` | Molla 8 dir. | — | aria | `dir` 90 (0–315, 45) · `power` 10 (6–16, 1; da 13 rossa) |
 | `path-platform` | Piattaforma percorso | — | aria | `dx1`/`dy1` 8/0, `dx2`/`dy2`, `dx3`/`dy3` 0 (−64–64 tile) · `speed` 1,5 (0,5–6, 0,5) · `loop` 0 (0–1) · `width` 3 (2–8 tile) · `channel` −1 (−1–255; −1 = sempre) |
 | `path-tube` | Tubo | — | aria | da `dx1`/`dy1` a `dx5`/`dy5` (−64–64 tile) · `speed` 8 (4–16, 1) |
@@ -241,6 +251,13 @@ entro 160 px, altrimenti è un moncone corto.
 | `water-current` | Corrente | — | aria | `width` 8 (2–32 tile) · `height` 3 (1–32 tile) · `dir` 0 (0–270, 90) · `speed` 6 (2–12) |
 
 Del Pistone sono solidi il piano in cima e, quando è alzato, lo stelo: di lato ci si ferma.
+
+L'**Aquilone** tiene la maniglia 20 px sopra il punto d'appoggio, all'altezza delle mani. L'eroe che la tocca (Tails
+che lo segue no), di corsa o in salto, resta appeso 16 px sotto e segue la rotta (come il tubo, ogni tratto conta dal
+punto prima e un tratto 0,0 la chiude). Con Salto si lascia in palla, con la velocità dell'aquilone e 6 px/f in più
+verso l'alto; in fondo alla rotta lascia lui, senza spinta; se la rotta porterebbe il corpo nel terreno pieno, in un
+muro o fuori dalla mappa lascia prima (controlla ogni 4 px). Poi torna al palo in 120 frame e solo lì si riprende. Chi
+viene colpito o spostato dal gioco lo lascia; chi era portato da Tails lascia Tails.
 
 Gli ultimi sette sono i **gimmick di serie** del motore ([web/src/game/stockGimmicks.ts](../web/src/game/stockGimmicks.ts)),
 senza bioma, e usano la Plugin API estesa:

@@ -251,6 +251,11 @@ export interface GimmickInstance {
   solidBox?: GimmickSolidBox | null;
   /** Lo scrive il gioco: quanti personaggi stavano sul piano nel frame precedente. */
   carrying?: number;
+  /**
+   * Fascia in x del mondo che il disegno copre, per gli oggetti che si allontanano dal loro punto (un aquilone in volo):
+   * il gioco non disegna il gimmick solo quando tutta la fascia è fuori schermo. Senza, conta il punto dell'oggetto.
+   */
+  drawSpan?: { minX: number; maxX: number } | null;
 }
 
 export interface GimmickPlugin {

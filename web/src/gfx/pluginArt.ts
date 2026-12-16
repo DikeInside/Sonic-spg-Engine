@@ -83,7 +83,10 @@ export function drawPluginGimmick(ctx: CanvasRenderingContext2D, obj: PluginGimm
   const y = inst ? inst.y : obj.startY;
   const sx = Math.floor(x - camX);
   const sy = Math.floor(y - camY);
-  if (sx < -120 || sx > SCREEN_WIDTH + 120) return;
+  const span = inst?.drawSpan;
+  const left = span && Number.isFinite(span.minX) ? Math.min(x, span.minX) : x;
+  const right = span && Number.isFinite(span.maxX) ? Math.max(x, span.maxX) : x;
+  if (right - camX < -120 || left - camX > SCREEN_WIDTH + 120) return;
   const drawn = plugin?.draw && inst ? safeDraw(`gimmick:${obj.kind}`, ctx, () => plugin.draw!(ctx, inst, sx, sy, tick)) : false;
   if (!drawn) drawPluginPlaceholder(ctx, sx, sy, plugin?.size ?? 12, 'gimmick', !plugin);
 }

@@ -216,7 +216,7 @@ export function registerBuiltinPlugins(): void {
   // Gli otto nemici di zona (uno per bioma): schede NEMICI dell'editor.
   for (const p of ZONE_BADNIK_PLUGINS) if (!getBadnikPlugin(p.kind)) registerBadnikPlugin(p);
   if (!getGimmickPlugin(updraftFanPlugin.kind)) registerGimmickPlugin(updraftFanPlugin);
-  // I quattro gimmick di zona: scheda GIMMICK dell'editor.
+  // I cinque gimmick di zona: scheda GIMMICK dell'editor.
   for (const p of ZONE_GIMMICK_PLUGINS) if (!getGimmickPlugin(p.kind)) registerGimmickPlugin(p);
   // I sette gimmick di serie (molla, piattaforma e tubo su un percorso, cavatappi, interruttore, porta, corrente).
   for (const p of STOCK_GIMMICK_PLUGINS) if (!getGimmickPlugin(p.kind)) registerGimmickPlugin(p);

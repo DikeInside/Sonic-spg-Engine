@@ -1,11 +1,12 @@
 import { PHYS, SensorDir } from '../engine/constants';
 import type { Player } from '../engine/player';
 import type { TerrainMap } from '../engine/terrain';
-import { drawBoostHoop, drawSandSkiff, drawSteamPiston, drawVineHammock } from '../gfx/zoneGimmickArt';
+import { drawBoostHoop, drawSandSkiff, drawSeaKite, drawSteamPiston, drawVineHammock } from '../gfx/zoneGimmickArt';
 import type { GimmickInstance, GimmickPlugin, GimmickPluginContext, PluginConfigField } from './plugins';
+import { type PathPoint, pathLength, pointAlong } from './stockGimmicks';
 
 /**
- * Quattro gimmick originali scritti come plugin con la sola Plugin API pubblica.
+ * Cinque gimmick originali scritti come plugin con la sola Plugin API pubblica.
  *
  * Ognuno introduce una sola idea, che il giocatore attiva e capisce da solo:
  * - Pistone a vapore: una botola a filo del pavimento; ci sali, sbuffa e ti porta in alto.
@@ -13,6 +14,7 @@ import type { GimmickInstance, GimmickPlugin, GimmickPluginContext, PluginConfig
  *   all'altra finché non tocchi terra (le bacche accese dicono a che punto sei).
  * - Zattera a vela: parte quando ci sali, si ferma ai muri e torna a casa quando scendi.
  * - Anello bussola: la freccia gira a scatti fra due direzioni; ti lancia dove punta quando entri.
+ * - Aquilone (Emerald Coast): prendi la maniglia, il vento ti porta lungo la sua rotta; con Salto ti lasci andare.
  * Tutti i numeri regolabili stanno nei campi `config`, modificabili nell'Inspector dell'editor.
  */
 
@@ -537,4 +539,257 @@ export const boostHoopPlugin: GimmickPlugin = {
   draw: drawBoostHoop,
 };
 
-export const ZONE_GIMMICK_PLUGINS: readonly GimmickPlugin[] = [steamPistonPlugin, vineHammockPlugin, sandSkiffPlugin, boostHoopPlugin];
+// ===========================================================================
+// 5. Aquilone — Emerald Coast
+// ===========================================================================
+
+export interface SeaKiteData {
+  /** Rotta della maniglia: dal suo posto sul palo, poi i tratti in tile (anche mezze), ognuno dal punto prima. */
+  points: PathPoint[];
+  /** Velocità lungo la rotta, px per frame. */
+  speed: number;
+  state: 'home' | 'fly' | 'back';
+  /** Distanza percorsa lungo la rotta. */
+  s: number;
+  /** Maniglia: posizione e spostamento nell'ultimo frame (è la velocità che tiene chi si lascia). */
+  hx: number;
+  hy: number;
+  vx: number;
+  vy: number;
+  /** Ritorno al palo: da dove e da quanti frame. */
+  fromX: number;
+  fromY: number;
+  t: number;
+  /** true dopo il primo `step`: l'editor (che non fa muovere gli oggetti) disegna anche la rotta. */
+  live: boolean;
+}
+
+/** Tratti della rotta, al massimo. */
+export const KITE_SEGMENTS = 6;
+/** La maniglia sta così sopra il punto dell'oggetto (che è 16 px sopra il pavimento): 36 px da terra, all'altezza delle mani. */
+export const KITE_HANDLE_LIFT = 20;
+/** Chi è appeso ha il centro così sotto la maniglia: dal palo parte all'altezza di chi sta in piedi. */
+export const KITE_HANG = 16;
+/** Quanto si può essere lontani dalla maniglia, in orizzontale, per prenderla. */
+export const KITE_GRAB_X = 14;
+/** Margine sopra la testa entro cui si prende la maniglia (anche in palla, più bassi). */
+export const KITE_GRAB_ABOVE = 10;
+/** Spinta verso l'alto di chi si lascia con Salto, in più della velocità dell'aquilone. */
+export const KITE_JUMP_BOOST = 6;
+/** Frame per tornare al palo: due secondi. */
+export const KITE_RETURN_FRAMES = 120;
+
+/** Punti della rotta di un aquilone (in px), dalla maniglia sul palo; finisce al primo tratto nullo. */
+export function kiteRoute(handleX: number, handleY: number, config: Config): PathPoint[] {
+  const pts: PathPoint[] = [{ x: handleX, y: handleY }];
+  for (let i = 1; i <= KITE_SEGMENTS; i++) {
+    const dx = clamp(Math.round((Number(config?.[`dx${i}`]) || 0) * 2) / 2, -64, 64);
+    const dy = clamp(Math.round((Number(config?.[`dy${i}`]) || 0) * 2) / 2, -64, 64);
+    if (dx === 0 && dy === 0) break;
+    const prev = pts[pts.length - 1];
+    pts.push({ x: prev.x + dx * 16, y: prev.y + dy * 16 });
+  }
+  return pts;
+}
+
+/**
+ * Impostazioni di un aquilone da una rotta in tile (tratti `[dx, dy]`, ognuno dal punto prima): scrive tutti i tratti,
+ * anche quelli vuoti, così non restano quelli della rotta di serie.
+ */
+export function kiteRouteConfig(segments: ReadonlyArray<readonly [number, number]>, speed = 4): Record<string, number> {
+  const out: Record<string, number> = { speed };
+  for (let i = 0; i < KITE_SEGMENTS; i++) {
+    out[`dx${i + 1}`] = segments[i]?.[0] ?? 0;
+    out[`dy${i + 1}`] = segments[i]?.[1] ?? 0;
+  }
+  return out;
+}
+
+const KITE_DEFAULT_ROUTE = [
+  [4, -4],
+  [8, -2],
+  [6, 2],
+];
+const KITE_FIELDS: PluginConfigField[] = [
+  ...Array.from({ length: KITE_SEGMENTS }, (_, k) => {
+    const [dx, dy] = KITE_DEFAULT_ROUTE[k] ?? [0, 0];
+    return [
+      { key: `dx${k + 1}`, label: `Tratto ${k + 1} → tile`, default: dx, min: -64, max: 64, step: 0.5 },
+      { key: `dy${k + 1}`, label: `Tratto ${k + 1} ↓ tile`, default: dy, min: -64, max: 64, step: 0.5 },
+    ];
+  }).flat(),
+  { key: 'speed', label: 'Velocità px/f', default: 4, min: 4, max: 8, step: 1 },
+];
+const KF = fieldsOf(KITE_FIELDS);
+
+/** Passo massimo fra due controlli del corpo lungo la rotta: così anche un muro sottile ferma l'aquilone. */
+const KITE_PROBE_STEP = 4;
+
+/**
+ * true se il corpo di chi è appeso, con il centro in (x, y), toccherebbe terreno pieno o un muro (`lrb_only`), o uscirebbe
+ * dai lati della mappa. I piani attraversabili dal basso no.
+ */
+function kiteBodyBlocked(t: TerrainMap, a: Player, x: number, y: number): boolean {
+  if (x - a.widthRadius < 0 || x + a.widthRadius > t.width * 16) return true;
+  const pts: Array<[number, number]> = [
+    [x, y],
+    [x, y - a.heightRadius + 2],
+    [x, y + a.heightRadius - 2],
+    [x - a.widthRadius, y],
+    [x + a.widthRadius, y],
+  ];
+  return pts.some(([px, py]) => {
+    const def = t.getTileDefAt(Math.floor(px / 16), Math.floor(py / 16), a.layer);
+    if (def.kind !== 'solid' && def.kind !== 'lrb_only') return false;
+    return def.mask[(Math.floor(py) & 15) * 16 + (Math.floor(px) & 15)] !== 0;
+  });
+}
+
+function kiteStartBack(d: SeaKiteData): void {
+  d.state = 'back';
+  d.fromX = d.hx;
+  d.fromY = d.hy;
+  d.t = 0;
+}
+
+export const seaKitePlugin: GimmickPlugin = {
+  kind: 'sea-kite',
+  label: 'Aquilone',
+  biome: 'emerald',
+  description:
+    'Aquilone del vento di mare: un palo tiene la maniglia all\'altezza delle mani. L\'eroe che la tocca (Tails che lo segue no), di corsa o in salto, resta appeso e viene portato lungo la rotta (fino a 6 tratti, in tile anche mezze, ognuno dal punto prima). Con Salto si lascia, con la velocità dell\'aquilone e una spinta in su; in fondo alla rotta lascia lui. Poi torna al palo in due secondi. Se la rotta entra nella roccia, lascia prima.',
+  placement: 'ground',
+  size: 16,
+  editorBox: () => ({ left: -18, top: -76, right: 18, bottom: 16 }),
+  config: KITE_FIELDS,
+  create: (x, y, config) => {
+    const hx = x;
+    const hy = y - KITE_HANDLE_LIFT;
+    const points = kiteRoute(hx, hy, config);
+    const g = inst(x, y, {
+      points,
+      speed: cfg(config, KF.speed),
+      state: 'home',
+      s: 0,
+      hx,
+      hy,
+      vx: 0,
+      vy: 0,
+      fromX: hx,
+      fromY: hy,
+      t: 0,
+      live: false,
+    } satisfies SeaKiteData);
+    // Nell'editor (che non fa girare `step`) la rotta a puntini si vede anche col palo fuori schermo
+    const xs = points.map((p) => p.x);
+    g.drawSpan = { minX: Math.min(x, ...xs) - 24, maxX: Math.max(x, ...xs) + 24 };
+    return g;
+  },
+  step: (g, ctx) => {
+    const d = g.data as unknown as SeaKiteData;
+    d.live = true;
+    const a = ctx.player;
+    const homeX = g.x;
+    const homeY = g.y - KITE_HANDLE_LIFT;
+    const len = pathLength(d.points);
+    switch (d.state) {
+      case 'home': {
+        d.hx = homeX;
+        d.hy = homeY;
+        d.vx = 0;
+        d.vy = 0;
+        if (len <= 0 || a.dead || a.hurt || a.objectControl) break;
+        const top = a.y - a.heightRadius - KITE_GRAB_ABOVE;
+        if (Math.abs(a.x - d.hx) > KITE_GRAB_X || d.hy < top || d.hy > a.y + a.heightRadius) break;
+        // Chi sale su un bordo o si sta trasformando non si interrompe
+        if (!a.hangFromObject()) break;
+        a.x = d.hx;
+        a.y = d.hy + KITE_HANG;
+        d.state = 'fly';
+        d.s = 0;
+        ctx.playSound?.('grab');
+        break;
+      }
+      case 'fly': {
+        // Morto, colpito o spostato dal gioco (ritorno da uno Special Stage): l'aquilone lo lascia così com'è.
+        const lost = a.dead || !a.objectHang || Math.hypot(a.x - d.hx, a.y - (d.hy + KITE_HANG)) > 32;
+        if (lost || a.hurt) {
+          if (a.objectHang) a.releaseFromObject(a.xsp, a.ysp, false);
+          kiteStartBack(d);
+          break;
+        }
+        if (a.objectJumpPressed) {
+          a.releaseFromObject(d.vx, d.vy - KITE_JUMP_BOOST, true);
+          ctx.playSound?.('jump');
+          kiteStartBack(d);
+          break;
+        }
+        const s = Math.min(len, d.s + d.speed);
+        const p = pointAlong(d.points, s);
+        // Controlla il corpo ogni 4 px del tratto di questo frame, non solo dove arriva
+        const probes = Math.max(1, Math.ceil((s - d.s) / KITE_PROBE_STEP));
+        let blocked = false;
+        for (let k = 1; k <= probes && !blocked; k++) {
+          const q = k === probes ? p : pointAlong(d.points, d.s + ((s - d.s) * k) / probes);
+          blocked = kiteBodyBlocked(ctx.terrain, a, q.x, q.y + KITE_HANG);
+        }
+        if (blocked) {
+          // La rotta entrerebbe nella roccia: lascia qui, senza spinta.
+          a.releaseFromObject(d.vx, d.vy, false);
+          kiteStartBack(d);
+          break;
+        }
+        d.s = s;
+        d.vx = p.x - d.hx;
+        d.vy = p.y - d.hy;
+        d.hx = p.x;
+        d.hy = p.y;
+        a.x = d.hx;
+        a.y = d.hy + KITE_HANG;
+        a.xsp = d.vx;
+        a.ysp = d.vy;
+        a.gsp = d.vx;
+        if (d.vx !== 0) a.facing = d.vx > 0 ? 1 : -1;
+        if (s >= len) {
+          a.releaseFromObject(d.vx, d.vy, false);
+          kiteStartBack(d);
+        }
+        break;
+      }
+      case 'back': {
+        d.t++;
+        const k = Math.min(1, d.t / KITE_RETURN_FRAMES);
+        const e = k * k * (3 - 2 * k);
+        const nx = d.fromX + (homeX - d.fromX) * e;
+        const ny = d.fromY + (homeY - d.fromY) * e;
+        d.vx = nx - d.hx;
+        d.vy = ny - d.hy;
+        d.hx = nx;
+        d.hy = ny;
+        if (d.t >= KITE_RETURN_FRAMES) d.state = 'home';
+        break;
+      }
+    }
+    g.drawSpan = { minX: Math.min(g.x, d.hx) - 24, maxX: Math.max(g.x, d.hx) + 24 };
+  },
+  onRespawn: (g) => {
+    const d = g.data as unknown as SeaKiteData;
+    d.state = 'home';
+    d.s = 0;
+    d.hx = g.x;
+    d.hy = g.y - KITE_HANDLE_LIFT;
+    d.vx = 0;
+    d.vy = 0;
+    d.t = 0;
+    g.drawSpan = null;
+  },
+  draw: drawSeaKite,
+};
+
+export const ZONE_GIMMICK_PLUGINS: readonly GimmickPlugin[] = [
+  steamPistonPlugin,
+  vineHammockPlugin,
+  sandSkiffPlugin,
+  boostHoopPlugin,
+  seaKitePlugin,
+];

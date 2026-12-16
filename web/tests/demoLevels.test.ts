@@ -36,6 +36,8 @@ interface Sim {
   run: (frames: number, input: (f: number, p: Player) => InputState, until?: (p: Player) => boolean) => number;
   /** Quante volte l'eroe è stato colpito. */
   hurts: () => number;
+  /** Anelli in tasca. */
+  rings: () => number;
 }
 
 /** Livello di prova; senza nemici quando si verifica solo che il percorso si possa fare. */
@@ -60,6 +62,7 @@ function sim(x: number, y: number, withBadniks = false): Sim {
       return frames;
     },
     hurts: () => hurts,
+    rings: () => stage.state.rings,
   };
 }
 
@@ -74,7 +77,7 @@ describe('Livello di prova «Officina dei plugin»', () => {
     for (const d of DEMO_LEVELS) expect(d.id.startsWith('demo:')).toBe(true);
   });
 
-  it('contiene tutti gli otto nemici e i quattro gimmick dei plugin di zona, tutti registrati', () => {
+  it('contiene tutti gli otto nemici e i cinque gimmick dei plugin di zona, tutti registrati', () => {
     const level = buildPluginWorkshop();
     const badniks = new Set(level.objects.pluginBadniks.map((b) => b.kind));
     const gimmicks = new Set(level.objects.pluginGimmicks.map((g) => g.kind));
@@ -293,8 +296,17 @@ describe('Livello di prova «Officina dei plugin»', () => {
     const frames = s.run(400, () => right, (p) => p.x > tx(158));
     expect(frames).toBeLessThan(400);
     const end = sim(tx(246), FLOOR - 19);
-    end.run(200, () => right, () => end.level.objects.signpost!.triggered);
-    expect(end.level.objects.signpost!.triggered || end.player.x > end.level.objects.signpost!.x).toBe(true);
+    // tenendo destra si prende anche l'aquilone, che porta oltre il prato fino davanti al cartello
+    let flew = false;
+    const rings0 = end.rings();
+    end.run(500, () => right, (p) => {
+      flew ||= p.objectHang;
+      return end.level.objects.signpost!.triggered;
+    });
+    expect(flew).toBe(true);
+    // la fila di anelli sopra il prato si prende in volo
+    expect(end.rings() - rings0).toBeGreaterThanOrEqual(4);
+    expect(end.level.objects.signpost!.triggered).toBe(true);
   });
 });
 

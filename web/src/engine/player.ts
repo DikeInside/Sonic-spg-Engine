@@ -194,6 +194,15 @@ export class Player {
    * l'oggetto lo muove. I tempi (invulnerabilità, invincibilità, scarpe) scorrono lo stesso.
    */
   objectControl = false;
+  /** Appeso a un oggetto (la maniglia di un aquilone): disegnato con la posa di chi si tiene, come alla liana. */
+  objectHang = false;
+  /**
+   * Salto premuto in questo fotogramma mentre un oggetto lo porta (`objectControl`): l'oggetto decide se lasciarlo.
+   * Lo scrive il passo dell'eroe, prima degli oggetti; fuori da `objectControl` vale sempre false.
+   */
+  objectJumpPressed = false;
+  /** Il gimmick che lo ha preso (lo scrive il motore): se quel gimmick va in errore, il motore lascia l'eroe. */
+  objectHolder: unknown = null;
 
   // Timers
   controlLock = 0;
@@ -241,6 +250,9 @@ export class Player {
     this.grounded = false;
     this.standingOnObject = false;
     this.objectControl = false;
+    this.objectHang = false;
+    this.objectJumpPressed = false;
+    this.objectHolder = null;
     this.rolling = false;
     this.jumping = false;
     this.spindashing = false;
@@ -390,6 +402,7 @@ export class Player {
       !this.underwater &&
       !this.hurt &&
       !this.carriedByTails &&
+      !this.objectControl &&
       !this.flying &&
       !this.superFlying &&
       !this.climbing &&
@@ -527,6 +540,54 @@ export class Player {
     this.setStandingHitbox(false);
   }
 
+  /**
+   * Si appende alla maniglia di un oggetto (un aquilone): da qui lo muove l'oggetto (`objectControl`), con la posa di
+   * chi si tiene. Se Tails lo portava, lo lascia. Restituisce false, e non lo prende, mentre l'eroe sale su un bordo o
+   * si trasforma in Super: sono mosse che non si interrompono. Per i plugin.
+   */
+  hangFromObject(): boolean {
+    if (this.climbLedgeTimer > 0 || this.superTransformTimer > 0) return false;
+    // I tempi che il passo dell'eroe ferma mentre un oggetto lo porta ripartono da zero
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.breatheTimer = 0;
+    this.attachToTailsCarry();
+    this.carriedByTails = false;
+    this.objectControl = true;
+    this.objectHang = true;
+    this.objectJumpPressed = false;
+    this.objectHolder = null;
+    this.xsp = 0;
+    this.ysp = 0;
+    this.gsp = 0;
+    this.flying = false;
+    this.superFlying = false;
+    this.superDashTimer = 0;
+    this.gliding = false;
+    this.glideFalling = false;
+    this.glideSliding = false;
+    this.climbing = false;
+    return true;
+  }
+
+  /** Lascia la maniglia con la velocità data: con `jump` in palla, come dopo un salto; senza, cade dritto. Per i plugin. */
+  releaseFromObject(xsp: number, ysp: number, jump: boolean): void {
+    this.objectControl = false;
+    this.objectHang = false;
+    this.objectJumpPressed = false;
+    this.objectHolder = null;
+    // Come dopo ogni salto: insta-shield, drop dash e mossa dello scudo tornano disponibili
+    this.shieldUsed = false;
+    this.grounded = false;
+    this.standingOnObject = false;
+    this.xsp = xsp;
+    this.ysp = ysp;
+    this.gsp = xsp;
+    this.jumping = jump;
+    this.rolling = jump;
+    if (jump) this.setRollingHitbox(true);
+  }
+
   /** Jungle vine: grab the handle (the vine moves the hero until he jumps off). */
   attachToVine(vx: number, vy: number): void {
     this.attachToTailsCarry();
@@ -648,6 +709,9 @@ export class Player {
     this.grounded = false;
     this.standingOnObject = false;
     this.objectControl = false;
+    this.objectHang = false;
+    this.objectJumpPressed = false;
+    this.objectHolder = null;
     this.hurt = false;
     this.rolling = false;
     this.jumping = false;
@@ -776,6 +840,7 @@ export class Player {
     }
 
     // Portato da un oggetto: lo muove l'oggetto, qui scorrono solo i tempi.
+    this.objectJumpPressed = this.objectControl && input.jumpPressed;
     if (this.objectControl) {
       if (this.invulnTimer > 0) this.invulnTimer--;
       if (this.invincibilityTimer > 0) this.invincibilityTimer--;

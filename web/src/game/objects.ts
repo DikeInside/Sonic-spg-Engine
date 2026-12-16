@@ -3157,6 +3157,7 @@ export class LevelObjects {
       const plugin = getGimmickPlugin(g.kind);
       const inst = plugin ? ensurePluginGimmick(g) : null;
       if (!plugin || !inst || disabledGimmicks.has(inst)) continue;
+      const heldBefore = actors.map((a) => a.objectControl);
       try {
         plugin.step(inst, {
           player,
@@ -3170,8 +3171,16 @@ export class LevelObjects {
       } catch (err) {
         reportPluginFailure(`gimmick:${g.kind}`, err);
         disabledGimmicks.add(inst);
+        // Il gimmick spento lascia chi teneva: nessuno resta appeso a un oggetto che non si muove più
+        actors.forEach((a, i) => {
+          if (a.objectControl && (a.objectHolder === inst || !heldBefore[i])) a.releaseFromObject(0, 0, false);
+        });
         continue;
       }
+      // Chi è stato preso in questo passo è tenuto da questo gimmick
+      actors.forEach((a, i) => {
+        if (a.objectControl && !heldBefore[i]) a.objectHolder = inst;
+      });
       // Piattaforme dei plugin: stessa regola delle piattaforme mobili del gioco.
       const solid = inst.solid;
       let carrying = 0;

@@ -1,10 +1,11 @@
 import { blinkOn } from '../game/accessibility';
 import type { GimmickInstance } from '../game/plugins';
-import type { BoostHoopData, SandSkiffData, SteamPistonData, VineHammockData } from '../game/zoneGimmicks';
+import type { BoostHoopData, SandSkiffData, SeaKiteData, SteamPistonData, VineHammockData } from '../game/zoneGimmicks';
+import { KITE_HANDLE_LIFT } from '../game/zoneGimmicks';
 import { Palette, SpriteRows, drawPixelSprite } from './pixelSprite';
 
 /**
- * Pixel art dei quattro gimmick di zona (vedi zoneGimmicks.ts). Ogni disegno regge anche lo
+ * Pixel art dei cinque gimmick di zona (vedi zoneGimmicks.ts). Ogni disegno regge anche lo
  * stato iniziale, perché l'editor disegna gli oggetti senza farli muovere.
  */
 
@@ -270,3 +271,101 @@ export function drawBoostHoop(ctx: CanvasRenderingContext2D, g: GimmickInstance,
 export const ZONE_GIMMICK_SPRITES: ReadonlyArray<{ name: string; rows: SpriteRows; palette: Palette }> = [
   { name: 'piston-cap', rows: PISTON_CAP, palette: PISTON_PAL },
 ];
+
+// ===========================================================================
+// Aquilone (Emerald Coast)
+// ===========================================================================
+
+const KITE_DARK = '#3a1c10';
+const KITE_RED = '#e0402c';
+const KITE_CREAM = '#f6ecd0';
+const KITE_GOLD = '#f2b630';
+const KITE_WOOD = '#8a5a2b';
+const KITE_WOOD_LIGHT = '#c08a4a';
+
+/**
+ * Palo piantato nel terreno e aquilone: vela a rombo rossa e crema con la croce dorata, coda di fiocchi che segue il
+ * vento, briglie fino alla maniglia. In volo il palo resta e l'aquilone va con la maniglia. Nell'editor si vede anche la
+ * rotta, a puntini.
+ */
+export function drawSeaKite(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number, tick: number): void {
+  const d = g.data as unknown as SeaKiteData;
+  const floor = sy + 16;
+  const poleTop = sy - KITE_HANDLE_LIFT + 3;
+
+  // Rotta nell'editor (gli oggetti lì non si muovono)
+  if (!d.live && d.points.length > 1) {
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.85)';
+    for (let i = 1; i < d.points.length; i++) {
+      const a = d.points[i - 1];
+      const b = d.points[i];
+      const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 6));
+      for (let k = 0; k <= n; k++) {
+        const x = sx + (a.x + (b.x - a.x) * (k / n) - g.x);
+        const y = sy + (a.y + (b.y - a.y) * (k / n) - g.y);
+        ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+      }
+    }
+  }
+
+  // Palo con la base di pietre
+  px(ctx, KITE_DARK, sx - 2, poleTop, 4, floor - poleTop);
+  px(ctx, KITE_WOOD, sx - 1, poleTop + 1, 2, floor - poleTop - 1);
+  px(ctx, KITE_WOOD_LIGHT, sx - 1, poleTop + 1, 1, floor - poleTop - 1);
+  px(ctx, KITE_DARK, sx - 6, floor - 3, 12, 3);
+  px(ctx, '#a89a86', sx - 5, floor - 3, 10, 2);
+  // Gancio in cima: vuoto quando l'aquilone vola
+  px(ctx, KITE_DARK, sx - 4, poleTop - 1, 8, 2);
+
+  const hx = Math.round(sx + (d.hx - g.x));
+  const hy = Math.round(sy + (d.hy - g.y));
+  const flying = d.state !== 'home';
+  const sway = flying ? 0 : Math.round(Math.sin(tick * 0.06));
+  const cx = hx + sway;
+  const top = hy - 50;
+  const mid = hy - 38;
+  const bottom = hy - 12;
+
+  // Coda: tre fiocchi che seguono il vento (all'indietro rispetto al moto; da fermo, verso sinistra)
+  const back = d.vx > 0.2 ? -1 : d.vx < -0.2 ? 1 : -1;
+  let tx = cx;
+  let ty = bottom;
+  for (let i = 1; i <= 9; i++) {
+    const wave = Math.round(Math.sin(tick * 0.18 - i * 0.9) * 2);
+    const nx = cx + back * i * 2;
+    const ny = bottom + i * 3 + wave;
+    pxLine(ctx, KITE_DARK, tx, ty, nx, ny);
+    tx = nx;
+    ty = ny;
+    if (i % 3 === 0) {
+      px(ctx, i === 6 ? KITE_GOLD : KITE_RED, nx - 2, ny - 1, 2, 2);
+      px(ctx, i === 6 ? KITE_GOLD : KITE_RED, nx + 1, ny - 1, 2, 2);
+    }
+  }
+
+  // Briglie fino alla maniglia
+  pxLine(ctx, KITE_DARK, cx, bottom, hx - 7, hy - 1);
+  pxLine(ctx, KITE_DARK, cx, bottom, hx + 7, hy - 1);
+
+  // Vela a rombo: metà superiore rossa, inferiore crema, croce dorata
+  for (let y = top; y <= bottom; y++) {
+    const half = y <= mid ? Math.round(((y - top) / (mid - top)) * 13) : Math.round(((bottom - y) / (bottom - mid)) * 13);
+    if (half <= 0) {
+      px(ctx, KITE_DARK, cx, y, 1, 1);
+      continue;
+    }
+    px(ctx, KITE_DARK, cx - half - 1, y, 1, 1);
+    px(ctx, KITE_DARK, cx + half + 1, y, 1, 1);
+    const upper = y < mid;
+    px(ctx, upper ? KITE_RED : KITE_CREAM, cx - half, y, half, 1);
+    px(ctx, upper ? KITE_CREAM : KITE_RED, cx + 1, y, half, 1);
+  }
+  px(ctx, KITE_GOLD, cx, top + 1, 1, bottom - top - 1);
+  px(ctx, KITE_GOLD, cx - 12, mid, 25, 1);
+
+  // Maniglia: barra di legno con le prese scure
+  px(ctx, KITE_DARK, hx - 9, hy - 2, 19, 4);
+  px(ctx, KITE_WOOD_LIGHT, hx - 8, hy - 1, 17, 2);
+  px(ctx, KITE_DARK, hx - 6, hy - 1, 2, 2);
+  px(ctx, KITE_DARK, hx + 5, hy - 1, 2, 2);
+}

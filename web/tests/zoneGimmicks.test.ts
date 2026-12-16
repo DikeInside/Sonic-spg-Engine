@@ -65,16 +65,18 @@ describe('Gimmick di zona: dati e registrazione', () => {
     for (const s of ZONE_GIMMICK_SPRITES) expect(spriteProblems(s.rows, s.palette), s.name).toEqual([]);
   });
 
-  it('sono quattro, con biomi diversi, descrizioni e parametri validi', () => {
-    expect(ZONE_GIMMICK_PLUGINS.length).toBe(4);
-    expect(new Set(ZONE_GIMMICK_PLUGINS.map((p) => p.biome)).size).toBe(4);
+  it('sono cinque, con biomi diversi, descrizioni e parametri validi', () => {
+    expect(ZONE_GIMMICK_PLUGINS.length).toBe(5);
+    expect(new Set(ZONE_GIMMICK_PLUGINS.map((p) => p.biome)).size).toBe(5);
     for (const p of ZONE_GIMMICK_PLUGINS) {
       expect(p.kind).toMatch(/^[a-z0-9_-]{2,40}$/);
       expect(p.label.length, p.kind).toBeLessThanOrEqual(14);
       expect(p.draw, p.kind).toBeTypeOf('function');
       expect(p.description?.length ?? 0, p.kind).toBeGreaterThan(40);
-      expect(p.config?.length, p.kind).toBeGreaterThanOrEqual(3);
-      expect(p.config?.length, p.kind).toBeLessThanOrEqual(4);
+      // L'aquilone ha la rotta (6 tratti, come il tubo) e la velocità; gli altri da 3 a 4 parametri
+      const knobs = (p.config ?? []).filter((f) => !/^d[xy][0-9]$/.test(f.key));
+      expect(knobs.length, p.kind).toBeGreaterThanOrEqual(p.kind === 'sea-kite' ? 1 : 3);
+      expect(knobs.length, p.kind).toBeLessThanOrEqual(4);
       for (const f of p.config ?? []) {
         expect(f.default, `${p.kind}.${f.key}`).toBeGreaterThanOrEqual(f.min);
         expect(f.default, `${p.kind}.${f.key}`).toBeLessThanOrEqual(f.max);
