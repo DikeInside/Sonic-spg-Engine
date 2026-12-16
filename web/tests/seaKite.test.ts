@@ -15,6 +15,7 @@ import {
   KITE_JUMP_BOOST,
   KITE_RETURN_FRAMES,
   type SeaKiteData,
+  kiteEndVelocity,
   kiteRoute,
   kiteRouteConfig,
 } from '../src/game/zoneGimmicks';
@@ -118,6 +119,25 @@ describe('Aquilone di Emerald Coast (Milestone 7)', () => {
     // ultimo tratto in orizzontale: esce a 4 px per frame in avanti, senza spinta in su
     expect(end.sim.player.xsp).toBeGreaterThan(3.5);
     expect(end.sim.player.ysp).toBeGreaterThanOrEqual(0);
+  });
+
+  it('in fondo lascia alla velocità della rotta anche se l\'ultimo passo è corto, nella direzione dell\'ultimo tratto', () => {
+    // 64 px a 7 px per frame: l'ultimo passo è di 1 px
+    const flat = simWithKite(60, [[4, 0]], 50 * T, 7);
+    runToGrab(flat.sim);
+    let f = 0;
+    while (flat.sim.player.objectHang && f++ < 200) flat.sim.step(NO_INPUT);
+    expect(flat.kite().state).toBe('back');
+    expect(flat.sim.player.xsp).toBeCloseTo(7, 6);
+    expect(flat.sim.player.ysp).toBeCloseTo(0, 6);
+    // Ultimo tratto in discesa a 45°, con un tratto nullo dopo: conta l'ultimo che si muove
+    const down = simWithKite(60, [[4, -4], [3, 3], [0, 0]], 50 * T, 6);
+    runToGrab(down.sim);
+    f = 0;
+    while (down.sim.player.objectHang && f++ < 200) down.sim.step(NO_INPUT);
+    expect(down.sim.player.xsp).toBeCloseTo(6 / Math.SQRT2, 6);
+    expect(down.sim.player.ysp).toBeCloseTo(6 / Math.SQRT2, 6);
+    expect(kiteEndVelocity([{ x: 0, y: 0 }], 6)).toEqual([0, 0]);
   });
 
   it('torna al palo in due secondi, e solo allora si riprende', () => {

@@ -543,6 +543,17 @@ export const boostHoopPlugin: GimmickPlugin = {
 // 5. Aquilone — Emerald Coast
 // ===========================================================================
 
+/** Velocità in fondo alla rotta: la direzione dell'ultimo tratto non nullo, alla velocità dell'aquilone. */
+export function kiteEndVelocity(points: readonly PathPoint[], speed: number): [number, number] {
+  for (let i = points.length - 1; i > 0; i--) {
+    const dx = points[i].x - points[i - 1].x;
+    const dy = points[i].y - points[i - 1].y;
+    const m = Math.hypot(dx, dy);
+    if (m > 0) return [(dx / m) * speed, (dy / m) * speed];
+  }
+  return [0, 0];
+}
+
 export interface SeaKiteData {
   /** Rotta della maniglia: dal suo posto sul palo, poi i tratti in tile (anche mezze), ognuno dal punto prima. */
   points: PathPoint[];
@@ -751,7 +762,9 @@ export const seaKitePlugin: GimmickPlugin = {
         a.gsp = d.vx;
         if (d.vx !== 0) a.facing = d.vx > 0 ? 1 : -1;
         if (s >= len) {
-          a.releaseFromObject(d.vx, d.vy, false);
+          // In fondo lascia alla velocità della rotta: l'ultimo passo di solito è più corto degli altri
+          const [ex, ey] = kiteEndVelocity(d.points, d.speed);
+          a.releaseFromObject(ex, ey, false);
           kiteStartBack(d);
         }
         break;
