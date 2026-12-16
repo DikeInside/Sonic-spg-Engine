@@ -96,7 +96,6 @@ export function buildVolcanoFoundryAct2(): LevelData {
   stack(27, FLOOR);
   objects.addRingLine(160, FLOOR * T - 24, 6, 22, 0);
   enemy('motobug', 17 * T, FLOOR * T - 14, -0.9, 44);
-  monitor(23, FLOOR, 'ring');
 
   // =========================================================================
   // SECTION 2: Conveyor bridge over the first magma pit (pit tx 31..42)
@@ -109,8 +108,6 @@ export function buildVolcanoFoundryAct2(): LevelData {
   // SECTION 3: Flame-jet corridor + first Starpost (tx 43..74)
   // =========================================================================
   fillFlat(43, 74, FLOOR);
-  objects.checkpoints.push({ x: 46 * T, y: FLOOR * T, activated: false });
-  monitor(50, FLOOR, 'flame');
   objects.addFlameJet(55 * T + 8, FLOOR * T, 140, 50, 88, 0);
   objects.addFlameJet(61 * T + 8, FLOOR * T, 140, 50, 88, 46);
   objects.addFlameJet(67 * T + 8, FLOOR * T, 140, 50, 88, 92);
@@ -165,8 +162,6 @@ export function buildVolcanoFoundryAct2(): LevelData {
   // =========================================================================
   fillFlat(131, 148, FLOOR);
   objects.checkpoints.push({ x: 134 * T, y: FLOOR * T, activated: false });
-  monitor(137, FLOOR, 'ring');
-  monitor(139, FLOOR, 'ring');
   objects.addRingLine(142 * T, FLOOR * T - 20, 5, 22, 0);
   // Thick furnace wall over a 4-tile-high tunnel (ty 40..43) leading into the shaft
   for (let tx = 141; tx <= 148; tx++) {
@@ -183,14 +178,12 @@ export function buildVolcanoFoundryAct2(): LevelData {
     ledge(l.tx0, l.tx1, l.ty);
     objects.addRingLine(((l.tx0 + l.tx1) / 2) * T - 22, l.ty * T - 22, 3, 22, 0);
   }
-  monitor(151, 28, 'ring');
   objects.setLavaRise(S.triggerTx * T, S.stopTx * T, S.lavaTopTy * T, 0.7, 70);
 
   // =========================================================================
   // SECTION 8: Exit plateau (tx 165..212, ty 12): flame jets, secret ledge, treadmill
   // =========================================================================
   fillFlat(S.rightTx + 1, 212, S.exitTy);
-  objects.checkpoints.push({ x: 170 * T, y: S.exitTy * T, activated: false });
   stack(174, S.exitTy);
   objects.addFlameJet(179 * T + 8, S.exitTy * T, 130, 46, 80, 0);
   objects.addFlameJet(185 * T + 8, S.exitTy * T, 130, 46, 80, 65);
@@ -229,7 +222,6 @@ export function buildVolcanoFoundryAct2(): LevelData {
   enemy('crabmeat', 296 * T, FLOOR * T - 15, -0.7, 36);
   objects.addFlameJet(300 * T + 8, FLOOR * T, 150, 54, 80, 0);
   objects.checkpoints.push({ x: 306 * T, y: FLOOR * T, activated: false });
-  monitor(309, FLOOR, 'ring');
   monitor(311, FLOOR, 'flame');
   objects.addRingLine(302 * T, FLOOR * T - 24, 5, 22, 0);
   objects.springs.push({ x: 321 * T + 8, y: FLOOR * T, dir: 'up', color: 'yellow', animTimer: 0 });
@@ -279,7 +271,6 @@ export function buildVolcanoFoundryAct2(): LevelData {
   objects.addFlameJet(456 * T + 8, FLOOR * T, 140, 50, 84, 0);
   objects.addFlameJet(464 * T + 8, FLOOR * T, 140, 50, 84, 70);
   objects.checkpoints.push({ x: 472 * T, y: FLOOR * T, activated: false });
-  monitor(476, FLOOR, 'ring');
   monitor(479, FLOOR, 'flame');
 
   // =========================================================================

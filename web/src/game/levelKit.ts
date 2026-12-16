@@ -283,7 +283,6 @@ export class CourseBuilder {
     this.flat(a, a + len - 1, fy);
     this.prop(a + 3, fy);
     this.rings(a + 9, fy, 6);
-    this.monitor(a + len - 5, fy, 'ring');
     this.prop(a + len - 2, fy);
     this.tx += len;
   }
@@ -358,7 +357,6 @@ export class CourseBuilder {
         const skyTy = Math.max(10, crest - 7);
         this.ledge(cur + 4, cur + 15, skyTy);
         this.rings(cur + 5, skyTy, 5);
-        this.monitor(cur + 13, skyTy, 'ring');
       }
       cur += 4;
       cur = this.slopeDown14(cur, crest, fy);
@@ -579,7 +577,6 @@ export class CourseBuilder {
     // LOW route rewards & hazards
     this.rings(v0 + 2, lowTy, 8);
     this.enemy(v0 + 12, lowTy, true);
-    this.monitor(v1 - 18, lowTy, 'ring');
     if (valleyPiece === 'ice_runway') this.objects.addIceSheet(((v0 + v1 - 16) / 2) * T, lowTy * T, (v1 - 16 - v0) * T);
     if (valleyPiece === 'sand_pit') this.sandPool(v0 + 3, 6, lowTy);
 
@@ -651,7 +648,6 @@ export class CourseBuilder {
           this.objects.addIceSheet((sx + 3) * T, ty * T, 6 * T);
           this.rings(sx + 1, ty, 3);
         }
-        this.monitor(a + 21, fy - 9, 'ring');
         this.objects.addIceSheet((a + 17) * T, fy * T, 30 * T);
         this.enemy(a + 16, fy, true);
         break;
@@ -712,7 +708,7 @@ export class CourseBuilder {
         pads.forEach(([px, ty], i) => this.objects.addNeonPlatform((px + 2) * T, ty * T, 64, 160, 110, i * 40));
         this.ledge(a + 12, a + 22, fy - 15);
         this.rings(a + 13, fy - 15, 4);
-        this.monitor(a + 20, fy - 15, 'invincibility');
+        this.monitor(a + 20, fy - 15, 'bubble');
         this.enemy(a + 18, fy, true);
         this.prop(a + 1, fy);
         break;

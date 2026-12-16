@@ -226,7 +226,6 @@ export function buildHydroRuinsAct2(): LevelData {
     phase: 1,
   });
   objects.breakableWalls.push({ x: 156 * 16, y: 39 * 16, broken: false });
-  objects.monitors.push({ x: 161 * 16, y: 39 * 16, kind: 'ring', broken: false });
   objects.springs.push({ x: 179 * 16, y: 39 * 16, dir: 'up', color: 'red', animTimer: 0 });
   objects.springs.push({ x: 183 * 16, y: 39 * 16, dir: 'up_right', color: 'red', animTimer: 0 });
 
@@ -362,7 +361,6 @@ export function buildHydroRuinsAct2(): LevelData {
   objects.scenery.push({ x: 328 * 16, y: 17 * 16, kind: 'ruins_pillar' });
   objects.scenery.push({ x: 356 * 16, y: 16 * 16, kind: 'ruins_pillar' });
   objects.addRingLine(322 * 16, 17 * 16 - 24, 6, 22, 0);
-  objects.monitors.push({ x: 356 * 16, y: 16 * 16, kind: 'lightning', broken: false });
   objects.enemies.push({
     x: 382 * 16,
     y: 13 * 16,

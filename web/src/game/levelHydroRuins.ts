@@ -287,7 +287,6 @@ export function buildHydroRuinsAct1(): LevelData {
   for (let tx = 320; tx <= 338; tx++) terrain.setTile(tx, 27, TILE.PLATFORM_GRASS, 'solid');
   objects.scenery.push({ x: 324 * 16, y: 27 * 16, kind: 'ruins_pillar' });
   objects.addPushBlock(328 * 16, 27 * 16);
-  objects.monitors.push({ x: 334 * 16, y: 27 * 16, kind: 'ring', broken: false });
   objects.addSwingingPlatform(348 * 16, 18 * 16, 5, 0.9, 0.032, 0);
   objects.addSwingingPlatform(362 * 16, 18 * 16, 5, 0.9, 0.032, Math.PI);
   objects.enemies.push({

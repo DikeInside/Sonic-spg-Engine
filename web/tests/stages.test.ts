@@ -65,6 +65,18 @@ describe('Level Select — stage registry', () => {
       expect(lvl.objects.boss?.name).toBe(st.boss);
     }
   });
+
+  it('ogni Act: 2 o 3 segnapunti, al più 6 monitor, una sola invincibilità e nessun monitor da 10 anelli', () => {
+    for (const st of STAGES) {
+      const o = buildStage(st.id).objects;
+      const kinds = o.monitors.map((m) => m.kind);
+      expect(o.checkpoints.length, st.id).toBeGreaterThanOrEqual(2);
+      expect(o.checkpoints.length, st.id).toBeLessThanOrEqual(3);
+      expect(kinds.length, st.id).toBeLessThanOrEqual(6);
+      expect(kinds.filter((k) => k === 'invincibility').length, st.id).toBeLessThanOrEqual(1);
+      expect(kinds.filter((k) => k === 'ring').length, st.id).toBe(0);
+    }
+  });
 });
 
 describe('Super Sonic & CPU Tails', () => {

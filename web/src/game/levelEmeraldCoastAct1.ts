@@ -458,7 +458,6 @@ export function buildEmeraldCoastAct1(): LevelData {
   // Il Motobug in piano, che si vede già dall'uscita del loop; la conca con il monitor
   along(68, 5);
   motobug(76, fl(76));
-  monitor(89, fl(89), 'ring');
   ringArc(84, fl(84), 94, fl(94), 24, 4);
   // La laguna: il ponte di tronchi non crolla, sotto il primo pesce; chi ci cade risale saltando sui quattro gradini
   objects.addBridge(98 * T, BEACH * T, 16);
@@ -472,19 +471,16 @@ export function buildEmeraldCoastAct1(): LevelData {
   // Il primo aquilone: sale sulla prima scogliera, dove c'è uno scudo; chi lo lascia ricade sulla spiaggia
   kite(L.kites[0]);
   kiteRings(L.kites[0], 3);
-  // La prima scogliera: lo scudo, il segnapunti, la mensola che crolla in fondo
+  // La prima scogliera: lo scudo, la mensola che crolla in fondo
   rings(175, CLIFF * T, 4);
-  checkpoint(183, CLIFF * T);
   monitor(190, CLIFF * T, 'flame');
   buzzbomber(195, CLIFF * T);
   crumble(200, 205, CLIFF, 'cliff');
   rings(200, CLIFF * T, 4, 24, 20);
-  // Sotto, in galleria: anelli, un Crabmeat e il segnapunti della spiaggia
+  // Sotto, in galleria: anelli e un Crabmeat
   along(160, 5);
   crabmeat(174, fl(174));
-  checkpoint(181, fl(181));
   along(184, 3);
-  monitor(192, fl(192), 'ring');
   prop(203, fl(203), 'sunflower_ghz');
   // L'acceleratore e il trampolino: chi ci passa vola sulla scogliera dello sviluppo; chi salta o arriva piano
   // ricade sulla spiaggia ed entra in galleria. Dalla prima scogliera, chi salta in fondo alla mensola ci arriva lo stesso.
@@ -505,8 +501,9 @@ export function buildEmeraldCoastAct1(): LevelData {
   along(219, 6);
   along(232, 6);
   along(244, 6, 24, 20);
-  // La valle a cielo aperto: il segnapunti, il secondo aquilone, poi il secondo Gabbiadrone (campagna: tx 302)
-  checkpoint(260, fl(260));
+  // La valle a cielo aperto: il primo segnapunti (uno dei tre dell'Act) davanti al secondo aquilone, dove passano tutti,
+  // anche chi arriva in volo dall'acceleratore della seconda scogliera; poi il secondo Gabbiadrone (campagna: tx 302)
+  checkpoint(272, fl(272));
   prop(256, fl(256), 'palm');
   along(262, 6);
   kite(L.kites[1]);
@@ -520,7 +517,6 @@ export function buildEmeraldCoastAct1(): LevelData {
   // Sotto, in galleria: il Crabmeat e un monitor
   along(314, 5);
   crabmeat(330, fl(330));
-  monitor(340, fl(340), 'ring');
   along(352, 6, 24, 20);
   // La cala. Il terzo aquilone parte dalla fine della mensola: al punto più alto l'anello gigante, in fondo la scogliera
   // della svolta. Dalla mensola scende la cascata in mare.
@@ -533,7 +529,6 @@ export function buildEmeraldCoastAct1(): LevelData {
   rings(372, BEACH * T, 8, 24, 32);
   prop(401, BEACH * T, 'palm');
   rings(396, BEACH * T, 3);
-  monitor(406, BEACH * T, 'ring');
   rings(412, BEACH * T, 6, 24, 40);
   fish(427);
   // Il mare: chi cade dal ponte prosegue sul fondale, sotto l'arco dell'isolotto (niente nemici: ci si cade senza
@@ -548,17 +543,15 @@ export function buildEmeraldCoastAct1(): LevelData {
   // Il quarto aquilone, dal pontile alla scogliera della svolta
   kite(L.kites[3]);
   kiteRings(L.kites[3]);
-  // La scogliera della svolta: il terzo Gabbiadrone (campagna: tx 474), il segnapunti, l'aquilone in fondo
+  // La scogliera della svolta: il terzo Gabbiadrone (campagna: tx 474), l'aquilone in fondo
   rings(444, CLIFF * T, 4);
   rings(452, 33 * T, 4);
   rings(462, CLIFF * T, 4, 24, 32);
-  checkpoint(488, CLIFF * T);
   rings(490, CLIFF * T, 3);
-  // Sotto, in galleria: le scarpe veloci per chi è rimasto sulla spiaggia, il segnapunti
+  // Sotto, in galleria: le scarpe veloci per chi è rimasto sulla spiaggia
   along(444, 6);
   along(463, 5);
   monitor(476, fl(476), 'shoes');
-  checkpoint(480, fl(480));
   along(484, 6, 24, 24);
 
   // ---------------------------------------------------------------------------------------------------------
@@ -572,16 +565,16 @@ export function buildEmeraldCoastAct1(): LevelData {
   rings(503, BEACH * T, 6, 24, 32);
   // Faraglione A (dove si atterra dall'aquilone, con la rincorsa libera), il salto al faraglione B (più alto),
   // l'aquilone che passa sopra il pinnacolo
-  rings(517, BEACH * T, 3);
-  rings(521, BEACH * T, 4);
+  // Il secondo segnapunti, dove la strada della scogliera e quella della spiaggia si riuniscono
+  rings(517, BEACH * T, 4);
+  checkpoint(526, BEACH * T);
   ringArc(529, BEACH * T, 537, 39 * T, 40, 4);
   rings(539, 39 * T, 3);
   kite(L.kites[5]);
   kiteRings(L.kites[5]);
   // Il pinnacolo: ci arriva solo chi si lascia dall'aquilone al momento giusto
   monitor(561, 32 * T, 'lightning');
-  // Il faraglione grande: il segnapunti dove si atterra, poi il quarto Gabbiadrone (campagna: tx 596, lontano dal ponte di assi)
-  checkpoint(572, 40 * T);
+  // Il faraglione grande: dove si atterra, poi il quarto Gabbiadrone (campagna: tx 596, lontano dal ponte di assi)
   rings(576, 40 * T, 5);
   prop(586, 40 * T, 'palm');
   // Un ponte di assi che crolla e il faraglione D con il settimo aquilone
@@ -592,20 +585,17 @@ export function buildEmeraldCoastAct1(): LevelData {
   kiteRings(L.kites[6], 3);
   // La cascata dalla scogliera alta al mare, davanti all'aquilone
   objects.scenery.push({ x: 636 * T + 8, y: 28 * T, kind: 'waterfall' });
-  // La scogliera alta: il cavatappi (chi è lento ci passa sotto), il segnapunti, poi il salto sul promontorio
+  // La scogliera alta: il cavatappi (chi è lento ci passa sotto), poi il salto sul promontorio
   const cs = L.corkscrew;
   objects.addPluginGimmick('corkscrew', cs.tx * T, 28 * T - 8, { turns: cs.turns, span: cs.span, depth: 32, minSpeed: 5 });
   rings(640, 28 * T, 4);
   buzzbomber(676, 28 * T);
-  checkpoint(692, 28 * T);
   rings(694, 28 * T, 4);
   // Dentro, la galleria che sale: chi salta l'aquilone sul faraglione D ci entra, con un Crabmeat; chi risale dal
   // fondale esce in cima
   rings(640, 40 * T, 6, 24, 28);
   crabmeat(652, 40 * T);
   ringArc(662, 40 * T, 674, 34 * T, 16, 5);
-  monitor(680, 34 * T, 'ring');
-  checkpoint(700, 34 * T);
   // Il fondale: la corrente spinge avanti sotto gli archi dei faraglioni, bolle d'aria ogni 40 tile circa
   // (niente nemici: la corrente porta lì chi cade), in fondo la molla rossa che risale dal pozzo nella galleria
   for (let tx = 520; tx < 696; tx += 32) {
@@ -620,10 +610,9 @@ export function buildEmeraldCoastAct1(): LevelData {
   // ---------------------------------------------------------------------------------------------------------
   // 4. CHIUSURA (tx 704..931): il promontorio, la lunga discesa, l'ultimo loop, il faro, il boss
   // ---------------------------------------------------------------------------------------------------------
-  // Tutte le strade escono sul promontorio: il segnapunti, lo scudo, il quinto Gabbiadrone (campagna: tx 760)
+  // Tutte le strade escono sul promontorio: lo scudo, il quinto Gabbiadrone (campagna: tx 760)
   along(706, 5);
   along(714, 5, 24, 20);
-  checkpoint(728, fl(728));
   monitor(737, fl(737), 'bubble');
   along(745, 5);
   // La lunga discesa: anelli che la seguono, l'ultimo loop, una conca con un monitor e un Motobug
@@ -631,7 +620,6 @@ export function buildEmeraldCoastAct1(): LevelData {
   buzzbomber(786, fl(786));
   objects.addRingArc(812 * T, fl(812) - 112, 92, -Math.PI * 0.85, -Math.PI * 0.15, 9);
   along(824, 6);
-  monitor(837, fl(837), 'ring');
   crabmeat(800, fl(800));
   motobug(846, fl(846));
   along(850, 4);

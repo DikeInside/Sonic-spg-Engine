@@ -18,7 +18,7 @@
   "springs": [{"x":4616,"y":864,"dir":"up","color":"red"},{"x":4984,"y":704,"dir":"up_right","color":"red"},{"x":7640,"y":864,"dir":"up_right","color":"red"}],
   "dashPads": [{"x":1536,"y":864,"dir":1},{"x":2224,"y":640,"dir":1},{"x":2752,"y":640,"dir":1},{"x":7600,"y":864,"dir":1},{"x":8617,"y":864,"dir":1},{"x":8848,"y":864,"dir":1},{"x":9488,"y":864,"dir":1}],
   "spikes": [],
-  "monitors": [{"x":248,"y":864,"kind":"ring"},{"x":376,"y":864,"kind":"bubble"},{"x":2120,"y":640,"kind":"bubble"},{"x":3224,"y":480,"kind":"ring"},{"x":5464,"y":992,"kind":"ring"},{"x":4792,"y":704,"kind":"lightning"},{"x":5080,"y":608,"kind":"invincibility"},{"x":6584,"y":704,"kind":"invincibility"},{"x":7064,"y":864,"kind":"bubble"},{"x":8152,"y":672,"kind":"lightning"},{"x":9768,"y":864,"kind":"invincibility"}],
+  "monitors": [{"x":376,"y":864,"kind":"bubble"},{"x":2120,"y":640,"kind":"bubble"},{"x":4792,"y":704,"kind":"lightning"},{"x":5080,"y":608,"kind":"invincibility"},{"x":7064,"y":864,"kind":"bubble"},{"x":8152,"y":672,"kind":"lightning"}],
   "checkpoints": [{"x":4528,"y":864},{"x":6960,"y":864},{"x":9392,"y":864}],
   "bumpers": [{"x":6448,"y":816},{"x":6544,"y":768},{"x":6640,"y":816},{"x":6736,"y":768}],
   "pushBlocks": [],

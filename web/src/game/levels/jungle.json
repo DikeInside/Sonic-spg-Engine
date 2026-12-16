@@ -18,7 +18,7 @@
   "springs": [{"x":2120,"y":864,"dir":"up","color":"yellow"},{"x":3592,"y":864,"dir":"up","color":"red"},{"x":3944,"y":704,"dir":"up_right","color":"red"},{"x":4792,"y":864,"dir":"up_right","color":"red"}],
   "dashPads": [{"x":416,"y":864,"dir":1},{"x":3056,"y":864,"dir":1},{"x":4752,"y":864,"dir":1},{"x":5312,"y":864,"dir":1},{"x":6528,"y":864,"dir":1},{"x":7056,"y":704,"dir":1},{"x":7504,"y":704,"dir":1},{"x":8032,"y":704,"dir":1}],
   "spikes": [],
-  "monitors": [{"x":312,"y":864,"kind":"ring"},{"x":888,"y":704,"kind":"ring"},{"x":2392,"y":720,"kind":"shoes"},{"x":4408,"y":992,"kind":"ring"},{"x":3768,"y":704,"kind":"shoes"},{"x":4040,"y":608,"kind":"flame"},{"x":5240,"y":704,"kind":"ring"},{"x":7368,"y":704,"kind":"flame"},{"x":8872,"y":864,"kind":"ring"}],
+  "monitors": [{"x":2392,"y":720,"kind":"shoes"},{"x":3768,"y":704,"kind":"shoes"},{"x":4040,"y":608,"kind":"flame"},{"x":7368,"y":704,"kind":"flame"}],
   "checkpoints": [{"x":2032,"y":864},{"x":5840,"y":864},{"x":8560,"y":864}],
   "bumpers": [],
   "pushBlocks": [],

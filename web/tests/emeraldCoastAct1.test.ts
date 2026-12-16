@@ -410,24 +410,14 @@ describe('Emerald Coast Act 1 — aquiloni, salti, anello gigante, mare', () => 
 });
 
 describe('Emerald Coast Act 1 — densità e Gabbiadroni', () => {
-  it('denso: per tempo almeno 45 anelli, 3 nemici e 2 monitor; nessun tratto di 50 tile senza anelli; nessun anello dentro il terreno', () => {
+  it('nemici in ogni tempo; tre segnapunti, uno in ciascuno degli ultimi tre tempi; nessun anello dentro il terreno', () => {
     const level = buildStage('act1');
     const o = level.objects;
-    const perBeat = L.beats.map(() => ({ rings: 0, foes: 0, monitors: 0 }));
-    for (const r of o.rings) perBeat[beatOf(r.x)].rings++;
-    for (const e of o.enemies) perBeat[beatOf(e.startX)].foes++;
-    for (const b of o.pluginBadniks) perBeat[beatOf(b.startX)].foes++;
-    for (const m of o.monitors) perBeat[beatOf(m.x)].monitors++;
-    for (const [i, b] of perBeat.entries()) {
-      expect(b.rings, L.beats[i].name).toBeGreaterThanOrEqual(45);
-      expect(b.foes, L.beats[i].name).toBeGreaterThanOrEqual(3);
-      expect(b.monitors, L.beats[i].name).toBeGreaterThanOrEqual(2);
-    }
-    const arena = Math.floor(o.boss!.arenaMinX / (50 * T));
-    for (let s = 0; s < arena; s++) {
-      const n = o.rings.filter((r) => Math.floor(r.x / (50 * T)) === s).length;
-      expect(n, `tratto ${s * 50}-${s * 50 + 49}`).toBeGreaterThanOrEqual(8);
-    }
+    const foes = L.beats.map(() => 0);
+    for (const e of o.enemies) foes[beatOf(e.startX)]++;
+    for (const b of o.pluginBadniks) foes[beatOf(b.startX)]++;
+    for (const [i, n] of foes.entries()) expect(n, L.beats[i].name).toBeGreaterThanOrEqual(3);
+    expect(o.checkpoints.map((c) => beatOf(c.x))).toEqual([1, 2, 3]);
     const t = level.terrain;
     for (const r of o.rings) {
       const d = t.getTileDefAt(Math.floor(r.x / T), Math.floor(r.y / T), 0);
@@ -464,7 +454,7 @@ describe('Emerald Coast Act 1 — densità e Gabbiadroni', () => {
 
 describe('Emerald Coast Act 1 — attraversamento', () => {
   for (const hero of HEROES) {
-    it(`${hero}: arriva al boss in poco più di un minuto, senza morti né salti avanti, passando dalla presentazione del Gabbiadrone e toccando un segnapunti per tempo`, () => {
+    it(`${hero}: arriva al boss in poco più di un minuto, senza morti né salti avanti, passando dalla presentazione del Gabbiadrone e toccando i tre segnapunti`, () => {
       for (const delay of [0, 23]) {
         const level = buildStage('act1');
         const intro = CAMPAIGN_BADNIKS.act1[0];
@@ -483,15 +473,15 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
         expect(run.warps, where).toBe(0);
         expect(run.frames, where).toBeLessThan(4500);
         expect(met, where).toBe(true);
-        const cps = level.objects.checkpoints.filter((c) => c.activated).map((c) => c.x);
-        for (let i = 0; i < L.beats.length; i++) expect(cps.some((x) => beatOf(x) === i), `${where}: ${L.beats[i].name}`).toBe(true);
+        const missed = level.objects.checkpoints.filter((c) => !c.activated).map((c) => Math.round(c.x / T));
+        expect(missed, where).toEqual([]);
       }
     });
   }
 
   it('da ogni segnapunti si arriva al boss con ogni eroe, senza morti né salti avanti', () => {
     const cps = buildStage('act1').objects.checkpoints;
-    expect(cps.length).toBeGreaterThanOrEqual(8);
+    expect(cps).toHaveLength(3);
     for (const c of cps) {
       for (const hero of HEROES) {
         const run = runBot(buildStage('act1'), { character: hero, from: { x: c.x, y: c.y - 20 }, maxFrames: 5000 });
