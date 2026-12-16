@@ -8,6 +8,7 @@ import {
   pharaohWind,
   zoneBossFloorY,
 } from '../game/zoneBosses';
+import { drawOmegaBack, drawOmegaFront } from './omegaBossArt';
 import type { EggmobileTint, SpriteAtlas } from './pixelAtlas';
 
 /**
@@ -162,29 +163,8 @@ function drawBack(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: numb
       }
       break;
     case 'eggmobile_omega':
-      // Phase 2 Enraged Dreadnought: giant unfolded plasma wings & crimson reactor halo behind hull!
-      if (b.enraged && b.state !== 'dying') {
-        const pulse = blinkOn(tick, 8, 4);
-        for (const s of [-1, 1] as const) {
-          // Giant swept mecha dreadnought wing extending +-64px!
-          for (let seg = 0; seg < 4; seg++) {
-            const wx = s < 0 ? bx - 30 - seg * 9 : bx + 20 + seg * 9;
-            const wy = by - 22 - seg * 4;
-            const wh = 26 - seg * 3;
-            px(ctx, '#080610', wx - 1, wy - 1, 12, wh + 2);
-            px(ctx, seg % 2 === 0 ? '#7c1824' : '#58101c', wx, wy, 10, wh);
-            px(ctx, '#d83838', wx, wy, 10, 3);
-            px(ctx, pulse ? '#ffe048' : '#ff5828', wx + 2, wy + wh - 6, 6, 4);
-          }
-        }
-        // Pulsing dorsal reactor ring
-        for (let k = 0; k < 10; k++) {
-          const a = tick * 0.14 + (k * Math.PI * 2) / 10;
-          const rx = bx + Math.cos(a) * 38;
-          const ry = by - 4 + Math.sin(a) * 28;
-          px(ctx, (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ff3828' : '#ffe860', rx - 1, ry - 1, 3, 3);
-        }
-      }
+      // Il telaio da guerra dietro la navicella: cresta, gondole e, nella fase 2, le ali a lame (omegaBossArt.ts)
+      drawOmegaBack(ctx, b, bx, by, tick);
       if (active && (st === 'laser_aim' || st === 'laser')) {
         for (const ax of [b.aimX, b.aimX2]) {
           if (ax === undefined) continue;
@@ -408,35 +388,10 @@ function drawFront(ctx: Ctx, b: BossObj, kind: ZoneBossKind, bx: number, by: num
       px(ctx, flash ? '#ffffff' : '#38ecff', dir > 0 ? bx + 18 : bx - 23, by + 18, 5, 5);
       break;
     }
-    case 'eggmobile_omega': {
-      // Imposing Final Boss dreadnought armor crown, winged reactor stabilizers, glowing core & twin laser pods
-      // Twin armored wing pauldrons
-      for (const s of [-1, 1] as const) {
-        const wx = s < 0 ? bx - 44 : bx + 24;
-        px(ctx, '#0a0810', wx, by - 14, 20, 22);
-        px(ctx, '#5c141c', wx + 1, by - 13, 18, 20);
-        px(ctx, '#a8242c', wx + 2, by - 12, 16, 4);
-        px(ctx, '#f8c020', wx + 4, by - 4, 12, 3);
-        px(ctx, blinkOn(tick, 12, 6) ? '#ff4030' : '#ff9848', wx + 6, by + 2, 8, 4);
-      }
-      // Crown armor crest & dorsal spikes
-      px(ctx, '#0a0810', bx - 28, by - 26, 56, 8);
-      px(ctx, '#6c1820', bx - 27, by - 25, 54, 6);
-      px(ctx, '#c8343c', bx - 25, by - 25, 50, 2);
-      for (const ox of [-20, -8, 4, 16]) {
-        px(ctx, '#0a0810', ox + bx - 1, by - 33, 6, 8);
-        px(ctx, '#d8e4f0', ox + bx, by - 32, 4, 6);
-      }
-      // Twin heavy under-wing plasma cannons
-      px(ctx, '#0a0810', bx - 26, by + 13, 14, 11);
-      px(ctx, '#3a4254', bx - 25, by + 14, 12, 9);
-      px(ctx, '#0a0810', bx + 12, by + 13, 14, 11);
-      px(ctx, '#3a4254', bx + 13, by + 14, 12, 9);
-      const charge = active && st === 'laser_aim';
-      px(ctx, charge && blinkOn(tick, 4, 2) ? '#ffffff' : '#ff3020', bx - 22, by + 21, 6, 4);
-      px(ctx, charge && blinkOn(tick, 4, 2) ? '#ffffff' : '#ff3020', bx + 16, by + 21, 6, 4);
+    case 'eggmobile_omega':
+      // La mascella corazzata: l'occhio del reattore carica prima del laser e dei missili (omegaBossArt.ts)
+      drawOmegaFront(ctx, b, bx, by, tick);
       break;
-    }
   }
 }
 
@@ -458,7 +413,7 @@ function drawBuriedDrill(ctx: Ctx, b: BossObj, bx: number, floorSy: number, tick
 /** Editor preview of a zone boss (idle hull with its weapon, no telegraphs). */
 export function drawZoneBossPreview(ctx: Ctx, atlas: SpriteAtlas, kind: ZoneBossKind, sx: number, sy: number, tick: number): void {
   const b = { kind, x: sx, y: sy, homeY: sy, facing: -1, state: 'sleeping', hurtTimer: 0, enraged: false } as unknown as BossObj;
-  if (kind === 'eggmobile_pinball') drawBack(ctx, b, kind, sx, sy, sy + 112, 0, tick);
+  if (kind === 'eggmobile_pinball' || kind === 'eggmobile_omega') drawBack(ctx, b, kind, sx, sy, sy + 112, 0, tick);
   atlas.drawEggmobileTinted(ctx, 0, sx, sy, HULL_TINT[kind], 1, false);
   drawFront(ctx, b, kind, sx, sy, tick);
 }
@@ -498,7 +453,8 @@ export function drawZoneBoss(ctx: Ctx, atlas: SpriteAtlas, b: BossObj, camX: num
   const eggFrame = dying || b.hurtTimer > 0 || b.enraged ? 2 : attacking ? 1 : 0;
   atlas.drawEggmobileTinted(ctx, eggFrame, bx, by, HULL_TINT[kind], flip, hitFlash);
 
-  if (!dying) drawFront(ctx, b, kind, bx, by, tick);
+  // Le armi spariscono quando il boss esplode; la mascella dell'Omega è parte dello scafo e resta (a luci spente)
+  if (!dying || kind === 'eggmobile_omega') drawFront(ctx, b, kind, bx, by, tick);
   ctx.restore();
 
   // Phase 2 sandstorm streaks + clear wind-direction indicator banner!

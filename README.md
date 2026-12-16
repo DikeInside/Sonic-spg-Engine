@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1109 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1110 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser.
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1109 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1110 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livello di prova, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -107,7 +107,7 @@ Tutti i livelli sono progettati su **3 percorsi verticali** (Alto / Medio / Bass
 8. **Verdant Jungle Zone — Act 1 e 2** *(Zona 5 — giungla)*: **liane oscillanti** sopra i burroni: si afferrano in volo e si salta via con lo slancio; chi cade finisce nella valle e risale → Boss **EGGMOBILE THORN** (8 HP: baccelli che esplodono in spine) e **EGGMOBILE MANTIS** (10 HP: cariche a falce radenti da saltare, doppia carica in Fase 2).
 9. **Mirage Desert Zone — Act 1 e 2** *(Zona 6 — deserto)*: **sabbie mobili**: chi sta fermo affonda e viene inghiottito, chi cammina resta a galla, il salto è indebolito → Boss **EGGMOBILE DRILL** (8 HP: scava sotto la sabbia, insegue il giocatore ed erutta; immune quando è sepolto) e **EGGMOBILE PHARAOH** (10 HP: scarabei a ricerca, geyser di sabbia; in Fase 2 una tempesta spinge il giocatore).
 10. **Neon Metropolis Zone — Act 1 e 2** *(Zona 7 — città al neon)*: **piattaforme neon a tempo** (accese, poi lampeggiano, poi si spengono) su un ponte sospeso e una torre → Boss **EGGMOBILE DISCO** (8 HP: ventaglio di raggi neon) e **EGGMOBILE PINBALL** (10 HP: rimbalza per l'arena e si scaglia sul giocatore).
-11. **Orbital Fortress Zone — Act 1 e 2** *(Zona 8 — fortezza in orbita)*: **campi anti-gravità** per superare muri alti e fosse lunghe, e **sale delle barriere laser** da attraversare a tempo (lo Scudo Fuoco non protegge) → Boss **EGGMOBILE GUARDIAN** (10 HP: raffiche di plasma e mine) e il boss finale **EGGMOBILE OMEGA** (12 HP: laser verticali, 2 in Fase 2, missili a ricerca e schianto a terra) → Animal Capsule → **Finale**.
+11. **Orbital Fortress Zone — Act 1 e 2** *(Zona 8 — fortezza in orbita)*: **campi anti-gravità** per superare muri alti e fosse lunghe, e **sale delle barriere laser** da attraversare a tempo (lo Scudo Fuoco non protegge) → Boss **EGGMOBILE GUARDIAN** (10 HP: raffiche di plasma e mine) e il boss finale **EGGMOBILE OMEGA** (12 HP: laser verticali, 2 in Fase 2, missili a ricerca e schianto a terra), un telaio da guerra attorno alla navicella: arco corazzato a punte, gondole dei motori, mascella con l'occhio del reattore che si carica prima del laser e, in Fase 2, ali a lame con il bordo acceso → Animal Capsule → **Finale**.
 
 Ogni Act delle Zone 4–8 ha i 3 percorsi (Alto, Medio, Basso), 2 loop 360°, 3 Starpost e un solo Giant Ring sul percorso alto.
 
@@ -315,6 +315,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
 │   │       ├── zoneBossArt.ts  # Sprite e segnali d'attacco dei 10 boss nuovi
+│   │       ├── omegaBossArt.ts # Il telaio del boss finale (cresta ad arco, gondole, mascella, ali della Fase 2)
 │   │       ├── menuRenderer.ts # Schermate dei menu (titolo, Data Select, Level Select, opzioni, finale), separate dal mondo
 │   │       └── renderer.ts     # Renderer 16-bit pixel-art del mondo (biomi, lava, HUD)
 │   ├── scripts/
@@ -341,7 +342,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── stages.test.ts         # Level Select, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
 │       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, strumento e salvataggio dei confini (16 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera (12 test)
-│       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss, editor, menu (141 test)
+│       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (142 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (10 test)

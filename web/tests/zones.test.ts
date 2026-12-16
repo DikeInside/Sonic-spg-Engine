@@ -18,6 +18,8 @@ import {
 } from '../src/game/objects';
 import { STAGES, buildStage, stageInfo } from '../src/game/stages';
 import { NO_INPUT, frame, freshState as kitState, runBot } from './kit';
+import { OMEGA_PALETTES, OMEGA_SPRITES } from '../src/gfx/omegaBossArt';
+import { spriteProblems } from '../src/gfx/pixelSprite';
 import {
   PHARAOH_PILLAR_ACTIVE,
   ZONE_BOSS_INFO,
@@ -785,6 +787,25 @@ describe('Zone bosses — signature attacks', () => {
       lasers = [b.aimX, b.aimX2].filter((x) => x !== undefined).length;
       expect(lasers).toBe(enraged ? 2 : 1);
     }
+  });
+
+  it('il boss finale ha un disegno suo: sprite regolari, poche tinte, cresta e mascella simmetriche, ali più larghe dello scafo', () => {
+    const keys = Object.keys(OMEGA_PALETTES.base).sort();
+    for (const [name, pal] of Object.entries(OMEGA_PALETTES)) {
+      expect(Object.keys(pal).sort(), name).toEqual(keys);
+      expect(new Set(Object.values(pal)).size, name).toBeLessThanOrEqual(12);
+    }
+    for (const s of OMEGA_SPRITES) {
+      expect(spriteProblems(s.rows, OMEGA_PALETTES.base), s.name).toEqual([]);
+      expect(s.rows.join('').replace(/[.K]/g, '').length, s.name).toBeGreaterThan(100);
+    }
+    const sym = (rows: readonly string[]) => rows.every((r) => r === [...r].reverse().join(''));
+    const byName = Object.fromEntries(OMEGA_SPRITES.map((s) => [s.name, s.rows]));
+    expect(sym(byName.cresta)).toBe(true);
+    expect(sym(byName.mascella)).toBe(true);
+    // Cresta e ali escono dai fianchi della navicella (88 px)
+    expect(byName.cresta[0].length).toBeGreaterThan(88);
+    expect(byName.ala[0].length * 2).toBeGreaterThan(88);
   });
 
   it('Mantis skims the floor low enough that it must be jumped', () => {
