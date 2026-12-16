@@ -149,15 +149,17 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
   });
 
   it('treats rocks as solid obstacles and breaks monitors cleanly when rolling/jumping', () => {
+    // Le rocce stanno in Act 2; il monitor dello scudo elettrico in Act 1
+    const rockLevel = buildEmeraldCoastAct2();
     const level = buildEmeraldCoastAct1();
     const state = { score: 0, rings: 0, respawnX: 64, respawnY: 390, actClear: false };
 
     // 1. Solid rock stops Sonic walking into it from the left
-    const rock = level.objects.rocks[0];
+    const rock = rockLevel.objects.rocks[0];
     const p1 = new Player(rock.x - 35, rock.y - 20);
     for (let i = 0; i < 60; i++) {
-      p1.step({ ...NO_INPUT, right: true }, level.terrain);
-      level.objects.update(p1, level.terrain, state);
+      p1.step({ ...NO_INPUT, right: true }, rockLevel.terrain);
+      rockLevel.objects.update(p1, rockLevel.terrain, state);
     }
     expect(p1.x).toBeLessThan(rock.x);
     expect(p1.pushing).toBe(true);
@@ -196,15 +198,17 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
     p.grounded = false;
     p.layer = 0;
 
+    // Il pavimento del loop vale finché l'eroe è sulla spalla: oltre, la strada dell'Act può scendere
+    const shoulderEnd = loop.centerTx * 16 + loop.radiusTiles * 16 + 120;
     for (let i = 0; i < 60; i++) {
       p.step(NO_INPUT, level.terrain);
       expect(inside(p.x, p.y, p.layer), `fotogramma ${i}`).toBe(false);
-      expect(p.y + p.heightRadius).toBeLessThanOrEqual(floorY);
+      if (p.x < shoulderEnd) expect(p.y + p.heightRadius).toBeLessThanOrEqual(floorY);
     }
   });
 
   it('treats spike sides as solid safe walls and only damages when landing on the top tips', () => {
-    const level = buildEmeraldCoastAct1();
+    const level = buildEmeraldCoastAct2();
     const state = { score: 0, rings: 0, respawnX: 64, respawnY: 390, actClear: false };
     const sp = level.objects.spikes[0];
 
@@ -247,7 +251,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
   });
 
   it('blocks walking at breakable wall, shatters on fast roll, and spawns critters/1UP', () => {
-    const level = buildEmeraldCoastAct1();
+    const level = buildEmeraldCoastAct2();
     const state = { score: 0, rings: 99, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
     const wall = level.objects.breakableWalls[0];
 
@@ -438,7 +442,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
   });
 
   it('supports 1:1 Knuckles Glide, Wall Grab/Climb, and passive Breakable Wall smashing', () => {
-    const level = buildEmeraldCoastAct1();
+    const level = buildEmeraldCoastAct2();
     const state = { score: 0, rings: 0, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
 
     // 1. Knuckles passive breakable-wall smash without spindashing!
@@ -505,7 +509,7 @@ describe('1:1 Sonic 3 & Knuckles SPG Physics', () => {
   });
 
   it('stands smoothly on top of rocks with zero 2-frame micro-bounce', () => {
-    const level = buildEmeraldCoastAct1();
+    const level = buildEmeraldCoastAct2();
     const state = { score: 0, rings: 0, lives: 3, nextLifeRings: 100, respawnX: 64, respawnY: 390, actClear: false };
     const rock = level.objects.rocks[0];
     const p = new Player(rock.x, rock.y - 28 - 22);

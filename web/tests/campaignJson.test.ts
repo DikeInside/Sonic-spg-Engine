@@ -171,15 +171,15 @@ describe('Campagna in file JSON (Milestone 8, punto 8)', () => {
     expect(rebuilt.objects.enemies[1].phase).toBe(0);
     expect(rebuilt.objects.enemies[2].cloakAlpha).toBeUndefined();
 
-    // Verifica reale sugli Act di Emerald Coast caricati da JSON
-    const act1 = buildStage('act1');
-    expect(buildStage('act2').objects.enemies.some((e) => e.kind === 'chopper' && e.phase === 1 && e.vy === -6.8)).toBe(true);
-    expect(act1.objects.enemies.some((e) => e.kind === 'newtron' && e.cloakAlpha === 0.25)).toBe(true);
+    // Verifica reale su Emerald Coast Act 2 caricato da JSON
+    const act2 = buildStage('act2');
+    expect(act2.objects.enemies.some((e) => e.kind === 'chopper' && e.phase === 1 && e.vy === -6.8)).toBe(true);
+    expect(act2.objects.enemies.some((e) => e.kind === 'newtron' && e.cloakAlpha === 0.25)).toBe(true);
   });
 
-  it('larghezza e altezza libere: il pilota (886×64) si ridimensiona oltre 400 tile e in altezza senza troncamenti', () => {
+  it('larghezza e altezza libere: il pilota (932×64) si ridimensiona oltre 400 tile e in altezza senza troncamenti', () => {
     const act1 = buildStage('act1');
-    expect(act1.terrain.width).toBe(886);
+    expect(act1.terrain.width).toBe(932);
     expect(act1.terrain.height).toBe(64);
 
     // Prima resizeLevelWidth troncava a 400 tile; ora accetta fino a 2048×256
@@ -189,7 +189,7 @@ describe('Campagna in file JSON (Milestone 8, punto 8)', () => {
     expect(wider.objects.boss).not.toBeNull();
 
     const taller = resizeLevelHeight(act1, 96);
-    expect(taller.terrain.width).toBe(886);
+    expect(taller.terrain.width).toBe(932);
     expect(taller.terrain.height).toBe(96);
 
     const both = resizeLevel(act1, 1200, 120);

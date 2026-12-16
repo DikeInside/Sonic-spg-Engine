@@ -145,10 +145,12 @@ describe('Pesci e cascate nella campagna', () => {
     }
   });
 
-  it('il pilota di Emerald Coast Act 1, che non ha acqua, non ha pesci né cascate', () => {
+  it('il pilota di Emerald Coast Act 1 ha il mare: pesci sotto il ponte di tronchi e il pontile, due cascate, tutti nelle regole', () => {
     const lv = buildStage('act1');
-    expect(lv.waterLevelY).toBeUndefined();
-    expect(lv.objects.enemies.filter((e) => e.kind === 'chopper')).toEqual([]);
-    expect(lv.objects.scenery.filter((s) => s.kind === 'waterfall')).toEqual([]);
+    expect(lv.waterLevelY).toBe(44 * 16);
+    expect(lv.objects.enemies.filter((e) => e.kind === 'chopper').length).toBeGreaterThanOrEqual(2);
+    expect(lv.objects.scenery.filter((s) => s.kind === 'waterfall').length).toBe(2);
+    expect(fishProblems(lv)).toEqual([]);
+    expect(waterfallProblems(lv)).toEqual([]);
   });
 });

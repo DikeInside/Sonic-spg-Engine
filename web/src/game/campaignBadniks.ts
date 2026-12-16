@@ -130,14 +130,16 @@ export interface CampaignBadnik {
 }
 
 export const CAMPAIGN_BADNIKS: Record<BuiltInStageId, readonly CampaignBadnik[]> = {
-  // Emerald Coast Act 1 è ridisegnato (levelEmeraldCoastAct1.ts): i posti sono pensati per il Gabbiadrone
+  // Emerald Coast Act 1 è ridisegnato (levelEmeraldCoastAct1.ts, «il vento di mare»): i posti sono pensati per il
+  // Gabbiadrone. La presentazione sulla spiaggia aperta, poi la valle, la scogliera della svolta, il faraglione grande,
+  // il promontorio e la spiaggia prima del faro: 104 px sopra il pavimento.
   act1: [
-    { kind: 'skimmer', x: 2608, y: 568, tier: 'intro', config: { patrol: 64 } },
-    { kind: 'skimmer', x: 4288, y: 568, tier: 'normal', config: { patrol: 64 } },
-    { kind: 'skimmer', x: 6176, y: 568, tier: 'normal', config: { patrol: 64 } },
-    { kind: 'skimmer', x: 7840, y: 392, tier: 'normal', config: { patrol: 64 } },
-    { kind: 'skimmer', x: 8768, y: 584, tier: 'normal', config: { patrol: 64 } },
-    { kind: 'skimmer', x: 10400, y: 568, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 2240, y: 552, tier: 'intro', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 4832, y: 552, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 7584, y: 440, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 9536, y: 536, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 12160, y: 440, tier: 'normal', config: { patrol: 64 } },
+    { kind: 'skimmer', x: 13792, y: 552, tier: 'normal', config: { patrol: 64 } },
   ],
   act2: [
     { kind: 'skimmer', x: 5069, y: 312, tier: 'hard', config: { patrol: 64 }, clear: [['dashPad', 4992, null]] },
