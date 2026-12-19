@@ -69,6 +69,7 @@ Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. G
 - **GitHub Pages**: workflow automatico in [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) (abilita **Settings → Pages → Source: GitHub Actions**).
 - **Specifica `SonicLevelJSON` v1**: riferimento completo formato livelli e `#level=` share link in [`docs/SONIC_LEVEL_JSON.md`](docs/SONIC_LEVEL_JSON.md).
 - **Plugin**: come si scrivono nemici e gimmick, l'elenco di quelli di serie e i limiti dei plugin di bioma, in [`docs/PLUGINS.md`](docs/PLUGINS.md).
+- **Riferimenti di level design**: tre primi Act dei Sonic classici misurati come i nostri (altezza, strade sovrapposte, anelli, monitor, nemici), con gli obiettivi per il livello pilota, in [`docs/RIFERIMENTI_LEVEL_DESIGN.md`](docs/RIFERIMENTI_LEVEL_DESIGN.md).
 - **Roadmap Milestone**: stato completo e prossimi passi in [`ROADMAP.md`](ROADMAP.md).
 - **Per chi lavora al progetto** (anche agenti AI): comandi, regole e da dove partire in [`AGENTS.md`](AGENTS.md).
 
@@ -384,6 +385,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   ├── screenshots/            # Screenshot gameplay 848×480 per README & SAGE Expo
 │   ├── SONIC_LEVEL_JSON.md     # Specifica formato livelli & URL #level=
 │   ├── PLUGINS.md              # Come si scrivono nemici e gimmick; plugin di serie
+│   ├── RIFERIMENTI_LEVEL_DESIGN.md # Tre primi Act dei Sonic classici misurati, confronto e obiettivi per il pilota
 │   └── DEPLOY_VPS.md           # Guida deploy statico VPS (Nginx / Caddy)
 ├── scripts/
 │   └── deploy-vps.sh           # Script one-command di aggiornamento & build su VPS

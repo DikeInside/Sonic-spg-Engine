@@ -63,7 +63,7 @@ function treeFiles(block: string): string[] {
 describe('Documentazione', () => {
   it('trova README, ROADMAP e le guide in docs/', () => {
     const paths = docs.map((d) => d.path);
-    for (const p of ['README.md', 'ROADMAP.md', 'docs/PLUGINS.md', 'docs/SONIC_LEVEL_JSON.md', 'docs/DEPLOY_VPS.md']) expect(paths).toContain(p);
+    for (const p of ['README.md', 'ROADMAP.md', 'docs/PLUGINS.md', 'docs/SONIC_LEVEL_JSON.md', 'docs/DEPLOY_VPS.md', 'docs/RIFERIMENTI_LEVEL_DESIGN.md']) expect(paths).toContain(p);
     expect(EXISTING.has('web/src/main.ts')).toBe(true);
     expect(EXISTING.has('.github/workflows/deploy-pages.yml')).toBe(true);
   });
