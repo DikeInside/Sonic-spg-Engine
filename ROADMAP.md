@@ -205,6 +205,24 @@ Ordine deciso con il proprietario del progetto il 09/12/2026; il 10/12/2026, dop
       - monitor: il proprietario li trovava troppi comunque (risposta del 19/12/2026 su «troppi schermi e potenziamenti»), quindi il pilota ne tiene pochi e fuori dalla linea della corsa; i 2 del pezzo 1 si confermano con la sua prova;
       - manca la prova del proprietario, prossimo passo del ciclo; il sito si aggiorna solo con il push;
       - nel browser si sono giocati l'inizio e la strada bassa fino al cartello: le strade alta e media sono provate nei test e sulla mappa.
+    - [x] **Pezzo 1, primo ritocco dopo la prova del proprietario** (`99a495d`). Il proprietario, il 19/12/2026, ha detto che l'altezza ora va bene e che le strade sono distanziate bene, ma che sono «ancora un po' vuoti di varietà e nemici». Ogni strada ora ha il suo carattere:
+      - nemici da 12 di 5 tipi a 16 di 7 (2,5 ogni 1000 px). In alto si vola e si salta il varco. Sulla mensola: Crabmeat nella conca, Newtron, Buzzbomber in galleria. Sulla spiaggia, la strada lenta e affollata: Motobug, Newtron in cima al dosso, Crabmeat, Chopper sotto il ponte di tronchi, Buzzbomber, Crabmeat nella conca, Motobug;
+      - quattro dossi e conche in più. Sulla mensola un acceleratore lancia a 13,5 px per frame sopra i ponti di assi che crollano, fino alla valle. In fondo alla finestra una molla rossa riporta sulla mensola chi ci cade e si volta;
+      - la valle è più lunga di 20 tile. Le tre strade ci atterrano fra le colonne 330 e 357, quindi il segnapunti è passato da 332 a 360, oltre ogni atterraggio: prima chi arrivava a più di 8 px per frame lo sorvolava. Dopo il segnapunti, il Coconuts sulla palma e il secondo Gabbiadrone.
+
+      La revisione indipendente ha trovato quattro difetti, tutti corretti con un test:
+      - il Coconuts sulla seconda torre colpiva in aria chi saltava il varco, 175 salti su 336: è stato spostato nella valle;
+      - l'acceleratore portava dritto contro un Motobug sulla mensola: tolto;
+      - il Crabmeat dopo il varco colpiva dal basso chi saltava: ora c'è un Motobug, che non spara;
+      - un secondo pesce sotto il ponte di tronchi faceva colpire l'85% di chi corre senza saltare (50% con uno solo): tolto.
+
+      I test con i nemici ora girano in più fasi del loro movimento. Test in `coastPilot.test.ts` (37).
+      **Aperto**:
+      - manca la nuova prova del proprietario;
+      - il Newtron del motore torna quasi trasparente a ogni giro, quindi si vede bene solo poco prima di sparare: per questo sta da solo, ma resta al limite;
+      - il Masher è pronto, ma per ora non c'è un posto adatto: va in un pezzo con una laguna;
+      - in alto restano due nemici, perché il resto della torre sono atterraggi: la varietà della strada alta sono gli aquiloni e il varco;
+      - nel browser si è giocata la strada bassa fino al cartello; le strade alta e media sono provate nei test e sulla mappa.
 - [ ] **Fosse di Volcano Foundry** (65 uscite dal mondo): si correggono quando si rifà la Zona 3. Riprovate dopo le correzioni della fisica (Milestone 8, punto 3): invariate, le stesse cadute e le stesse corse escono dal mondo prima e dopo; non dipendevano dalla tolleranza dell'atterraggio.
 - **Rifiniture** (stelo del Pistone solido, ripetizione del tasto tenuto premuto nei menu): spostate nella Milestone 8, punti 11 e 14.
 - [x] **Stalattibot e Ragnobot anche sotto le isole attraversabili** (`a270e71`; si appendono al più vicino fra soffitto e fondo dell'isola): serve per metterli nelle Zone 4 e 5, dove i soffitti solidi bassi quasi non ci sono.
