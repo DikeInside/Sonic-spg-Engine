@@ -116,6 +116,26 @@ function kiteEnd(i: number) {
   return { x, y };
 }
 
+/** Fasi del movimento dei nemici per le prove con i nemici: frame di attesa prima di partire. */
+const PHASES = [0, 25, 50, 75, 100, 125, 150, 175];
+
+/**
+ * L'eroe a una colonna e a una velocità date, con i nemici già avanti di `warm` frame (l'eroe aspetta fermo al via,
+ * poi è spostato): così una prova con i nemici non dipende da una sola fase del loro movimento.
+ */
+function startAt(hero: Hero, at: { tx: number; floor: number; speed?: number }, warm: number) {
+  const level = buildCoastPilot();
+  const p = new Player(level.spawnX, level.spawnY, hero);
+  const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
+  for (let f = 0; f < warm; f++) sim.step({ ...NO });
+  expect(p.hurt, 'colpito mentre aspetta al via').toBe(false);
+  p.x = at.tx * T + 8;
+  p.y = at.floor * T - 20;
+  p.gsp = p.xsp = at.speed ?? 0;
+  p.ysp = 0;
+  return { level, p, sim };
+}
+
 beforeAll(() => {
   registerBuiltinPlugins();
 });
@@ -132,7 +152,7 @@ describe('Pilota di Emerald Coast, pezzo 1 — il disegno', () => {
 
   it('tre strade una sopra l\'altra, 20 tile l\'una dall\'altra, sotto le due torri', () => {
     const level = buildCoastPilot();
-    for (const tx of [214, 300]) {
+    for (const tx of [214, 290]) {
       const alta = firstSolid(level, tx, 0);
       const media = firstSolid(level, tx, alta + 6);
       const bassa = firstSolid(level, tx, media + 6);
@@ -196,14 +216,59 @@ describe('Pilota di Emerald Coast, pezzo 1 — il disegno', () => {
     expect(bad).toEqual([]);
   });
 
-  it('il pesce salta nel mare sotto il faraglione, mai sotto i ponti di assi (regole di waterRules.ts)', () => {
+  it('il pesce salta attraverso il ponte di tronchi e mai fino ai ponti di assi (salto simulato; regole di waterRules.ts)', () => {
     const level = buildCoastPilot();
-    const fish = level.objects.enemies.filter((e) => e.kind === 'chopper');
+    const fish = level.objects.enemies.filter((e) => e.kind === 'chopper' || e.kind === 'masher');
+    // Uno solo: con due pesci chi corre sul ponte senza saltare era colpito quasi sempre
     expect(fish).toHaveLength(1);
-    for (const f of fish) {
-      for (const [a, b] of P.plankBridges) expect(f.x >= a * T && f.x < (b + 1) * T, `pesce ${f.x}`).toBe(false);
+    const [l0, l1] = P.logBridge;
+    const f = fish[0];
+    const tx = Math.floor(f.x / T);
+    expect(tx >= l0 && tx <= l1, `pesce ${tx}`).toBe(true);
+    // L'eroe guarda da sopra il faraglione: il pesce salta, passa il ponte di tronchi e resta 64 px sotto la mensola
+    const p = new Player((P.stack[0] + 2) * T + 8, P.media * T - 20, 'sonic');
+    const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
+    let top = f.y;
+    for (let i = 0; i < 200; i++) {
+      sim.step({ ...NO });
+      top = Math.min(top, f.y);
     }
+    expect(p.hurt).toBe(false);
+    expect(top).toBeLessThan(P.bassa * T - 32);
+    expect(top).toBeGreaterThan(P.media * T + 64);
     expect(fishProblems(level)).toEqual([]);
+  });
+
+  it('varietà: almeno sette tipi di nemici, ognuno dove il suo movimento conta; ogni strada ha i suoi', () => {
+    const level = buildCoastPilot();
+    const o = level.objects;
+    // Con quanto si spostano: la pattuglia dei nemici del motore, 64 px per i Gabbiadroni
+    const all = [
+      ...o.enemies.map((e) => ({ kind: e.kind as string, x: e.startX, y: e.startY, reach: e.patrolRange })),
+      ...o.pluginBadniks.map((b) => ({ kind: b.kind, x: b.startX, y: b.startY, reach: 64 })),
+    ];
+    expect(new Set(all.map((e) => e.kind)).size).toBeGreaterThanOrEqual(7);
+    // La strada di ognuno: il pavimento sotto di lui, fra le torri e il pozzo (prima e dopo le strade sono una sola)
+    const road = { alta: 0, media: 0, bassa: 0 };
+    for (const e of all) {
+      const tx = Math.floor(e.x / T);
+      if (tx < P.window[0] || tx > P.pit[1]) continue;
+      const floor = firstSolid(level, tx, Math.floor(e.y / T) + 1);
+      if (Math.abs(floor - P.alta) <= 1) road.alta++;
+      else if (Math.abs(floor - P.media) <= 1) road.media++;
+      else if (Math.abs(floor - P.bassa) <= 1 || e.kind === 'chopper') road.bassa++;
+    }
+    // In alto si vola e si salta: due nemici bastano, gli altri posti sono atterraggi
+    expect(road.alta).toBeGreaterThanOrEqual(2);
+    expect(road.media).toBeGreaterThanOrEqual(3);
+    expect(road.bassa).toBeGreaterThanOrEqual(6);
+    // Il Newtron si mimetizza (quasi trasparente fino a poco prima del colpo): sta da solo, nessun altro nemico nel mezzo
+    // schermo prima di lui (13 tile), contando fin dove arriva la pattuglia
+    expect(o.enemies.filter((e) => e.kind === 'newtron').length).toBeGreaterThanOrEqual(2);
+    for (const n of o.enemies.filter((e) => e.kind === 'newtron')) {
+      const near = all.filter((e) => e.kind !== 'newtron' && e.x < n.x && e.x + e.reach > n.x - 13 * T && Math.abs(e.y - n.y) < 4 * T);
+      expect(near, `Newtron ${n.x}`).toEqual([]);
+    }
   });
 });
 
@@ -235,6 +300,40 @@ describe('Pilota di Emerald Coast, pezzo 1 — le tre strade', () => {
       expect(onFloor(r, P.plankBridges[0][0], P.plankBridges[0][1], P.media)).toBe(true);
     });
   }
+
+  it('l\'acceleratore della mensola lancia sopra i ponti di assi: si passano a più di 10 px per frame', () => {
+    for (const hero of HEROES) {
+      const level = calm(buildCoastPilot());
+      const p = new Player((P.dashPad - 6) * T, P.media * T - 20, hero);
+      const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
+      let slowest = 99;
+      for (let f = 0; f < 200 && p.x < (P.plankBridges[1][1] + 1) * T; f++) {
+        sim.step({ ...NO, right: true });
+        if (p.x >= P.plankBridges[0][0] * T) slowest = Math.min(slowest, p.xsp);
+      }
+      expect(p.x, hero).toBeGreaterThanOrEqual((P.plankBridges[1][1] + 1) * T);
+      expect(p.y + p.heightRadius, hero).toBeLessThanOrEqual(P.media * T + 4);
+      expect(slowest, hero).toBeGreaterThan(10);
+    }
+  });
+
+  it('la molla rossa in fondo alla finestra riporta sulla mensola chi ci cade e si volta', () => {
+    for (const hero of HEROES) {
+      const level = calm(buildCoastPilot());
+      const p = new Player((P.wellSpring + 2) * T + 8, P.bassa * T - 20, hero);
+      const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
+      let up = false;
+      let landed = false;
+      for (let f = 0; f < 400 && !landed; f++) {
+        sim.step({ ...NO, left: !up, right: up });
+        if (p.ysp < -8) up = true;
+        landed = up && p.grounded && p.ysp >= 0 && Math.abs(p.y + p.heightRadius - P.media * T) <= 16;
+      }
+      expect(up, hero).toBe(true);
+      expect(landed, hero).toBe(true);
+      expect(p.x, hero).toBeGreaterThanOrEqual(P.window[1] * T);
+    }
+  });
 
   it('chi non salta cade dalla finestra anche lanciato a 12 px per frame', () => {
     for (const hero of HEROES) {
@@ -406,21 +505,92 @@ describe('Pilota di Emerald Coast, pezzo 1 — monitor e nemici', () => {
     }
   });
 
-  it('nessun nemico dove la molla del pozzo lascia nella valle: non si è colpiti fino a 40 frame dopo l\'atterraggio', () => {
+  it('nessun nemico dove si cade dalla finestra né dal varco: non si è colpiti fino a 40 frame dopo l\'atterraggio, in ogni fase dei nemici', () => {
+    const falls = [
+      { what: 'finestra', tx: P.window[0] - 12, floor: P.media, speed: 10, below: P.bassa },
+      { what: 'finestra, piano', tx: P.window[0] - 1, floor: P.media, speed: 1, below: P.bassa },
+      { what: 'varco', tx: P.towerGap[0] - 1, floor: P.alta, speed: 1, below: P.media },
+    ];
     for (const hero of HEROES) {
-      const level = buildCoastPilot();
-      const p = new Player(P.pit[0] * T + 8, P.bassa * T - 20, hero);
-      const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
-      let hurt = false;
-      let landed = -1;
-      for (let f = 0; f < 600 && (landed < 0 || f - landed < 40); f++) {
-        sim.step({ ...NO, right: true });
-        if (p.hurt) hurt = true;
-        if (landed < 0 && p.grounded && p.x > P.valley[0] * T) landed = f;
+      for (const fall of falls) {
+        for (const warm of PHASES) {
+          const { p, sim } = startAt(hero, { tx: fall.tx, floor: fall.floor, speed: fall.speed }, warm);
+          let hurt = false;
+          let landed = -1;
+          for (let f = 0; f < 600 && (landed < 0 || f - landed < 40); f++) {
+            sim.step({ ...NO, right: true });
+            if (p.hurt) hurt = true;
+            if (landed < 0 && p.grounded && Math.abs(p.y + p.heightRadius - fall.below * T) <= 24) landed = f;
+          }
+          expect(landed, `${hero}, ${fall.what}, fase ${warm}`).toBeGreaterThanOrEqual(0);
+          expect(hurt, `${hero}, ${fall.what}, fase ${warm}`).toBe(false);
+        }
       }
-      expect(landed, hero).toBeGreaterThanOrEqual(0);
-      expect(hurt, hero).toBe(false);
     }
+  });
+
+  it('il varco si salta senza essere colpiti in aria: dopo il varco nessun nemico spara verso l\'alto', () => {
+    for (const hero of HEROES) {
+      for (const from of [278, 279, 280, 281]) {
+        for (const speed of [4, 5, 6, 7]) {
+          for (const warm of PHASES.slice(0, 4)) {
+            const { p, sim } = startAt(hero, { tx: from - 4, floor: P.alta, speed }, warm);
+            let jumped = false;
+            let airHit = false;
+            for (let f = 0; f < 300; f++) {
+              const jump = !jumped && p.x >= from * T + 8;
+              if (jump) jumped = true;
+              sim.step({ ...NO, right: true, jumpPressed: jump, jumpHeld: jumped });
+              if (jumped && f > 2 && p.grounded) break;
+              if (jumped && p.hurt) airHit = true;
+            }
+            expect(jumped, `${hero}, ${from}, ${speed}`).toBe(true);
+            expect(airHit, `${hero}, salto da ${from} a ${speed} px per frame, fase ${warm}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it('nella valle si atterra da ogni strada e a ogni velocità senza colpi, e si tocca il segnapunti; Coconuts e Gabbiadrone stanno oltre', () => {
+    const arrivals = [
+      ...[6, 8, 10, 13.5].map((speed) => ({ what: `mensola a ${speed}`, tx: 300, floor: P.media, speed, jumpAt: 0 })),
+      { what: 'mensola dall\'acceleratore', tx: P.dashPad - 3, floor: P.media, speed: 0, jumpAt: 0 },
+      ...[4, 6, 8, 10, 12].map((speed) => ({ what: `torre a ${speed}`, tx: 299, floor: P.alta, speed, jumpAt: 0 })),
+      { what: 'torre, saltando dal bordo', tx: 299, floor: P.alta, speed: 8, jumpAt: 302 },
+      { what: 'pozzo con la molla', tx: P.pit[0] - 3, floor: P.bassa, speed: 6, jumpAt: 0 },
+    ];
+    let farthest = 0;
+    for (const hero of HEROES) {
+      for (const a of arrivals) {
+        for (const warm of PHASES.slice(0, 6)) {
+          const { level, p, sim } = startAt(hero, a, warm);
+          let jumped = false;
+          let hurt = false;
+          let land = -1;
+          for (let f = 0; f < 900 && p.x < (P.checkpoint + 2) * T; f++) {
+            const jump = a.jumpAt > 0 && !jumped && p.x >= a.jumpAt * T;
+            if (jump) jumped = true;
+            sim.step({ ...NO, right: true, jumpPressed: jump, jumpHeld: jump });
+            if (p.hurt) hurt = true;
+            if (land < 0 && p.grounded && p.x > P.valley[0] * T) land = p.x;
+          }
+          const why = `${hero}, ${a.what}, fase ${warm}`;
+          expect(land, why).toBeGreaterThan(0);
+          expect(hurt, why).toBe(false);
+          expect(level.objects.checkpoints[0].activated, why).toBe(true);
+          farthest = Math.max(farthest, land);
+        }
+      }
+    }
+    // Il segnapunti sta oltre l'atterraggio più lontano; il Coconuts lancia entro 10 tile, il Gabbiadrone viene dopo
+    const o = buildCoastPilot().objects;
+    expect(o.checkpoints[0].x).toBeGreaterThan(farthest + 16);
+    const coconuts = o.enemies.filter((e) => e.kind === 'coconuts');
+    expect(coconuts).toHaveLength(1);
+    expect(coconuts[0].startX - 160).toBeGreaterThan(farthest + 16);
+    const skimmers = o.pluginBadniks.filter((b) => b.startX > P.valley[0] * T);
+    for (const s of skimmers) expect(s.startX).toBeGreaterThan(coconuts[0].startX);
   });
 });
 

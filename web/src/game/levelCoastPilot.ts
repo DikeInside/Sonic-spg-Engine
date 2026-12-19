@@ -23,13 +23,19 @@ import { kiteRouteConfig } from './zoneGimmicks';
  * cade sulla spiaggia; dopo la finestra l'aquilone porta in alto chi lo tocca, chi lo salta resta sulla mensola. Le tre
  * strade passano la baia ognuna a modo suo e finiscono nella valle: dall'alto e dalla mensola ci si arriva di corsa,
  * dalla spiaggia si esce dal pozzo con la molla.
+ * Ogni strada ha il suo carattere (prima ritocco, dopo la prova del proprietario: «ancora un po' vuoti di varietà e
+ * nemici»): in alto si vola e si salta il varco; sulla mensola la conca con il Crabmeat, il Newtron e l'acceleratore
+ * che lancia sopra i ponti che crollano fino alla valle; la spiaggia è la strada lenta e affollata, con dossi e conche,
+ * il Newtron in galleria, il Chopper sotto il ponte di tronchi. Chi cade dalla finestra trova, alle spalle,
+ * la molla rossa che lo riporta sulla mensola. Nella valle, dopo il segnapunti, il Coconuts sulla palma.
  * I due monitor stanno fuori dalla linea della corsa (premi per chi si lascia dall'aquilone al momento giusto e per chi
- * cade dalla finestra e si volta), e nessun nemico sta dove si atterra da un aquilone, da una molla o da un loop.
+ * cade dalla finestra e si volta), e nessun nemico sta dove si atterra da un aquilone, da una molla, da un loop o
+ * cadendo dalla finestra e dal varco.
  * Nessuna roccia sospesa nel vuoto: sotto le torri e la mensola c'è la parete di fondo, sotto il faraglione l'arco.
  */
 
 const T = TILE_SIZE;
-const W = 374;
+const W = 394;
 const H = 88;
 const ALTA = 28;
 const MEDIA = 48;
@@ -104,10 +110,17 @@ export const COAST_PILOT = {
     [186, MEDIA, 1, 8],
     [271, MEDIA, -1, 8],
     [151, BASSA, 1, 8],
+    [178, BASSA, -1, 6],
     [263, BASSA, -1, 6],
+    [292, BASSA, 1, 6],
+    [292, MEDIA, 1, 6],
   ] as readonly (readonly [number, number, -1 | 1, number])[],
   /** Il varco nella seconda torre: chi ci arriva piano (dopo un colpo, o fermo) cade sulla mensola. */
   towerGap: [282, 285] as readonly [number, number],
+  /** La molla rossa in fondo alla finestra, accanto allo scudo bolla: riporta sulla mensola chi ci cade e si volta. */
+  wellSpring: 132,
+  /** L'acceleratore sulla mensola, subito prima dei ponti di assi: si passano lanciati. */
+  dashPad: 220,
   /** I due monitor, fuori dalla linea della corsa (colonne). */
   monitors: { flame: 182, bubble: 136 },
   /** Il pozzo in fondo alla spiaggia: si esce con la molla, contro la parete della valle (chi tiene a destra la tocca). */
@@ -115,8 +128,8 @@ export const COAST_PILOT = {
   spring: 322,
   /** La valle, dove le tre strade si riuniscono. */
   valley: [324, W - 1] as readonly [number, number],
-  checkpoint: 332,
-  signpost: 362,
+  checkpoint: 360,
+  signpost: 383,
   kites: [
     // 1: dalla mensola, dopo la finestra, alla prima torre; chi si lascia ricade sulla mensola
     { tx: 168, floor: MEDIA, route: [[1, -6], [1, -6], [2, -6], [4, -6], [6, 0], [6, 0]], speed: 8 },
@@ -224,6 +237,13 @@ export function buildCoastPilot(): LevelData {
   const buzzbomber = (tx: number, floor: number) => enemy('buzzbomber', tx * T, floor * T - 96, -1.1, 48);
   /** Pesce che salta dal mare sotto il ponte di tronchi (regole in waterRules.ts). */
   const fish = (tx: number) => enemy('chopper', tx * T + 8, SEA * T + 24, 0, 0, { vy: -7 });
+  /** Newtron, il camaleonte che si mimetizza e spara in orizzontale: nelle gallerie, dove lo si vede arrivare. */
+  const newtron = (tx: number, floor: number) => enemy('newtron', tx * T + 8, floor * T - 19, 0, 0, { cloakAlpha: 0.25 });
+  /** Coconuts su una palma: lancia noci di cocco a chi si avvicina (entro 10 tile), quindi mai dove si salta o si atterra. */
+  const coconuts = (tx: number, floor: number) => {
+    prop(tx, floor, 'palm');
+    enemy('coconuts', tx * T, floor * T - 72, 0, 26, { vy: 0.75 });
+  };
   /** Gabbiadrone, 104 px sopra il pavimento (come nella campagna). */
   const skimmer = (tx: number, floor: number, tier: 'intro' | 'normal') => {
     const x = tx * T;
@@ -273,6 +293,9 @@ export function buildCoastPilot(): LevelData {
   const [k1, k2] = P.kites;
   ringArc(P.window[0] - 2, P.window[1] + 2, MEDIA, 40, 5);
   monitor(P.monitors.bubble, BASSA, 'bubble');
+  // Dietro lo scudo, contro la parete, la molla rossa che riporta sulla mensola; tre anelli in colonna la segnalano
+  objects.springs.push({ x: P.wellSpring * T + 8, y: BASSA * T, dir: 'up', color: 'red', animTimer: 0 });
+  for (let i = 0; i < 3; i++) objects.addRing(P.wellSpring * T + 8, (BASSA - 5 - 3 * i) * T);
   // Chi salta la finestra atterra prima dell'aquilone (anche di corsa a 10 px per frame)
   rings(154, MEDIA, 3);
   prop(160, MEDIA, 'purple_flower');
@@ -284,11 +307,17 @@ export function buildCoastPilot(): LevelData {
   monitor(P.monitors.flame, ALTA, 'flame');
   rings(204, ALTA - 1, 3);
   prop(212, ALTA, 'palm');
-  rings(206, MEDIA, 3);
+  // Sulla mensola il Crabmeat nella conca, il Newtron e l'acceleratore: i ponti di assi si passano lanciati
   crabmeat(194, MEDIA + 1, 32);
+  rings(204, MEDIA, 3);
+  newtron(214, MEDIA);
+  objects.dashPads.push({ x: P.dashPad * T, y: MEDIA * T, dir: 1, cooldown: 0 });
+  // Sulla spiaggia, la strada lenta e affollata: Motobug dopo la conca, il Newtron in cima al dosso (da solo, perché si
+  // mimetizza), il Crabmeat
   rings(142, BASSA, 3);
-  motobug(172, BASSA);
-  prop(186, BASSA, 'sunflower_ghz');
+  motobug(168, BASSA, 32);
+  newtron(186, BASSA - 1);
+  prop(196, BASSA, 'sunflower_ghz');
   crabmeat(206, BASSA);
 
   // La baia: in alto l'aquilone, sulla mensola i ponti di assi che crollano e il faraglione, in basso il ponte di tronchi
@@ -303,33 +332,41 @@ export function buildCoastPilot(): LevelData {
   rings(P.plankBridges[1][0] + 2, MEDIA, 3, 24, 40);
   objects.addBridge(l0 * T, BASSA * T, l1 - l0 + 1);
   ringArc(b0 + 2, b0 + 12, BASSA, 40, 5);
-  // Il pesce salta sotto l'arco del faraglione, dove sopra non crolla niente
+  // Il pesce salta attraverso il ponte di tronchi, sotto l'arco del faraglione (il salto, circa 154 px, non arriva ai
+  // ponti di assi). Uno solo: con due, chi corre senza saltare era colpito 85 volte su 100
   fish(P.stack[0] + 1);
 
   // Tre strade sotto la seconda torre. In alto, prima del salto nella valle, un premio
   rings(266, ALTA + 1, 3);
   buzzbomber(278, ALTA);
   ringArc(P.towerGap[0] - 2, P.towerGap[1] + 2, ALTA, 24, 3);
-  crabmeat(293, ALTA);
+  // Dopo il varco un Motobug sotto l'arco del salto: non spara, quindi non tocca chi salta (atterra alle colonne
+  // 300-305); lo incontra solo chi salta corto
+  motobug(294, ALTA, 32);
   for (let r = 0; r < 2; r++) objects.addRingLine(298 * T, ALTA * T - 24 - r * 24, 4, 24, 0);
-  // Sulla mensola: un Buzzbomber in galleria, anelli dove la mensola esce all'aperto
-  rings(260, MEDIA, 3);
-  buzzbomber(280, MEDIA);
+  // Sulla mensola chi arriva dall'acceleratore corre a 13,5 px per frame fino alla valle: solo un Buzzbomber in alto, in
+  // galleria (lontano dal varco, da cui cade chi arriva piano); gli anelli segnano la corsa
+  rings(258, MEDIA, 3);
+  buzzbomber(266, MEDIA);
+  rings(296, MEDIA + 1, 3);
   rings(308, MEDIA, 3);
-  // Sulla spiaggia: un Crabmeat e un Motobug prima del pozzo
-  rings(260, BASSA, 3);
-  crabmeat(290, BASSA);
-  motobug(308, BASSA);
+  // Sulla spiaggia: un Buzzbomber sopra il dosso, un Crabmeat nella conca e un Motobug prima del pozzo
+  rings(258, BASSA, 3);
+  buzzbomber(272, BASSA);
+  crabmeat(298, BASSA + 1, 32);
+  motobug(309, BASSA);
   // Il pozzo: la molla gialla riporta nella valle; tre anelli in colonna mostrano dove
   objects.springs.push({ x: P.spring * T + 8, y: BASSA * T, dir: 'up', color: 'yellow', animTimer: 0 });
   for (let i = 0; i < 3; i++) objects.addRing(P.spring * T + 8, (BASSA - 4 - 3 * i) * T);
 
-  // La valle: il segnapunti, il secondo Gabbiadrone, il cartello di fine pezzo
+  // La valle. Le tre strade ci atterrano fra le colonne 330 e 357 (più lontano chi arriva più veloce): lì nessun nemico.
+  // Il segnapunti sta subito dopo, così lo tocca chiunque; poi il Coconuts sulla palma, il secondo Gabbiadrone, il cartello
   rings(327, VALLE, 3);
   objects.checkpoints.push({ x: P.checkpoint * T, y: VALLE * T, activated: false });
   prop(340, VALLE, 'palm');
-  skimmer(350, VALLE, 'normal');
-  rings(356, VALLE, 3);
+  rings(350, VALLE, 3);
+  coconuts(368, VALLE);
+  skimmer(376, VALLE, 'normal');
   objects.signpost = {
     x: P.signpost * T,
     y: VALLE * T,
