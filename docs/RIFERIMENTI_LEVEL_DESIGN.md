@@ -71,7 +71,8 @@ solo sono anelli disposti ad arco sopra un salto, lungo un loop o una diagonale.
    difetto. Può esserlo il posto: in Emerald Hill, l'unico Act in cui si è guardato ogni monitor, circa metà sta su
    una sporgenza, su una cima o sulla strada alta (tre insieme in cima); dei sei tolti dal nostro Act 1, almeno
    quattro erano sul pavimento della strada principale. Oppure nella prova «schermi e potenziamenti» voleva dire
-   altro (lo nota anche la ROADMAP): da chiarire con il proprietario.
+   altro (lo nota anche la ROADMAP). Il 19/12/2026 il proprietario ha risposto che gli sembravano troppi comunque:
+   il pilota ne terrà meno dei riferimenti, sempre fuori dalla linea della corsa, come premio.
 5. **I nemici.** Ne abbiamo 1,2 ogni 1000 px. Angel Island ne ha 1,4, Emerald Hill 2,8, Mania 4,0. I tipi non
    mancano (noi 5, Angel Island ed Emerald Hill 3): manca il numero, e il posto. Nei riferimenti ogni tipo sta dove
    il suo modo di muoversi conta: sulle palme, in volo sopra i salti, nelle cascate, a terra.
@@ -88,6 +89,6 @@ volta approvato il pilota, possono diventare un test.
 | Distanza fra strada alta e bassa | 10 tile in media | almeno 20 in media, almeno 15 dove le strade sono due |
 | Schermate con 1 / 2 / 3 o più strade | 36% / 53% / 11% | circa 25% / 40% / 35%, con inizio e fine a una strada |
 | Anelli | 27 ogni 1000 px, gruppi di 3,3 | 12–18 ogni 1000 px; un terzo delle schermate con 0–2; file di 3–5 a 24 px; un solo gruppo grande, fuori strada |
-| Monitor | 0,34 ogni 1000 px | da decidere con il proprietario; i riferimenti ne hanno 1,1–1,6 ogni 1000 px, circa metà fuori dalla linea della corsa |
+| Monitor | 0,34 ogni 1000 px | pochi: circa 0,3 ogni 1000 px (al più 2 per pezzo), tutti fuori dalla linea della corsa, come premio (deciso con il proprietario il 19/12/2026; i riferimenti ne hanno 1,1–1,6) |
 | Nemici | 1,2 ogni 1000 px | 2–3 ogni 1000 px, ogni tipo dove il suo modo di muoversi conta |
 | Segnapunti | 3 | come ora |
