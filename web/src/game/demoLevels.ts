@@ -1,6 +1,7 @@
 import { TILE_SIZE } from '../engine/constants';
 import { TerrainMap } from '../engine/terrain';
 import { TILE } from '../engine/tiles';
+import { buildCoastPilot } from './levelCoastPilot';
 import type { LevelData } from './levelEmeraldCoast';
 import { LevelObjects } from './objects';
 import { kiteRouteConfig } from './zoneGimmicks';
@@ -190,4 +191,5 @@ export function buildPluginWorkshop(): LevelData {
 /** Livelli di prova offerti dal menu TEMPLATE dell'editor. */
 export const DEMO_LEVELS: readonly DemoLevelInfo[] = [
   { id: 'demo:plugin-workshop', label: 'OFFICINA DEI PLUGIN (PROVA)', build: buildPluginWorkshop },
+  { id: 'demo:coast-pilot', label: 'PILOTA EMERALD COAST, PEZZO 1 (PROVA)', build: buildCoastPilot },
 ];

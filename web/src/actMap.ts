@@ -1,6 +1,7 @@
 /**
- * Mappa intera di un Act della campagna (`map.html`, Milestone 7). Disegna tutto il livello in un'immagine con il
- * renderer del gioco: terreno, pareti di fondo, scenario, oggetti, acqua; senza cielo né eroe. Sopra la mappa mette
+ * Mappa intera di un Act della campagna o di un livello di prova (`map.html`, Milestone 7). Disegna tutto il livello
+ * in un'immagine con il renderer del gioco: terreno, pareti di fondo, scenario, oggetti, acqua; senza cielo né eroe.
+ * Sopra la mappa mette
  * la griglia delle schermate (424×240), i conti per schermata, il percorso del giocatore automatico colorato per
  * velocità e una striscia con le strade sovrapposte. Le misure sono in `game/actMetrics.ts`.
  *
@@ -16,6 +17,7 @@ import {
   type RouteMetrics,
 } from './game/actMetrics';
 import { registerBuiltinPlugins } from './game/builtinPlugins';
+import { DEMO_LEVELS } from './game/demoLevels';
 import type { LevelData } from './game/levelEmeraldCoast';
 import { STAGES, buildStage, type BuiltInStageId } from './game/stages';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
@@ -53,7 +55,7 @@ const renderer = new PixelRenderer(atlas);
 let level: LevelData | null = null;
 let metrics: ActMetrics | null = null;
 let route: RouteMetrics | null = null;
-let routeFor: BuiltInStageId | null = null;
+let routeFor: string | null = null;
 let routeJob = 0;
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -190,8 +192,14 @@ function redraw(): void {
   showMetrics(metrics);
 }
 
-function loadAct(id: BuiltInStageId): void {
-  level = buildStage(id);
+/** Un Act della campagna o un livello di prova dell'editor (come il nuovo pilota, rifatto un pezzo alla volta). */
+function buildAny(id: string): LevelData {
+  const demo = DEMO_LEVELS.find((d) => d.id === id);
+  return demo ? demo.build() : buildStage(id as BuiltInStageId);
+}
+
+function loadAct(id: string): void {
+  level = buildAny(id);
   metrics = measureAct(level);
   const url = new URL(location.href);
   url.searchParams.set('act', id);
@@ -204,7 +212,7 @@ function loadAct(id: BuiltInStageId): void {
   // Il giro del giocatore automatico dura qualche secondo: prima si mostra la mappa.
   setTimeout(() => {
     if (job !== routeJob) return;
-    route = measureRoute(buildStage(id));
+    route = measureRoute(buildAny(id));
     routeFor = id;
     status.textContent = '';
     redraw();
@@ -217,10 +225,19 @@ for (const s of STAGES) {
   o.textContent = `${s.zone} ${s.act}`;
   actSel.appendChild(o);
 }
+const demos = document.createElement('optgroup');
+demos.label = 'Livelli di prova';
+for (const d of DEMO_LEVELS) {
+  const o = document.createElement('option');
+  o.value = d.id;
+  o.textContent = d.label;
+  demos.appendChild(o);
+}
+actSel.appendChild(demos);
 const wanted = new URL(location.href).searchParams.get('act');
-if (wanted && STAGES.some((s) => s.id === wanted)) actSel.value = wanted;
+if (wanted && [...actSel.options].some((o) => o.value === wanted)) actSel.value = wanted;
 
-actSel.addEventListener('change', () => loadAct(actSel.value as BuiltInStageId));
+actSel.addEventListener('change', () => loadAct(actSel.value));
 scaleSel.addEventListener('change', redraw);
 for (const t of Object.values(toggles)) t.addEventListener('change', redraw);
 $('png').addEventListener('click', () => {
@@ -241,7 +258,7 @@ const started = performance.now();
 const waitAtlas = () => {
   if (atlas.ready || performance.now() - started > 5000) {
     status.textContent = '';
-    loadAct(actSel.value as BuiltInStageId);
+    loadAct(actSel.value);
   } else setTimeout(waitAtlas, 50);
 };
 waitAtlas();
