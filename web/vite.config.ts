@@ -183,6 +183,11 @@ export default defineConfig({
   plugins: [campaignDevSave(), dropUnpublishedAssets(), offlineServiceWorker()],
   build: {
     rollupOptions: {
+      // Due pagine: il gioco e la mappa intera di un Act (map.html, per il level design)
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        map: path.resolve(__dirname, 'map.html'),
+      },
       output: {
         // Il motore in un file a parte (src/build/chunks.ts); l'editor si separa da solo (import dinamico in main.ts)
         manualChunks: chunkFor,

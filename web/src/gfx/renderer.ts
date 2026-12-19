@@ -277,6 +277,24 @@ export class PixelRenderer {
     }
   }
 
+  /**
+   * Il mondo di una schermata senza cielo né eroe: pareti di fondo, scenario, lava, terreno, oggetti e acqua, con la
+   * camera in (camX, camY). Lo usano la vista rimpicciolita dell'editor e la mappa intera dell'Act (`actMap.ts`).
+   */
+  renderWorldLayers(ctx: CanvasRenderingContext2D, level: LevelData, camX: number, camY: number, tick: number, character: CharacterId): void {
+    const biome = level.biome ?? 'emerald';
+    const look = baseBiome(biome);
+    const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
+    ctx.imageSmoothingEnabled = false;
+    this.renderBackWalls(ctx, level.objects, camX, camY, biome, level.terrain);
+    this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY);
+    if (level.objects.lavaLevelY !== null) this.renderLava(ctx, level.objects.lavaLevelY, camX, camY, tick);
+    this.renderTerrain(ctx, level.terrain, camX, camY, 0, false, biome);
+    this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain);
+    drawPluginGimmicks(ctx, level.objects, camX, camY, tick, 'front');
+    if (level.waterLevelY !== undefined) this.renderWater(ctx, level.waterLevelY, camX, camY, tick, theme, look);
+  }
+
   /** Schermata d'appoggio per la vista rimpicciolita dell'editor. */
   private zoomCanvas: HTMLCanvasElement | null = null;
 
@@ -318,13 +336,7 @@ export class PixelRenderer {
         const px = cx + i * SCREEN_WIDTH;
         const py = cy + j * SCREEN_HEIGHT;
         zc.clearRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-        this.renderBackWalls(zc, level.objects, px, py, biome, level.terrain);
-        this.renderScenery(zc, level.objects, px, py, tick, biome, level.terrain, level.waterLevelY);
-        if (level.objects.lavaLevelY !== null) this.renderLava(zc, level.objects.lavaLevelY, px, py, tick);
-        this.renderTerrain(zc, level.terrain, px, py, 0, false, biome);
-        this.renderObjects(zc, level.objects, px, py, tick, character, biome, level.terrain);
-        drawPluginGimmicks(zc, level.objects, px, py, tick, 'front');
-        if (level.waterLevelY !== undefined) this.renderWater(zc, level.waterLevelY, px, py, tick, theme, look);
+        this.renderWorldLayers(zc, level, px, py, tick, character);
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(this.zoomCanvas, i * SCREEN_WIDTH * zoom, j * SCREEN_HEIGHT * zoom, SCREEN_WIDTH * zoom, SCREEN_HEIGHT * zoom);
         ctx.imageSmoothingEnabled = prevSmoothing;
