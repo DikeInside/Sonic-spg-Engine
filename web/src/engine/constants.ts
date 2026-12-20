@@ -105,6 +105,8 @@ export const PHYS = {
   TAILS_FLY_GRV: 0.03125,
   TAILS_FLY_LIFT: -0.125,
   TAILS_FLY_LIFT_UNTIL: -1.0,
+  /** Una pressione spinge al più 30 fotogrammi (Orbinaut Framework, ascend_timer fino a 31; la SPG non lo dice). */
+  TAILS_FLY_LIFT_FRAMES: 30,
   TAILS_FLY_FRAMES: 480,
 
   // Planata di Knuckles (SPG, uguale sott'acqua): partenza 4, accelerazione 4/256 fino a 24; virata di 2 (byte) al

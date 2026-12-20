@@ -88,7 +88,9 @@ describe('Super Sonic & CPU Tails', () => {
       sonic.jumping = true;
       sonic.ysp = 1;
       sonic.isSuper = superSonic;
-      const sk = new TailsSidekick(300, 200 - 28);
+      // Sotto i piedi di Tails: fra 32 e 48 px sotto il suo centro, a meno di 16 px di lato (S3K)
+      const sk = new TailsSidekick(300, 200 - 36);
+      sk.player.x = 300;
       sk.player.grounded = false;
       sk.player.flying = true;
       sk.step(sonic, IDLE, terrain, false);

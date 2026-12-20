@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SensorDir, TILE_SIZE, angleToMode, byteAngleToRad } from '../src/engine/constants';
+import { PHYS, SensorDir, TILE_SIZE, angleToMode, byteAngleToRad } from '../src/engine/constants';
 import { type CharacterId, type InputState, Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE, TileRegistry, flipTileId } from '../src/engine/tiles';
+import { TailsSidekick } from '../src/engine/sidekick';
 import { LevelObjects } from '../src/game/objects';
 import { NO_INPUT, freshState } from './kit';
 
@@ -1052,5 +1053,311 @@ describe('Knuckles: la scivolata oltre un bordo (Milestone 9, punto 1.3)', () =>
       expect(p.gsp, `gsp ${gsp}`).toBe(0);
       expect(p.glideSliding || p.glideFalling || p.gliding, `gsp ${gsp}`).toBe(false);
     }
+  });
+
+  it('scivolata oltre un bordo: il salto premuto subito dopo non fa saltare (niente tempo di coyote) né planare', () => {
+    const t = new TerrainMap(96, 64, new TileRegistry());
+    for (let tx = 0; tx < t.width; tx++) {
+      for (let ty = tx * T < X0 ? BASE / T : BASE / T + 10; ty < t.height; ty++) t.setTile(tx, ty, TILE.DIRT_FULL);
+    }
+    const p = new Player(X0 - 4, BASE - 19, 'knuckles');
+    p.grounded = true;
+    p.glideSliding = true;
+    p.gsp = 5;
+    let n = 0;
+    while (p.grounded && n < 60) n++, p.step({ ...NO_INPUT, jumpHeld: true }, t);
+    expect(p.grounded).toBe(false);
+    for (let f = 0; f < 6; f++) {
+      const press = f % 2 === 0;
+      p.step({ ...NO_INPUT, jumpPressed: press, jumpHeld: press }, t);
+      expect(p.ysp, `fotogramma ${f}`).toBeGreaterThan(0);
+      expect(p.gliding || p.jumping, `fotogramma ${f}`).toBe(false);
+    }
+  });
+});
+
+describe('Tails: spinta del volo e trasporto (Milestone 9, punto 1.4)', () => {
+  /** Tails in volo nel cielo vuoto, con velocità verticale `ysp`; `presses` sono i fotogrammi in cui preme il salto. */
+  function flight(ysp: number, presses: number[], frames: number, set?: (p: Player) => void): number[] {
+    const { p, t } = inAir(0, ysp, { character: 'tails' });
+    p.flying = true;
+    p.flyTimer = PHYS.TAILS_FLY_FRAMES;
+    set?.(p);
+    const out: number[] = [];
+    for (let f = 0; f < frames; f++) {
+      const press = presses.includes(f);
+      p.step({ ...NO_INPUT, jumpPressed: press, jumpHeld: press }, t);
+      out.push(p.ysp);
+    }
+    return out;
+  }
+
+  // Orbinaut Framework (ascend_timer fino a 31): una pressione spinge al più 30 fotogrammi, anche se la salita non ha
+  // ancora superato 1; la SPG non lo dice. Da 4 si scende così a 4 − 30 × 0,125 = 0,25, poi torna la gravità del volo.
+  table([
+    { regola: 'una pressione spinge al più 30 fotogrammi: da 4 si arriva a 0,25', spg: 0.25, misura: () => Math.min(...flight(4, [0], 60)) },
+    { regola: 'premere ancora durante la spinta non la allunga', spg: 0.25, misura: () => Math.min(...flight(4, [0, 10, 20], 60)) },
+    { regola: 'finita la spinta torna la gravità 0,03125', spg: 0.25 + 0.03125, misura: () => flight(4, [0], 31)[30] },
+    { regola: 'da ferma la spinta finisce appena la salita supera 1, come prima (9 fotogrammi: −1,125)', spg: -1.125, misura: () => Math.min(...flight(0, [0], 20)) },
+    {
+      regola: 'sott\'acqua chi porta qualcuno non spinge',
+      spg: 0.03125 * 5,
+      misura: () => flight(0, [0], 5, (p) => ((p.underwater = true), (p.carryingPartner = true)))[4],
+    },
+  ]);
+
+  /** Sonic in aria a (300, 200) e Tails in volo con il centro spostato di (dx, dy) da lui. */
+  function pair(dx: number, dy: number): { sonic: Player; sk: TailsSidekick; t: TerrainMap } {
+    const t = new TerrainMap(60, 40);
+    const sonic = new Player(300, 200, 'sonic');
+    sonic.grounded = false;
+    sonic.jumping = true;
+    sonic.ysp = 1;
+    const sk = new TailsSidekick(300, 200);
+    sk.player.x = 300 - dx;
+    sk.player.y = 200 - dy;
+    sk.player.grounded = false;
+    sk.player.flying = true;
+    sk.player.flyTimer = PHYS.TAILS_FLY_FRAMES;
+    return { sonic, sk, t };
+  }
+
+  it('Tails in volo prende chi gli arriva sotto i piedi: fra 32 e 48 px sotto, a meno di 16 di lato (S3K)', () => {
+    const caught = (dx: number, dy: number) => {
+      const { sonic, sk, t } = pair(dx, dy);
+      sk.step(sonic, NO_INPUT, t, false);
+      return sk.carryingLeader;
+    };
+    for (const [dx, dy] of [[0, 32], [0, 47], [15, 40], [-15, 40]]) expect(caught(dx, dy), `${dx}, ${dy}`).toBe(true);
+    for (const [dx, dy] of [[0, 31], [0, 48], [16, 40], [-16, 40]]) expect(caught(dx, dy), `${dx}, ${dy}`).toBe(false);
+  });
+
+  it('portando Sonic Tails vola con la fisica del volo: gravità 0,03125, spinta, velocità massima dell\'aria', () => {
+    const { sonic, sk, t } = pair(0, 40);
+    sk.step(sonic, NO_INPUT, t, false);
+    expect(sk.carryingLeader).toBe(true);
+    sk.player.ysp = 0;
+    sk.step(sonic, NO_INPUT, t, false);
+    expect(sk.player.ysp).toBeCloseTo(0.03125, 6);
+    expect(sonic.ysp).toBeCloseTo(0.03125, 6);
+    // Spinta: una pressione porta la velocità verticale a −1 (8 fotogrammi da 0)
+    let minYsp = 0;
+    for (let f = 0; f < 20; f++) {
+      const press = f === 0;
+      sk.step(sonic, { ...NO_INPUT, jumpPressed: press, jumpHeld: press }, t, false);
+      minYsp = Math.min(minYsp, sk.player.ysp);
+    }
+    expect(minYsp).toBeLessThan(-0.99);
+    expect(minYsp).toBeGreaterThan(-1.2);
+    // A destra si arriva alla velocità massima dell'aria (6), non più a 2,8
+    for (let f = 0; f < 120; f++) {
+      sk.step(sonic, { ...NO_INPUT, right: true, jumpPressed: f % 20 === 0, jumpHeld: f % 20 === 0 }, t, false);
+    }
+    expect(sk.carryingLeader).toBe(true);
+    expect(sk.player.xsp).toBeCloseTo(PHYS.TOP, 6);
+    expect(sonic.xsp).toBeCloseTo(PHYS.TOP, 6);
+  });
+
+  it('chiamato con Su + Salto, Tails ferma la caduta e porta la salita al più a −1; tiene la velocità orizzontale', () => {
+    // Il fotogramma della presa Tails vola già: alla velocità data si aggiunge la gravità del volo
+    for (const [ysp, expected] of [[6, 0], [-0.5, -0.5], [-6, -1]] as const) {
+      const { sonic, sk, t } = pair(200, 200);
+      sonic.ysp = ysp;
+      sonic.xsp = 7;
+      sk.step(sonic, { ...NO_INPUT, up: true, jumpPressed: true, jumpHeld: true }, t, false);
+      expect(sk.carryingLeader).toBe(true);
+      expect(sk.player.ysp, String(ysp)).toBeCloseTo(expected + PHYS.TAILS_FLY_GRV, 6);
+      expect(sk.player.xsp).toBe(7);
+      expect(sk.player.flyTimer).toBe(PHYS.TAILS_FLY_FRAMES - 1);
+    }
+  });
+
+  it('saltando via (Giù + Salto) Sonic ha −4 e ±2 nella direzione tenuta; Tails lo riprende solo dopo 18 fotogrammi', () => {
+    const { sonic, sk, t } = pair(0, 40);
+    sk.step(sonic, NO_INPUT, t, false);
+    expect(sk.carryingLeader).toBe(true);
+    sk.step(sonic, { ...NO_INPUT, down: true, right: true, jumpPressed: true, jumpHeld: true }, t, false);
+    expect(sk.carryingLeader).toBe(false);
+    expect(sonic.ysp).toBe(PHYS.JMP_RELEASE);
+    expect(sonic.xsp).toBe(2);
+    expect(sonic.jumping).toBe(true);
+    // Rimesso subito sotto i piedi di Tails: non lo prende finché non passano 18 fotogrammi
+    let firstCatch = -1;
+    for (let f = 1; f <= 30 && firstCatch < 0; f++) {
+      sonic.x = sk.player.x;
+      sonic.y = sk.player.y + 40;
+      sk.player.flying = true;
+      sk.player.grounded = false;
+      sk.step(sonic, NO_INPUT, t, false);
+      if (sk.carryingLeader) firstCatch = f;
+    }
+    expect(firstCatch).toBe(18);
+  });
+
+  /** Tails in volo che ha appena preso Sonic: Sonic arriva 33 px sotto Tails e la presa lo porta alle mani, in (x, y). */
+  function carrying(t: TerrainMap, x: number, y: number): { sonic: Player; sk: TailsSidekick } {
+    const sonic = new Player(x, y + 2, 'sonic');
+    sonic.grounded = false;
+    sonic.jumping = true;
+    const sk = new TailsSidekick(x, y);
+    sk.player.x = x;
+    sk.player.y = y - 31;
+    sk.player.grounded = false;
+    sk.player.flying = true;
+    sk.player.flyTimer = PHYS.TAILS_FLY_FRAMES;
+    sk.step(sonic, NO_INPUT, t, false);
+    expect(sk.carryingLeader).toBe(true);
+    expect(sonic.y).toBe(y);
+    return { sonic, sk };
+  }
+  /** Un passo di gioco dei due: Sonic (portato non si muove da sé), poi Tails. */
+  function both(sonic: Player, sk: TailsSidekick, t: TerrainMap, input: InputState): void {
+    sonic.step(input, t);
+    sk.step(sonic, input, t, false);
+  }
+
+  it('portato contro un muro basso o più sottile del passo, Sonic non ci entra né lo attraversa e Tails lo lascia', () => {
+    // Il muro arriva 12 px sopra i piedi di Sonic (7 sotto il centro), Tails vola a destra a 6 e spinge: prima solo il
+    // centro di Sonic guardava i muri, e i piedi li attraversavano
+    for (const kind of ['solid', 'lrb_only'] as const) {
+      for (const w of [2, 6, 16]) {
+        for (let phase = 0; phase < 16; phase++) {
+          const reg = new TileRegistry();
+          const t = new TerrainMap(96, 64, reg);
+          const mask = new Uint8Array(T * T);
+          for (let y = 0; y < T; y++) for (let x = 0; x < w; x++) mask[y * T + x] = 1;
+          const id = reg.registerCustomTile(mask, 0, 'checkered_wall', false, true, kind);
+          for (let ty = 20; ty < 64; ty++) t.setTile(40, ty, id);
+          const wallX = 40 * T;
+          const top = 20 * T;
+          const { sonic, sk } = carrying(t, wallX - 14 - phase, top - 7);
+          sk.player.xsp = 6;
+          let inside = 0;
+          // Fino al fotogramma in cui Tails lo lascia: dopo si muove da solo, con la sua fisica
+          for (let f = 0; f < 30 && sk.carryingLeader; f++) {
+            const press = f === 0;
+            both(sonic, sk, t, { ...NO_INPUT, right: true, jumpPressed: press, jumpHeld: press });
+            const overlapX = sonic.x + sonic.widthRadius > wallX + 1 && sonic.x - sonic.widthRadius < wallX + w - 1;
+            if (overlapX && sonic.y + sonic.heightRadius > top + 1) inside++;
+          }
+          const what = `${kind}, ${w} px, ${phase}`;
+          expect(inside, what).toBe(0);
+          expect(sonic.x, what).toBeLessThan(wallX);
+          expect(sk.carryingLeader, what).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('portato giù in un blocco lrb_only, Sonic lo attraversa come da solo, senza spinte di lato, e si posa sotto', () => {
+    const t = new TerrainMap(96, 64, new TileRegistry());
+    const lrb = new TileRegistry().registerCustomTile(new Uint8Array(T * T).fill(1), 0, 'checkered_wall', false, true, 'lrb_only');
+    for (let tx = 30; tx <= 50; tx++) {
+      for (let ty = 20; ty <= 30; ty++) t.setTile(tx, ty, lrb);
+      t.setTile(tx, 40, TILE.DIRT_FULL);
+    }
+    const x0 = 40 * T + 8;
+    const { sonic, sk } = carrying(t, x0, 20 * T - 30);
+    sk.player.ysp = 2;
+    for (let f = 0; f < 200 && sk.carryingLeader; f++) {
+      both(sonic, sk, t, NO_INPUT);
+      expect(sonic.x, `fotogramma ${f}`).toBe(x0);
+    }
+    expect(sk.carryingLeader).toBe(false);
+    expect(sonic.grounded).toBe(true);
+    expect(sonic.y + sonic.heightRadius).toBe(40 * T);
+  });
+
+  it('Su + Salto non chiama Tails se sopra Sonic non c\'è posto per lui (46 px sopra il centro)', () => {
+    const called = (gap: number) => {
+      const t = new TerrainMap(60, 40);
+      for (let tx = 0; tx < 60; tx++) t.setTile(tx, 10, TILE.DIRT_FULL);
+      const sonic = new Player(300, 11 * T + gap, 'sonic');
+      sonic.grounded = false;
+      sonic.jumping = true;
+      const sk = new TailsSidekick(100, 30 * T);
+      sk.step(sonic, { ...NO_INPUT, up: true, jumpPressed: true, jumpHeld: true }, t, false);
+      return sk.carryingLeader;
+    };
+    expect(called(30)).toBe(false);
+    expect(called(45)).toBe(false);
+    expect(called(46)).toBe(true);
+  });
+
+  it('lasciato in altro modo (atterrando), Sonic non viene ripreso per 60 fotogrammi', () => {
+    const t = new TerrainMap(60, 40);
+    for (let tx = 0; tx < 60; tx++) t.setTile(tx, 20, TILE.DIRT_FULL);
+    const { sonic, sk } = carrying(t, 300, 20 * T - 19 - 6);
+    sk.player.ysp = 1;
+    for (let f = 0; f < 30 && sk.carryingLeader; f++) both(sonic, sk, t, NO_INPUT);
+    expect(sk.carryingLeader).toBe(false);
+    expect(sonic.grounded).toBe(true);
+    let firstCatch = -1;
+    for (let f = 1; f <= 80 && firstCatch < 0; f++) {
+      sk.player.x = 300;
+      sk.player.y = 100;
+      sk.player.flying = true;
+      sk.player.grounded = false;
+      sonic.x = 300;
+      sonic.y = 140;
+      sonic.grounded = false;
+      sk.step(sonic, NO_INPUT, t, false);
+      if (sk.carryingLeader) firstCatch = f;
+    }
+    expect(firstCatch).toBe(60);
+  });
+
+  it('saltando via in acqua Sonic ha −2; senza direzione tiene la velocità orizzontale del volo', () => {
+    const jumpOff = { ...NO_INPUT, down: true, jumpPressed: true, jumpHeld: true };
+    {
+      const { sonic, sk, t } = pair(0, 40);
+      sk.step(sonic, NO_INPUT, t, false);
+      sonic.underwater = true;
+      sk.step(sonic, jumpOff, t, false);
+      expect(sonic.ysp).toBe(PHYS.UNDERWATER_JMP_RELEASE);
+    }
+    {
+      const { sonic, sk, t } = pair(0, 40);
+      sk.step(sonic, NO_INPUT, t, false);
+      sk.player.xsp = 3.5;
+      sk.step(sonic, NO_INPUT, t, false);
+      const before = sonic.xsp;
+      expect(before).toBeCloseTo(3.5, 6);
+      sk.step(sonic, jumpOff, t, false);
+      expect(sonic.xsp).toBe(before);
+      expect(sonic.ysp).toBe(PHYS.JMP_RELEASE);
+    }
+  });
+
+  it('stanco, Tails che porta Sonic non spinge più: scende con la gravità del volo', () => {
+    const { sonic, sk, t } = pair(0, 40);
+    sk.step(sonic, NO_INPUT, t, false);
+    sk.player.flyTimer = 1;
+    sk.player.ysp = 0;
+    sk.step(sonic, NO_INPUT, t, false);
+    expect(sk.player.flyTired).toBe(true);
+    for (let f = 1; f <= 20; f++) {
+      const press = f % 5 === 0;
+      sk.step(sonic, { ...NO_INPUT, jumpPressed: press, jumpHeld: press }, t, false);
+      expect(sk.player.ysp).toBeCloseTo((f + 1) * PHYS.TAILS_FLY_GRV, 6);
+    }
+    expect(sk.carryingLeader).toBe(true);
+  });
+
+  it('la spinta del volo non resta accesa dopo l\'atterraggio', () => {
+    const t = new TerrainMap(64, 64);
+    for (let tx = 0; tx < 64; tx++) t.setTile(tx, 30, TILE.DIRT_FULL);
+    const p = new Player(300, 30 * T - 15 - 8, 'tails');
+    p.grounded = false;
+    p.flying = true;
+    p.flyTimer = PHYS.TAILS_FLY_FRAMES;
+    p.ysp = 3;
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
+    expect(p.flyLift).toBe(true);
+    for (let f = 0; f < 10 && !p.grounded; f++) p.step(NO_INPUT, t);
+    expect(p.grounded).toBe(true);
+    p.step(NO_INPUT, t);
+    expect(p.flyLift).toBe(false);
+    expect(p.flyLiftFrames).toBe(0);
   });
 });

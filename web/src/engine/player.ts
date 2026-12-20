@@ -55,7 +55,7 @@ export type PlayerEventType =
  * prima `lrb_only`, e si dice se ci è entrato dalla faccia di sopra scendendo. Le tile `lrb_only` sono aperte sopra:
  * chi ci entra così le attraversa, chi ci entra di lato o da sotto le trova solide.
  */
-function lrbEntryFromAbove(terrain: TerrainMap, layer: 0 | 1, x0: number, y0: number, x1: number, y1: number): boolean {
+export function lrbEntryFromAbove(terrain: TerrainMap, layer: 0 | 1, x0: number, y0: number, x1: number, y1: number): boolean {
   let tx = Math.floor(x0 / TILE_SIZE);
   let ty = Math.floor(y0 / TILE_SIZE);
   const endTx = Math.floor(x1 / TILE_SIZE);
@@ -140,6 +140,8 @@ export class Player {
   flySfxTick = 0;
   /** Volo di Tails: premendo il salto la gravità diventa negativa finché la salita non supera 1 (SPG). */
   flyLift = false;
+  /** Fotogrammi di spinta di questa pressione: al più `PHYS.TAILS_FLY_LIFT_FRAMES`. */
+  flyLiftFrames = 0;
   /**
    * In aria, dentro tile `lrb_only`: true se il centro ci è entrato dall'alto (le attraversa), false se di lato o da
    * sotto (sono solide); null finché non si è deciso, cioè a terra e al primo passo in aria.
@@ -313,6 +315,7 @@ export class Player {
     this.flyTired = false;
     this.flySfxTick = 0;
     this.flyLift = false;
+    this.flyLiftFrames = 0;
     this.lrbDrop = null;
     this.carryingPartner = false;
     this.gliding = false;
@@ -663,12 +666,17 @@ export class Player {
   }
 
   /** Called by TailsSidekick when Sonic drops off or lands from Carry */
-  releaseFromTailsCarry(jumpOff = false): void {
+  /**
+   * Tails lo lascia. Con `jumpOff` salta via come in S3K (Orbinaut Framework): velocità verticale −4 (−2 in acqua)
+   * e, se tiene una direzione (`dir`), orizzontale ±2; senza direzione tiene quella del volo.
+   */
+  releaseFromTailsCarry(jumpOff = false, dir: -1 | 0 | 1 = 0): void {
     this.carriedByTails = false;
     if (jumpOff) {
       this.jumping = true;
       this.rolling = true;
-      this.ysp = -4.5;
+      this.ysp = this.underwater ? PHYS.UNDERWATER_JMP_RELEASE : PHYS.JMP_RELEASE;
+      if (dir !== 0) this.xsp = 2 * dir;
       this.setRollingHitbox(true);
       this.events.push('jump');
     }
@@ -873,6 +881,11 @@ export class Player {
   step(input: InputState, terrain: TerrainMap): void {
     this.events.length = 0;
     this.debugSensors.length = 0;
+    // La spinta del volo vale solo in volo: atterrando, o finito il volo in altro modo, non resta accesa
+    if (!this.flying) {
+      this.flyLift = false;
+      this.flyLiftFrames = 0;
+    }
 
     if (this.dead) {
       this.deathTimer++;
@@ -1774,6 +1787,7 @@ export class Player {
         this.flyTimer = PHYS.TAILS_FLY_FRAMES; // 8 secondi
         this.flyTired = false;
         this.flyLift = false;
+        this.flyLiftFrames = 0;
         this.flySfxTick = 0;
         this.jumping = false;
         this.rolling = false;
@@ -1877,15 +1891,23 @@ export class Player {
     }
 
     // 2b. Active Tails Flight physics
-    // Premendo il salto la gravità diventa −0,125 finché la salita non supera 1; se la supera già, non succede nulla.
-    // Stanco (dopo 480 fotogrammi) il tasto non conta più.
+    // Premendo il salto la gravità diventa −0,125 finché la salita non supera 1, al più per 30 fotogrammi; se la supera
+    // già, o se sta già spingendo, non succede nulla. Stanco (dopo 480 fotogrammi) il tasto non conta più, e sott'acqua
+    // chi porta qualcuno non spinge (Orbinaut Framework).
     if (this.flying) {
       if (this.flyTimer > 0) {
         this.flyTimer--;
         if (this.flyTimer <= 0) {
           this.flyTired = true;
-        } else if (input.jumpPressed && !abilityConsumedJump && this.ysp >= PHYS.TAILS_FLY_LIFT_UNTIL) {
+        } else if (
+          input.jumpPressed &&
+          !abilityConsumedJump &&
+          !this.flyLift &&
+          this.ysp >= PHYS.TAILS_FLY_LIFT_UNTIL &&
+          !(this.underwater && this.carryingPartner)
+        ) {
           this.flyLift = true;
+          this.flyLiftFrames = 0;
         }
       } else {
         this.flyTired = true;
@@ -1959,7 +1981,9 @@ export class Player {
       // Zero gravity during Super Sonic free flight!
     } else if (this.flying) {
       this.ysp += this.flyLift ? PHYS.TAILS_FLY_LIFT : PHYS.TAILS_FLY_GRV;
-      if (this.ysp < PHYS.TAILS_FLY_LIFT_UNTIL) this.flyLift = false;
+      if (this.flyLift && (this.ysp < PHYS.TAILS_FLY_LIFT_UNTIL || ++this.flyLiftFrames >= PHYS.TAILS_FLY_LIFT_FRAMES)) {
+        this.flyLift = false;
+      }
       if (this.ysp > PHYS.MAX_SPEED) this.ysp = PHYS.MAX_SPEED;
     } else if (!this.gliding) {
       const grv = (this.underwater ? PHYS.UNDERWATER_GRV : this.hurt ? PHYS.HURT_GRV : PHYS.GRV) * this.gravityScale;
