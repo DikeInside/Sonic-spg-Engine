@@ -146,7 +146,10 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 
 ---
 
-## Milestone 7 — Zone vive e level design *(In corso: ripresa il 15/12/2026, dopo la Milestone 8; prova del proprietario il 16/12/2026)*
+## Milestone 7 — Zone vive e level design *(In pausa dal 20/12/2026: si lavora alla Milestone 9; il level design si riprende dopo, con un approccio diverso)*
+
+Il 20/12/2026, giocato il primo ritocco del pezzo 1 del nuovo pilota, il proprietario ha detto che il livello sembra ancora molto simile a prima e che il design non c'è ancora. I ritocchi dentro lo stesso schema (tre corridoi sovrapposti, oggetti aggiunti) cambiano poco quello che vede chi gioca. Il level design si ferma e si riprende dopo la Milestone 9, proponendo prima un modo diverso di disegnare e discutendolo con il proprietario.
+
 
 Ordine deciso con il proprietario del progetto il 09/12/2026; il 10/12/2026, dopo il livello pilota, ha deciso di passare prima all'infrastruttura del motore e di riprendere il level design dopo. Ogni punto finito si spunta qui, con il suo commit.
 
@@ -297,3 +300,33 @@ Piano approvato dal proprietario del progetto il 10/12/2026, dopo il livello pil
   **Aperto**: ~~le musiche di serie non hanno ancora punti di loop misurati~~ (fatto in `f6b946f`: le dieci tracce di Orbinaut Framework che si ripetono hanno l'introduzione e il loop fissati dal progetto da cui vengono, prima del silenzio in fondo al file; le tracce generate durano esattamente le loro battute e si ripetono da capo); un plugin di bioma riusa le immagini già nel gioco (non può aggiungerne di sue) e non ha un cielo proprio.
 - [x] 14. **Rifiniture** (`7feb56d`). Ripetizione del tasto tenuto premuto nei menu: [web/src/game/keyRepeat.ts](web/src/game/keyRepeat.ts) scatta alla pressione, poi dopo 20 fotogrammi ogni 6; `InputManager.poll()` dà le frecce con la ripetizione (`upRepeat`…) a titolo, Data Select, Level Select, opzioni, tasti, Sound Check e pausa, con tastiera, gamepad e comandi touch; il gioco usa sempre le pressioni semplici. 4 test in `tests/keyRepeat.test.ts`.
   **Aperto**: nel Sound Check sinistra e destra cambiano scheda una volta sola per pressione (voluto); l'editor ha i suoi tasti e non usa questa ripetizione.
+
+---
+
+## Milestone 9 — Motore: i punti rimasti aperti *(In corso, dal 20/12/2026)*
+
+Piano approvato dal proprietario del progetto il 20/12/2026, quando ha messo in pausa il level design: si chiudono le cose tecniche rimaste «Aperto» nella Milestone 8 e negli altri punti. L'ordine parte da quello che si sente giocando. Ogni punto ha i suoi test e un commit; la revisione indipendente vale per fisica, collisione ed editor (regola in [AGENTS.md](AGENTS.md)). Ogni punto finito si spunta qui, con il suo commit.
+
+**1. Fisica e collisioni**
+- [ ] 1.1 **Muri sottili ad alta velocità**: oltre 10 px per frame il centro dell'eroe può entrare in un muro di una tile `lrb_only`, e un muro più sottile di 4 px a 8 px per frame si può saltare.
+- [ ] 1.2 **Sensori come nella SPG**: la portata dei sensori (per la SPG una distanza da 16 a 32 vale «nessun blocco»), il rifiuto oltre ±13 negli oggetti, i «bordi di rampa» che oggi mancano.
+- [ ] 1.3 **Knuckles**: la scivolata resta accesa se scende da un bordo.
+- [ ] 1.4 **Tails**: il nuoto sott'acqua e il volo che porta Sonic hanno valori propri, non presi dalla SPG; da verificare se la spinta del volo ha un limite di durata.
+- [ ] 1.5 **Insta-Shield**: la scatola si allarga a mano in ogni oggetto (10 o 12 px secondo l'oggetto); va descritta in un posto solo, con le prove di attraversamento.
+
+**2. Oggetti e gimmick**
+- [ ] Cavatappi come spirale vera (oggi è una gobba con lo sprite che ruota, e chi va veloce si stacca dalla rotaia).
+- [ ] Il tubo tiene conto di nemici e colpi.
+- [ ] Le assi che crollano cedono anche sotto Tails; Tails guidato dal secondo giocatore prende l'aquilone.
+- [ ] Il Newtron resta visibile abbastanza a lungo (oggi torna quasi trasparente a ogni giro).
+- [ ] Un disegno delle molle per bioma.
+
+**3. Grafica e camera**
+- [ ] Particelle, ponti e lava che sale disegnati a metà fra due passi, come gli altri oggetti (oggi a 120/144 Hz tremano).
+- [ ] Un plugin di bioma può portare immagini proprie e un cielo.
+
+**4. Editor e architettura**
+- [ ] Blocchi della libreria posati con un clic.
+- [ ] Traiettorie dell'editor che contano molle e oggetti.
+- [ ] Playtest dal cursore: oggi parte con 0 anelli, anche accanto a un nemico.
+- [ ] `main.ts` senza la copia di livello, eroe, Tails e camera accanto alla simulazione.
