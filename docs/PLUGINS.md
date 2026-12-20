@@ -88,7 +88,12 @@ registerGimmickPlugin({
   centro è `(cx, cy)`, di serie il punto dell'oggetto; mezze misure fino a 256 px, spostamento fino a 32 px per frame.
   Si può usare insieme a `solid` (il piano conta per primo). `null` = niente scatola (una porta aperta).
 - **Livello di disegno.** `layer: 'front'` disegna il gimmick davanti all'eroe (una grata, una cascata); di serie
-  `'behind'`, dietro l'eroe e prima dei nemici.
+  `'behind'`, dietro l'eroe e prima dei nemici. Un gimmick che avvolge l'eroe può dividere il disegno in due: `draw`
+  per la parte dietro e `drawFront(ctx, inst, sx, sy, tick)` per quella davanti, disegnata dopo l'eroe (il cavatappi
+  di serie disegna così i tratti di rotaia che gli passano davanti).
+- **Giro dell'eroe.** `player.rollAngle` (radianti) fa girare il disegno dell'eroe attorno all'asse orizzontale dello
+  schermo per il passo in corso: schiacciato in verticale e capovolto oltre mezzo giro, con la faccia sempre dalla
+  stessa parte. Si azzera a ogni passo, quindi va scritto a ogni `step`; la palla non cambia.
 - **Rinascita.** `onRespawn(inst, ctx)` è chiamata quando l'eroe rinasce a un segnapunti, per rimettere il gimmick
   com'era (una porta richiusa, una piattaforma al punto di partenza). `ctx` ha `tick` e `setSignal`; i canali
   cambiati qui valgono subito. Anche i badnik hanno `onRespawn`, chiamata pure per quelli già battuti

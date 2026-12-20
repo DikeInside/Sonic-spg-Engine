@@ -258,6 +258,12 @@ export class Player {
 
   // Visual angle
   visualAngle = 0;
+  /**
+   * Giro attorno all'asse orizzontale dello schermo, in radianti, dato da un gimmick per il passo in corso (il
+   * cavatappi): 0 in piedi, π capovolto. Il disegno schiaccia lo sprite in verticale di cos e lo capovolge oltre
+   * mezzo giro, senza girarlo nel piano come in un giro della morte. Si azzera a ogni passo.
+   */
+  rollAngle = 0;
 
   events: PlayerEventType[] = [];
   debugSensors: DebugSensorViz[] = [];
@@ -367,6 +373,7 @@ export class Player {
     this.idleTimer = 0;
     this.cameraLagTimer = 0;
     this.visualAngle = 0;
+    this.rollAngle = 0;
     if (clearPowerups) {
       this.shield = 'none';
       this.invincibilityTimer = 0;
@@ -905,6 +912,7 @@ export class Player {
   step(input: InputState, terrain: TerrainMap): void {
     this.events.length = 0;
     this.debugSensors.length = 0;
+    this.rollAngle = 0;
     // La spinta del volo vale solo in volo: atterrando, o finito il volo in altro modo, non resta accesa
     if (!this.flying) {
       this.flyLift = false;

@@ -8,7 +8,8 @@ import {
   type Spring8Data,
   type SwitchData,
   type WaterCurrentData,
-  corkscrewTopY,
+  corkscrewRadius,
+  corkscrewStrands,
   doorTopY,
   platformTopY,
   switchTopY,
@@ -160,24 +161,47 @@ export function drawPathTube(ctx: CanvasRenderingContext2D, g: GimmickInstance, 
 // Cavatappi
 // ===========================================================================
 
+/**
+ * La doppia spirale del cavatappi, in due passi: `drawCorkscrew` (dietro l'eroe) disegna i pali e i tratti delle due
+ * rotaie che stanno dietro (z < 0), scuri; `drawCorkscrewFront` (davanti all'eroe) i tratti che stanno davanti,
+ * chiari. Così nella metà di giro in cui l'eroe sale dalla parte lontana la rotaia B gli passa davanti.
+ */
+function drawCorkscrewStrands(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number, front: boolean): void {
+  const d = g.data as unknown as CorkscrewData;
+  const length = d.turns * d.span;
+  const dy = sy - g.y;
+  for (let x = 0; x <= length; x += 2) {
+    const st = corkscrewStrands(g, g.x + x);
+    if (!st) continue;
+    for (const strand of [st.a, st.b]) {
+      if (strand.z >= 0 !== front) continue;
+      const y = Math.round(strand.y + dy);
+      if (front) {
+        px(ctx, OUTLINE, sx + x - 1, y - 1, 3, 4);
+        px(ctx, strand.z > 0.7 ? '#e8eef8' : '#c8d0e0', sx + x - 1, y - 1, 3, 2);
+      } else {
+        px(ctx, '#2a2e3a', sx + x - 1, y - 1, 3, 3);
+        px(ctx, strand.z < -0.7 ? '#3a404e' : '#4a5060', sx + x - 1, y - 1, 3, 1);
+      }
+    }
+  }
+}
+
 export function drawCorkscrew(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number): void {
   const d = g.data as unknown as CorkscrewData;
   const length = d.turns * d.span;
   const dy = sy - g.y;
-  // Pali ai mezzi giri, dalla rotaia al suolo.
+  const top = d.baseY - 2 * corkscrewRadius(d);
+  // Pali ai mezzi giri, dalla cima della spirale al suolo.
   for (let x = d.span / 2; x < length; x += d.span) {
-    px(ctx, OUTLINE, sx + x - 2, d.baseY - d.depth + dy, 4, d.depth + 4);
-    px(ctx, '#5a6070', sx + x - 1, d.baseY - d.depth + dy, 2, d.depth + 4);
+    px(ctx, OUTLINE, sx + x - 2, top + dy, 4, d.baseY - top + 4);
+    px(ctx, '#5a6070', sx + x - 1, top + dy, 2, d.baseY - top + 4);
   }
-  // Rotaia di dietro (scura, in opposizione) e rotaia davanti (chiara): insieme fanno la spirale.
-  for (let x = 0; x <= length; x += 2) {
-    const front = corkscrewTopY(g, g.x + x);
-    if (front === null) continue;
-    const back = d.baseY - d.depth + (d.baseY - front);
-    px(ctx, '#4a5060', sx + x - 1, back + dy - 1, 3, 3);
-    px(ctx, OUTLINE, sx + x - 1, front + dy - 1, 3, 4);
-    px(ctx, '#c8d0e0', sx + x - 1, front + dy - 1, 3, 2);
-  }
+  drawCorkscrewStrands(ctx, g, sx, sy, false);
+}
+
+export function drawCorkscrewFront(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number): void {
+  drawCorkscrewStrands(ctx, g, sx, sy, true);
 }
 
 // ===========================================================================

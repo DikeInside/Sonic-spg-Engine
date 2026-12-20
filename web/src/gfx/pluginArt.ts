@@ -76,7 +76,15 @@ export function drawPluginBadnik(ctx: CanvasRenderingContext2D, obj: PluginBadni
   if (!drawn) drawPluginPlaceholder(ctx, sx, sy, plugin?.hitboxRadius ?? 12, 'badnik', !plugin);
 }
 
-export function drawPluginGimmick(ctx: CanvasRenderingContext2D, obj: PluginGimmickObj, camX: number, camY: number, tick: number): void {
+/** Un gimmick dei plugin; con `front` la sua seconda parte, davanti all'eroe (`GimmickPlugin.drawFront`). */
+export function drawPluginGimmick(
+  ctx: CanvasRenderingContext2D,
+  obj: PluginGimmickObj,
+  camX: number,
+  camY: number,
+  tick: number,
+  front = false
+): void {
   const plugin = getGimmickPlugin(obj.kind);
   const inst = plugin ? ensurePluginGimmick(obj) : null;
   const x = inst ? inst.x : obj.startX;
@@ -87,13 +95,18 @@ export function drawPluginGimmick(ctx: CanvasRenderingContext2D, obj: PluginGimm
   const left = span && Number.isFinite(span.minX) ? Math.min(x, span.minX) : x;
   const right = span && Number.isFinite(span.maxX) ? Math.max(x, span.maxX) : x;
   if (right - camX < -120 || left - camX > SCREEN_WIDTH + 120) return;
+  if (front) {
+    if (plugin?.drawFront && inst) safeDraw(`gimmick-front:${obj.kind}`, ctx, () => plugin.drawFront!(ctx, inst, sx, sy, tick));
+    return;
+  }
   const drawn = plugin?.draw && inst ? safeDraw(`gimmick:${obj.kind}`, ctx, () => plugin.draw!(ctx, inst, sx, sy, tick)) : false;
   if (!drawn) drawPluginPlaceholder(ctx, sx, sy, plugin?.size ?? 12, 'gimmick', !plugin);
 }
 
 /**
  * I gimmick dei plugin di un livello di disegno: quelli dietro l'eroe vanno disegnati prima dei nemici, quelli davanti
- * dopo l'eroe (`GimmickPlugin.layer`). I gimmick di un plugin non registrato stanno dietro.
+ * dopo l'eroe (`GimmickPlugin.layer`). I gimmick di un plugin non registrato stanno dietro. Nel passo davanti si
+ * disegna anche la seconda parte (`drawFront`) dei gimmick che la hanno.
  */
 export function drawPluginGimmicks(
   ctx: CanvasRenderingContext2D,
@@ -104,7 +117,9 @@ export function drawPluginGimmicks(
   layer: PluginDrawLayer = 'behind'
 ): void {
   for (const g of objects.pluginGimmicks) {
-    if ((getGimmickPlugin(g.kind)?.layer ?? 'behind') === layer) drawPluginGimmick(ctx, g, camX, camY, tick);
+    const plugin = getGimmickPlugin(g.kind);
+    if ((plugin?.layer ?? 'behind') === layer) drawPluginGimmick(ctx, g, camX, camY, tick);
+    if (layer === 'front' && plugin?.drawFront) drawPluginGimmick(ctx, g, camX, camY, tick, true);
   }
 }
 

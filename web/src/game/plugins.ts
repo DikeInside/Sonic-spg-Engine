@@ -279,6 +279,11 @@ export interface GimmickPlugin {
   draw?: PluginDraw<GimmickInstance>;
   /** Livello di disegno: 'behind' (di serie, dietro l'eroe) o 'front' (davanti, come l'arco dei loop). */
   layer?: PluginDrawLayer;
+  /**
+   * Seconda parte del disegno, davanti all'eroe, per un gimmick che lo avvolge (il cavatappi: metà di ogni giro della
+   * rotaia passa davanti). Si disegna dopo l'eroe, qualunque sia `layer`; stessi argomenti di `draw`.
+   */
+  drawFront?: PluginDraw<GimmickInstance>;
   /** Chiamata quando l'eroe rinasce a un segnapunti: per rimettere il gimmick com'era. */
   onRespawn?: (inst: GimmickInstance, ctx: PluginRespawnContext) => void;
 }

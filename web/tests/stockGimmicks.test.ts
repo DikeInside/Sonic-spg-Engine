@@ -7,7 +7,8 @@ import { pluginLinkGroups } from '../src/game/editorPreview';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { LevelObjects } from '../src/game/objects';
 import type { GimmickInstance } from '../src/game/plugins';
-import { STOCK_GIMMICK_PLUGINS, corkscrewTopY, pathLength, pathPoints, pointAlong } from '../src/game/stockGimmicks';
+import { STOCK_GIMMICK_PLUGINS, corkscrewStrands, corkscrewTopY, pathLength, pathPoints, pointAlong } from '../src/game/stockGimmicks';
+import type { CorkscrewData } from '../src/game/stockGimmicks';
 import type { DoorData, PathPlatformData } from '../src/game/stockGimmicks';
 import { StageSim } from '../src/game/stageSim';
 import type { SteamPistonData } from '../src/game/zoneGimmicks';
@@ -231,19 +232,26 @@ describe('Gimmick di serie: cavatappi', () => {
     for (let f = 0; f < 3; f++) sim.step(NO_INPUT);
     sim.player.gsp = startGsp;
     let minFeet = Infinity;
+    let minY = Infinity;
     let maxAngle = 0;
     for (let f = 0; f < 240 && sim.player.x < 60 * T + 2 * 12 * T + 64; f++) {
       sim.step(input);
       minFeet = Math.min(minFeet, sim.player.y + sim.player.heightRadius);
-      if (sim.player.x > 60 * T && sim.player.x < 60 * T + 24 * T) maxAngle = Math.max(maxAngle, sim.player.visualAngle);
+      minY = Math.min(minY, sim.player.y);
+      if (sim.player.x > 60 * T && sim.player.x < 60 * T + 24 * T) {
+        // Capovolto attorno all'asse della spirale (cos del giro a −1), mai girato nel piano come in un loop
+        maxAngle = Math.max(maxAngle, -Math.cos(sim.player.rollAngle));
+        expect(sim.player.visualAngle).toBe(0);
+      }
     }
-    return { sim, minFeet, maxAngle };
+    return { sim, minFeet, minY, maxAngle };
   }
 
   it('chi corre veloce lo percorre su e giù, girando su sé stesso, ed esce al suolo veloce', () => {
-    const { sim, minFeet, maxAngle } = corkRun(RIGHT, 6);
-    expect(minFeet).toBeLessThan(FLOOR_Y - 28);
-    expect(maxAngle).toBeGreaterThan(100);
+    const { sim, minY, maxAngle } = corkRun(RIGHT, 6);
+    // Rotaia alta 32 + 32 px: in cima il centro dell'eroe, capovolto, è 19 px sotto (64 − 19 = 45 sopra il suolo)
+    expect(minY).toBeLessThan(FLOOR_Y - 40);
+    expect(maxAngle).toBeGreaterThan(0.95);
     expect(sim.player.x).toBeGreaterThan(60 * T + 24 * T);
     expect(sim.player.y + sim.player.heightRadius).toBeCloseTo(FLOOR_Y, 0);
     expect(sim.player.gsp).toBeGreaterThanOrEqual(5);
@@ -254,10 +262,79 @@ describe('Gimmick di serie: cavatappi', () => {
     expect(minFeet).toBeGreaterThan(FLOOR_Y - 2);
   });
 
+  it('chi va veloce non si stacca dalla rotaia, anche con giri corti e alti (Milestone 9, blocco 2)', () => {
+    // Prima la rotaia teneva chi restava entro 16 px dal passo prima: a 13 px a fotogramma su giri di 8 tile alti 56 se
+    // ne staccava
+    for (const gsp of [6, 10, 13, 16]) {
+      const sim = simWith((l) => l.objects.addPluginGimmick('corkscrew', 60 * T, FLOOR_Y - 8, { turns: 3, span: 8, depth: 56, minSpeed: 5 }), 52 * T);
+      sim.player.grounded = true;
+      for (let f = 0; f < 3; f++) sim.step(NO_INPUT);
+      const d = sim.level.objects.pluginGimmicks[0].inst!.data as unknown as CorkscrewData;
+      sim.player.gsp = gsp;
+      let inside = 0;
+      let off = 0;
+      for (let f = 0; f < 300 && sim.player.x < 60 * T + 3 * 8 * T + 48; f++) {
+        sim.step(RIGHT);
+        const x = sim.player.x;
+        if (x > 60 * T + 8 && x < 60 * T + 3 * 8 * T - 8) {
+          inside++;
+          if (!d.riding[0]) off++;
+        }
+      }
+      expect(inside, `gsp ${gsp}`).toBeGreaterThan(0);
+      expect(off, `gsp ${gsp}`).toBe(0);
+      expect(sim.player.grounded, `gsp ${gsp}`).toBe(true);
+      expect(sim.player.y + sim.player.heightRadius, `gsp ${gsp}`).toBeCloseTo(FLOOR_Y, 0);
+      expect(sim.player.gsp, `gsp ${gsp}`).toBeGreaterThanOrEqual(Math.min(gsp, 6) - 0.01);
+    }
+  });
+
+  it('a 16 px per fotogramma la rotaia si prende al primo passo dentro, comunque cada il passo', () => {
+    // Con giri di 8 tile alti 56 la rotaia sale fino a 13 px in un passo: chi arriva dal suolo la trova già sopra i piedi
+    for (let shift = 0; shift < 16; shift += 0.25) {
+      const sim = simWith((l) => l.objects.addPluginGimmick('corkscrew', 60 * T, FLOOR_Y - 8, { turns: 1, span: 8, depth: 56, minSpeed: 5 }), 40 * T + shift);
+      sim.player.grounded = true;
+      sim.step(NO_INPUT);
+      const d = sim.level.objects.pluginGimmicks[0].inst!.data as unknown as CorkscrewData;
+      sim.player.gsp = 16;
+      let caught: boolean | null = null;
+      for (let f = 0; f < 60 && caught === null; f++) {
+        sim.step(RIGHT);
+        if (sim.player.x >= 60 * T) caught = d.riding[0];
+      }
+      expect(caught, `spostamento ${shift}`).toBe(true);
+    }
+  });
+
+  it('a metà giro l\'eroe è capovolto sotto la rotaia, con i piedi sulla rotaia, e la rotaia B gli passa davanti mentre sale', () => {
+    const sim = simWith((l) => l.objects.addPluginGimmick('corkscrew', 60 * T, FLOOR_Y - 8, { turns: 2, span: 12, depth: 32, minSpeed: 5 }), 50 * T);
+    sim.player.grounded = true;
+    for (let f = 0; f < 3; f++) sim.step(NO_INPUT);
+    const g = sim.level.objects.pluginGimmicks[0].inst!;
+    sim.player.gsp = 6;
+    let best = { dist: Infinity, y: 0, angle: 0, rail: 0 };
+    for (let f = 0; f < 120 && sim.player.x < 60 * T + 12 * T; f++) {
+      sim.step(RIGHT);
+      const dist = Math.abs(sim.player.x - (60 * T + 6 * T));
+      if (dist < best.dist) best = { dist, y: sim.player.y, angle: sim.player.rollAngle, rail: corkscrewTopY(g, sim.player.x)! };
+    }
+    expect(best.dist).toBeLessThan(4);
+    expect(best.y - best.rail).toBeCloseTo(sim.player.heightRadius, 0);
+    expect(Math.cos(best.angle)).toBeLessThan(-0.95);
+    // Salendo (primo quarto di giro) la rotaia A è dietro e la B davanti; scendendo il contrario
+    const up = corkscrewStrands(g, 60 * T + 3 * T)!;
+    expect(up.a.z).toBeLessThan(0);
+    expect(up.b.z).toBeGreaterThan(0);
+    const down = corkscrewStrands(g, 60 * T + 9 * T)!;
+    expect(down.a.z).toBeGreaterThan(0);
+    expect(down.b.z).toBeLessThan(0);
+    expect(STOCK_GIMMICK_PLUGINS.find((p) => p.kind === 'corkscrew')?.drawFront).toBeTypeOf('function');
+  });
+
   it('la rotaia sale e riscende una volta per giro, alle estremità è al suolo', () => {
     const g: GimmickInstance = { x: 0, y: FLOOR_Y - 8, data: { turns: 2, span: 192, depth: 32, minSpeed: 5, baseY: FLOOR_Y, riding: [] } };
     expect(corkscrewTopY(g, 0)).toBeCloseTo(FLOOR_Y, 6);
-    expect(corkscrewTopY(g, 96)).toBeCloseTo(FLOOR_Y - 32, 6);
+    expect(corkscrewTopY(g, 96)).toBeCloseTo(FLOOR_Y - 64, 6);
     expect(corkscrewTopY(g, 384)).toBeCloseTo(FLOOR_Y, 6);
     expect(corkscrewTopY(g, -1)).toBeNull();
     expect(corkscrewTopY(g, 385)).toBeNull();

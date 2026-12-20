@@ -1,6 +1,7 @@
 import type { Player } from '../engine/player';
 import {
   drawCorkscrew,
+  drawCorkscrewFront,
   drawDoor,
   drawPathPlatform,
   drawPathTube,
@@ -404,22 +405,68 @@ const CORK_FIELDS: PluginConfigField[] = [
 ];
 const CF = fieldsOf(CORK_FIELDS);
 
-/** y dei piedi sul cavatappi alla x del mondo (null fuori): sale e riscende una volta per giro. */
-export function corkscrewTopY(g: GimmickInstance, x: number): number | null {
+/**
+ * La rotaia è una doppia spirale attorno a un asse orizzontale: due rotaie opposte, di raggio `corkscrewRadius`, che
+ * in basso toccano il suolo. L'eroe corre su una delle due (la rotaia A) girando attorno all'asse come in un giro della
+ * morte visto di taglio: in basso sta in piedi sulla rotaia, a metà giro è capovolto sotto di essa. Nella metà di giro
+ * in cui l'eroe sale (la parte lontana) la rotaia B gli passa davanti, nell'altra metà è dietro.
+ */
+export function corkscrewRadius(d: CorkscrewData): number {
+  return d.depth / 2 + 16;
+}
+
+/** Angolo del giro alla x del mondo, in radianti: 0 in basso all'inizio di ogni giro, π in alto (null fuori). */
+function corkscrewTheta(g: GimmickInstance, x: number): number | null {
   const d = g.data as unknown as CorkscrewData;
   const u = (x - g.x) / d.span;
   if (u < 0 || u > d.turns) return null;
-  return d.baseY - (d.depth * (1 - Math.cos(2 * Math.PI * u))) / 2;
+  return 2 * Math.PI * u;
+}
+
+/** y della rotaia A (quella su cui corre l'eroe) alla x del mondo, null fuori: al suolo in basso, 2 raggi sopra in alto. */
+export function corkscrewTopY(g: GimmickInstance, x: number): number | null {
+  const th = corkscrewTheta(g, x);
+  if (th === null) return null;
+  const d = g.data as unknown as CorkscrewData;
+  const r = corkscrewRadius(d);
+  return d.baseY - r + r * Math.cos(th);
+}
+
+/**
+ * Le due rotaie alla x del mondo: y e profondità (z > 0 davanti all'eroe, z < 0 dietro). La A sale dalla parte lontana
+ * e scende da quella vicina; la B è opposta.
+ */
+export function corkscrewStrands(g: GimmickInstance, x: number): { a: { y: number; z: number }; b: { y: number; z: number } } | null {
+  const th = corkscrewTheta(g, x);
+  if (th === null) return null;
+  const d = g.data as unknown as CorkscrewData;
+  const r = corkscrewRadius(d);
+  const axis = d.baseY - r;
+  return { a: { y: axis + r * Math.cos(th), z: -Math.sin(th) }, b: { y: axis - r * Math.cos(th), z: Math.sin(th) } };
+}
+
+/** Centro dell'eroe (raggio d'altezza `hr`) sul cavatappi: a `hr` dalla rotaia A verso l'asse, con i piedi sulla rotaia. */
+export function corkscrewRiderY(g: GimmickInstance, x: number, hr: number): number | null {
+  const th = corkscrewTheta(g, x);
+  if (th === null) return null;
+  const d = g.data as unknown as CorkscrewData;
+  const r = corkscrewRadius(d);
+  return d.baseY - r + (r - hr) * Math.cos(th);
 }
 
 export const corkscrewPlugin: GimmickPlugin = {
   kind: 'corkscrew',
   label: 'Cavatappi',
   description:
-    'Rotaia a spirale che parte dal punto posato verso destra: chi corre abbastanza veloce (Inspector: velocità minima) la percorre girando su sé stesso; chi è lento ne cade. Mettere il suolo alle due estremità, alla stessa altezza.',
+    'Doppia rotaia a spirale che parte dal punto posato verso destra: chi corre abbastanza veloce (Inspector: velocità minima) la percorre girando attorno all\'asse, capovolto a metà giro, e resta sulla rotaia a ogni velocità; chi è lento ne cade. La rotaia è alta l\'altezza più 32 px. Mettere il suolo alle due estremità, alla stessa altezza.',
   placement: 'ground',
   size: 8,
-  editorBox: (c) => ({ left: 0, top: -clamp(Number(c.depth) || 32, 16, 56) - 8, right: Math.min(256, (Number(c.turns) || 2) * (Number(c.span) || 12) * 16), bottom: 8 }),
+  editorBox: (c) => ({
+    left: 0,
+    top: -clamp(Number(c.depth) || 32, 16, 56) - 32 - 8,
+    right: Math.min(256, (Number(c.turns) || 2) * (Number(c.span) || 12) * 16),
+    bottom: 8,
+  }),
   config: CORK_FIELDS,
   create: (x, y, config) =>
     inst(x, y, {
@@ -433,32 +480,39 @@ export const corkscrewPlugin: GimmickPlugin = {
   step: (g, ctx) => {
     const d = g.data as unknown as CorkscrewData;
     actorsOf(ctx).forEach((a, i) => {
-      const top = corkscrewTopY(g, a.x);
+      const th = corkscrewTheta(g, a.x);
       const fast = Math.abs(a.grounded ? a.gsp : a.xsp) >= d.minSpeed;
-      const feet = a.y + a.heightRadius;
-      const onIt =
-        top !== null &&
-        fast &&
-        !a.dead &&
-        !a.objectControl &&
-        a.ysp >= 0 &&
-        (d.riding[i] ? Math.abs(feet - top) <= 16 : feet >= top - 4 && feet <= top + 12 && (a.grounded || a.ysp > 0));
+      let onIt = false;
+      if (th !== null && fast && !a.dead && !a.objectControl && a.ysp >= 0) {
+        if (d.riding[i]) {
+          // Chi la percorre resta sulla rotaia a ogni velocità: la tiene finché va veloce, salta o arriva in fondo
+          onIt = true;
+        } else {
+          // Si sale nella metà bassa del giro, dove si sta in piedi sulla rotaia, arrivandoci con i piedi. La rotaia
+          // sale in fretta: chi arriva veloce dal suolo la trova già più in alto di un passo, e la prende lo stesso.
+          const feet = a.y + a.heightRadius;
+          const rail = corkscrewTopY(g, a.x)!;
+          const slope = Math.abs((corkscrewRadius(d) * 2 * Math.PI * Math.sin(th)) / d.span);
+          const reach = 12 + Math.min(32, Math.abs(a.grounded ? a.gsp : a.xsp) * slope);
+          onIt = Math.cos(th) > 0 && feet >= rail - 4 && feet <= rail + reach && (a.grounded || a.ysp > 0);
+        }
+      }
       if (!onIt) {
-        if (d.riding[i] && !a.dead && top === null && a.grounded) a.visualAngle = 0;
         d.riding[i] = false;
         return;
       }
       d.riding[i] = true;
-      a.landOnSolidObject(top);
-      // Il giro su sé stesso: l'angolo del disegno fa un giro intero per ogni giro della spirale.
-      const u = ((a.x - g.x) / d.span) % 1;
-      a.visualAngle = Math.round((a.gsp >= 0 ? u : 1 - u) * 256) & 255;
+      a.landOnSolidObject(corkscrewRiderY(g, a.x, a.heightRadius)! + a.heightRadius);
+      // Il giro attorno all'asse della spirale: capovolto a metà giro, senza girare nel piano come in un loop
+      a.visualAngle = 0;
+      a.rollAngle = th!;
     });
   },
   onRespawn: (g) => {
     (g.data as unknown as CorkscrewData).riding = [false, false];
   },
   draw: drawCorkscrew,
+  drawFront: drawCorkscrewFront,
 };
 
 // ===========================================================================

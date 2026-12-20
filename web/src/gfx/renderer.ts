@@ -2602,6 +2602,16 @@ export class PixelRenderer {
       );
     }
 
+    // Sul cavatappi l'eroe gira attorno all'asse orizzontale: schiacciato in verticale e capovolto oltre mezzo giro
+    // (la palla no: da ogni lato è la stessa)
+    const roll = player.dead || isBall ? 1 : Math.cos(player.rollAngle);
+    if (roll < 0.999) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(1, Math.sign(roll || 1) * Math.max(0.25, Math.abs(roll)));
+      ctx.translate(-sx, -sy);
+    }
+
     let drawY = sy - 1;
     if (player.character === 'tails') {
       if (player.flying || player.hurt || player.dead || player.rolling || player.jumping) {
@@ -2664,6 +2674,7 @@ export class PixelRenderer {
         ctx.fillRect(sx - 10, sy - 16, 20, 32);
       }
     }
+    if (roll < 0.999) ctx.restore();
 
     if (player.dead) return;
 
