@@ -1184,6 +1184,13 @@ export class Player {
           this.standingOnObject = false;
         } else {
           this.snapToGround(terrain);
+          if (!this.grounded) {
+            // Scivolando oltre un bordo (SPG, come Orbinaut Framework): la scivolata finisce e si cade come dopo una
+            // planata lasciata, con la velocità orizzontale che si aveva; da qui non si attacca e non si salta.
+            this.glideSliding = false;
+            this.glideFalling = true;
+            this.coyoteTimer = 0;
+          }
         }
         return;
       }

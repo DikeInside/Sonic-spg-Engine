@@ -1019,3 +1019,38 @@ describe('Sensori e aggancio al suolo (Milestone 9, punto 1.2)', () => {
     expect(follow(-14)).toBe(false);
   });
 });
+
+describe('Knuckles: la scivolata oltre un bordo (Milestone 9, punto 1.3)', () => {
+  it('scivolando oltre un bordo si cade come dopo una planata lasciata, senza attaccare, e atterrando ci si ferma', () => {
+    // Come Orbinaut Framework (release_glide nella scivolata a terra quando il suolo è oltre 14 px): stato di caduta
+    // della planata, velocità orizzontale invariata; i nemici lo colpiscono; atterrando in piano la velocità è 0.
+    for (const gsp of [2, 5, -5]) {
+      const t = new TerrainMap(96, 64, new TileRegistry());
+      const dir = Math.sign(gsp);
+      for (let tx = 0; tx < t.width; tx++) {
+        // Mensola alta fino al bordo in X0, pavimento 10 tile più in basso oltre il bordo
+        const ledge = dir > 0 ? tx * T < X0 : tx * T >= X0;
+        for (let ty = ledge ? BASE / T : BASE / T + 10; ty < t.height; ty++) t.setTile(tx, ty, TILE.DIRT_FULL);
+      }
+      const p = new Player(X0 - dir * 4, BASE - 19, 'knuckles');
+      p.grounded = true;
+      p.glideSliding = true;
+      p.gsp = gsp;
+      const hold = { ...NO_INPUT, jumpHeld: true };
+      let n = 0;
+      while (p.grounded && n < 60) n++, p.step(hold, t);
+      expect(p.grounded, `gsp ${gsp}`).toBe(false);
+      expect(p.glideSliding, `gsp ${gsp}`).toBe(false);
+      expect(p.glideFalling, `gsp ${gsp}`).toBe(true);
+      expect(p.isAttacking, `gsp ${gsp}`).toBe(false);
+      // La velocità orizzontale resta quella della scivolata, frenata di 0,125 a fotogramma (lasciando la planata in aria
+      // invece si riduce a un quarto)
+      expect(p.xsp, `gsp ${gsp}`).toBeCloseTo(gsp - dir * 0.125 * n, 6);
+      while (!p.grounded && n < 200) n++, p.step(hold, t);
+      expect(p.grounded, `gsp ${gsp}`).toBe(true);
+      expect(p.y + p.heightRadius, `gsp ${gsp}`).toBeCloseTo(BASE + 10 * T, 0);
+      expect(p.gsp, `gsp ${gsp}`).toBe(0);
+      expect(p.glideSliding || p.glideFalling || p.gliding, `gsp ${gsp}`).toBe(false);
+    }
+  });
+});
