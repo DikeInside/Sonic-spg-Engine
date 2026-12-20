@@ -678,6 +678,34 @@ describe.each(ZONE_BOSS_KINDS)('Zone boss %s', (kind) => {
     expect(b.hp).toBe(b.maxHp);
   });
 
+  it('with the Insta-Shield the hull is hit up to 13 px higher in a ball (24 − 11, SPG), not 16 (Milestone 9, point 1.5)', () => {
+    const hullH = kind === 'eggmobile_pinball' ? 28 : kind === 'eggmobile_omega' ? 26 : 22;
+    const bound = hullH + 14 + 13;
+    for (const off of [-2, 2]) {
+      const { lvl, b, p, state } = wakeBoss(kind);
+      if (kind === 'eggmobile_drill') {
+        b.zState = 'hover';
+        b.y = b.homeY;
+      }
+      b.hurtTimer = 0;
+      p.x = b.x;
+      p.y = b.y - bound - off;
+      p.hurt = false;
+      p.invulnTimer = 0;
+      p.grounded = false;
+      p.jumping = true;
+      p.rolling = true;
+      p.widthRadius = 7;
+      p.heightRadius = 14;
+      p.instaShieldTimer = 10;
+      lvl.objects.update(p, lvl.terrain, state);
+      // The boss may move in this frame: the hit follows its new place
+      const dy = Math.abs(p.y - b.y);
+      expect(b.hp < b.maxHp, `offset ${off}, dy ${dy}`).toBe(dy < bound);
+      expect(p.hurt).toBe(false);
+    }
+  });
+
   it('takes its hits on the hull, explodes and ends the act', () => {
     const { lvl, b, p, state, id } = wakeBoss(kind);
     for (let hit = 0; hit < b.maxHp; hit++) {

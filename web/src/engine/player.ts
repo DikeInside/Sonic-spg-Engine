@@ -392,6 +392,30 @@ export class Player {
     );
   }
 
+  /**
+   * Di quanti px la scatola dell'eroe si allarga per colpire, in orizzontale. Con l'Insta-Shield la scatola diventa di
+   * raggio 24 (SPG) invece di 8: ogni oggetto aggiunge questi px alla sua prova di contatto. Allunga solo l'attacco
+   * (mentre è attivo l'eroe non si fa male); senza Insta-Shield è 0.
+   */
+  get attackReachX(): number {
+    return this.instaShieldTimer > 0 ? PHYS.INSTA_SHIELD_RADIUS - PHYS.HITBOX_WIDTH_RADIUS : 0;
+  }
+
+  /** Come `attackReachX`, in verticale: da (raggio d'altezza − 3) a 24, cioè 13 px in palla e 8 in piedi. */
+  get attackReachY(): number {
+    if (this.instaShieldTimer <= 0) return 0;
+    return Math.max(0, PHYS.INSTA_SHIELD_RADIUS - (this.heightRadius - PHYS.HITBOX_HEIGHT_INSET));
+  }
+
+  /**
+   * Tails in volo distrugge il nemico (o ferma il proiettile) che lo tocca da sopra, in uno spicchio di 90° sopra il suo
+   * centro: SPG («Special Abilities») e Orbinaut Framework (il quadrante sopra di lui). Di lato o da sotto lo ferisce.
+   */
+  hitsFromFlight(x: number, y: number): boolean {
+    const above = this.y - y;
+    return this.character === 'tails' && this.flying && above > 0 && Math.abs(x - this.x) <= above;
+  }
+
   /** Transform into Super Sonic when Sonic has >= 3 Emeralds and >= 50 Rings! */
   tryTransformSuper(rings: number, emeralds: number): boolean {
     if (

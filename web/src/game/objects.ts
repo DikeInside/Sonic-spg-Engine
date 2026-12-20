@@ -1700,10 +1700,10 @@ export class LevelObjects {
       const topY = my - 15;
       const dx = player.x - mx;
       const dy = player.y - my;
-      const hitRad = player.instaShieldTimer > 0 ? 10 : 0;
-      const overlapX = player.widthRadius + 14 + hitRad - Math.abs(dx);
-      const overlapY = player.heightRadius + 15 + hitRad - Math.abs(dy);
-      const touchingTop = this.isStandingOnSolidTop(player, mx, topY, 14 + hitRad);
+      // L'Insta-Shield allunga la scatola che rompe il monitor (Player.attackReachX/Y)
+      const overlapX = player.widthRadius + 14 + player.attackReachX - Math.abs(dx);
+      const overlapY = player.heightRadius + 15 + player.attackReachY - Math.abs(dy);
+      const touchingTop = this.isStandingOnSolidTop(player, mx, topY, 14 + player.attackReachX);
 
       const hitFromBelow = overlapX > 0 && overlapY > 0 && dy > 6 && player.ysp < 0;
       const canBreak =
@@ -2255,12 +2255,11 @@ export class LevelObjects {
         }
       }
 
-      const extra = player.instaShieldTimer > 0 ? 12 : 0;
       const bodyCenterY = e.kind === 'coconuts' ? e.y + 8 : e.y;
       const dx = Math.abs(player.x - e.x);
       const dy = Math.abs(player.y - bodyCenterY);
-      if (dx < player.widthRadius + 15 + extra && dy < player.heightRadius + 13 + extra) {
-        const tailsPropellerHit = player.character === 'tails' && player.flying && bodyCenterY < player.y + 4;
+      if (dx < player.widthRadius + 15 + player.attackReachX && dy < player.heightRadius + 13 + player.attackReachY) {
+        const tailsPropellerHit = player.hitsFromFlight(e.x, bodyCenterY);
         if (player.isAttacking || tailsPropellerHit) {
           e.alive = false;
           const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
@@ -2350,17 +2349,19 @@ export class LevelObjects {
         this.projectiles.splice(i, 1);
         continue;
       }
+      // L'Insta-Shield ferma il proiettile nella sua scatola più grande; Tails in volo quello che arriva da sopra (SPG)
       if (
         !player.dead &&
-        Math.abs(player.x - pr.x) < player.widthRadius + pr_r &&
-        Math.abs(player.y - pr.y) < player.heightRadius + pr_r
+        Math.abs(player.x - pr.x) < player.widthRadius + pr_r + player.attackReachX &&
+        Math.abs(player.y - pr.y) < player.heightRadius + pr_r + player.attackReachY
       ) {
         const isFireProj = Boolean(pr.fireball || pr.magmaBomb);
         if (
           player.isSuper ||
           player.instaShieldTimer > 0 ||
           player.invincibilityTimer > 0 ||
-          (player.shield === 'flame' && isFireProj)
+          (player.shield === 'flame' && isFireProj) ||
+          player.hitsFromFlight(pr.x, pr.y)
         ) {
           this.projectiles.splice(i, 1);
         } else {
@@ -2551,8 +2552,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 32 + player.widthRadius + extra) {
+            if (dist < 32 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2662,8 +2662,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 32 + player.widthRadius + extra) {
+            if (dist < 32 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2754,8 +2753,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 32 + player.widthRadius + extra) {
+            if (dist < 32 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2853,8 +2851,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 30 + player.widthRadius + extra) {
+            if (dist < 30 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -3270,10 +3267,9 @@ export class LevelObjects {
     if (player.dead) return;
     const dx = player.x - b.x;
     const dy = player.y - b.y;
-    const extra = player.instaShieldTimer > 0 ? 10 : 0;
     if (
-      Math.abs(dx) < VULCAN_HULL_HALF_W + player.widthRadius + extra &&
-      Math.abs(dy) < VULCAN_HULL_HALF_H + player.heightRadius + extra
+      Math.abs(dx) < VULCAN_HULL_HALF_W + player.widthRadius + player.attackReachX &&
+      Math.abs(dy) < VULCAN_HULL_HALF_H + player.heightRadius + player.attackReachY
     ) {
       if (player.isAttacking && b.hurtTimer === 0) {
         b.hp--;
@@ -3483,13 +3479,12 @@ export class LevelObjects {
         this.defeatPluginBadnik(e, state, 100);
         continue;
       }
-      const extra = player.instaShieldTimer > 0 ? 12 : 0;
       const dx = Math.abs(player.x - e.x);
       const dy = Math.abs(player.y - e.y);
       // Il raggio in più dell'insta-shield allunga solo l'attacco: ci si fa male solo a contatto.
       const touching = dx < player.widthRadius + r && dy < player.heightRadius + r;
-      if (dx < player.widthRadius + r + extra && dy < player.heightRadius + r + extra) {
-        const tailsPropellerHit = player.character === 'tails' && player.flying && e.y < player.y + 4;
+      if (dx < player.widthRadius + r + player.attackReachX && dy < player.heightRadius + r + player.attackReachY) {
+        const tailsPropellerHit = player.hitsFromFlight(e.x, e.y);
         const unstoppable = player.isSuper || player.invincibilityTimer > 0;
         if (armored && !unstoppable) {
           if (touching) this.damagePlayer(player, e.x, state, false);
@@ -3565,7 +3560,17 @@ export class LevelObjects {
     state: { rings: number },
     isSpike: boolean
   ): void {
-    if (player.dead || player.isSuper || player.invulnTimer > 0 || player.invincibilityTimer > 0 || player.hurt) return;
+    // Con l'Insta-Shield acceso l'eroe è invincibile (SPG): vale per ogni oggetto, anche dei plugin
+    if (
+      player.dead ||
+      player.isSuper ||
+      player.invulnTimer > 0 ||
+      player.invincibilityTimer > 0 ||
+      player.instaShieldTimer > 0 ||
+      player.hurt
+    ) {
+      return;
+    }
 
     if (player.shield === 'none' && state.rings === 0) {
       player.die();

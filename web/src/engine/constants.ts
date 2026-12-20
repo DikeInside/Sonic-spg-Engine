@@ -71,6 +71,11 @@ export const PHYS = {
   // Sonic 3 & Knuckles Insta-Shield & Elemental Shields
   INSTA_SHIELD_FRAMES: 14,  // SPG: attivo 14 fotogrammi, l'animazione ne dura 6
   INSTA_SHIELD_ANIM_FRAMES: 6,
+  /** Con l'Insta-Shield la scatola dell'eroe per colpire diventa di raggio 24 nei due versi (SPG, «Special Abilities»). */
+  INSTA_SHIELD_RADIUS: 24,
+  /** Scatola dell'eroe per gli oggetti (SPG): raggio orizzontale 8, verticale il raggio d'altezza meno 3. */
+  HITBOX_WIDTH_RADIUS: 8,
+  HITBOX_HEIGHT_INSET: 3,
   FLAME_DASH_SPEED: 8.0,
   BUBBLE_DROP_SPEED: 8.0,
   BUBBLE_BOUNCE_SPEED: -7.5,

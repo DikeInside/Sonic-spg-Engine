@@ -5,6 +5,7 @@ import { TerrainMap } from '../src/engine/terrain';
 import { TILE, TileRegistry, flipTileId } from '../src/engine/tiles';
 import { TailsSidekick } from '../src/engine/sidekick';
 import { LevelObjects } from '../src/game/objects';
+import { clearCustomPlugins, registerBadnikPlugin } from '../src/game/plugins';
 import { NO_INPUT, freshState } from './kit';
 
 /**
@@ -1359,5 +1360,147 @@ describe('Tails: spinta del volo e trasporto (Milestone 9, punto 1.4)', () => {
     p.step(NO_INPUT, t);
     expect(p.flyLift).toBe(false);
     expect(p.flyLiftFrames).toBe(0);
+  });
+});
+
+describe('Insta-Shield e volo di Tails contro nemici, monitor e proiettili (Milestone 9, punto 1.5)', () => {
+  /** Sonic in palla in aria, in (x, y), con l'Insta-Shield acceso o no. */
+  function spinning(x: number, y: number, shield: boolean): Player {
+    const p = new Player(x, y, 'sonic');
+    p.grounded = false;
+    p.jumping = true;
+    p.rolling = true;
+    p.widthRadius = 7;
+    p.heightRadius = 14;
+    if (shield) p.instaShieldTimer = 10;
+    return p;
+  }
+  /** Tails in volo in (x, y). */
+  function flyingTails(x: number, y: number): Player {
+    const p = new Player(x, y, 'tails');
+    p.grounded = false;
+    p.flying = true;
+    p.flyTimer = PHYS.TAILS_FLY_FRAMES;
+    return p;
+  }
+  /** Un Motobug fermo in (300, EY), appoggiato al pavimento (il suo sensore è 14 px sotto il centro). */
+  const EY = 26 * T - 14;
+  /** Restituisce se il Motobug è ancora vivo dopo un aggiornamento degli oggetti con `p`. */
+  function motobugSurvives(p: Player): boolean {
+    const t = new TerrainMap(60, 40);
+    for (let tx = 0; tx < 60; tx++) t.setTile(tx, 26, TILE.DIRT_FULL);
+    const objects = new LevelObjects();
+    objects.enemies.push({ x: 300, y: EY, startX: 300, startY: EY, vx: 0, patrolRange: 0, kind: 'motobug', alive: true, phase: 0 });
+    objects.update(p, t, freshState());
+    expect(objects.enemies[0].y).toBe(EY);
+    return objects.enemies[0].alive;
+  }
+
+  // La SPG: con l'Insta-Shield la scatola dell'eroe diventa di raggio 24; senza, 8 per il raggio d'altezza − 3. Gli
+  // oggetti aggiungono la differenza alla loro prova (prima 10 o 12 px, a mano in ogni oggetto).
+  table([
+    { regola: 'Insta-Shield: in orizzontale la scatola cresce di 24 − 8 = 16 px', spg: 16, misura: () => spinning(0, 0, true).attackReachX },
+    { regola: 'Insta-Shield: in verticale, in palla, di 24 − (14 − 3) = 13 px', spg: 13, misura: () => spinning(0, 0, true).attackReachY },
+    {
+      regola: 'Insta-Shield: in verticale, in piedi, di 24 − (19 − 3) = 8 px',
+      spg: 8,
+      misura: () => {
+        const p = new Player(0, 0, 'sonic');
+        p.instaShieldTimer = 10;
+        return p.attackReachY;
+      },
+    },
+    { regola: 'senza Insta-Shield la scatola non cresce', spg: 0, misura: () => spinning(0, 0, false).attackReachX + spinning(0, 0, false).attackReachY },
+  ]);
+
+  it('con l\'Insta-Shield un Motobug si abbatte fino a 16 px oltre il contatto di lato e 13 sopra, non oltre', () => {
+    // Contatto con il Motobug: |dx| < raggio + 15, |dy| < raggio d'altezza + 13
+    const side = 7 + 15 + 16;
+    expect(motobugSurvives(spinning(300 + side - 1, EY, true))).toBe(false);
+    expect(motobugSurvives(spinning(300 - side + 1, EY, true))).toBe(false);
+    expect(motobugSurvives(spinning(300 + side, EY, true))).toBe(true);
+    expect(motobugSurvives(spinning(300 + side - 1, EY, false))).toBe(true);
+    const above = 14 + 13 + 13;
+    expect(motobugSurvives(spinning(300, EY - above + 1, true))).toBe(false);
+    expect(motobugSurvives(spinning(300, EY - above, true))).toBe(true);
+  });
+
+  it('con l\'Insta-Shield un monitor si rompe fino a 16 px oltre il contatto, e un proiettile si ferma nella scatola grande', () => {
+    const t = new TerrainMap(60, 40);
+    const broken = (dx: number) => {
+      const objects = new LevelObjects();
+      objects.monitors.push({ x: 300, y: 400, kind: 'ring', broken: false });
+      objects.update(spinning(300 + dx, 400 - 15, true), t, freshState());
+      return objects.monitors[0].broken;
+    };
+    expect(broken(7 + 14 + 16 - 1)).toBe(true);
+    expect(broken(7 + 14 + 16)).toBe(false);
+    const stopped = (dx: number) => {
+      const objects = new LevelObjects();
+      objects.projectiles.push({ x: 300 + dx, y: 300, vx: 0, vy: 0, life: 30, radius: 6 });
+      const p = spinning(300, 300, true);
+      objects.update(p, t, freshState());
+      return objects.projectiles.length === 0 && !p.hurt;
+    };
+    expect(stopped(7 + 6 + 16 - 1)).toBe(true);
+    expect(stopped(7 + 6 + 16 + 1)).toBe(false);
+  });
+
+  it('con l\'Insta-Shield un nemico dei plugin si abbatte fino a 16 px oltre il contatto; uno corazzato non ferisce', () => {
+    const create = (armored: boolean) => (x: number, y: number) => ({ x, y, vx: 0, vy: 0, alive: true, armored, data: {} });
+    registerBadnikPlugin({ kind: 'prova_punto_15', label: 'Prova', hitboxRadius: 8, create: create(false), step: () => {} });
+    registerBadnikPlugin({ kind: 'prova_punto_15_corazzato', label: 'Prova', hitboxRadius: 8, create: create(true), step: () => {} });
+    try {
+      const t = new TerrainMap(60, 40);
+      const after = (kind: string, p: Player) => {
+        const objects = new LevelObjects();
+        const b = objects.addPluginBadnik(kind, 300, 300);
+        objects.update(new Player(3000, 300, 'sonic'), t, freshState());
+        objects.update(p, t, freshState());
+        return b.inst!;
+      };
+      // Contatto con un nemico dei plugin: |dx| < raggio + 8, |dy| < raggio d'altezza + 8
+      const side = 7 + 8 + 16;
+      expect(after('prova_punto_15', spinning(300 + side - 1, 300, true)).alive).toBe(false);
+      expect(after('prova_punto_15', spinning(300 + side, 300, true)).alive).toBe(true);
+      const above = 14 + 8 + 13;
+      expect(after('prova_punto_15', spinning(300, 300 - above + 1, true)).alive).toBe(false);
+      expect(after('prova_punto_15', spinning(300, 300 - above, true)).alive).toBe(true);
+      // Un corazzato non si abbatte, ma a contatto durante l'Insta-Shield non ferisce: l'eroe è invincibile (SPG)
+      for (const shield of [true, false]) {
+        const p = spinning(304, 300, shield);
+        expect(after('prova_punto_15_corazzato', p).alive).toBe(true);
+        expect(p.hurt, `Insta-Shield ${shield}`).toBe(!shield);
+      }
+    } finally {
+      clearCustomPlugins();
+    }
+  });
+
+  it('Tails in volo abbatte il nemico e ferma il proiettile che lo toccano da sopra, in 90°; di lato lo feriscono', () => {
+    // Da sopra, a 45° o più in alto: il nemico cade e Tails non si fa male
+    for (const [dx, dy] of [[0, -20], [10, -10], [-10, -10], [12, -12]]) {
+      const p = flyingTails(300 - dx, EY - dy);
+      expect(motobugSurvives(p), `${dx}, ${dy}`).toBe(false);
+      expect(p.hurt, `${dx}, ${dy}`).toBe(false);
+    }
+    // Di lato, sopra il centro ma fuori dallo spicchio, o da sotto: Tails si fa male
+    // (A 13, −12 e alla stessa altezza del centro è fuori dallo spicchio)
+    for (const [dx, dy] of [[16, -8], [-16, -8], [13, -12], [10, 0], [0, 10]]) {
+      const p = flyingTails(300 - dx, EY - dy);
+      expect(motobugSurvives(p), `${dx}, ${dy}`).toBe(true);
+      expect(p.hurt, `${dx}, ${dy}`).toBe(true);
+    }
+    const t = new TerrainMap(60, 40);
+    const projectile = (dx: number, dy: number) => {
+      const objects = new LevelObjects();
+      objects.projectiles.push({ x: 300 + dx, y: 300 + dy, vx: 0, vy: 0, life: 30, radius: 6 });
+      const p = flyingTails(300, 300);
+      objects.update(p, t, freshState());
+      return p.hurt;
+    };
+    expect(projectile(0, -12)).toBe(false);
+    expect(projectile(8, -10)).toBe(false);
+    expect(projectile(12, -4)).toBe(true);
   });
 });
