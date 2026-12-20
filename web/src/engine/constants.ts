@@ -19,6 +19,13 @@ export const CAMERA_FOCAL_Y = SCREEN_HEIGHT / 2 - 16;
 
 export const FIXED_DT = 1 / 60;
 
+/**
+ * Gli oggetti che camminano sul terreno (Motobug, Crabmeat) seguono il pavimento solo se il sensore lo trova fra −13 e
+ * 13 px dai piedi (SPG, «Solid Tiles», rifiuto della distanza): oltre, il gradino è troppo alto o il vuoto troppo
+ * profondo, e la stessa soglia scarta le distanze da 16 a 32 che valgono «nessun blocco».
+ */
+export const OBJECT_FLOOR_RANGE = 13;
+
 export const PHYS = {
   // Ground movement
   ACC: 0.046875,            // 12 / 256

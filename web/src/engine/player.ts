@@ -1644,7 +1644,14 @@ export class Player {
           ? resB
           : null;
 
-    const maxSnap = Math.min(Math.floor(Math.abs(this.gsp)) + 5, 14);
+    // SPG (Sonic 2 in poi): ci si aggancia al suolo se la distanza è fra −14 e min(|velocità| + 4, 14), dove la velocità
+    // è quella lungo l'asse della modalità (orizzontale a pavimento e soffitto, verticale sulle pareti), parte intera come
+    // nel byte alto del gioco. Oltre il massimo il suolo è troppo lontano e ci si stacca. Sotto −14 la SPG non aggancia e
+    // lascia l'eroe a terra, perché i sensori di spinta lo fermano contro qualsiasi muro; qui i sensori di spinta fermano
+    // solo sui muri cardinali (per non impuntarsi all'ingresso di loop e curve), quindi contro un pendio ripido preso a
+    // terra ci si stacca e lo risolvono i sensori dell'aria.
+    const modeVel = this.mode === CollisionMode.FLOOR || this.mode === CollisionMode.CEILING ? this.xsp : this.ysp;
+    const maxSnap = Math.min(Math.abs(Math.floor(modeVel)) + 4, 14);
     if (!win || win.distance > maxSnap || win.distance < -14) {
       this.grounded = false;
       if (this.coyoteEnabled && this.mode === CollisionMode.FLOOR && !this.jumping && !this.hurt && !this.springing) {

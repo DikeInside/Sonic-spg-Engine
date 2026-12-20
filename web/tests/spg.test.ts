@@ -3,7 +3,8 @@ import { SensorDir, TILE_SIZE, angleToMode, byteAngleToRad } from '../src/engine
 import { type CharacterId, type InputState, Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE, TileRegistry, flipTileId } from '../src/engine/tiles';
-import { NO_INPUT } from './kit';
+import { LevelObjects } from '../src/game/objects';
+import { NO_INPUT, freshState } from './kit';
 
 /**
  * Regole numeriche della fisica, una tabella per regola, confrontate con la Sonic Physics Guide (SPG) per Sonic 3 &
@@ -888,5 +889,133 @@ describe('SPG — angoli segnalati e tile capovolte (Solid Tiles, Slope Collisio
     const once = r.all().length;
     for (let i = 0; i < 200; i++) t.stampLoop(40 + (i % 3) * 20, 50, 8);
     expect(r.all().length).toBe(once);
+  });
+});
+
+describe('Sensori e aggancio al suolo (Milestone 9, punto 1.2)', () => {
+  /** Pavimento piatto ovunque, `drop` px sotto i piedi dell'eroe; ritorna se dopo un passo a `v` px per frame è a terra. */
+  function staysOnFloor(drop: number, v: number): number {
+    const reg = new TileRegistry();
+    const t = new TerrainMap(96, 64, reg);
+    const surface = BASE + drop;
+    const row = Math.floor(surface / T);
+    const local = surface - row * T;
+    const mask = new Uint8Array(T * T);
+    for (let y = local; y < T; y++) for (let x = 0; x < T; x++) mask[y * T + x] = 1;
+    const id = local === 0 ? TILE.DIRT_FULL : reg.registerCustomTile(mask, 0);
+    for (let tx = 0; tx < t.width; tx++) {
+      t.setTile(tx, row, id);
+      for (let ty = row + 1; ty < t.height; ty++) t.setTile(tx, ty, TILE.DIRT_FULL);
+    }
+    const p = new Player(X0, BASE - 19, 'sonic');
+    p.grounded = true;
+    p.gsp = v;
+    p.xsp = v;
+    p.step(NO_INPUT, t);
+    return p.grounded ? 1 : 0;
+  }
+
+  // SPG «Slope Collision»: da Sonic 2 ci si aggancia se la distanza è fra −14 e min(|X Speed| + 4, 14); la velocità
+  // conta per la parte intera (byte alto), quindi −3,5 vale 4. Prima il motore usava |velocità a terra| + 5.
+  table([
+    { regola: 'quasi fermi (0,5): il suolo 4 px sotto si aggancia', spg: 1, misura: () => staysOnFloor(4, 0.5) },
+    { regola: 'quasi fermi (0,5): il suolo 5 px sotto no, ci si stacca', spg: 0, misura: () => staysOnFloor(5, 0.5) },
+    { regola: 'a 3,5 verso destra: 7 px sì', spg: 1, misura: () => staysOnFloor(7, 3.5) },
+    { regola: 'a 3,5 verso destra: 8 px no', spg: 0, misura: () => staysOnFloor(8, 3.5) },
+    { regola: 'a 3,5 verso sinistra (parte intera −4): 8 px sì', spg: 1, misura: () => staysOnFloor(8, -3.5) },
+    { regola: 'a 3,5 verso sinistra: 9 px no', spg: 0, misura: () => staysOnFloor(9, -3.5) },
+    { regola: 'a 12: al massimo 14 px', spg: 1, misura: () => staysOnFloor(14, 12) },
+    { regola: 'a 12: 15 px no', spg: 0, misura: () => staysOnFloor(15, 12) },
+    {
+      // Nella SPG sotto −14 non ci si aggancia ma si resta a terra, perché i sensori di spinta fermano l'eroe contro
+      // qualsiasi muro. I nostri fermano solo sui muri cardinali (per non impuntarsi all'ingresso di loop e curve):
+      // restando a terra si entrerebbe nei pendii ripidi presi di fronte (provato: 10 Act in drops.test.ts).
+      regola: 'il suolo 15 px sopra i piedi: si resta a terra senza agganciarsi',
+      spg: 1,
+      misura: () => staysOnFloor(-15, 2),
+      aperto: 'differenza voluta, ci si stacca: i sensori di spinta fermano solo sui muri cardinali (Milestone 9, punto 1.2)',
+    },
+  ]);
+
+  /** Eroe sulla retta di `ramp(angle)` (modalità pavimento), `gap` px più in alto; dopo un passo a `gsp` è a terra? */
+  function staysOnRamp(angle: number, gap: number, gsp: number): number {
+    const { p, t } = onGround(angle, { gsp });
+    p.y -= gap;
+    p.step(NO_INPUT, t);
+    return p.grounded ? 1 : 0;
+  }
+
+  /** Muro pieno a destra di X0 (parete) o soffitto pieno sopra BASE; l'eroe ci corre attaccato a `gap` px. */
+  function staysOnWall(kind: 'parete' | 'soffitto', gap: number, gsp: number): number {
+    const t = new TerrainMap(96, 64, new TileRegistry());
+    for (let tx = 0; tx < t.width; tx++) {
+      for (let ty = 0; ty < t.height; ty++) {
+        if (kind === 'parete' ? tx * T >= X0 : ty * T < BASE) t.setTile(tx, ty, TILE.DIRT_FULL);
+      }
+    }
+    const p = new Player(X0, BASE, 'sonic');
+    p.grounded = true;
+    p.gsp = gsp;
+    if (kind === 'parete') {
+      p.angle = 64;
+      p.x = X0 - p.heightRadius - gap;
+    } else {
+      p.angle = 128;
+      p.y = BASE + p.heightRadius + gap;
+    }
+    p.mode = angleToMode(p.angle);
+    p.step(NO_INPUT, t);
+    return p.grounded ? 1 : 0;
+  }
+
+  // La velocità che conta è quella lungo l'asse del sensore: in pendenza |xsp| è minore di |gsp| (a 45° e gsp 6, xsp
+  // 4,24: tolleranza 8, non 10); sulla parete conta ysp, sul soffitto xsp.
+  table([
+    { regola: 'pendenza di 45°, gsp 6: 9 px sopra la retta si resta', spg: 1, misura: () => staysOnRamp(32, 9, 6) },
+    { regola: 'pendenza di 45°, gsp 6: 10 px sopra ci si stacca (|xsp| + 4, non |gsp| + 4)', spg: 0, misura: () => staysOnRamp(32, 10, 6) },
+    { regola: 'parete, gsp 5 (ysp −5): a 8 px si resta (conta ysp, non xsp)', spg: 1, misura: () => staysOnWall('parete', 8, 5) },
+    { regola: 'parete, gsp 5: a 10 px ci si stacca', spg: 0, misura: () => staysOnWall('parete', 10, 5) },
+    { regola: 'soffitto, gsp 5 (xsp −5): a 8 px si resta (conta xsp, non ysp)', spg: 1, misura: () => staysOnWall('soffitto', 8, 5) },
+    { regola: 'soffitto, gsp 5: a 10 px ci si stacca', spg: 0, misura: () => staysOnWall('soffitto', 10, 5) },
+  ]);
+
+  it('portata: un suolo da 16 a 32 px sotto i piedi vale come nessun blocco, a qualsiasi velocità', () => {
+    // SPG «Solid Tiles»: le distanze da 16 a 32 (fino alla fine del secondo blocco) contano come «nessun blocco». Il
+    // sensore del motore le restituisce trovate, ma ogni soglia che le usa (aggancio fino a 14, atterraggio e muri sotto
+    // 0, oggetti fino a 13) le scarta.
+    for (let drop = 15; drop <= 32; drop++) for (const v of [0.5, 6, 16, -16]) expect(staysOnFloor(drop, v), `${drop} px a ${v}`).toBe(0);
+  });
+
+  it('gli oggetti che camminano seguono il pavimento solo fra −13 e 13 px (SPG, rifiuto della distanza)', () => {
+    // Un Motobug arriva a un gradino alto (o profondo) `step` px: lo segue se è entro 13 px, altrimenti resta alla sua
+    // altezza (e oltre un vuoto vero non scende).
+    const follow = (step: number): boolean => {
+      const reg = new TileRegistry();
+      const t = new TerrainMap(96, 64, reg);
+      const surface = BASE - step;
+      const row = Math.floor(surface / T);
+      const local = surface - row * T;
+      const mask = new Uint8Array(T * T);
+      for (let y = local; y < T; y++) for (let x = 0; x < T; x++) mask[y * T + x] = 1;
+      const id = local === 0 ? TILE.DIRT_FULL : reg.registerCustomTile(mask, 0);
+      for (let tx = 0; tx < t.width; tx++) {
+        const r0 = tx < 50 ? BASE / T : row;
+        if (tx < 50) t.setTile(tx, r0, TILE.DIRT_FULL);
+        else t.setTile(tx, row, id);
+        for (let ty = (tx < 50 ? r0 : row) + 1; ty < t.height; ty++) t.setTile(tx, ty, TILE.DIRT_FULL);
+      }
+      const objs = new LevelObjects();
+      const y0 = BASE - 14;
+      objs.enemies.push({ x: 46 * T, y: y0, startX: 46 * T, startY: y0, vx: 1, patrolRange: 400, kind: 'motobug', alive: true, phase: 0 });
+      const far = new Player(5 * T, 10 * T, 'sonic');
+      const state = freshState();
+      for (let f = 0; f < 120; f++) objs.update(far, t, state);
+      const m = objs.enemies[0];
+      return Math.abs(m.y - (y0 - step)) < 0.5;
+    };
+    expect(follow(13)).toBe(true);
+    expect(follow(-13)).toBe(true);
+    expect(follow(14)).toBe(false);
+    expect(follow(-14)).toBe(false);
   });
 });

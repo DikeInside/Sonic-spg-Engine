@@ -1,4 +1,4 @@
-import { PHYS, SensorDir, TILE_SIZE } from '../engine/constants';
+import { OBJECT_FLOOR_RANGE, PHYS, SensorDir, TILE_SIZE } from '../engine/constants';
 import { Player, ShieldType } from '../engine/player';
 import { SeededRandom } from '../engine/rng';
 import { TerrainMap } from '../engine/terrain';
@@ -1989,7 +1989,7 @@ export class LevelObjects {
           e.vx *= -1;
         }
         const floorHit = terrain.castSensor(e.x, e.y + 14, SensorDir.DOWN, 0, false);
-        if (floorHit.found && floorHit.distance >= -12 && floorHit.distance <= 12) {
+        if (floorHit.found && Math.abs(floorHit.distance) <= OBJECT_FLOOR_RANGE) {
           e.y += floorHit.distance;
         }
         e.smokeTimer = (e.smokeTimer ?? 0) + 1;
@@ -2016,7 +2016,7 @@ export class LevelObjects {
         if (stateAI === 'roam') {
           e.x += e.vx;
           const floorHit = terrain.castSensor(e.x, e.y + 15, SensorDir.DOWN, 0, false);
-          if (floorHit.found && floorHit.distance >= -12 && floorHit.distance <= 12) {
+          if (floorHit.found && Math.abs(floorHit.distance) <= OBJECT_FLOOR_RANGE) {
             e.y += floorHit.distance;
           }
           if (Math.abs(e.x - e.startX) > e.patrolRange) {
