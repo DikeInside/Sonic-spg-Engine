@@ -50,6 +50,42 @@ export type PlayerEventType =
   | 'death'
   | 'spring';
 
+/**
+ * Il centro dell'eroe va da (x0, y0) a (x1, y1) in un passo: si seguono le tile che attraversa, nell'ordine, fino alla
+ * prima `lrb_only`, e si dice se ci è entrato dalla faccia di sopra scendendo. Le tile `lrb_only` sono aperte sopra:
+ * chi ci entra così le attraversa, chi ci entra di lato o da sotto le trova solide.
+ */
+function lrbEntryFromAbove(terrain: TerrainMap, layer: 0 | 1, x0: number, y0: number, x1: number, y1: number): boolean {
+  let tx = Math.floor(x0 / TILE_SIZE);
+  let ty = Math.floor(y0 / TILE_SIZE);
+  const endTx = Math.floor(x1 / TILE_SIZE);
+  const endTy = Math.floor(y1 / TILE_SIZE);
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const stepX = Math.sign(dx);
+  const stepY = Math.sign(dy);
+  // Frazione del passo a cui si passa il prossimo bordo verticale (tMaxX) od orizzontale (tMaxY) fra le tile
+  let tMaxX = dx > 0 ? ((tx + 1) * TILE_SIZE - x0) / dx : dx < 0 ? (tx * TILE_SIZE - x0) / dx : Infinity;
+  let tMaxY = dy > 0 ? ((ty + 1) * TILE_SIZE - y0) / dy : dy < 0 ? (ty * TILE_SIZE - y0) / dy : Infinity;
+  const tDeltaX = dx !== 0 ? TILE_SIZE / Math.abs(dx) : Infinity;
+  const tDeltaY = dy !== 0 ? TILE_SIZE / Math.abs(dy) : Infinity;
+  for (let i = 0; i < 8 && (tx !== endTx || ty !== endTy); i++) {
+    let viaTop: boolean;
+    // Sullo spigolo esatto vale il bordo orizzontale
+    if (tMaxX < tMaxY) {
+      tx += stepX;
+      tMaxX += tDeltaX;
+      viaTop = false;
+    } else {
+      ty += stepY;
+      tMaxY += tDeltaY;
+      viaTop = stepY > 0;
+    }
+    if (terrain.getTileDefAt(tx, ty, layer).kind === 'lrb_only') return viaTop;
+  }
+  return false;
+}
+
 export interface DebugSensorViz {
   x1: number;
   y1: number;
@@ -104,6 +140,11 @@ export class Player {
   flySfxTick = 0;
   /** Volo di Tails: premendo il salto la gravità diventa negativa finché la salita non supera 1 (SPG). */
   flyLift = false;
+  /**
+   * In aria, dentro tile `lrb_only`: true se il centro ci è entrato dall'alto (le attraversa), false se di lato o da
+   * sotto (sono solide); null finché non si è deciso, cioè a terra e al primo passo in aria.
+   */
+  private lrbDrop: boolean | null = null;
   carryingPartner = false;
 
   // Knuckles glide & climb states (1:1 Sonic 3 & Knuckles!)
@@ -272,6 +313,7 @@ export class Player {
     this.flyTired = false;
     this.flySfxTick = 0;
     this.flyLift = false;
+    this.lrbDrop = null;
     this.carryingPartner = false;
     this.gliding = false;
     this.glideSpeed = 0;
@@ -943,6 +985,7 @@ export class Player {
         this.xsp = 0;
         this.gsp = 0;
       }
+      this.lrbDrop = null;
       this.stepGrounded(input, terrain);
     } else {
       this.stepAirborne(input, terrain, prevX);
@@ -1543,6 +1586,20 @@ export class Player {
     }
   }
 
+  /**
+   * Sensore «a scia» per il moto in aria: in un passo l'eroe si sposta fino a 16 px, e il sensore che guarda dalla
+   * posizione nuova non vede una superficie già attraversata (un pavimento o un muro più sottile del passo, o una
+   * faccia toccata a distanza 0 nel passo prima). Se il sensore normale non trova la superficie dentro, si guarda dalla
+   * posizione di prima nella stessa direzione: una superficie fra le due posizioni, a distanza `d` dal punto di prima,
+   * vale come se il sensore nuovo la trovasse a `d − moved` (dentro). `moved` è lo spostamento nel verso del sensore.
+   */
+  private sweptSensor(now: SensorResult, fromBefore: () => SensorResult, moved: number): SensorResult {
+    if ((now.found && now.distance < 0) || moved <= 0) return now;
+    const before = fromBefore();
+    if (!before.found || before.distance < 0 || before.distance >= moved) return now;
+    return { ...before, distance: before.distance - moved };
+  }
+
   private snapToGround(terrain: TerrainMap): void {
     const w = this.widthRadius;
     const h = this.heightRadius;
@@ -1874,6 +1931,8 @@ export class Player {
     }
 
     // 5. Move
+    const preX = this.x;
+    const preY = this.y;
     this.x += this.xsp;
     this.y += this.ysp;
     if (this.superFlying && this.y < 24) {
@@ -1900,10 +1959,24 @@ export class Player {
     // venire spinto di lato dai sensori muro, mentre resta bloccato dai muri solidi adiacenti e dagli urti laterali.
     const centerTx = Math.floor(this.x / TILE_SIZE);
     const centerTy = Math.floor(this.y / TILE_SIZE);
-    const droppingThroughLrb = terrain.getTileDefAt(centerTx, centerTy, this.layer).kind === 'lrb_only';
+    // Si sta attraversando una tile `lrb_only` dall'alto se il centro è entrato nella massa di tile `lrb_only` dalla
+    // faccia di sopra: dentro la massa ci si può poi spostare anche di lato. Chi ci arriva di lato, anche veloce, la trova
+    // solida come un muro. Se all'inizio del volo si è già dentro, vale come prima: si attraversa.
+    if (terrain.getTileDefAt(centerTx, centerTy, this.layer).kind !== 'lrb_only') {
+      this.lrbDrop = false;
+    } else if (terrain.getTileDefAt(Math.floor(preX / TILE_SIZE), Math.floor(preY / TILE_SIZE), this.layer).kind === 'lrb_only') {
+      if (this.lrbDrop === null) this.lrbDrop = true;
+    } else {
+      this.lrbDrop = lrbEntryFromAbove(terrain, this.layer, preX, preY, this.x, this.y);
+    }
+    const droppingThroughLrb = this.lrbDrop === true;
     const mostlyVertical = Math.abs(this.ysp) >= Math.abs(this.xsp);
     if (this.xsp < 0 || mostlyVertical) {
-      const e = terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb);
+      const e = this.sweptSensor(
+        terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
+        () => terrain.castSensor(preX - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
+        preX - this.x
+      );
       const validLrbHit = !e.isLrbOnly || prevX - PHYS.PUSH_RADIUS >= e.surfaceCoord - 1;
       if (e.found && e.distance < 0 && validLrbHit) {
         this.x -= e.distance;
@@ -1921,7 +1994,11 @@ export class Player {
       }
     }
     if (this.xsp > 0 || mostlyVertical) {
-      const f = terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb);
+      const f = this.sweptSensor(
+        terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
+        () => terrain.castSensor(preX + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
+        this.x - preX
+      );
       const validLrbHit = !f.isLrbOnly || prevX + PHYS.PUSH_RADIUS <= f.surfaceCoord + 1;
       if (f.found && f.distance < 0 && validLrbHit) {
         this.x += f.distance;
@@ -1941,8 +2018,17 @@ export class Player {
 
     // Ceiling check
     if (this.ysp < 0) {
-      const c = terrain.castSensor(this.x - this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
-      const d = terrain.castSensor(this.x + this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
+      const up = preY - this.y;
+      const c = this.sweptSensor(
+        terrain.castSensor(this.x - this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true),
+        () => terrain.castSensor(this.x - this.widthRadius, preY - this.heightRadius, SensorDir.UP, this.layer, true),
+        up
+      );
+      const d = this.sweptSensor(
+        terrain.castSensor(this.x + this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true),
+        () => terrain.castSensor(this.x + this.widthRadius, preY - this.heightRadius, SensorDir.UP, this.layer, true),
+        up
+      );
       const winCeil = c.found && (!d.found || c.distance <= d.distance) ? c : d.found ? d : null;
       if (winCeil && winCeil.distance < 0) {
         this.y -= winCeil.distance;
@@ -1964,8 +2050,17 @@ export class Player {
 
     // Floor check
     if (this.ysp >= 0) {
-      const a = terrain.castSensor(this.x - this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
-      const b = terrain.castSensor(this.x + this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false);
+      const down = this.y - preY;
+      const a = this.sweptSensor(
+        terrain.castSensor(this.x - this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false),
+        () => terrain.castSensor(this.x - this.widthRadius, preY + this.heightRadius, SensorDir.DOWN, this.layer, false),
+        down
+      );
+      const b = this.sweptSensor(
+        terrain.castSensor(this.x + this.widthRadius, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false),
+        () => terrain.castSensor(this.x + this.widthRadius, preY + this.heightRadius, SensorDir.DOWN, this.layer, false),
+        down
+      );
       let winFloor = a.found && (!b.found || a.distance <= b.distance) ? a : b.found ? b : null;
 
       // Muovendosi soprattutto in basso si atterra solo se il pavimento è entro ysp + 8 px sopra i piedi (SPG; anche
