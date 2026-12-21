@@ -2,7 +2,8 @@
  * Disegno interpolato sugli schermi oltre 60 Hz (Milestone 8, punto 12). La fisica resta a 60 passi al secondo;
  * fra un passo e l'altro lo schermo a 120 o 144 Hz mostrerebbe due o tre volte la stessa immagine, e lo scorrimento
  * sembrerebbe a scatti. Si disegnano invece camera, eroi e oggetti mobili a metà strada fra il passo prima e quello dopo, secondo
- * quanto tempo è passato (`alpha`, da 0 a 1). Sui 60 Hz non cambia niente.
+ * quanto tempo è passato (`alpha`, da 0 a 1). Sui 60 Hz non cambia niente. Dalla Milestone 9 (blocco 3) anche le
+ * particelle, i tronchi dei ponti e la superficie della lava che sale.
  */
 
 /** Sopra questa frequenza (Hz) si interpola. */
@@ -92,6 +93,12 @@ export interface MovingObjectLists {
   pluginGimmicks: readonly { inst: Positioned | null }[];
   boss: (Positioned & { ballX?: number; ballY?: number }) | null;
   signpost: Positioned | null;
+  /** Polvere, scintille, schegge, punti: si interpolano dal passo dopo quello in cui nascono. */
+  particles: readonly Positioned[];
+  /** Ponti di tronchi: il tronco `i` si abbassa di `logOffsets[i]` sotto il piano. */
+  bridges: readonly { logOffsets: number[] }[];
+  /** Superficie della lava (sale nella fuga di Volcano Foundry Act 2); null = niente lava. */
+  lavaLevelY: number | null;
 }
 
 /** La palla del boss (`ballX`/`ballY`) vista come un punto: sempre lo stesso oggetto per lo stesso boss. */
@@ -119,6 +126,57 @@ function ballView(b: { ballX?: number; ballY?: number }): Positioned | null {
   return v;
 }
 
+/** Un numero visto come un punto che si sposta solo in verticale (x resta 0). */
+function verticalView(get: () => number, set: (n: number) => void): Positioned {
+  return {
+    get x() {
+      return 0;
+    },
+    set x(_n: number) {},
+    get y() {
+      return get();
+    },
+    set y(n: number) {
+      set(n);
+    },
+  };
+}
+
+/** I tronchi di un ponte, uno per punto: sempre gli stessi oggetti per lo stesso ponte (finché non cambia lunghezza). */
+const logViews = new WeakMap<object, Positioned[]>();
+function logViewsOf(br: { logOffsets: number[] }): Positioned[] {
+  let v = logViews.get(br);
+  if (!v || v.length !== br.logOffsets.length) {
+    v = br.logOffsets.map((_, i) =>
+      verticalView(
+        () => br.logOffsets[i] ?? 0,
+        (n) => {
+          if (i < br.logOffsets.length) br.logOffsets[i] = n;
+        }
+      )
+    );
+    logViews.set(br, v);
+  }
+  return v;
+}
+
+/** La superficie della lava come un punto: sempre lo stesso oggetto per gli stessi oggetti del livello. */
+const lavaViews = new WeakMap<object, Positioned>();
+function lavaView(o: { lavaLevelY: number | null }): Positioned | null {
+  if (o.lavaLevelY === null) return null;
+  let v = lavaViews.get(o);
+  if (!v) {
+    v = verticalView(
+      () => o.lavaLevelY ?? 0,
+      (n) => {
+        if (o.lavaLevelY !== null) o.lavaLevelY = n;
+      }
+    );
+    lavaViews.set(o, v);
+  }
+  return v;
+}
+
 /** Tutti i punti mobili degli oggetti del livello, da passare a `capture` e `apply` insieme a camera ed eroi. */
 export function movingObjectTargets(o: MovingObjectLists): Positioned[] {
   const out: Positioned[] = [];
@@ -131,6 +189,7 @@ export function movingObjectTargets(o: MovingObjectLists): Positioned[] {
     o.enemies,
     o.projectiles,
     o.critters,
+    o.particles,
   ];
   for (const list of lists) for (const it of list) out.push(it);
   for (const b of o.pluginBadniks) if (b.inst) out.push(b.inst);
@@ -141,5 +200,8 @@ export function movingObjectTargets(o: MovingObjectLists): Positioned[] {
     if (ball) out.push(ball);
   }
   if (o.signpost) out.push(o.signpost);
+  for (const br of o.bridges) for (const log of logViewsOf(br)) out.push(log);
+  const lava = lavaView(o);
+  if (lava) out.push(lava);
   return out;
 }

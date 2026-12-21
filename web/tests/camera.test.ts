@@ -259,6 +259,90 @@ describe('Disegno interpolato oltre 60 Hz', () => {
     restore();
     expect(boss).toEqual({ x: 104, y: 100, ballX: 120, ballY: 150 });
   });
+
+  it('anche particelle, tronchi dei ponti e lava che sale; una particella appena nata resta dove nasce, senza lava nessun punto in più', () => {
+    const objs = new LevelObjects();
+    objs.addBridge(0, 100, 4);
+    objs.particles.push({ x: 10, y: 10, vx: 2, vy: -1, life: 20, color: '#ffffff', size: 1 });
+    expect(movingObjectTargets(objs)).toHaveLength(1 + 4);
+    objs.lavaLevelY = 400;
+    const targets = movingObjectTargets(objs);
+    expect(targets).toHaveLength(1 + 4 + 1);
+    // tronchi e lava sono gli stessi punti a ogni chiamata, così il passo prima si ritrova
+    movingObjectTargets(objs).forEach((t, i) => expect(t).toBe(targets[i]));
+    const interp = new FrameInterpolator();
+    interp.capture(movingObjectTargets(objs));
+    const old = objs.particles[0];
+    old.x = 12;
+    old.y = 9;
+    const logs = objs.bridges[0].logOffsets;
+    logs.splice(0, 4, 0, 4, 8, 2);
+    objs.lavaLevelY = 399.4;
+    objs.particles.push({ x: 50, y: 50, vx: 0, vy: 1, life: 20, color: '#ffffff', size: 1 });
+    const restore = interp.apply(movingObjectTargets(objs), 0.5);
+    expect([old.x, old.y]).toEqual([11, 9.5]);
+    expect(logs).toEqual([0, 2, 4, 1]);
+    expect(objs.lavaLevelY).toBeCloseTo(399.7, 9);
+    expect([objs.particles[1].x, objs.particles[1].y]).toEqual([50, 50]);
+    expect([objs.bridges[0].x, objs.bridges[0].y]).toEqual([0, 100]);
+    restore();
+    expect([old.x, old.y, objs.lavaLevelY]).toEqual([12, 9, 399.4]);
+    expect(logs).toEqual([0, 4, 8, 2]);
+    objs.lavaLevelY = null;
+    expect(movingObjectTargets(objs)).toHaveLength(2 + 4);
+    interp.capture(movingObjectTargets(objs));
+    interp.apply(movingObjectTargets(objs), 0.5)();
+    expect(objs.lavaLevelY).toBe(null);
+  });
+
+  it('nel gioco: corsa e frenata su un ponte mentre la lava sale; tronchi, polvere e lava disegnati a metà strada, poi rimessi', () => {
+    const level = createBlankCustomLevel();
+    level.objects = new LevelObjects();
+    const objs = level.objects;
+    const bridgeY = FLOOR_Y - 48;
+    objs.addBridge(20 * T, bridgeY, 24);
+    objs.lavaLevelY = FLOOR_Y + 160;
+    objs.setLavaRise(0, 1e6, FLOOR_Y + 60, 0.6, 5);
+    const p = new Player(22 * T, bridgeY - 21);
+    const sim = new StageSim({ level, player: p, state: freshState(0, p.x, p.y) });
+    const interp = new FrameInterpolator();
+    const targets = () => [sim.camera, p, ...movingObjectTargets(objs)];
+    const moved = { logs: 0, lava: 0, dust: 0 };
+    let onBridge = 0;
+    for (let f = 0; f < 150; f++) {
+      const input = { ...NO_INPUT, right: f < 110, left: f >= 110 };
+      interp.capture(targets());
+      const logsBefore = [...objs.bridges[0].logOffsets];
+      const lavaBefore = objs.lavaLevelY!;
+      const dustBefore = new Map(objs.particles.map((d) => [d, { x: d.x, y: d.y }]));
+      sim.step(input);
+      if (p.grounded && p.y < bridgeY) onBridge++;
+      const logsAfter = [...objs.bridges[0].logOffsets];
+      const lavaAfter = objs.lavaLevelY!;
+      const dustAfter = new Map(objs.particles.map((d) => [d, { x: d.x, y: d.y }]));
+      const restore = interp.apply(targets(), 0.5);
+      logsAfter.forEach((y, i) => {
+        expect(objs.bridges[0].logOffsets[i]).toBeCloseTo((logsBefore[i] + y) / 2, 9);
+        moved.logs = Math.max(moved.logs, Math.abs(y - logsBefore[i]));
+      });
+      expect(objs.lavaLevelY!).toBeCloseTo((lavaBefore + lavaAfter) / 2, 9);
+      moved.lava = Math.max(moved.lava, lavaBefore - lavaAfter);
+      for (const [d, now] of dustAfter) {
+        const was = dustBefore.get(d);
+        expect(d.x).toBeCloseTo(was ? (was.x + now.x) / 2 : now.x, 9);
+        expect(d.y).toBeCloseTo(was ? (was.y + now.y) / 2 : now.y, 9);
+        if (was && (was.x !== now.x || was.y !== now.y)) moved.dust++;
+      }
+      restore();
+      expect(objs.bridges[0].logOffsets).toEqual(logsAfter);
+      expect(objs.lavaLevelY).toBe(lavaAfter);
+      for (const [d, now] of dustAfter) expect({ x: d.x, y: d.y }).toEqual(now);
+    }
+    expect(onBridge).toBeGreaterThan(120);
+    expect(moved.logs).toBeGreaterThan(1);
+    expect(moved.lava).toBeCloseTo(0.6, 9);
+    expect(moved.dust).toBeGreaterThan(10);
+  });
 });
 
 describe('Confini della camera: editor, salvataggi, validazione', () => {
