@@ -42,6 +42,7 @@ import { isZoneBossKind } from '../game/zoneBosses';
 import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
+import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
 import { drawZoneBoss } from './zoneBossArt';
 import {
   drawBiomeBumper,
@@ -286,9 +287,8 @@ export class PixelRenderer {
     const cx = Math.floor(camX);
     const cy = Math.floor(camY);
     const biome = level.biome ?? 'emerald';
-    const look = baseBiome(biome);
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
-    this.renderParallaxBackground(ctx, cx, cy, tick, theme, look);
+    this.renderSky(ctx, cx, cy, tick, theme, biome);
     this.renderBackWalls(ctx, level.objects, cx, cy, biome, level.terrain);
     this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY);
     if (level.objects.lavaLevelY !== null) {
@@ -298,7 +298,7 @@ export class PixelRenderer {
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front', biome);
     if (level.waterLevelY !== undefined) {
-      this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, look);
+      this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, baseBiome(biome));
     }
   }
 
@@ -311,6 +311,7 @@ export class PixelRenderer {
     const look = baseBiome(biome);
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     ctx.imageSmoothingEnabled = false;
+    ensureBiomeImages(this.atlas, biome);
     this.renderBackWalls(ctx, level.objects, camX, camY, biome, level.terrain);
     this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY);
     if (level.objects.lavaLevelY !== null) this.renderLava(ctx, level.objects.lavaLevelY, camX, camY, tick);
@@ -343,10 +344,9 @@ export class PixelRenderer {
     const cx = Math.floor(camX);
     const cy = Math.floor(camY);
     const biome = level.biome ?? 'emerald';
-    const look = baseBiome(biome);
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     ctx.imageSmoothingEnabled = false;
-    this.renderParallaxBackground(ctx, cx, cy, tick, theme, look);
+    this.renderSky(ctx, cx, cy, tick, theme, biome);
     if (!this.zoomCanvas) {
       this.zoomCanvas = document.createElement('canvas');
       this.zoomCanvas.width = SCREEN_WIDTH;
@@ -405,8 +405,8 @@ export class PixelRenderer {
     const camX = Math.floor(camera.x + camera.shakeX);
     const camY = Math.floor(camera.y + camera.shakeY);
 
-    // 1. Authentic seamless 16-bit Parallax Background (Emerald Coast or Hydro Ruins!)
-    this.renderParallaxBackground(ctx, camX, camY, tick, theme, look);
+    // 1. Cielo e parallasse: quelli del plugin di bioma, se ne porta uno, altrimenti quelli del bioma di serie
+    this.renderSky(ctx, camX, camY, tick, theme, biome);
 
     // 1b. Pareti di fondo: roccia scura dietro tutto il resto del livello
     this.renderBackWalls(ctx, objects, camX, camY, biome, terrain);
@@ -899,6 +899,17 @@ export class PixelRenderer {
     ctx.fillRect(sx - 12, sy - 6, 2, 2);
     ctx.fillRect(sx + 10, sy - 6, 2, 2);
     ctx.restore();
+  }
+
+  /**
+   * Cielo e parallasse del bioma del livello: quelli di un plugin di bioma che porta un cielo (`sky`), altrimenti quelli
+   * del bioma di serie (il `base` di un plugin). Mette anche nell'atlante le immagini del plugin, la prima volta.
+   */
+  private renderSky(ctx: CanvasRenderingContext2D, camX: number, camY: number, tick: number, theme: 'morning' | 'sunset', biome: BiomeKey): void {
+    ensureBiomeImages(this.atlas, biome);
+    const plugin = pluginBiome(biome);
+    if (plugin?.sky) drawBiomeSky(ctx, this.atlas, plugin, theme === 'sunset', camX, camY, tick);
+    else this.renderParallaxBackground(ctx, camX, camY, tick, theme, baseBiome(biome));
   }
 
   renderParallaxBackground(

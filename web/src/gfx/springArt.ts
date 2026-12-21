@@ -9,6 +9,7 @@
  */
 import { BIOME_IDS, type BiomeId } from '../game/biome';
 import { getBiomePlugin } from '../game/plugins';
+import { pluginBiome, pluginImageName } from './biomeImages';
 import type { CanvasSpriteSink } from './foundryArt';
 import { ZONE_PALETTES } from './zoneArt';
 
@@ -104,8 +105,11 @@ export function springLook(biome: string | undefined): SpringLook {
   return SPRING_LOOKS[springLookId(biome)];
 }
 
-/** Nome dello sprite della molla nel bioma; in Emerald quello classico. */
+/** Nome dello sprite della molla nel bioma: quella del plugin di bioma se ne porta una, in Emerald quella classica. */
 export function springSpriteName(biome: string | undefined, facing: SpringFacing, color: SpringColor): string {
+  const plugin = pluginBiome(biome);
+  const own = plugin?.springImages?.[facing]?.[color];
+  if (plugin && own) return pluginImageName(plugin, own);
   const look = springLookId(biome);
   return look === 'emerald' ? `spr_spring_${facing}_${color}` : `spr_spring_${facing}_${color}_${look}`;
 }

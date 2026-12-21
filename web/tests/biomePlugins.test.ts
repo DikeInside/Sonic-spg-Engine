@@ -5,6 +5,8 @@ import { BIOME_IDS, allBiomes, baseBiome, biomeLabel, biomeZoneName, nextBiome, 
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
 import {
+  type BiomePlugin,
+  getBiomePlugin,
   getMusicPlugin,
   listPlugins,
   registerBiomePlugin,
@@ -13,7 +15,11 @@ import {
   unregisterMusicPlugin,
 } from '../src/game/plugins';
 import { musicForBiome } from '../src/game/stages';
+import { drawBiomeSky, ensureBiomeImages } from '../src/gfx/biomeImages';
 import { BIOME_STYLE, biomeStyle } from '../src/gfx/biomeStyle';
+import { SpriteAtlas } from '../src/gfx/pixelAtlas';
+import { PixelRenderer } from '../src/gfx/renderer';
+import { springSpriteName } from '../src/gfx/springArt';
 
 const MOON_STYLE = { ...BIOME_STYLE.fortress, platformFallback: '#ff7a28' };
 
@@ -177,5 +183,243 @@ describe('Musiche con introduzione e punto di ripartenza del loop', () => {
     expect(() => registerMusicPlugin({ id: 'Bad ID!', url: 'a.ogg' })).toThrow();
     expect(() => registerMusicPlugin({ id: 'ok-id', url: '' })).toThrow();
     expect(getMusicPlugin('ok-id')).toBeUndefined();
+  });
+});
+
+/** Un oggetto che accetta qualunque chiamata e qualunque valore: basta per disegnare senza una tela vera. */
+function sink(): never {
+  const store: Record<PropertyKey, unknown> = {};
+  const fn = (): unknown => proxy;
+  const proxy: unknown = new Proxy(fn, {
+    get: (_t, k) => (k in store ? store[k] : k === 'measureText' ? () => ({ width: 0 }) : k === Symbol.toPrimitive ? () => 0 : fn),
+    set: (_t, k, v) => {
+      store[k] = v;
+      return true;
+    },
+  });
+  return proxy as never;
+}
+
+const CANVAS = { width: 128, height: 128 } as unknown as HTMLCanvasElement;
+
+function registerPainted(extra: Partial<BiomePlugin> = {}): void {
+  registerBiomePlugin({
+    id: 'painted-moon',
+    label: 'Luna dipinta',
+    base: 'foundry',
+    style: { ...BIOME_STYLE.fortress, stoneTex: 'stone', movingPlatform: 'deck' },
+    images: {
+      stone: { canvas: CANVAS },
+      deck: { url: 'moon/deck.png', xorigin: 32, yorigin: 10 },
+      hills: { url: 'data:image/png;base64,AAAA', frames: 1 },
+      clouds: { canvas: CANVAS },
+      spring: { canvas: CANVAS, xorigin: 16, yorigin: 24, frames: 10 },
+    },
+    sky: {
+      colors: ['#102040', '#4080c0', '#c0e0ff'],
+      layers: [
+        { image: 'hills', y: 120, speed: 0.25, speedY: 0.1 },
+        { image: 'clouds', y: 20, speed: 0, drift: 0.5 },
+      ],
+      night: { colors: ['#000010', '#201040'] },
+    },
+    springs: 'neon',
+    springImages: { v: { red: 'spring' } },
+    ...extra,
+  });
+}
+
+describe('Immagini e cielo dei plugin di bioma (Milestone 9, blocco 3)', () => {
+  afterEach(() => unregisterBiomePlugin('painted-moon'));
+
+  it('le immagini del plugin entrano nello stile col loro nome; le altre restano del gioco', () => {
+    registerPainted();
+    const s = biomeStyle('painted-moon');
+    expect(s.stoneTex).toBe('biome:painted-moon/stone');
+    expect(s.movingPlatform).toBe('biome:painted-moon/deck');
+    expect(s.topTex).toBe(BIOME_STYLE.fortress.topTex);
+    expect(s.edgeDark).toBe(BIOME_STYLE.fortress.edgeDark);
+    expect(biomeStyle('painted-moon')).toBe(s);
+    // il plugin non cambia lo stile che ha dato
+    expect(getBiomePlugin('painted-moon')!.style.stoneTex).toBe('stone');
+  });
+
+  it('il gioco le mette nell\'atlante una volta sola per atlante, col punto d\'appoggio e i fotogrammi', () => {
+    registerPainted();
+    const calls: string[] = [];
+    const atlasA = {
+      registerCanvas: (name: string, _c: unknown, ox: number, oy: number, frames = 1) => void calls.push(`A tela ${name} ${ox},${oy} ×${frames}`),
+      loadImage: (name: string, url: string, ox = 0, oy = 0, frames = 1) => void calls.push(`A file ${name} ${url} ${ox},${oy} ×${frames}`),
+    };
+    ensureBiomeImages(atlasA, 'painted-moon');
+    ensureBiomeImages(atlasA, 'painted-moon');
+    ensureBiomeImages(atlasA, 'ice');
+    ensureBiomeImages(atlasA, 'lava-moon');
+    expect(calls).toEqual([
+      'A tela biome:painted-moon/stone 0,0 ×1',
+      'A file biome:painted-moon/deck moon/deck.png 32,10 ×1',
+      'A file biome:painted-moon/hills data:image/png;base64,AAAA 0,0 ×1',
+      'A tela biome:painted-moon/clouds 0,0 ×1',
+      'A tela biome:painted-moon/spring 16,24 ×10',
+    ]);
+    // il renderer le chiede da solo quando disegna il bioma (anche la vista della mappa, senza cielo)
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    doc.document = { createElement: () => sink() };
+    try {
+      const names: string[] = [];
+      const atlas = sink() as SpriteAtlas & Record<string, unknown>;
+      atlas.registerCanvas = (name: string) => void names.push(name);
+      atlas.loadImage = (name: string) => void names.push(name);
+      const level = createBlankCustomLevel();
+      level.biome = 'painted-moon';
+      new PixelRenderer(atlas).renderWorldLayers(sink(), level, 0, 0, 0, 'sonic');
+      expect(names).toHaveLength(5);
+      const other = sink() as SpriteAtlas & Record<string, unknown>;
+      other.registerCanvas = (name: string) => void names.push(name);
+      other.loadImage = (name: string) => void names.push(name);
+      new PixelRenderer(other).renderEditorWorld(sink(), level, 0, 0, 0, 'sonic');
+      expect(names).toHaveLength(10);
+    } finally {
+      doc.document = keep;
+    }
+  });
+
+  it('un file arriva nell\'atlante quando è caricato, con la misura del fotogramma; indirizzi del sito e completi', () => {
+    const made: { src: string; width: number; height: number; onload: (() => void) | null }[] = [];
+    const g = globalThis as { Image?: unknown };
+    const keep = g.Image;
+    g.Image = class {
+      src = '';
+      width = 300;
+      height = 40;
+      onload: (() => void) | null = null;
+      constructor() {
+        made.push(this);
+      }
+    };
+    try {
+      const fake = { sprites: new Map() } as unknown as SpriteAtlas;
+      SpriteAtlas.prototype.loadImage.call(fake, 'a', 'moon/hills.png', 0, 0, 3);
+      SpriteAtlas.prototype.loadImage.call(fake, 'b', 'https://example.org/x.png');
+      SpriteAtlas.prototype.loadImage.call(fake, 'c', 'data:image/png;base64,AAAA');
+      // un file del sito sotto la base della build (`./` nel sito, `/` qui); gli indirizzi completi come sono
+      expect(made[0].src).toMatch(/^\.?\/moon\/hills\.png$/);
+      expect(made.slice(1).map((m) => m.src)).toEqual(['https://example.org/x.png', 'data:image/png;base64,AAAA']);
+      expect(SpriteAtlas.prototype.get.call(fake, 'a')).toBeUndefined();
+      made[0].onload!();
+      const a = SpriteAtlas.prototype.get.call(fake, 'a')!;
+      expect([a.width, a.height, a.frameCount]).toEqual([100, 40, 3]);
+    } finally {
+      g.Image = keep;
+    }
+  });
+
+  it('cielo proprio: sfumatura dei suoi colori, fasce spostate dalla camera e dal tempo; nell\'Act 2 quello di notte', () => {
+    registerPainted();
+    const draw = (night: boolean, camX: number, camY: number, tick: number) => {
+      const plugin = getBiomePlugin('painted-moon')!;
+      const stops: string[] = [];
+      const images: string[] = [];
+      let fill: unknown = null;
+      const ctx = {
+        set fillStyle(v: unknown) {
+          fill = v;
+        },
+        createLinearGradient: () => ({ addColorStop: (_o: number, c: string) => void stops.push(c) }),
+        fillRect: () => void images.push(`riempito ${typeof fill === 'string' ? fill : 'sfumatura'}`),
+        drawImage: (img: { id: string }, _sx: number, _sy: number, _w: number, _h: number, x: number, y: number) => void images.push(`${img.id} ${x},${y}`),
+      };
+      const sprites: Record<string, { img: { id: string }; width: number; height: number }> = {
+        'biome:painted-moon/hills': { img: { id: 'colline' }, width: 100, height: 40 },
+        'biome:painted-moon/clouds': { img: { id: 'nuvole' }, width: 200, height: 30 },
+      };
+      drawBiomeSky(ctx as never, { get: (n) => sprites[n] as never }, plugin, night, camX, camY, tick);
+      return { stops, images };
+    };
+    const day = draw(false, 1000, 300, 10);
+    expect(day.stops).toEqual(['#102040', '#4080c0', '#c0e0ff']);
+    // colline: 1000 × 0,25 = 250 → spostate di 50 su 100; in verticale 120 − 300 × 0,1 = 90. Nuvole: 10 × 0,5 = 5.
+    expect(day.images).toEqual([
+      'riempito sfumatura',
+      ...[-50, 50, 150, 250, 350].map((x) => `colline ${x},90`),
+      ...[-5, 195, 395].map((x) => `nuvole ${x},20`),
+    ]);
+    const night = draw(true, 1000, 300, 10);
+    expect(night.stops).toEqual(['#000010', '#201040']);
+    expect(night.images).toEqual(['riempito sfumatura']);
+    // un'immagine non ancora arrivata: la fascia si salta
+    unregisterBiomePlugin('painted-moon');
+    registerPainted({ sky: { colors: ['#336699'], layers: [{ image: 'deck', y: 0, speed: 1 }] } });
+    const flat = draw(false, 0, 0, 0);
+    expect(flat.stops).toEqual([]);
+    expect(flat.images).toEqual(['riempito #336699']);
+  });
+
+  it('nel gioco e nell\'editor il cielo del plugin; senza cielo quello del bioma base', () => {
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    doc.document = { createElement: () => sink() };
+    try {
+      const renderer = new PixelRenderer(sink());
+      const stopsOf = (theme: 'morning' | 'sunset') => {
+        const stops: string[] = [];
+        const ctx = sink() as Record<string, unknown>;
+        ctx.createLinearGradient = () => ({ addColorStop: (_o: number, c: string) => void stops.push(c) });
+        const level = createBlankCustomLevel();
+        level.biome = 'painted-moon';
+        level.theme = theme;
+        renderer.renderEditorWorld(ctx as never, level, 0, 0, 0, 'sonic');
+        return stops;
+      };
+      registerPainted();
+      expect(stopsOf('morning').slice(0, 3)).toEqual(['#102040', '#4080c0', '#c0e0ff']);
+      expect(stopsOf('sunset').slice(0, 2)).toEqual(['#000010', '#201040']);
+      unregisterBiomePlugin('painted-moon');
+      registerPainted({ sky: undefined });
+      const base = stopsOf('morning');
+      expect(base).not.toContain('#102040');
+      // il cielo della fonderia
+      expect(base.slice(0, 2)).toEqual(['#0c0408', '#2a080c']);
+    } finally {
+      doc.document = keep;
+    }
+  });
+
+  it('molle proprie per direzione e colore; quelle che mancano col disegno di springs', () => {
+    registerPainted();
+    expect(springSpriteName('painted-moon', 'v', 'red')).toBe('biome:painted-moon/spring');
+    expect(springSpriteName('painted-moon', 'v', 'yellow')).toBe('spr_spring_v_yellow_neon');
+    expect(springSpriteName('painted-moon', 'd', 'red')).toBe('spr_spring_d_red_neon');
+    // un plugin con l'id di un bioma di serie non cambia le sue molle
+    registerBiomePlugin({ id: 'ice', label: 'Finto', style: MOON_STYLE, images: { s: { canvas: CANVAS } }, springImages: { v: { red: 's' } } });
+    try {
+      expect(springSpriteName('ice', 'v', 'red')).toBe('spr_spring_v_red_ice');
+    } finally {
+      unregisterBiomePlugin('ice');
+    }
+  });
+
+  it('si registra solo se ogni immagine ha un file o una tela e cielo e molle nominano immagini che ci sono', () => {
+    const style = MOON_STYLE;
+    const bad: Partial<BiomePlugin>[] = [
+      { images: { a: {} } },
+      { images: { a: { url: '' } } },
+      { images: { a: { canvas: CANVAS, frames: 0 } } },
+      { images: { a: { canvas: CANVAS, frames: 1.5 } } },
+      { sky: { colors: [] } },
+      { sky: { colors: ['#000000'], night: { colors: [] } } },
+      { sky: { colors: ['#000000'], layers: [{ image: 'missing', y: 0, speed: 0 }] } },
+      { images: { a: { canvas: CANVAS } }, sky: { colors: ['#000000'], layers: [{ image: 'a', y: 0, speed: Number.NaN }] } },
+      { springImages: { h: { yellow: 'missing' } } },
+      // un nome che gli oggetti di JavaScript hanno già non è un'immagine
+      { sky: { colors: ['#000000'], layers: [{ image: 'toString', y: 0, speed: 0 }] } },
+    ];
+    for (const extra of bad) {
+      expect(() => registerBiomePlugin({ id: 'painted-moon', label: 'X', style, ...extra }), JSON.stringify(extra)).toThrow();
+      expect(getBiomePlugin('painted-moon')).toBeUndefined();
+    }
+    registerPainted();
+    expect(getBiomePlugin('painted-moon')).toBeDefined();
   });
 });

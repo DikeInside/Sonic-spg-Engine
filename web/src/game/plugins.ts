@@ -69,10 +69,54 @@ export interface PluginProjectile {
 export type PluginDraw<T> = (ctx: CanvasRenderingContext2D, inst: T, screenX: number, screenY: number, tick: number, biome?: string) => void;
 
 /**
+ * Immagine di un plugin di bioma (Milestone 9, blocco 3): un file (PNG, relativo al sito o assoluto, anche `data:`) o
+ * una tela disegnata dal plugin. Più fotogrammi stanno uno accanto all'altro, larghi uguali.
+ */
+export interface BiomeImage {
+  url?: string;
+  canvas?: HTMLCanvasElement;
+  /** Punto d'appoggio dentro il fotogramma (di serie 0, 0). */
+  xorigin?: number;
+  yorigin?: number;
+  /** Fotogrammi, uno accanto all'altro (di serie 1). */
+  frames?: number;
+}
+
+/** Una fascia del cielo: un'immagine ripetuta in orizzontale, che scorre più piano del terreno. */
+export interface BiomeSkyLayer {
+  /** Nome di un'immagine del plugin (una chiave di `images`). */
+  image: string;
+  /** Riga dello schermo del bordo alto della fascia (0 = in cima). */
+  y: number;
+  /** Quanto scorre con la camera in orizzontale: 0 ferma, 1 come il terreno. */
+  speed: number;
+  /** Quanto sale e scende con la camera (di serie 0: ferma in verticale). */
+  speedY?: number;
+  /** Scorrimento da sola, in px per fotogramma, come le nuvole (di serie 0). */
+  drift?: number;
+}
+
+/** Colori e fasce di un cielo. */
+export interface BiomeSkyLook {
+  /** Colori dall'alto in basso, in sfumatura (uno solo: tinta unita). */
+  colors: string[];
+  /** Fasce dalla più lontana alla più vicina. */
+  layers?: BiomeSkyLayer[];
+}
+
+/** Il cielo di un bioma: quello del giorno (Act 1) e, se c'è, quello dell'Act 2 (`night`). */
+export interface BiomeSky extends BiomeSkyLook {
+  night?: BiomeSkyLook;
+}
+
+/** Molle proprie: per direzione e colore, il nome di un'immagine del plugin (vedi `BiomePlugin.springImages`). */
+export type BiomeSpringImages = Partial<Record<'v' | 'd' | 'h', Partial<Record<'red' | 'yellow', string>>>>;
+
+/**
  * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
- * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`. Si sceglie nell'editor con il
- * pulsante del bioma e si salva nel livello con il suo `id`: un livello che lo usa si apre anche dove il plugin non
- * c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
+ * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`, il cielo e le immagini anche
+ * da sé (`sky`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
+ * un livello che lo usa si apre anche dove il plugin non c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
  */
 export interface BiomePlugin {
   id: string;
@@ -84,6 +128,18 @@ export interface BiomePlugin {
   base?: BiomeId;
   /** Le molle: il disegno di un bioma di serie (di serie quello di `base`). */
   springs?: BiomeId;
+  /**
+   * Immagini proprie, per nome. Un nome di `style` (terreno, ponti, piattaforme, blocchi), del cielo o delle molle
+   * che è una chiave di `images` usa quell'immagine; gli altri sono immagini del gioco.
+   */
+  images?: Record<string, BiomeImage>;
+  /** Cielo proprio, con colori e fasce; senza, cielo e parallasse del bioma `base`. */
+  sky?: BiomeSky;
+  /**
+   * Molle proprie, per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore: un'immagine di `images` con
+   * i 10 fotogrammi e il punto d'appoggio delle molle classiche. Quelle che mancano prendono il disegno di `springs`.
+   */
+  springImages?: BiomeSpringImages;
   /** Nome della Zona che un livello prende passando a questo bioma nell'editor (di serie `label` in maiuscolo). */
   zoneName?: string;
   /**
@@ -341,7 +397,37 @@ function assertValidId(id: string, kind: string): void {
 
 export function registerBiomePlugin(plugin: BiomePlugin): void {
   assertValidId(plugin.id, 'biome');
+  checkBiomeImages(plugin);
   biomeRegistry.set(plugin.id, plugin);
+}
+
+/** Immagini, cielo e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato da cielo e molle c'è. */
+function checkBiomeImages(plugin: BiomePlugin): void {
+  const fail = (what: string) => {
+    throw new Error(`Biome plugin "${plugin.id}": ${what}.`);
+  };
+  const images = plugin.images ?? {};
+  if (typeof images !== 'object' || images === null) fail('images must be an object');
+  const has = (key: unknown) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(images, key);
+  for (const [key, im] of Object.entries(images)) {
+    const hasUrl = typeof im?.url === 'string' && im.url.length > 0;
+    const hasCanvas = !!im?.canvas && typeof im.canvas === 'object';
+    if (!hasUrl && !hasCanvas) fail(`image "${key}" needs a url or a canvas`);
+    if (im.frames !== undefined && !(Number.isInteger(im.frames) && im.frames >= 1)) fail(`image "${key}" frames must be a whole number from 1`);
+  }
+  const looks = plugin.sky ? [plugin.sky, ...(plugin.sky.night ? [plugin.sky.night] : [])] : [];
+  for (const look of looks) {
+    if (!Array.isArray(look.colors) || look.colors.length === 0 || look.colors.some((c) => typeof c !== 'string')) {
+      fail('sky colors must be a list of colours');
+    }
+    for (const layer of look.layers ?? []) {
+      if (!has(layer.image)) fail(`sky layer image "${String(layer.image)}" is not in images`);
+      if (![layer.y, layer.speed, layer.speedY ?? 0, layer.drift ?? 0].every(Number.isFinite)) fail('sky layer numbers must be finite');
+    }
+  }
+  for (const byColor of Object.values(plugin.springImages ?? {})) {
+    for (const key of Object.values(byColor ?? {})) if (!has(key)) fail(`spring image "${String(key)}" is not in images`);
+  }
 }
 
 export function unregisterBiomePlugin(id: string): boolean {

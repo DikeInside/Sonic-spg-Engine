@@ -208,6 +208,9 @@ registerBiomePlugin({
 | `style` | Terreno, ponti, piattaforme, catene, muri da rompere, blocchi: nel gioco e nelle anteprime dell'editor. I nomi sono quelli delle immagini del gioco (si possono riusare quelle degli altri biomi). |
 | `base` | Bioma di serie da cui vengono cielo, parallasse, meteo, scenografie, acqua, polvere dei passi e l'aspetto dei nemici (di serie `emerald`). |
 | `springs` | Le molle (classiche e in 8 direzioni): il disegno di un bioma di serie; senza, quello del `base`. |
+| `images` | Immagini proprie, per nome (vedi sotto): un nome di `style`, del cielo o delle molle che è una chiave di `images` usa quella. |
+| `sky` | Cielo proprio, con colori e fasce (vedi sotto); senza, cielo e parallasse del `base`. |
+| `springImages` | Molle proprie, per direzione e colore (vedi sotto); quelle che mancano col disegno di `springs`. |
 | `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
 | `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
 
@@ -216,6 +219,46 @@ registerBiomePlugin({
   e l'editor scrive «PLUGIN MANCANTE», ma l'`id` resta e torna a valere quando il plugin c'è. Un `biome` che non ha la
   forma di un id (2–40 lettere minuscole, cifre, `-` o `_`) diventa `emerald`.
 - Un plugin con l'id di un bioma di serie (per esempio `ice`) non ne cambia lo stile e non compare nell'editor.
+
+### Immagini e cielo propri
+
+Un bioma può portare le sue immagini invece di riusare quelle del gioco, e un cielo suo invece di quello del `base`:
+
+```ts
+registerBiomePlugin({
+  id: 'lava-moon',
+  label: 'Luna di lava',
+  base: 'foundry', // meteo, scenografie e acqua restano di Volcano Foundry
+  style: { ...BIOME_STYLE.fortress, stoneTex: 'rock', movingPlatform: 'raft' },
+  images: {
+    rock: { url: 'moon/rock.png' }, // la roccia del terreno: un quadrato di 128×128 che si ripete
+    raft: { url: 'moon/raft.png', xorigin: 32, yorigin: 8 },
+    hills: { canvas: drawHills() }, // una tela disegnata dal plugin
+    spring: { url: 'moon/spring.png', xorigin: 16, yorigin: 24, frames: 10 },
+  },
+  sky: {
+    colors: ['#0a0418', '#3a1030', '#a03a20'], // dall'alto in basso
+    layers: [{ image: 'hills', y: 120, speed: 0.25, speedY: 0.05 }], // dalla più lontana
+    night: { colors: ['#020108', '#200818'] }, // l'Act 2
+  },
+  springImages: { v: { red: 'spring' } },
+});
+```
+
+- **`images`**: ogni immagine ha un `url` (un file del sito, oppure un indirizzo completo `https:` o `data:`) o una
+  `canvas`; `xorigin` e `yorigin` sono il punto d'appoggio, `frames` i fotogrammi messi uno accanto all'altro. Il
+  gioco le carica la prima volta che disegna il bioma, con un nome tutto suo (`biome:<id>/<nome>`): non coprono mai
+  le immagini del gioco. Finché un file non è arrivato il terreno usa i colori di riserva dello stile (`fallback`) e
+  il cielo salta la fascia. Un nome di `style` che non è in `images` resta un'immagine del gioco.
+- **`sky`**: `colors` è la sfumatura dall'alto in basso (un colore solo: tinta unita); ogni fascia di `layers` è
+  un'immagine ripetuta in orizzontale, col bordo alto alla riga `y` dello schermo, che scorre con la camera di
+  `speed` (0 ferma, 1 come il terreno), sale e scende di `speedY` e scorre da sola di `drift` px per fotogramma,
+  come le nuvole. `night` è il cielo dell'Act 2; senza, anche l'Act 2 usa quello del giorno.
+- **`springImages`**: per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore (`red`, `yellow`), il nome
+  di un'immagine con 10 fotogrammi: 0 a riposo, 1, 2 e 9 schiacciata, da 3 a 8 distesa. Il riquadro è quello delle molle
+  di [springArt.ts](../web/src/gfx/springArt.ts) (`SPRING_FRAME`).
+- `registerBiomePlugin` rifiuta un'immagine senza file né tela, un `frames` che non è un numero intero da 1, un cielo
+  senza colori e un nome di cielo o di molla che non è in `images`.
 
 `registerMusicPlugin({ id, url, loopStart?, loopEnd? })` aggiunge una musica: si suona da capo, poi si ripete il
 tratto da `loopStart` a `loopEnd` (in secondi; di serie tutto il file), così un'introduzione si sente una volta

@@ -19,6 +19,12 @@ export interface LoadedSprite extends SpriteMeta {
 
 export type SuperPaletteMode = 0 | 1 | 2 | 3 | 'flash';
 
+/** Indirizzo di un file del sito (gli asset stanno sotto la base della build). */
+function siteUrl(p: string): string {
+  const base = ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './').replace(/\/?$/, '/');
+  return `${base}${p.replace(/^\/+/, '')}`;
+}
+
 // Authentic Sonic 3 & Knuckles Mega Drive CRAM 4-step golden-yellow cycling ramps
 // Maps ONLY Sonic's 4 exact blue fur shades: (36,36,182), (36,73,219), (73,73,255), (109,109,255)
 const SUPER_GOLD_RAMPS: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
@@ -123,10 +129,26 @@ export class SpriteAtlas {
     });
   }
 
+  /**
+   * Un'immagine da un indirizzo (un plugin di bioma): si registra quando arriva, e finché non c'è `get` non la trova.
+   * Gli indirizzi completi (https:, data:, //host…) restano come sono; gli altri sono file del sito.
+   */
+  loadImage(name: string, url: string, xorigin = 0, yorigin = 0, frameCount = 1): void {
+    if (typeof Image === 'undefined') return;
+    const img = new Image();
+    const entry: LoadedSprite = { file: url, width: 0, height: 0, xorigin, yorigin, frameCount, img, loaded: false };
+    this.sprites.set(name, entry);
+    img.onload = () => {
+      entry.width = Math.floor(img.width / frameCount);
+      entry.height = img.height;
+      entry.loaded = entry.width > 0 && entry.height > 0;
+    };
+    img.src = /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url) ? url : siteUrl(url);
+  }
+
   private loadManifest(): void {
     if (typeof fetch === 'undefined' || typeof Image === 'undefined') return;
-    const base = ((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './').replace(/\/?$/, '/');
-    const assetUrl = (p: string) => `${base}${p.replace(/^\/+/, '')}`;
+    const assetUrl = siteUrl;
     fetch(assetUrl('/orbinaut/manifest.json'))
       .then((r) => r.json())
       .then((manifest: Record<string, SpriteMeta>) => {
