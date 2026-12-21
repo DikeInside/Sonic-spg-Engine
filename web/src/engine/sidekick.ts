@@ -10,6 +10,15 @@ const CARRY_OFFSET_Y = 31;
 import { SensorResult, TerrainMap } from './terrain';
 
 const INPUT_DELAY_FRAMES = 16;
+const NO_COMMANDS: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+
+/** Il secondo giocatore tiene Tails finché usa il secondo gamepad: dopo 10 secondi senza comandi lo riprende il computer. */
+export const P2_IDLE_FRAMES = 600;
+/** Guidato dal secondo giocatore e fuori dallo schermo dell'eroe per 5 secondi, Tails torna in volo accanto all'eroe. */
+export const P2_OFFSCREEN_FRAMES = 300;
+/** Fuori dallo schermo dell'eroe (424 × 240, l'eroe più o meno al centro): più in là di così dall'eroe. */
+export const P2_OFFSCREEN_X = 240;
+export const P2_OFFSCREEN_Y = 150;
 
 /**
  * Authentic Sonic 2 / Sonic 3 AI Tails Sidekick + Co-op Flight Carry!
@@ -21,6 +30,10 @@ const INPUT_DELAY_FRAMES = 16;
  *   Mentre porta, Tails vola con la sua fisica di volo (SPG e Orbinaut Framework): spinta di 30 fotogrammi a pressione,
  *   gravità 0,03125, accelerazione e velocità massima dell'aria, stanco dopo 480 fotogrammi; lo guida chi è portato.
  * - Never loses Sonic's rings or takes fatal damage
+ * - Secondo giocatore: qualunque comando dal secondo gamepad gli dà Tails, come nei Sonic classici, finché non lo lascia
+ *   fermo per 10 secondi; allora torna il computer. Lo guida senza ritardo e senza aiuti; il computer lo riporta in volo
+ *   accanto all'eroe solo se è fuori dal suo schermo da 5 secondi o è caduto in una fossa. Se porta l'eroe, guida lui il
+ *   volo; l'eroe si lascia con Giù + Salto. Su + Salto dell'eroe non lo chiama (è un aiuto per chi gioca da solo).
  */
 export class TailsSidekick {
   readonly player: Player;
@@ -34,6 +47,15 @@ export class TailsSidekick {
   private stuckTimer = 0;
   /** Sonic portato è entrato dall'alto in un blocco lrb_only: i lati del blocco non lo fermano finché ne è dentro. */
   private leaderLrbDrop = false;
+  /** Fotogrammi che restano al secondo giocatore prima che Tails torni al computer. */
+  private p2Timer = 0;
+  /** Fotogrammi di fila che Tails, guidato dal secondo giocatore, passa fuori dallo schermo dell'eroe. */
+  private p2OffscreenTimer = 0;
+
+  /** Tails è guidato dal secondo giocatore. */
+  get playerTwo(): boolean {
+    return this.p2Timer > 0;
+  }
 
   constructor(startX: number, startY: number) {
     this.player = new Player(startX - 24, startY, 'tails');
@@ -50,6 +72,9 @@ export class TailsSidekick {
     this.carryCooldown = 0;
     this.stuckTimer = 0;
     this.player.rescueRequested = false;
+    this.p2Timer = 0;
+    this.p2OffscreenTimer = 0;
+    this.player.secondPlayer = false;
   }
 
   /** Sopra Sonic c'è posto per Tails che arriva a prenderlo (Su + Salto): né la testa di Sonic né Tails nel pieno. */
@@ -147,13 +172,23 @@ export class TailsSidekick {
     leader: Player,
     leaderInput: InputState,
     terrain: TerrainMap,
-    actClear: boolean
+    actClear: boolean,
+    /** Comandi del secondo gamepad, se c'è. */
+    p2Input?: InputState
   ): void {
     // Keep Tails invulnerable & never dead
     this.player.dead = false;
     this.player.hurt = false;
     this.player.events.length = 0;
     if (this.carryCooldown > 0) this.carryCooldown--;
+
+    // Qualunque comando dal secondo gamepad dà Tails al secondo giocatore per 10 secondi
+    const p2Any = !!p2Input && (p2Input.left || p2Input.right || p2Input.up || p2Input.down || p2Input.jumpHeld);
+    if (p2Any) this.p2Timer = P2_IDLE_FRAMES;
+    else if (this.p2Timer > 0) this.p2Timer--;
+    const p2 = this.p2Timer > 0;
+    const p2In = p2 && p2Input ? p2Input : NO_COMMANDS;
+    this.player.secondPlayer = p2;
 
     // Release carry if Sonic got hurt, died, or act cleared
     if (
@@ -188,7 +223,7 @@ export class TailsSidekick {
       const dx = leader.x - this.player.x;
       const dy = leader.y - this.player.y;
       // Su + Salto (non Giù, che lo lascerebbe subito), e solo se sopra Sonic c'è posto per Tails
-      const assistGrab = leaderInput.up && !leaderInput.down && leaderInput.jumpPressed && this.roomAbove(leader, terrain);
+      const assistGrab = !p2 && leaderInput.up && !leaderInput.down && leaderInput.jumpPressed && this.roomAbove(leader, terrain);
       // Super Sonic flies on his own: CPU Tails (who mimics the double jump) must not snatch him mid-air
       const touchFlyingGrab =
         this.player.flying &&
@@ -246,15 +281,17 @@ export class TailsSidekick {
         return;
       }
 
-      // Tails vola con la fisica del suo volo; lo guida chi è portato: destra e sinistra, e il salto per la spinta
+      // Tails vola con la fisica del suo volo; lo guida chi è portato (con il secondo giocatore, lui): destra e sinistra,
+      // e il salto per la spinta
+      const pilot = p2 ? p2In : leaderInput;
       this.player.step(
         {
-          left: leaderInput.left,
-          right: leaderInput.right,
+          left: pilot.left,
+          right: pilot.right,
           up: false,
           down: false,
-          jumpPressed: leaderInput.jumpPressed && !grabbedNow,
-          jumpHeld: leaderInput.jumpHeld,
+          jumpPressed: pilot.jumpPressed && !grabbedNow,
+          jumpHeld: pilot.jumpHeld,
         },
         terrain
       );
@@ -303,13 +340,21 @@ export class TailsSidekick {
     const dy = leader.y - this.player.y;
     const dist = Math.hypot(dx, dy);
 
+    // Il secondo giocatore va dove vuole: si conta solo quanto resta fuori dallo schermo dell'eroe (non mentre un
+    // oggetto, come l'aquilone, lo porta)
+    if (p2 && !this.player.objectControl && (Math.abs(dx) > P2_OFFSCREEN_X || Math.abs(dy) > P2_OFFSCREEN_Y)) {
+      this.p2OffscreenTimer++;
+    } else {
+      this.p2OffscreenTimer = 0;
+    }
+    if (p2) this.stuckTimer = 0;
+    const lost = p2 ? this.p2OffscreenTimer >= P2_OFFSCREEN_FRAMES : dist > 235 || this.stuckTimer > 110;
+
     // If far away or fallen into a pit, engage Sonic 2/3 Helicopter Rescue Flight!
-    if (
-      !this.rescueFlying &&
-      (dist > 235 || this.player.y > terrain.pixelHeight - 8 || this.stuckTimer > 110 || this.player.rescueRequested)
-    ) {
+    if (!this.rescueFlying && (lost || this.player.y > terrain.pixelHeight - 8 || this.player.rescueRequested)) {
       this.rescueFlying = true;
       this.stuckTimer = 0;
+      this.p2OffscreenTimer = 0;
       this.player.rescueRequested = false;
       if (dist > 340 || this.player.y > terrain.pixelHeight - 8) {
         this.player.x = leader.x - leader.facing * 56;
@@ -347,6 +392,13 @@ export class TailsSidekick {
         this.player.xsp = leader.xsp * 0.5;
         this.player.ysp = 0;
       }
+      this.currentAnim = this.animator.update(this.player, actClear);
+      return;
+    }
+
+    // Il secondo giocatore lo guida così com'è, senza ritardo e senza aiuti
+    if (p2) {
+      this.player.step(p2In, terrain);
       this.currentAnim = this.animator.update(this.player, actClear);
       return;
     }

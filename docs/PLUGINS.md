@@ -73,6 +73,10 @@ registerGimmickPlugin({
 });
 ```
 
+- **Tails.** `ctx.sidekick` è Tails, se c'è nel livello. Di solito lo guida il computer, che lo fa seguire l'eroe; se
+  `ctx.sidekick.secondPlayer` è vero lo guida il secondo giocatore (secondo gamepad), e un gimmick che di solito lascia
+  stare Tails può trattarlo come l'eroe, come fa l'Aquilone.
+
 - **Piano solido.** Se in `step` si imposta `inst.solid = { halfW, topY, dx?, dy? }`, il gimmick è una piattaforma
   centrata su `inst.x`, larga `2 × halfW`, con il piano alla y del mondo `topY` (dove poggiano i piedi):
   eroe e Tails ci si appoggiano e, se il piano si sposta di `dx`/`dy` in quel frame, vengono portati con lui.
@@ -260,8 +264,8 @@ entro 160 px, altrimenti è un moncone corto.
 
 Del Pistone sono solidi il piano in cima e, quando è alzato, lo stelo: di lato ci si ferma.
 
-L'**Aquilone** tiene la maniglia 20 px sopra il punto d'appoggio, all'altezza delle mani. L'eroe che la tocca (Tails
-che lo segue no), di corsa o in salto, resta appeso 16 px sotto e segue la rotta (come il tubo, ogni tratto conta dal
+L'**Aquilone** tiene la maniglia 20 px sopra il punto d'appoggio, all'altezza delle mani. L'eroe che la tocca (e Tails
+guidato dal secondo giocatore, se non porta l'eroe; il Tails che segue da solo no), di corsa o in salto, resta appeso 16 px sotto e segue la rotta (come il tubo, ogni tratto conta dal
 punto prima e un tratto 0,0 la chiude). Con Salto si lascia in palla, con la velocità dell'aquilone e 6 px/f in più
 verso l'alto; in fondo alla rotta lascia lui, alla velocità della rotta nella direzione dell'ultimo tratto, senza spinta in
 su; se la rotta porterebbe il corpo nel terreno pieno, in un

@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1216 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1225 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1216 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1225 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -205,6 +205,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 | Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` / `K` / `J` | A / B |
 | Super Peel-Out (Sonic, da fermo) | `Su` + `Salto` (tieni `Su` 0.5s, rilascia) | Su + A |
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
+| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | — | Secondo gamepad, qualunque comando |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
 | **Volo Super Sonic (8 direzioni) & Super Dash** | `Salto` in aria da Super (`Salto` = Super Dash, `Giù + Salto` = esci / Drop Dash) | A in aria |
 | Pausa / Conferma Menu / **Salta Conteggio Act Clear** | `Esc` / `P` / `Enter` (`Salto` o `Enter` sull'Act Clear) | Start / A |
@@ -243,7 +244,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── terrainShapes.ts # Generatori zero-DOM di curve di raggio qualsiasi, quarter-pipe, half-pipe e rampe di lancio
 │   │   │   ├── tileBlocks.ts   # Libreria zero-DOM di blocchi di tile riusabili (cattura, specchiatura H/V, posa con rimappatura customTiles e strati A/B)
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
-│   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry
+│   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry + secondo giocatore (secondo gamepad)
 │   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
@@ -301,7 +302,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── lazyLoad.ts               # Caricamento alla prima richiesta (l'editor)
 │   │   │   ├── fullscreen.ts             # Schermo intero e orientamento
 │   │   │   ├── keyRepeat.ts              # Ripetizione del tasto tenuto premuto nei menu (scatta subito, poi dopo 20 fotogrammi ogni 6)
-│   │   │   └── input.ts                  # Tastiera + Gamepad API + controlli Touch, frecce con ripetizione per i menu
+│   │   │   └── input.ts                  # Tastiera + Gamepad API (il secondo gamepad guida Tails) + controlli Touch, frecce con ripetizione per i menu
 │   │   ├── build/
 │   │   │   ├── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
 │   │   │   ├── serviceWorker.ts          # Genera dist/sw.js con l'elenco dei file pubblicati
@@ -351,6 +352,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── stages.test.ts         # Level Select, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
 │       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, strumento e salvataggio dei confini (16 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera (12 test)
+│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad (6 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (152 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
@@ -360,11 +362,11 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
 │       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)
 │       ├── backWalls.test.ts      # Pareti di fondo: discesa fino al terreno, tile intere, salvataggio e controllo dei file, nessuna collisione, strumento, maniglia, gomma e trascinamento nell'editor (6 test)
-│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, salvataggio dello stile, strumenti e Inspector (8 test)
+│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, crolli anche sotto Tails, salvataggio dello stile, strumenti e Inspector (10 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
 │       ├── zoneGimmicks.test.ts   # I 5 gimmick delle Zone (34 test)
-│       ├── seaKite.test.ts        # Aquilone: presa di corsa, rotta, Salto e fine rotta, ritorno al palo, velocità in fondo alla rotta, Tails, roccia, muri e bordo della mappa, colpi, errore del plugin, mosse da non interrompere, rinascita, determinismo (14 test)
+│       ├── seaKite.test.ts        # Aquilone: presa di corsa, rotta, Salto e fine rotta, ritorno al palo, velocità in fondo alla rotta, Tails, Tails del secondo giocatore, roccia, muri e bordo della mappa, colpi, errore del plugin, mosse da non interrompere, rinascita, determinismo (15 test)
 │       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (27 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
 │       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)

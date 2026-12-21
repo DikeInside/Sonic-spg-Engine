@@ -139,9 +139,10 @@ export class StageSim {
 
   /**
    * Un fotogramma di gioco. `locked`: comandi bloccati dal gioco (cartello del titolo); a fine Act e da morti lo sono
-   * comunque. Durante il fermo sui colpi forti si muove solo la camera.
+   * comunque. Durante il fermo sui colpi forti si muove solo la camera. `p2Input`: comandi del secondo gamepad, che
+   * guidano Tails (vedi `TailsSidekick`); bloccati quando lo sono quelli dell'eroe.
    */
-  step(input: InputState, locked = false): StageStepResult {
+  step(input: InputState, locked = false, p2Input?: InputState): StageStepResult {
     const { level, player, sidekick, camera, state } = this;
     const objects = level.objects;
     const terrain = level.terrain;
@@ -214,9 +215,9 @@ export class StageSim {
     }
 
     if (sidekick && !player.dead) {
-      sidekick.step(player, effectiveInput, terrain, state.actClear);
+      sidekick.step(player, effectiveInput, terrain, state.actClear, controlsLocked ? undefined : p2Input);
       sidekick.player.updateWater(level.waterLevelY, terrain);
-      sidekick.player.airTimer = 1080; // Tails guidato dal computer non annega
+      sidekick.player.airTimer = 1080; // Tails non annega, anche guidato dal secondo giocatore
       if (sidekick.carryingLeader) {
         for (const sev of sidekick.player.events) {
           if (sev === 'flight' || sev === 'flight_tired') this.cues.push({ kind: 'sfx', name: sev });

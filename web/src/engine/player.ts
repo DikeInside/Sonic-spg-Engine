@@ -211,6 +211,11 @@ export class Player {
   vineCooldown = 0;
   /** Set on the CPU sidekick when it lands in a hazard it cannot climb out of (e.g. lava): fly back to the leader. */
   rescueRequested = false;
+  /**
+   * Tails guidato dal secondo giocatore (secondo gamepad) e non dal computer. Lo scrive `TailsSidekick` a ogni passo;
+   * i gimmick che lasciano stare il Tails che segue da solo (l'aquilone) lo trattano come l'eroe.
+   */
+  secondPlayer = false;
 
   // Super Sonic state (+ Free 8-Way Flight & Super Dash)
   isSuper = false;
@@ -338,6 +343,7 @@ export class Player {
     this.climbLedgeTargetX = 0;
     this.climbLedgeTargetY = 0;
     this.rescueRequested = false;
+    this.secondPlayer = false;
     this.events = [];
     this.debugSensors = [];
     this.coyoteTimer = 0;

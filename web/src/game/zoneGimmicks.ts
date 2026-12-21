@@ -560,6 +560,8 @@ export interface SeaKiteData {
   /** Velocità lungo la rotta, px per frame. */
   speed: number;
   state: 'home' | 'fly' | 'back';
+  /** Chi è appeso in volo: l'eroe, o Tails guidato dal secondo giocatore. */
+  rider: 'player' | 'sidekick';
   /** Distanza percorsa lungo la rotta. */
   s: number;
   /** Maniglia: posizione e spostamento nell'ultimo frame (è la velocità che tiene chi si lascia). */
@@ -668,7 +670,7 @@ export const seaKitePlugin: GimmickPlugin = {
   label: 'Aquilone',
   biome: 'emerald',
   description:
-    'Aquilone del vento di mare: un palo tiene la maniglia all\'altezza delle mani. L\'eroe che la tocca (Tails che lo segue no), di corsa o in salto, resta appeso e viene portato lungo la rotta (fino a 6 tratti, in tile anche mezze, ognuno dal punto prima). Con Salto si lascia, con la velocità dell\'aquilone e una spinta in su; in fondo alla rotta lascia lui. Poi torna al palo in due secondi. Se la rotta entra nella roccia, lascia prima.',
+    'Aquilone del vento di mare: un palo tiene la maniglia all\'altezza delle mani. L\'eroe che la tocca (e Tails se lo guida il secondo giocatore; quello che segue da solo no), di corsa o in salto, resta appeso e viene portato lungo la rotta (fino a 6 tratti, in tile anche mezze, ognuno dal punto prima). Con Salto si lascia, con la velocità dell\'aquilone e una spinta in su; in fondo alla rotta lascia lui. Poi torna al palo in due secondi. Se la rotta entra nella roccia, lascia prima.',
   placement: 'ground',
   size: 16,
   editorBox: () => ({ left: -18, top: -76, right: 18, bottom: 16 }),
@@ -681,6 +683,7 @@ export const seaKitePlugin: GimmickPlugin = {
       points,
       speed: cfg(config, KF.speed),
       state: 'home',
+      rider: 'player',
       s: 0,
       hx,
       hy,
@@ -699,7 +702,6 @@ export const seaKitePlugin: GimmickPlugin = {
   step: (g, ctx) => {
     const d = g.data as unknown as SeaKiteData;
     d.live = true;
-    const a = ctx.player;
     const homeX = g.x;
     const homeY = g.y - KITE_HANDLE_LIFT;
     const len = pathLength(d.points);
@@ -709,11 +711,22 @@ export const seaKitePlugin: GimmickPlugin = {
         d.hy = homeY;
         d.vx = 0;
         d.vy = 0;
-        if (len <= 0 || a.dead || a.hurt || a.objectControl) break;
-        const top = a.y - a.heightRadius - KITE_GRAB_ABOVE;
-        if (Math.abs(a.x - d.hx) > KITE_GRAB_X || d.hy < top || d.hy > a.y + a.heightRadius) break;
-        // Chi sale su un bordo o si sta trasformando non si interrompe
-        if (!a.hangFromObject()) break;
+        if (len <= 0) break;
+        // L'eroe e Tails guidato dal secondo giocatore (non quello che segue da solo, né mentre porta l'eroe); il primo
+        // che tocca la maniglia la prende
+        const sk = ctx.sidekick;
+        const riders: Array<[Player, SeaKiteData['rider']]> = [[ctx.player, 'player']];
+        if (sk && sk.secondPlayer && !sk.carryingPartner) riders.push([sk, 'sidekick']);
+        const grab = riders.find(([r]) => {
+          if (r.dead || r.hurt || r.objectControl) return false;
+          const top = r.y - r.heightRadius - KITE_GRAB_ABOVE;
+          if (Math.abs(r.x - d.hx) > KITE_GRAB_X || d.hy < top || d.hy > r.y + r.heightRadius) return false;
+          // Chi sale su un bordo o si sta trasformando non si interrompe
+          return r.hangFromObject();
+        });
+        if (!grab) break;
+        const [a, rider] = grab;
+        d.rider = rider;
         a.x = d.hx;
         a.y = d.hy + KITE_HANG;
         d.state = 'fly';
@@ -722,6 +735,11 @@ export const seaKitePlugin: GimmickPlugin = {
         break;
       }
       case 'fly': {
+        const a = d.rider === 'sidekick' ? ctx.sidekick : ctx.player;
+        if (!a) {
+          kiteStartBack(d);
+          break;
+        }
         // Morto, colpito o spostato dal gioco (ritorno da uno Special Stage): l'aquilone lo lascia così com'è.
         const lost = a.dead || !a.objectHang || Math.hypot(a.x - d.hx, a.y - (d.hy + KITE_HANG)) > 32;
         if (lost || a.hurt) {
@@ -788,6 +806,7 @@ export const seaKitePlugin: GimmickPlugin = {
   onRespawn: (g) => {
     const d = g.data as unknown as SeaKiteData;
     d.state = 'home';
+    d.rider = 'player';
     d.s = 0;
     d.hx = g.x;
     d.hy = g.y - KITE_HANDLE_LIFT;

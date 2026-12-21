@@ -33,6 +33,8 @@ export class InputManager {
   private prevPause = false;
   private prevTab = false;
   private prevLevelSelect = false;
+  /** Salto del secondo gamepad nel fotogramma prima (vedi `pollPlayer2`). */
+  private prevJump2 = false;
   /** Ripetizione delle frecce tenute premute, per i menu: un passo a ogni `poll`, cioè a ogni fotogramma. */
   private repeat = { left: new KeyRepeat(), right: new KeyRepeat(), up: new KeyRepeat(), down: new KeyRepeat() };
   private touchState = {
@@ -44,6 +46,8 @@ export class InputManager {
     pause: false,
   };
   gamepadConnected = false;
+  /** C'è un secondo gamepad: guida Tails quando lo si usa (vedi `pollPlayer2`). */
+  secondGamepadConnected = false;
   /** Tasti per azione (rimappabili dalle Opzioni). Invio ed Esc restano fissi per i menu. */
   private bindings: KeyBindings = cloneBindings(DEFAULT_BINDINGS);
   private boundCodes = new Set<string>();
@@ -301,8 +305,10 @@ export class InputManager {
     // Senza `navigator` (Node 20, nei test della CI) non ci sono gamepad
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     let activePad = false;
+    // Il primo gamepad collegato è dell'eroe; il secondo guida Tails (`pollPlayer2`)
     for (const pad of pads) {
       if (!pad) continue;
+      if (activePad) break;
       activePad = true;
       const axX = pad.axes[0] ?? 0;
       const axY = pad.axes[1] ?? 0;
@@ -376,5 +382,42 @@ export class InputManager {
       upRepeat,
       downRepeat,
     };
+  }
+
+  /**
+   * Comandi del secondo giocatore, dal secondo gamepad collegato (il primo è dell'eroe): croce o levetta e i quattro
+   * pulsanti del salto, come per l'eroe. Senza secondo gamepad, nessun comando. Va chiamato una volta per fotogramma di
+   * gioco, come `poll`: la pressione del salto si conta rispetto alla chiamata prima.
+   */
+  pollPlayer2(): InputState {
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    let seen = 0;
+    let pad: Gamepad | null = null;
+    for (const p of pads) {
+      if (!p) continue;
+      seen++;
+      if (seen === 2) {
+        pad = p;
+        break;
+      }
+    }
+    this.secondGamepadConnected = pad !== null;
+    if (!pad) {
+      this.prevJump2 = false;
+      return { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+    }
+    const axX = pad.axes[0] ?? 0;
+    const axY = pad.axes[1] ?? 0;
+    const jumpHeld = [0, 1, 2, 3].some((b) => pad.buttons[b]?.pressed === true);
+    const out: InputState = {
+      left: axX < -0.35 || pad.buttons[14]?.pressed === true,
+      right: axX > 0.35 || pad.buttons[15]?.pressed === true,
+      up: axY < -0.35 || pad.buttons[12]?.pressed === true,
+      down: axY > 0.35 || pad.buttons[13]?.pressed === true,
+      jumpHeld,
+      jumpPressed: jumpHeld && !this.prevJump2,
+    };
+    this.prevJump2 = jumpHeld;
+    return out;
   }
 }

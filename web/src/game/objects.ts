@@ -1160,8 +1160,13 @@ export class LevelObjects {
           cl.timer = LEDGE_SHAKE_FRAMES;
         }
       }
+      // Anche Tails la fa crollare, come in S3K (il crollo guarda tutti e due i giocatori)
       if (sidekick && this.isStandingOnSolidTop(sidekick, cl.x, cl.y, halfW)) {
         sidekick.landOnSolidObject(cl.y);
+        if (cl.state === 'intact') {
+          cl.state = 'shaking';
+          cl.timer = LEDGE_SHAKE_FRAMES;
+        }
       }
 
       if (cl.state === 'shaking') {
@@ -1179,7 +1184,7 @@ export class LevelObjects {
   /**
    * Ponte di assi che crolla: ogni asse è una piccola mensola. Chi ci sta sopra la fa tremare; dopo 26 fotogrammi cade,
    * dopo 5 secondi torna. Di corsa si passa, perché le assi cadono dietro; fermandosi si cade. Come la mensola, le fa
-   * cadere solo l'eroe che guida; Tails ci si appoggia finché ci sono.
+   * cadere sia l'eroe sia Tails: chi resta indietro su un'asse cade anche se l'altro è già passato.
    */
   private updatePlankBridge(cl: CollapsingLedgeObj, player: Player, sidekick: Player | undefined): void {
     const left = cl.x - cl.width / 2;
@@ -1209,6 +1214,10 @@ export class LevelObjects {
       }
       if (follower && sidekick && this.isStandingOnSolidTop(sidekick, cx, cl.y, half)) {
         sidekick.landOnSolidObject(cl.y);
+        if (pk.state === 'intact') {
+          pk.state = 'shaking';
+          pk.timer = LEDGE_SHAKE_FRAMES;
+        }
       }
       if (pk.state === 'shaking') {
         pk.timer--;

@@ -1401,7 +1401,11 @@ function stepPlaying(): void {
   const inp = input.poll();
 
   if (gamepadEl) {
-    gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
+    gamepadEl.textContent = !input.gamepadConnected
+      ? 'Gamepad: pronto'
+      : sidekick && input.secondGamepadConnected
+        ? 'Gamepad: 2 CONNESSI (il secondo guida Tails)'
+        : 'Gamepad: CONNESSO';
   }
 
   // Da morti o durante il Game Over, R non salva la vita: la morte fa il suo corso.
@@ -1473,7 +1477,9 @@ function stepPlaying(): void {
 
   // Il passo di gioco vero e proprio (eroe, Tails, oggetti, camera) sta in StageSim; qui suoni, musica e schermate.
   const locked = !seamlessTitleCard && titleCardTimer > 95;
-  const result = sim.step(inp, locked);
+  // Il secondo gamepad guida Tails, se c'è
+  const p2Input = sidekick ? input.pollPlayer2() : undefined;
+  const result = sim.step(inp, locked, p2Input);
   if (result === 'hitstop') return;
   for (const cue of sim.cues) {
     if (cue.kind === 'sfx') {

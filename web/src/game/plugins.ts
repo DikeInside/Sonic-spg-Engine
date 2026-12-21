@@ -201,7 +201,7 @@ export interface GimmickPluginContext {
   player: Player;
   terrain: TerrainMap;
   tick: number;
-  /** Tails guidato dal computer, se c'è nel livello. */
+  /** Tails, se c'è nel livello: lo guida il computer, o il secondo giocatore se `sidekick.secondPlayer`. */
   sidekick?: Player;
   /** Suona uno degli effetti in `PLUGIN_SOUNDS`. */
   playSound?: (sound: PluginSound) => void;

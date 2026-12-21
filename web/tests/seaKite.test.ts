@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
+import { TailsSidekick } from '../src/engine/sidekick';
 import { TILE } from '../src/engine/tiles';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { editorTool } from '../src/game/editorTools';
@@ -193,6 +194,51 @@ describe('Aquilone di Emerald Coast (Milestone 7)', () => {
       }
     }
     expect(hung).toBeGreaterThan(5);
+  });
+
+  it('Tails guidato dal secondo giocatore prende la maniglia e si lascia con il suo Salto; quello che segue da solo no', () => {
+    // L'eroe fermo a destra del palo: Tails, partito a sinistra, lo raggiunge passando sotto la maniglia
+    const make = () => {
+      const level = createBlankCustomLevel();
+      level.objects = new LevelObjects();
+      level.objects.addPluginGimmick('sea-kite', 64 * T, FLOOR_Y - 16, kiteRouteConfig([[8, -4]]));
+      const y = FLOOR_Y - 20;
+      const player = new Player(72 * T, y, 'sonic');
+      const sidekick = new TailsSidekick(58 * T + 24, y);
+      const sim = new StageSim({ level, player, sidekick, state: freshState(10, 72 * T, y) });
+      const kite = () => sim.level.objects.pluginGimmicks[0].inst!.data as unknown as SeaKiteData;
+      return { sim, tails: sidekick.player, kite };
+    };
+    const ai = make();
+    for (let f = 0; f < 240; f++) {
+      ai.sim.step(NO_INPUT);
+      expect(ai.tails.objectHang).toBe(false);
+    }
+    expect(ai.tails.x).toBeGreaterThan(66 * T);
+    expect(ai.kite().state).toBe('home');
+
+    const p2 = make();
+    let grabbed = -1;
+    for (let f = 0; f < 240 && grabbed < 0; f++) {
+      p2.sim.step(NO_INPUT, false, RIGHT);
+      if (p2.tails.objectHang) grabbed = f;
+    }
+    expect(grabbed).toBeGreaterThan(0);
+    expect(p2.kite().state).toBe('fly');
+    expect(p2.kite().rider).toBe('sidekick');
+    expect(p2.sim.player.objectHang).toBe(false);
+    const y0 = p2.tails.y;
+    for (let f = 0; f < 10; f++) p2.sim.step(NO_INPUT, false, NO_INPUT);
+    expect(p2.tails.objectHang).toBe(true);
+    expect(p2.tails.y).toBeLessThan(y0 - 10);
+    expect(p2.tails.x).toBe(p2.kite().hx);
+    expect(p2.tails.y).toBe(p2.kite().hy + KITE_HANG);
+    // L'eroe sotto non la prende mentre vola
+    expect(p2.sim.player.objectHang).toBe(false);
+    p2.sim.step(NO_INPUT, false, JUMP);
+    expect(p2.tails.objectHang).toBe(false);
+    expect(p2.tails.ysp).toBeLessThan(0);
+    expect(p2.kite().state).toBe('back');
   });
 
   it('se la rotta entrerebbe nella roccia, lascia prima; se l\'eroe è colpito o spostato dal gioco, lo lascia', () => {

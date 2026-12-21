@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import { type CharacterId, Player } from '../src/engine/player';
+import { TailsSidekick } from '../src/engine/sidekick';
 import { TILE } from '../src/engine/tiles';
 import { applyInspectorField, describeSelection } from '../src/game/editorOps';
 import { applyEditorTool, EDITOR_TABS } from '../src/game/editorTools';
@@ -100,6 +101,35 @@ describe('Crolli: ponte di assi e mensola di roccia (Milestone 7)', () => {
     expect(feet(sim.player)).toBeCloseTo(BEACH_TY * T, 5);
     for (let f = 0; f < LEDGE_RESPAWN_FRAMES; f++) sim.step(NO_INPUT);
     expect(ledge.state).toBe('intact');
+  });
+
+  it.each(['planks', 'cliff'] as const)('anche Tails fa crollare %s: fermo sopra, con l\'eroe sul prato accanto, cade sulla spiaggia', (style) => {
+    // Fossa e crollo fra le tile 60 e 66; l'eroe sul prato a 67 guarda a destra, così Tails si ferma 28 px dietro di lui,
+    // sull'ultima asse (o sul bordo della mensola). L'eroe non tocca il crollo.
+    const level = pitLevel(style, 60, 66);
+    const cl = level.objects.collapsingLedges[0];
+    const x = 67 * T;
+    const y = FLOOR_TY * T - 20;
+    const player = new Player(x, y, 'sonic');
+    const sidekick = new TailsSidekick(x - 4, y);
+    const sim = new StageSim({ level, player, sidekick, state: freshState(10, x, y) });
+    const tails = sidekick.player;
+    // Tails parte 5 px sopra: il primo fotogramma a terra fa tremare il crollo
+    for (let f = 0; f < 10 && !tails.grounded; f++) sim.step(NO_INPUT);
+    expect(tails.x).toBeGreaterThan(65 * T);
+    expect(tails.x).toBeLessThan(66 * T);
+    expect(tails.grounded).toBe(true);
+    const state = () => (style === 'planks' ? cl.planks[5].state : cl.state);
+    expect(state()).toBe('shaking');
+    for (let f = 1; f < LEDGE_SHAKE_FRAMES; f++) sim.step(NO_INPUT);
+    expect(state()).toBe('collapsed');
+    // Tails tocca le due assi sotto i suoi piedi (la quinta e la sesta); le altre restano
+    if (style === 'planks') expect(cl.planks.slice(0, 4).every((p) => p.state === 'intact')).toBe(true);
+    for (let f = 0; f < 80; f++) sim.step(NO_INPUT);
+    expect(feet(tails)).toBeCloseTo(BEACH_TY * T, 5);
+    // L'eroe è rimasto fermo sul prato
+    expect(player.x).toBe(x);
+    expect(feet(player)).toBeCloseTo(FLOOR_TY * T, 5);
   });
 
   it('lo stile si salva solo se non è quello di serie; uno sconosciuto torna la piastrella', () => {
