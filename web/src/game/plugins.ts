@@ -252,6 +252,12 @@ export interface GimmickInstance {
   /** Lo scrive il gioco: quanti personaggi stavano sul piano nel frame precedente. */
   carrying?: number;
   /**
+   * Se true, chi il gimmick tiene (`objectControl` preso nel suo `step`) non si fa male finché lo tiene: nemici, colpi e
+   * pericoli non lo feriscono (un tubo di vetro). I colpi che lo toccano spariscono come sempre; i nemici che tocca in
+   * palla si abbattono come sempre.
+   */
+  shieldsHeld?: boolean;
+  /**
    * Fascia in x del mondo che il disegno copre, per gli oggetti che si allontanano dal loro punto (un aquilone in volo):
    * il gioco non disegna il gimmick solo quando tutta la fascia è fuori schermo. Senza, conta il punto dell'oggetto.
    */

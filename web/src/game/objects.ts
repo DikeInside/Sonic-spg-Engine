@@ -3560,14 +3560,16 @@ export class LevelObjects {
     state: { rings: number },
     isSpike: boolean
   ): void {
-    // Con l'Insta-Shield acceso l'eroe è invincibile (SPG): vale per ogni oggetto, anche dei plugin
+    // Con l'Insta-Shield acceso l'eroe è invincibile (SPG): vale per ogni oggetto, anche dei plugin. Chi è tenuto da un
+    // gimmick che lo ripara (il tubo di vetro) non si fa male finché ci resta.
     if (
       player.dead ||
       player.isSuper ||
       player.invulnTimer > 0 ||
       player.invincibilityTimer > 0 ||
       player.instaShieldTimer > 0 ||
-      player.hurt
+      player.hurt ||
+      (player.objectControl && (player.objectHolder as GimmickInstance | null)?.shieldsHeld === true)
     ) {
       return;
     }

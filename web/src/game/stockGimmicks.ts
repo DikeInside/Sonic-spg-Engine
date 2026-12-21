@@ -314,13 +314,16 @@ export const pathTubePlugin: GimmickPlugin = {
   kind: 'path-tube',
   label: 'Tubo',
   description:
-    'Tubo di vetro: chi entra dalla bocca viene portato in palla lungo il percorso (fino a 5 tratti, in tile, ognuno dal punto prima) e lanciato dall\'altra bocca nella direzione dell\'ultimo tratto. Passa anche dentro il terreno. Disegnato davanti all\'eroe.',
+    'Tubo di vetro: chi entra dalla bocca viene portato in palla lungo il percorso (fino a 5 tratti, in tile, ognuno dal punto prima) e lanciato dall\'altra bocca nella direzione dell\'ultimo tratto. Passa anche dentro il terreno. Dentro nessuno si fa male: i colpi si fermano sul vetro, i nemici sul percorso si abbattono. Disegnato davanti all\'eroe.',
   placement: 'air',
   size: 16,
   layer: 'front',
   config: TUBE_FIELDS,
-  create: (x, y, config) =>
-    inst(x, y, { points: pathPoints(x, y, config, 5), speed: cfg(config, TF.speed), ride: [-1, -1], cool: [0, 0], live: false } satisfies PathTubeData),
+  create: (x, y, config) => ({
+    // Il vetro ripara chi ci viaggia: nemici e colpi non lo feriscono; in palla abbatte i nemici che tocca
+    ...inst(x, y, { points: pathPoints(x, y, config, 5), speed: cfg(config, TF.speed), ride: [-1, -1], cool: [0, 0], live: false } satisfies PathTubeData),
+    shieldsHeld: true,
+  }),
   step: (g, ctx) => {
     const d = g.data as unknown as PathTubeData;
     d.live = true;

@@ -106,6 +106,9 @@ registerGimmickPlugin({
   `player.releaseFromObject(xsp, ysp, jump)` lo lascia con quella velocità, in palla se `jump`. Va lasciato anche quando
   `objectHang` torna falso da solo (colpito, morto, rinato). Se il gimmick va in errore, il motore lascia chi teneva
   (`objectHolder`).
+- **Chi è tenuto non si fa male.** Con `inst.shieldsHeld = true` chi il gimmick tiene (preso con `objectControl` o
+  `hangFromObject` nel suo `step`) non viene ferito da nemici, colpi e pericoli finché resta tenuto; i colpi che lo
+  toccano spariscono e i nemici che tocca in palla si abbattono come sempre. Lo usa il tubo di vetro.
 - **Disegno largo.** Un gimmick che si allontana dal suo punto (un aquilone in volo) scrive in `inst.drawSpan`
   `{ minX, maxX }`, la fascia in x che il disegno copre: il gioco lo salta solo quando tutta la fascia è fuori schermo.
 - **Riquadro nell'editor.** `size` è la mezza misura del riquadro di selezione (predefinita 16).
@@ -275,10 +278,12 @@ senza bioma, e usano la Plugin API estesa:
   acceso; alla rinascita torna all'inizio. Il tubo prende chi entra dalla bocca e lo porta in palla, anche dentro il
   terreno, con `objectControl` dell'eroe (niente fisica né comandi), poi lo lancia dall'uscita nella direzione
   dell'ultimo tratto; è disegnato davanti all'eroe (`layer: 'front'`). Chi entra lascia Tails, che non lo riprende
-  finché è nel tubo; se il gioco lo sposta altrove (ritorno da uno Special Stage) il tubo lo lascia.
-- **Cavatappi**: rotaia che sale e riscende una volta per giro; chi corre almeno alla velocità minima la percorre
-  girando su sé stesso, chi è lento resta sul suolo sotto (va messo il suolo alle due estremità). Con profondità
-  grande e giri corti la rotaia è ripida e chi va veloce può staccarsene: meglio restare vicino ai valori di serie.
+  finché è nel tubo; se il gioco lo sposta altrove (ritorno da uno Special Stage) il tubo lo lascia. Dentro il vetro
+  nessuno si fa male (`shieldsHeld`): i colpi si fermano, i nemici sul percorso si abbattono, quelli corazzati restano.
+- **Cavatappi**: doppia rotaia a spirale attorno a un asse orizzontale, alta l'altezza più 32 px, che in basso tocca
+  il suolo (va messo il suolo alle due estremità). Chi corre almeno alla velocità minima la percorre con i piedi sulla
+  rotaia, capovolto in cima a ogni giro (`player.rollAngle`), e ci resta a ogni velocità; chi è lento resta sul suolo
+  sotto. Disegnata in due passi (`drawFront`): l'altra rotaia passa davanti all'eroe mentre sale.
 - **Interruttore** e **porta** si parlano su un canale: modi «resta acceso», «acceso mentre premuto», «alterna» e
   «a tempo»; la porta è una scatola piena che si arrotola verso l'alto e non si richiude su chi ci sta sotto.
 - **Corrente**: rettangolo che trascina chi ci entra (anche a terra) o, verso l'alto, lo solleva; strisce davanti

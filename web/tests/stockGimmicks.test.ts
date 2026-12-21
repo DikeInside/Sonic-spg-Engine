@@ -6,6 +6,7 @@ import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { pluginLinkGroups } from '../src/game/editorPreview';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { LevelObjects } from '../src/game/objects';
+import { clearCustomPlugins, registerBadnikPlugin } from '../src/game/plugins';
 import type { GimmickInstance } from '../src/game/plugins';
 import { STOCK_GIMMICK_PLUGINS, corkscrewStrands, corkscrewTopY, pathLength, pathPoints, pointAlong } from '../src/game/stockGimmicks';
 import type { CorkscrewData } from '../src/game/stockGimmicks';
@@ -164,6 +165,51 @@ describe('Gimmick di serie: piattaforma e tubo su un percorso', () => {
     expect(sim.player.y).toBeLessThan(FLOOR_Y - 20 - 6 * 16 + 16);
     expect(sim.player.xsp).toBeCloseTo(8, 5);
     expect(sim.player.rolling).toBe(true);
+  });
+
+  it('nel tubo di vetro nessuno si fa male: i colpi si fermano, i nemici sul percorso si abbattono (Milestone 9, punto 2.2)', () => {
+    registerBadnikPlugin({
+      kind: 'prova_corazzato',
+      label: 'Prova',
+      hitboxRadius: 8,
+      create: (x, y) => ({ x, y, vx: 0, vy: 0, alive: true, armored: true, data: {} }),
+      step: () => {},
+    });
+    try {
+      const EY = FLOOR_Y - 14;
+      const sim = simWith((l) => {
+        l.objects.addPluginGimmick('path-tube', 64 * T, FLOOR_Y - 20, { dx1: 16, dy1: 0, speed: 4 });
+        l.objects.enemies.push({ x: 68 * T, y: EY, startX: 68 * T, startY: EY, vx: 0, patrolRange: 0, kind: 'motobug', alive: true, phase: 0 });
+        l.objects.addPluginBadnik('prova_corazzato', 72 * T, FLOOR_Y - 20);
+      }, 64 * T);
+      const objs = sim.level.objects;
+      let held = 0;
+      let hurt = false;
+      let shotAt = -1;
+      for (let f = 0; f < 100 && (held === 0 || sim.player.objectControl); f++) {
+        if (shotAt < 0 && sim.player.objectControl && sim.player.x > 75 * T) {
+          objs.projectiles.push({ x: sim.player.x + 6, y: sim.player.y, vx: 0, vy: 0, life: 60, radius: 6 });
+          shotAt = f;
+        }
+        sim.step(NO_INPUT);
+        if (sim.player.objectControl) held++;
+        hurt ||= sim.player.hurt;
+      }
+      expect(held).toBeGreaterThan(50);
+      expect(shotAt).toBeGreaterThan(0);
+      expect(hurt).toBe(false);
+      expect(sim.state.rings).toBe(10);
+      expect(objs.projectiles).toHaveLength(0);
+      expect(objs.enemies[0].alive).toBe(false);
+      expect(objs.pluginBadniks[0].inst!.alive).toBe(true);
+      // Fuori dal tubo il vetro non ripara più
+      expect(sim.player.objectControl).toBe(false);
+      objs.projectiles.push({ x: sim.player.x, y: sim.player.y, vx: 0, vy: 0, life: 60, radius: 6 });
+      sim.step(NO_INPUT);
+      expect(sim.player.hurt).toBe(true);
+    } finally {
+      clearCustomPlugins();
+    }
   });
 
   it('nel tubo Tails lascia l\'eroe e non lo riprende: si esce dall\'uscita, non fra le sue mani', () => {
