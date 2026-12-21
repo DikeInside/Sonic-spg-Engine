@@ -51,6 +51,12 @@ import {
   AirBubblerObj,
   WaterBubbleObj,
   EnemyObj,
+  NEWTRON_CLOAK_MIN,
+  NEWTRON_FADE_IN,
+  NEWTRON_FADE_OUT,
+  NEWTRON_SHOW_RANGE_X,
+  NEWTRON_SHOW_RANGE_Y,
+  newtronAlpha,
   PluginBadnikObj,
   PluginGimmickObj,
   ProjectileObj,
@@ -2166,11 +2172,15 @@ export class LevelObjects {
           }
         }
       } else if (e.kind === 'newtron') {
-        // Authentic Sonic 1 GHZ camouflaging chameleon!
+        // Camaleonte mimetico: compare quando l'eroe si avvicina e resta pieno finché l'eroe gli sta vicino
         if (e.fireCooldown && e.fireCooldown > 0) e.fireCooldown--;
         const stateAI = e.aiState ?? 'roam';
+        const watching =
+          !player.dead && Math.abs(player.x - e.x) < NEWTRON_SHOW_RANGE_X && Math.abs(player.y - e.y) < NEWTRON_SHOW_RANGE_Y;
+        const alpha = newtronAlpha(e);
+        e.cloakAlpha =
+          watching || stateAI !== 'roam' ? Math.min(1, alpha + NEWTRON_FADE_IN) : Math.max(NEWTRON_CLOAK_MIN, alpha - NEWTRON_FADE_OUT);
         if (stateAI === 'roam') {
-          e.cloakAlpha = Math.max(0.22, (e.cloakAlpha ?? 0.22) - 0.04);
           if (
             !player.dead &&
             (!e.fireCooldown || e.fireCooldown <= 0) &&
@@ -2182,9 +2192,9 @@ export class LevelObjects {
             e.aiTimer = 24;
           }
         } else if (stateAI === 'hover') {
-          e.cloakAlpha = Math.min(1, (e.cloakAlpha ?? 0.22) + 0.05);
           e.aiTimer = (e.aiTimer ?? 1) - 1;
           if (e.aiTimer <= 0) {
+            // In 24 fotogrammi è comparso del tutto da tempo
             e.cloakAlpha = 1;
             e.aiState = 'fire';
             e.aiTimer = 32;
@@ -2200,7 +2210,6 @@ export class LevelObjects {
             this.events.push('projectile');
           }
         } else if (stateAI === 'fire') {
-          e.cloakAlpha = 1;
           e.aiTimer = (e.aiTimer ?? 1) - 1;
           if (e.aiTimer <= 0) {
             e.aiState = 'roam';

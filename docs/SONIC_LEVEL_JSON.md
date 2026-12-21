@@ -87,7 +87,7 @@ Tutti gli array opzionali possono essere omessi se vuoti:
   - `quicksands`: `{ x, y, width }`
   - `neonPlatforms`: `{ x, y, width, period, onFrames, timer }`
   - `gravityZones`: `{ x, width, scale }` (`0.3..0.9`)
-- **Nemici (`enemies`)**: `{ startX, startY, vx, vy?, patrolRange, kind, phase?, cloakAlpha? }` con `kind` tra `'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher'`; `phase` (opzionale, default `0`) imposta la fase iniziale di oscillazione/salto; `cloakAlpha` (opzionale, `0..1`) imposta l'opacità mimetica iniziale dei Newtron.
+- **Nemici (`enemies`)**: `{ startX, startY, vx, vy?, patrolRange, kind, phase?, cloakAlpha? }` con `kind` tra `'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher'`; `phase` (opzionale, default `0`) imposta la fase iniziale di oscillazione/salto; `cloakAlpha` (opzionale, `0..1`) imposta l'opacità mimetica iniziale dei Newtron (si disegna almeno a 0,35; poi in gioco cambia da sola: pieno quando l'eroe è a una schermata, mimetizzato quando se ne va).
 - **Oggetti dei plugin** (facoltativi):
   - `pluginBadniks`: `{ kind, x, y, config? }`: nemici registrati con `registerBadnikPlugin`.
   - `pluginGimmicks`: `{ kind, x, y, config? }`: oggetti registrati con `registerGimmickPlugin`.

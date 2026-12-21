@@ -34,6 +34,8 @@ import {
   flameJetHeight,
   flameJetPhase,
   neonPlatformState,
+  newtronAlpha,
+  type EnemyObj,
   QUICKSAND_PIT_DEPTH,
 } from '../game/objects';
 import { isZoneBossKind } from '../game/zoneBosses';
@@ -110,6 +112,28 @@ export interface BossRushHudInfo {
   index: number;
   total: number;
   frames: number;
+}
+
+/**
+ * Sopra quest'opacità il Newtron si disegna con il corpo intero; sotto, con il contorno a puntini (fotogramma 0 di
+ * `spr_newtron_fire_*`), mentre compare o sparisce.
+ */
+export const NEWTRON_SOLID_ALPHA = 0.6;
+
+/**
+ * Fotogramma e opacità del Newtron. Fotogrammi dello sprite: 0 contorno a puntini, 1–2 corpo fermo, 3–5 sparo, 6
+ * di nuovo a puntini (non si usa: finito il colpo resta intero). Nell'editor (`still`) è sempre intero e pieno.
+ */
+export function newtronPose(e: Pick<EnemyObj, 'aiState' | 'aiTimer' | 'cloakAlpha'>, still = false): { frame: number; alpha: number } {
+  if (still) return { frame: 1, alpha: 1 };
+  const alpha = newtronAlpha(e);
+  if (alpha < NEWTRON_SOLID_ALPHA) return { frame: 0, alpha };
+  if (e.aiState === 'fire') {
+    const elapsed = 32 - (e.aiTimer ?? 0);
+    return { frame: elapsed < 12 ? 3 : elapsed < 20 ? 4 : 5, alpha };
+  }
+  if (e.aiState === 'hover') return { frame: 24 - (e.aiTimer ?? 0) < 12 ? 1 : 2, alpha };
+  return { frame: 1, alpha };
 }
 
 /**
@@ -270,7 +294,7 @@ export class PixelRenderer {
       this.renderLava(ctx, level.objects.lavaLevelY, cx, cy, tick);
     }
     this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
-    this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain);
+    this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front');
     if (level.waterLevelY !== undefined) {
       this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, look);
@@ -290,7 +314,7 @@ export class PixelRenderer {
     this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY);
     if (level.objects.lavaLevelY !== null) this.renderLava(ctx, level.objects.lavaLevelY, camX, camY, tick);
     this.renderTerrain(ctx, level.terrain, camX, camY, 0, false, biome);
-    this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain);
+    this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, camX, camY, tick, 'front');
     if (level.waterLevelY !== undefined) this.renderWater(ctx, level.waterLevelY, camX, camY, tick, theme, look);
   }
@@ -1628,7 +1652,9 @@ export class PixelRenderer {
     tick: number,
     character: CharacterId,
     biome: BiomeKey = 'emerald',
-    terrain?: TerrainMap
+    terrain?: TerrainMap,
+    /** Oggetti fermi (editor, mappa dell'Act): i nemici mimetici si disegnano pieni, per vederli dove sono. */
+    still = false
   ): void {
     const style = biomeStyle(biome);
     // 0a. Physical Sagging Log Bridges
@@ -1692,7 +1718,7 @@ export class PixelRenderer {
     drawPluginGimmicks(ctx, objects, camX, camY, tick);
 
     // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
-    this.renderBadniks(ctx, objects, camX, camY, tick, baseBiome(biome));
+    this.renderBadniks(ctx, objects, camX, camY, tick, baseBiome(biome), still);
 
     // 6a. Badnik dei plugin
     drawPluginBadniks(ctx, objects, camX, camY, tick);
@@ -2088,7 +2114,7 @@ export class PixelRenderer {
   }
 
   /** 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!) */
-  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId): void {
+  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId, still = false): void {
     for (const e of objects.enemies) {
       if (!e.alive) continue;
       const sx = Math.floor(e.x - camX);
@@ -2119,22 +2145,14 @@ export class PixelRenderer {
         }
       } else if (e.kind === 'newtron') {
         const nFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
-        let nFrame = 0;
-        if (e.aiState === 'fire') {
-          const elapsed = 32 - (e.aiTimer ?? 0);
-          nFrame = elapsed < 12 ? 3 : elapsed < 20 ? 4 : elapsed < 26 ? 5 : 6;
-        } else if (e.aiState === 'hover') {
-          const elapsed = 24 - (e.aiTimer ?? 0);
-          nFrame = elapsed < 8 ? 0 : elapsed < 16 ? 1 : 2;
-        }
+        const pose = newtronPose(e, still);
         // Use sleek Blue Newtron sprites in cool/tech biomes (ice, ruins, neon, fortress) & Green in organic zones!
         const useBlue = biome === 'ice' || biome === 'ruins' || biome === 'neon' || biome === 'fortress';
         const newtronSpr = useBlue ? 'spr_newtron_fire_blue' : 'spr_newtron_fire_green';
         ctx.save();
-        if (e.aiState !== 'fire' && e.aiState !== 'hover') {
-          ctx.globalAlpha = 0.65;
-        }
-        this.atlas.draw(ctx, newtronSpr, nFrame, sx, sy, nFlip);
+        // Il mimetismo: intero e pieno mentre l'eroe gli è vicino, a puntini e quasi trasparente lontano
+        ctx.globalAlpha = pose.alpha;
+        this.atlas.draw(ctx, newtronSpr, pose.frame, sx, sy, nFlip);
         ctx.restore();
       } else if (e.kind === 'sol') {
         const sFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;

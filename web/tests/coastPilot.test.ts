@@ -262,7 +262,7 @@ describe('Pilota di Emerald Coast, pezzo 1 — il disegno', () => {
     expect(road.alta).toBeGreaterThanOrEqual(2);
     expect(road.media).toBeGreaterThanOrEqual(3);
     expect(road.bassa).toBeGreaterThanOrEqual(6);
-    // Il Newtron si mimetizza (quasi trasparente fino a poco prima del colpo): sta da solo, nessun altro nemico nel mezzo
+    // Il Newtron si mimetizza (compare solo a una schermata dall'eroe): sta da solo, nessun altro nemico nel mezzo
     // schermo prima di lui (13 tile), contando fin dove arriva la pattuglia
     expect(o.enemies.filter((e) => e.kind === 'newtron').length).toBeGreaterThanOrEqual(2);
     for (const n of o.enemies.filter((e) => e.kind === 'newtron')) {

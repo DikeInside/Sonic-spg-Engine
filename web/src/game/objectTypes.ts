@@ -218,6 +218,25 @@ export interface WaterBubbleObj {
   life: number;
 }
 
+/**
+ * Mimetismo del Newtron. Lontano dall'eroe è quasi trasparente (`NEWTRON_CLOAK_MIN`); quando l'eroe arriva a una
+ * schermata di distanza compare in pochi fotogrammi e resta pieno finché l'eroe gli sta vicino, anche fra un colpo e
+ * l'altro; quando l'eroe se ne va torna piano trasparente. Non spara mai se non è pieno.
+ */
+export const NEWTRON_CLOAK_MIN = 0.35;
+/** Distanza dall'eroe, in orizzontale e in verticale, entro cui il Newtron compare: poco più di mezza schermata. */
+export const NEWTRON_SHOW_RANGE_X = 240;
+export const NEWTRON_SHOW_RANGE_Y = 240;
+/** Quanto cambia l'opacità a ogni fotogramma: compare in 7 fotogrammi, sparisce in poco più di mezzo secondo. */
+export const NEWTRON_FADE_IN = 0.1;
+export const NEWTRON_FADE_OUT = 0.02;
+
+/** Opacità con cui si disegna un Newtron: il suo mimetismo, fra `NEWTRON_CLOAK_MIN` e 1. */
+export function newtronAlpha(e: { cloakAlpha?: number }): number {
+  const a = e.cloakAlpha ?? NEWTRON_CLOAK_MIN;
+  return Number.isFinite(a) ? Math.min(1, Math.max(NEWTRON_CLOAK_MIN, a)) : 1;
+}
+
 export interface EnemyObj {
   x: number;
   y: number;
