@@ -14,6 +14,7 @@ import {
   platformTopY,
   switchTopY,
 } from '../game/stockGimmicks';
+import { SPRING_PADS, springLook } from './springArt';
 
 /**
  * Pixel art dei gimmick di serie (vedi stockGimmicks.ts): rettangoli a pixel interi, poche tinte per oggetto. Ogni
@@ -47,31 +48,36 @@ function toScreen(g: GimmickInstance, sx: number, sy: number, p: PathPoint): Pat
 // Molla in 8 direzioni
 // ===========================================================================
 
-export function drawSpring8(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number): void {
+/**
+ * Con i colori delle molle del bioma (springArt.ts): corpo e spirale del bioma, cuscinetto rosso o giallo come le molle
+ * classiche; fuori da Emerald anche una riga del segno del bioma sotto il bordo chiaro.
+ */
+export function drawSpring8(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number, _tick = 0, biome?: string): void {
   const d = g.data as unknown as Spring8Data;
-  const red = d.power >= 13;
-  const pad = red ? '#e8343c' : '#f8c830';
-  const shine = red ? '#ff9aa0' : '#fff0a0';
+  const look = springLook(biome);
+  const OUTLINE = look.outline;
+  const [, pad, shine] = SPRING_PADS[d.power >= 13 ? 'red' : 'yellow'];
   const push = d.anim > 5 ? 5 : d.anim > 0 ? 3 : 0;
   const { fx, fy, halfW, halfH } = d;
-  // Corpo: scatola di metallo scuro con il bordo.
+  // Corpo: una scatola del materiale del bioma con il bordo.
   px(ctx, OUTLINE, sx - halfW, sy - halfH, halfW * 2, halfH * 2);
-  px(ctx, '#4a4c5c', sx - halfW + 1, sy - halfH + 1, halfW * 2 - 2, halfH * 2 - 2);
-  px(ctx, '#6a6e82', sx - halfW + 1, sy - halfH + 1, halfW * 2 - 2, 2);
+  px(ctx, look.base[1], sx - halfW + 1, sy - halfH + 1, halfW * 2 - 2, halfH * 2 - 2);
+  px(ctx, look.base[2], sx - halfW + 1, sy - halfH + 1, halfW * 2 - 2, 2);
+  if (look.motif !== 'classic') px(ctx, look.motifColors[0], sx - halfW + 1, sy - halfH + 3, halfW * 2 - 2, 1);
   if (fx === 0 || fy === 0) {
     // Molla dritta: il cuscinetto colorato sulla faccia che spinge, staccato dalla spirale quando scatta.
     const thick = 5;
     if (fx === 0) {
       const faceY = fy < 0 ? sy - halfH : sy + halfH;
       const py = fy < 0 ? faceY - push - thick + 2 : faceY + push - 2;
-      if (push > 0) for (let i = 0; i < push; i += 2) px(ctx, '#c8ccd8', sx - 6 + (i % 4), fy < 0 ? faceY - i - 2 : faceY + i, 12, 1);
+      if (push > 0) for (let i = 0; i < push; i += 2) px(ctx, look.coil[1], sx - 6 + (i % 4), fy < 0 ? faceY - i - 2 : faceY + i, 12, 1);
       px(ctx, OUTLINE, sx - halfW, py, halfW * 2, thick);
       px(ctx, pad, sx - halfW + 1, py + 1, halfW * 2 - 2, thick - 2);
       px(ctx, shine, sx - halfW + 2, py + 1, halfW * 2 - 4, 1);
     } else {
       const faceX = fx > 0 ? sx + halfW : sx - halfW;
       const qx = fx > 0 ? faceX + push - 2 : faceX - push - thick + 2;
-      if (push > 0) for (let i = 0; i < push; i += 2) px(ctx, '#c8ccd8', fx > 0 ? faceX + i : faceX - i - 2, sy - 6 + (i % 4), 1, 12);
+      if (push > 0) for (let i = 0; i < push; i += 2) px(ctx, look.coil[1], fx > 0 ? faceX + i : faceX - i - 2, sy - 6 + (i % 4), 1, 12);
       px(ctx, OUTLINE, qx, sy - halfH, thick, halfH * 2);
       px(ctx, pad, qx + 1, sy - halfH + 1, thick - 2, halfH * 2 - 2);
       px(ctx, shine, qx + 1, sy - halfH + 2, 1, halfH * 2 - 4);

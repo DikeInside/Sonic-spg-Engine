@@ -61,7 +61,12 @@ export interface PluginProjectile {
 }
 
 /** Disegno di un plugin: coordinate già sullo schermo, origine al centro dell'oggetto. */
-export type PluginDraw<T> = (ctx: CanvasRenderingContext2D, inst: T, screenX: number, screenY: number, tick: number) => void;
+/**
+ * Disegna un nemico o un gimmick in (screenX, screenY). `biome` è il bioma del livello (uno di serie o l'id di un plugin
+ * di bioma; il gioco e l'editor lo passano sempre), per chi vuole un aspetto diverso per bioma: la molla in 8 direzioni
+ * prende quello delle molle.
+ */
+export type PluginDraw<T> = (ctx: CanvasRenderingContext2D, inst: T, screenX: number, screenY: number, tick: number, biome?: string) => void;
 
 /**
  * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
@@ -77,6 +82,8 @@ export interface BiomePlugin {
   style: BiomeStyle;
   /** Bioma di serie da cui prende cielo, parallasse, meteo, scenografie e acqua (di serie `emerald`). */
   base?: BiomeId;
+  /** Le molle: il disegno di un bioma di serie (di serie quello di `base`). */
+  springs?: BiomeId;
   /** Nome della Zona che un livello prende passando a questo bioma nell'editor (di serie `label` in maiuscolo). */
   zoneName?: string;
   /**

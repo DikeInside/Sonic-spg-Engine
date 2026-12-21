@@ -2679,11 +2679,11 @@ export class LevelEditor {
       if (badnikKind !== null) {
         const r = Math.max(4, getBadnikPlugin(badnikKind)?.hitboxRadius ?? 12);
         const wy = ground ? floorY + camY - r : cy + camY;
-        drawPluginBadnik(ctx, { kind: badnikKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick);
+        drawPluginBadnik(ctx, { kind: badnikKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick, this.level.biome ?? 'emerald');
       } else if (gimmickKind !== null) {
         const r = getGimmickPlugin(gimmickKind)?.size ?? 16;
         const wy = ground ? floorY + camY - r : cy + camY;
-        drawPluginGimmick(ctx, { kind: gimmickKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick);
+        drawPluginGimmick(ctx, { kind: gimmickKind, startX: cx + camX, startY: wy, config: {}, inst: null }, camX, camY, tick, false, this.level.biome ?? 'emerald');
       }
     } else {
       editorTool(this.tool)?.ghost?.({

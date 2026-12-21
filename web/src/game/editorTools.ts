@@ -5,6 +5,7 @@ import { TILE, flipTileId } from '../engine/tiles';
 import { biomeStyle } from '../gfx/biomeStyle';
 import { drawPlank, drawPlankRopes } from '../gfx/ledgeArt';
 import type { SpriteAtlas } from '../gfx/pixelAtlas';
+import { springSpriteName } from '../gfx/springArt';
 import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVine, drawZoneScenery } from '../gfx/zoneObjectsArt';
 import { BOSS_PRESETS, BossKind, Selection, placeBoss, placeCapsule } from './editorOps';
 import type { LevelData } from './levelEmeraldCoast';
@@ -658,7 +659,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
       a.level.objects.springs.push({ x: a.cx, y: a.floorY, dir: 'up', color: 'red', animTimer: 0 });
     },
     selection: (l) => last(l.objects.springs, 'spring'),
-    ghost: sprite('spr_spring_v_red', 'floor', -8),
+    ghost: sprite((g) => springSpriteName(g.level.biome, 'v', 'red'), 'floor', -8),
   },
   {
     id: 'spring_diag',
@@ -669,7 +670,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
       a.level.objects.springs.push({ x: a.cx, y: a.floorY, dir: 'up_right', color: 'red', animTimer: 0 });
     },
     selection: (l) => last(l.objects.springs, 'spring'),
-    ghost: sprite('spr_spring_d_red', 'floor', -14),
+    ghost: sprite((g) => springSpriteName(g.level.biome, 'd', 'red'), 'floor', -14),
   },
   {
     id: 'bridge',

@@ -41,6 +41,7 @@ import {
 import { isZoneBossKind } from '../game/zoneBosses';
 import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
+import { springSpriteName } from './springArt';
 import { drawZoneBoss } from './zoneBossArt';
 import {
   drawBiomeBumper,
@@ -295,7 +296,7 @@ export class PixelRenderer {
     }
     this.renderTerrain(ctx, level.terrain, cx, cy, 0, false, biome);
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain, true);
-    drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front');
+    drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front', biome);
     if (level.waterLevelY !== undefined) {
       this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, look);
     }
@@ -315,7 +316,7 @@ export class PixelRenderer {
     if (level.objects.lavaLevelY !== null) this.renderLava(ctx, level.objects.lavaLevelY, camX, camY, tick);
     this.renderTerrain(ctx, level.terrain, camX, camY, 0, false, biome);
     this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain, true);
-    drawPluginGimmicks(ctx, level.objects, camX, camY, tick, 'front');
+    drawPluginGimmicks(ctx, level.objects, camX, camY, tick, 'front', biome);
     if (level.waterLevelY !== undefined) this.renderWater(ctx, level.waterLevelY, camX, camY, tick, theme, look);
   }
 
@@ -452,7 +453,7 @@ export class PixelRenderer {
     if (objects.quicksands.length > 0) this.renderQuicksands(ctx, objects, camX, camY, tick);
 
     // 5c. Gimmick dei plugin disegnati davanti all'eroe (`layer: 'front'`)
-    drawPluginGimmicks(ctx, objects, camX, camY, tick, 'front');
+    drawPluginGimmicks(ctx, objects, camX, camY, tick, 'front', biome);
 
     // 6. Foreground loop arch overlay
     this.renderTerrain(ctx, terrain, camX, camY, player.layer, true, biome);
@@ -1703,7 +1704,7 @@ export class PixelRenderer {
     this.renderGiantRings(ctx, objects, camX, camY, tick);
 
     // 2. Springs
-    this.renderSprings(ctx, objects, camX, camY);
+    this.renderSprings(ctx, objects, camX, camY, biome);
 
     // 3. Spikes
     this.renderSpikes(ctx, objects, camX, camY);
@@ -1715,13 +1716,13 @@ export class PixelRenderer {
     this.renderCheckpoints(ctx, objects, camX, camY, tick);
 
     // 5b. Gimmick dei plugin
-    drawPluginGimmicks(ctx, objects, camX, camY, tick);
+    drawPluginGimmicks(ctx, objects, camX, camY, tick, 'behind', biome);
 
     // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
     this.renderBadniks(ctx, objects, camX, camY, tick, baseBiome(biome), still);
 
     // 6a. Badnik dei plugin
-    drawPluginBadniks(ctx, objects, camX, camY, tick);
+    drawPluginBadniks(ctx, objects, camX, camY, tick, biome);
 
     // 6b. Enemy & Boss Projectiles
     this.renderProjectiles(ctx, objects, camX, camY, tick);
@@ -2029,22 +2030,19 @@ export class PixelRenderer {
     }
   }
 
-  /** 2. Springs */
-  private renderSprings(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number): void {
+  /** 2. Springs, con il disegno del bioma (springArt.ts) */
+  private renderSprings(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, biome: BiomeKey): void {
     for (const s of objects.springs) {
       const sx = Math.floor(s.x - camX);
       const sy = Math.floor(s.y - camY);
       if (sx < -48 || sx > SCREEN_WIDTH + 48) continue;
       const frame = s.animTimer > 0 ? Math.min(9, Math.floor((20 - s.animTimer) / 2) + 1) : 0;
       if (s.dir === 'up') {
-        const spr = s.color === 'red' ? 'spr_spring_v_red' : 'spr_spring_v_yellow';
-        this.atlas.draw(ctx, spr, frame, sx, sy - 8);
+        this.atlas.draw(ctx, springSpriteName(biome, 'v', s.color), frame, sx, sy - 8);
       } else if (s.dir === 'up_right') {
-        const spr = s.color === 'red' ? 'spr_spring_d_red' : 'spr_spring_d_yellow';
-        this.atlas.draw(ctx, spr, frame, sx, sy - 14);
+        this.atlas.draw(ctx, springSpriteName(biome, 'd', s.color), frame, sx, sy - 14);
       } else {
-        const spr = s.color === 'red' ? 'spr_spring_h_red' : 'spr_spring_h_yellow';
-        this.atlas.draw(ctx, spr, frame, sx, sy - 16);
+        this.atlas.draw(ctx, springSpriteName(biome, 'h', s.color), frame, sx, sy - 16);
       }
     }
   }

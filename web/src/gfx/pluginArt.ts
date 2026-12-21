@@ -63,7 +63,7 @@ export function drawPluginPlaceholder(
   ctx.restore();
 }
 
-export function drawPluginBadnik(ctx: CanvasRenderingContext2D, obj: PluginBadnikObj, camX: number, camY: number, tick: number): void {
+export function drawPluginBadnik(ctx: CanvasRenderingContext2D, obj: PluginBadnikObj, camX: number, camY: number, tick: number, biome = 'emerald'): void {
   const plugin = getBadnikPlugin(obj.kind);
   const inst = plugin ? ensurePluginBadnik(obj) : null;
   if (inst && !inst.alive) return;
@@ -72,7 +72,7 @@ export function drawPluginBadnik(ctx: CanvasRenderingContext2D, obj: PluginBadni
   const sx = Math.floor(x - camX);
   const sy = Math.floor(y - camY);
   if (sx < -80 || sx > SCREEN_WIDTH + 80) return;
-  const drawn = plugin?.draw && inst ? safeDraw(`badnik:${obj.kind}`, ctx, () => plugin.draw!(ctx, inst, sx, sy, tick)) : false;
+  const drawn = plugin?.draw && inst ? safeDraw(`badnik:${obj.kind}`, ctx, () => plugin.draw!(ctx, inst, sx, sy, tick, biome)) : false;
   if (!drawn) drawPluginPlaceholder(ctx, sx, sy, plugin?.hitboxRadius ?? 12, 'badnik', !plugin);
 }
 
@@ -83,7 +83,8 @@ export function drawPluginGimmick(
   camX: number,
   camY: number,
   tick: number,
-  front = false
+  front = false,
+  biome = 'emerald'
 ): void {
   const plugin = getGimmickPlugin(obj.kind);
   const inst = plugin ? ensurePluginGimmick(obj) : null;
@@ -96,10 +97,10 @@ export function drawPluginGimmick(
   const right = span && Number.isFinite(span.maxX) ? Math.max(x, span.maxX) : x;
   if (right - camX < -120 || left - camX > SCREEN_WIDTH + 120) return;
   if (front) {
-    if (plugin?.drawFront && inst) safeDraw(`gimmick-front:${obj.kind}`, ctx, () => plugin.drawFront!(ctx, inst, sx, sy, tick));
+    if (plugin?.drawFront && inst) safeDraw(`gimmick-front:${obj.kind}`, ctx, () => plugin.drawFront!(ctx, inst, sx, sy, tick, biome));
     return;
   }
-  const drawn = plugin?.draw && inst ? safeDraw(`gimmick:${obj.kind}`, ctx, () => plugin.draw!(ctx, inst, sx, sy, tick)) : false;
+  const drawn = plugin?.draw && inst ? safeDraw(`gimmick:${obj.kind}`, ctx, () => plugin.draw!(ctx, inst, sx, sy, tick, biome)) : false;
   if (!drawn) drawPluginPlaceholder(ctx, sx, sy, plugin?.size ?? 12, 'gimmick', !plugin);
 }
 
@@ -114,15 +115,16 @@ export function drawPluginGimmicks(
   camX: number,
   camY: number,
   tick: number,
-  layer: PluginDrawLayer = 'behind'
+  layer: PluginDrawLayer = 'behind',
+  biome = 'emerald'
 ): void {
   for (const g of objects.pluginGimmicks) {
     const plugin = getGimmickPlugin(g.kind);
-    if ((plugin?.layer ?? 'behind') === layer) drawPluginGimmick(ctx, g, camX, camY, tick);
-    if (layer === 'front' && plugin?.drawFront) drawPluginGimmick(ctx, g, camX, camY, tick, true);
+    if ((plugin?.layer ?? 'behind') === layer) drawPluginGimmick(ctx, g, camX, camY, tick, false, biome);
+    if (layer === 'front' && plugin?.drawFront) drawPluginGimmick(ctx, g, camX, camY, tick, true, biome);
   }
 }
 
-export function drawPluginBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
-  for (const b of objects.pluginBadniks) drawPluginBadnik(ctx, b, camX, camY, tick);
+export function drawPluginBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome = 'emerald'): void {
+  for (const b of objects.pluginBadniks) drawPluginBadnik(ctx, b, camX, camY, tick, biome);
 }

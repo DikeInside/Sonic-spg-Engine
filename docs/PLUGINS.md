@@ -68,10 +68,14 @@ registerGimmickPlugin({
   kind, label,
   create(x, y, config) { return { x, y, data: {} }; },
   step(inst, ctx) { /* ctx: player, terrain, tick, sidekick, playSound, signal, setSignal */ },
-  draw(ctx, inst, screenX, screenY, tick) {},
+  draw(ctx, inst, screenX, screenY, tick, biome) {},
   // facoltativi: description, biome, placement, size, editorBox, config, layer, onRespawn
 });
 ```
+
+- **Bioma del livello.** `draw` (e `drawFront`) di nemici e gimmick riceve per ultimo il bioma del livello: uno di
+  serie o l'id di un plugin di bioma. Serve a chi vuole un aspetto per bioma: la molla di serie in 8 direzioni prende
+  corpo e spirale delle molle del bioma (`springLook(biome)` in `gfx/springArt.ts`).
 
 - **Tails.** `ctx.sidekick` è Tails, se c'è nel livello. Di solito lo guida il computer, che lo fa seguire l'eroe; se
   `ctx.sidekick.secondPlayer` è vero lo guida il secondo giocatore (secondo gamepad), e un gimmick che di solito lascia
@@ -195,6 +199,7 @@ registerBiomePlugin({
   style: { ...BIOME_STYLE.fortress, loopEdge: [255, 120, 40] }, // terreno, ponti, piattaforme, blocchi
   zoneName: 'LAVA MOON',
   defaultMusic: 'moon-theme', // oppure una traccia di serie, per esempio 'neon'
+  springs: 'fortress', // le molle con la base a strisce di Orbital Fortress
 });
 ```
 
@@ -202,6 +207,7 @@ registerBiomePlugin({
 | --- | --- |
 | `style` | Terreno, ponti, piattaforme, catene, muri da rompere, blocchi: nel gioco e nelle anteprime dell'editor. I nomi sono quelli delle immagini del gioco (si possono riusare quelle degli altri biomi). |
 | `base` | Bioma di serie da cui vengono cielo, parallasse, meteo, scenografie, acqua, polvere dei passi e l'aspetto dei nemici (di serie `emerald`). |
+| `springs` | Le molle (classiche e in 8 direzioni): il disegno di un bioma di serie; senza, quello del `base`. |
 | `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
 | `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
 
@@ -276,7 +282,8 @@ Gli ultimi sette sono i **gimmick di serie** del motore ([web/src/game/stockGimm
 senza bioma, e usano la Plugin API estesa:
 
 - **Molla** in 8 direzioni, solida (`solidBox`): spinge solo dalla faccia colorata (in diagonale da tutte e due),
-  con la forza piena su ogni asse come le molle classiche; di lato blocca i comandi per 16 frame.
+  con la forza piena su ogni asse come le molle classiche; di lato blocca i comandi per 16 frame. Corpo e spirale
+  hanno i colori delle molle del bioma, il cuscinetto è rosso o giallo come quello delle molle classiche.
 - **Piattaforma** e **tubo** seguono un percorso di tratti in tile, ognuno contato dal punto prima (un tratto 0,0
   chiude il percorso). La piattaforma va avanti e indietro o in giro chiuso; con un canale si muove solo a canale
   acceso; alla rinascita torna all'inizio. Il tubo prende chi entra dalla bocca e lo porta in palla, anche dentro il
