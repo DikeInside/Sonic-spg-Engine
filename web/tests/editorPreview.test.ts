@@ -3,6 +3,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants'
 import { TILE } from '../src/engine/tiles';
 import { EDITOR_ZOOMS, botPath, designKeyOf, jumpArcs, screenToWorld, viewSize, zoomAround } from '../src/game/editorPreview';
 import { createBlankCustomLevel, serializeLevel } from '../src/game/levelSerializer';
+import { buildStage } from '../src/game/stages';
 
 const T = TILE_SIZE;
 const FLOOR_Y = 26 * T;
@@ -33,7 +34,7 @@ describe('Editor: traiettorie di salto disegnate', () => {
     const level = createBlankCustomLevel();
     const arcs = jumpArcs(level, 60 * T + 8, FLOOR_Y - 40);
     expect(arcs.map((a) => a.speed)).toEqual([0, 4, 8, 12]);
-    for (const a of arcs) expect(a.landed, `${a.speed}`).toBe(true);
+    for (const a of arcs) expect(a.end, `${a.speed}`).toBe('land');
     const still = arcs[0].points;
     const apex = Math.min(...still.map((p) => p.y));
     expect(still[0].y - apex).toBeGreaterThan(90);
@@ -57,6 +58,63 @@ describe('Editor: traiettorie di salto disegnate', () => {
     const level = createBlankCustomLevel();
     for (let tx = 55; tx <= 65; tx++) for (let ty = 0; ty < level.terrain.height; ty++) level.terrain.setTile(tx, ty, TILE.EMPTY, 'solid');
     expect(jumpArcs(level, 60 * T + 8, 100)).toEqual([]);
+  });
+});
+
+describe('Editor: le traiettorie contano molle e oggetti (Milestone 9, punto 4.3)', () => {
+  const X = 60 * T + 8;
+  const START = FLOOR_Y - 22;
+  const apex = (a: { points: Array<{ y: number }> }) => Math.min(...a.points.map((p) => p.y));
+  const last = (a: { points: Array<{ x: number; y: number }> }) => a.points[a.points.length - 1];
+
+  it('un salto che ricade su una molla rossa riparte e sale più in alto di prima', () => {
+    const level = createBlankCustomLevel();
+    const plain = jumpArcs(level, X, START)[1];
+    level.objects.springs.push({ x: Math.round(last(plain).x), y: FLOOR_Y, dir: 'up', color: 'red', animTimer: 0 });
+    const sprung = jumpArcs(level, X, START)[1];
+    // molla rossa: 16 px/f contro 6,5 del salto
+    expect(apex(sprung)).toBeLessThan(apex(plain) - 300);
+    expect(sprung.end).toBe('land');
+    expect(sprung.points.length).toBeGreaterThan(plain.points.length + 100);
+  });
+
+  it('una piattaforma mobile a mezz\'aria ferma il salto più in alto del pavimento', () => {
+    const level = createBlankCustomLevel();
+    const plain = jumpArcs(level, X, START)[0];
+    const at = { x: Math.round(last(plain).x) - 16, y: FLOOR_Y - 48 };
+    level.objects.movingPlatforms.push({ ...at, baseX: at.x, baseY: at.y, ampX: 0, ampY: 0, speed: 0.02, phase: 0 });
+    const arc = jumpArcs(level, X, START)[0];
+    expect(arc.end).toBe('land');
+    expect(last(arc).y).toBeLessThan(last(plain).y - 40);
+  });
+
+  it('le spine all\'atterraggio: la traiettoria finisce lì e lo dice', () => {
+    const level = createBlankCustomLevel();
+    const plain = jumpArcs(level, X, START)[1];
+    for (let i = -2; i <= 2; i++) level.objects.spikes.push({ x: Math.round(last(plain).x) + i * 32, y: FLOOR_Y });
+    const arc = jumpArcs(level, X, START)[1];
+    expect(arc.end).toBe('hit');
+    expect(arc.points.length).toBeLessThan(plain.points.length);
+  });
+
+  it('sott\'acqua si salta più in basso ma si resta in aria di più', () => {
+    const level = createBlankCustomLevel();
+    const dry = jumpArcs(level, X, START)[0];
+    level.waterLevelY = 2 * T;
+    const wet = jumpArcs(level, X, START)[0];
+    expect(apex(wet)).toBeGreaterThan(apex(dry));
+    expect(wet.points.length).toBeGreaterThan(dry.points.length);
+  });
+
+  it('il livello dell\'editor non cambia, neanche lo stato degli oggetti, e due calcoli danno le stesse curve', () => {
+    const level = buildStage('act2');
+    const { x, y } = { x: level.spawnX + 400, y: level.spawnY - 40 };
+    const state = () => JSON.stringify([serializeLevel(level), level.objects.springs, level.objects.enemies, level.objects.rings]);
+    const before = state();
+    const first = jumpArcs(level, x, y);
+    expect(first).toHaveLength(4);
+    expect(jumpArcs(level, x, y)).toEqual(first);
+    expect(state()).toBe(before);
   });
 });
 
@@ -88,7 +146,7 @@ describe('Editor: traiettorie dal punto sotto il cursore', () => {
     const level = createBlankCustomLevel();
     const arcs = jumpArcs(level, 60 * T + 8, FLOOR_Y - 22);
     expect(arcs).toHaveLength(4);
-    for (const a of arcs) expect(a.landed).toBe(true);
+    for (const a of arcs) expect(a.end).toBe('land');
   });
 });
 

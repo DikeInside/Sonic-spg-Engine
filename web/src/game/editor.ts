@@ -750,7 +750,7 @@ export class LevelEditor {
     this.zoomBtn = makeBtn('🔍 100%', 'ed-tpl', () => this.cycleZoom(), 'Zoom della vista: 100%, 50%, 25% (tasti - e +)');
     rowTop.appendChild(this.zoomBtn);
     rowTop.appendChild(
-      makeBtn('⤴ SALTI (T)', 'ed-tpl', () => this.handleDesignKey('KeyT'), 'Traiettorie di salto sotto il cursore a 0, 4, 8 e 12 px/fotogramma: verso destra, verso sinistra, spente')
+      makeBtn('⤴ SALTI (T)', 'ed-tpl', () => this.handleDesignKey('KeyT'), 'Traiettorie di salto sotto il cursore a 0, 4, 8 e 12 px/fotogramma, con molle, piattaforme e nemici (✕: colpito): verso destra, verso sinistra, spente')
     );
     rowTop.appendChild(
       makeBtn('🤖 PERCORSO (P)', 'ed-tpl', () => this.handleDesignKey('KeyP'), 'Attraversamento automatico: la strada del giocatore dei test, blocchi e morti')
@@ -2606,13 +2606,13 @@ export class LevelEditor {
       this.jumpArcCache.arcs.forEach((arc, i) => {
         ctx.strokeStyle = colors[i % colors.length];
         ctx.lineWidth = px;
-        ctx.setLineDash(arc.landed ? [] : [3 * px, 3 * px]);
+        ctx.setLineDash(arc.end === 'land' ? [] : [3 * px, 3 * px]);
         ctx.beginPath();
         arc.points.forEach((pt, k) => (k === 0 ? ctx.moveTo(pt.x - camX, pt.y - camY) : ctx.lineTo(pt.x - camX, pt.y - camY)));
         ctx.stroke();
         const end = arc.points[arc.points.length - 1];
         ctx.fillStyle = colors[i % colors.length];
-        ctx.fillText(String(arc.speed), end.x - camX + 3, end.y - camY);
+        ctx.fillText(arc.end === 'hit' ? `${arc.speed} ✕` : String(arc.speed), end.x - camX + 3, end.y - camY);
       });
       ctx.setLineDash([]);
     }

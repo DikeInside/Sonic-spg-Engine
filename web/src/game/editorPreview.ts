@@ -2,8 +2,10 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from '../engine/constants
 import { type CharacterId, type InputState, Player } from '../engine/player';
 import { NO_INPUT, runBot } from './autoRunner';
 import type { LevelData } from './levelEmeraldCoast';
-import { cloneLevelData } from './levelSerializer';
-import type { LevelObjects } from './objects';
+import { type SonicLevelJSON, cloneLevelData } from './levelSerializer';
+import { loadObjectLists, saveObjectLists } from './objectRegistry';
+import { LevelObjects } from './objects';
+import { StageSim, freshStageState } from './stageSim';
 import { PLUGIN_SIGNAL_CHANNELS, type PluginConfigField, getBadnikPlugin, getGimmickPlugin } from './plugins';
 
 /**
@@ -37,43 +39,64 @@ export const JUMP_ARC_SPEEDS = [0, 4, 8, 12] as const;
 
 export interface JumpArc {
   speed: number;
-  /** Centro dell'eroe a ogni fotogramma, dallo stacco all'atterraggio. */
+  /** Centro dell'eroe a ogni fotogramma, dallo stacco alla fine. */
   points: Array<{ x: number; y: number }>;
-  /** Atterrato entro il tempo (se no, la traiettoria finisce fuori dalla mappa o dopo 3 secondi). */
-  landed: boolean;
+  /**
+   * Come finisce: `land` atterrato (anche su un ponte o una piattaforma, o appeso a una liana), `hit` colpito da un
+   * nemico o dalle spine, `out` fuori dalla mappa, morto, entrato in un anello gigante o ancora in aria dopo 5 secondi.
+   */
+  end: 'land' | 'hit' | 'out';
 }
 
+/** Durata massima di una traiettoria: una molla rossa dietro l'altra, non per sempre. */
+const JUMP_ARC_MAX_FRAMES = 300;
+
 /**
- * Salti da (x, y), con la fisica vera dell'eroe e del terreno (senza oggetti): l'eroe scende sul pavimento sotto il
- * punto, prende la velocità a terra, salta tenendo premuti salto e direzione fino all'atterraggio.
+ * Salti da (x, y), con la fisica vera dell'eroe, del terreno e degli oggetti: l'eroe scende sul pavimento sotto il
+ * punto, prende la velocità a terra, salta tenendo premuti salto e direzione fino all'atterraggio. Molle, bumper,
+ * piattaforme, ponti, nemici, spine e gimmick agiscono come nel gioco, su copie dal loro stato di partenza: il livello
+ * non cambia, e gli oggetti che si muovono partono da dove stanno a inizio Act. Il boss non c'è (chiuderebbe l'arena).
  */
 export function jumpArcs(level: LevelData, x: number, y: number, character: CharacterId = 'sonic', dir: 1 | -1 = 1): JumpArc[] {
   const t = level.terrain;
+  const lists = saveObjectLists(level.objects) as SonicLevelJSON;
+  lists.scenery = [];
   const arcs: JumpArc[] = [];
   for (const speed of JUMP_ARC_SPEEDS) {
     const p = new Player(x, y, character);
     // giù fino al pavimento (al più un secondo)
     for (let f = 0; f < 60 && !p.grounded; f++) p.step(NO_INPUT, t);
     if (!p.grounded) return [];
+    p.updateWater(level.waterLevelY, t);
     p.gsp = speed * dir;
     const rad = byteAngleToRad(p.angle);
     p.xsp = p.gsp * Math.cos(rad);
     p.ysp = p.gsp * -Math.sin(rad);
+    const objects = new LevelObjects();
+    loadObjectLists(objects, lists);
+    objects.lavaLevelY = level.objects.lavaLevelY;
+    // Qualche anello, così un colpo si vede come un colpo e non come una morte.
+    const sim = new StageSim({ level: { ...level, objects }, player: p, state: freshStageState(level, 10) });
     const hold: InputState = { ...NO_INPUT, right: dir > 0, left: dir < 0, jumpHeld: true };
     const points = [{ x: p.x, y: p.y }];
     let left = false;
-    let landed = false;
-    for (let f = 0; f < 180; f++) {
-      p.step(f === 0 ? { ...hold, jumpPressed: true } : hold, t);
+    let end: JumpArc['end'] = 'out';
+    for (let f = 0; f < JUMP_ARC_MAX_FRAMES; f++) {
+      const result = sim.step(f === 0 ? { ...hold, jumpPressed: true } : hold);
       points.push({ x: p.x, y: p.y });
+      if (p.hurt) {
+        end = 'hit';
+        break;
+      }
+      if (result === 'dead' || result === 'warp') break;
       if (!p.grounded) left = true;
-      else if (left) {
-        landed = true;
+      if (left && (p.grounded || p.vineHold)) {
+        end = 'land';
         break;
       }
       if (p.y > t.pixelHeight + 64 || p.x < 0 || p.x > t.pixelWidth) break;
     }
-    arcs.push({ speed, points, landed: landed && left });
+    arcs.push({ speed, points, end });
   }
   return arcs;
 }
