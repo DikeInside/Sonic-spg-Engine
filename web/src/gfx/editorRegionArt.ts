@@ -4,7 +4,7 @@
  * Coordinate del mondo convertite con la camera (camX, camY).
  */
 import { TILE_SIZE } from '../engine/constants';
-import { TILE } from '../engine/tiles';
+import { TILE, type TileDef, TileRegistry, decodeTileMask } from '../engine/tiles';
 import type { RegionClip, TileRect } from '../game/editorRegion';
 
 const FONT = 'bold 8px "Courier New", monospace';
@@ -62,9 +62,64 @@ export function drawRegionFrame(
   label(ctx, `${r.w}×${r.h}${hint ? ` ${hint}` : ''}`, x + 2, y - 3 < 12 ? y + h + 11 : y - 3, '#ffd820');
 }
 
+/** Righe piene di una maschera 16×16, unite in rettangoli larghi quanto il tratto: una tile piena ne dà uno solo. */
+export function maskRects(mask: ArrayLike<number>): Array<[x: number, y: number, w: number, h: number]> {
+  const out: Array<[number, number, number, number]> = [];
+  let open: Array<[number, number, number, number]> = [];
+  for (let y = 0; y < TILE_SIZE; y++) {
+    const next: Array<[number, number, number, number]> = [];
+    for (let x = 0; x < TILE_SIZE; ) {
+      if (mask[y * TILE_SIZE + x] === 0) {
+        x++;
+        continue;
+      }
+      const x0 = x;
+      while (x < TILE_SIZE && mask[y * TILE_SIZE + x] !== 0) x++;
+      // lo stesso tratto della riga sopra si allunga in basso
+      const above = open.find((r) => r[0] === x0 && r[2] === x - x0);
+      if (above) {
+        above[3]++;
+        next.push(above);
+      } else {
+        const r: [number, number, number, number] = [x0, y, x - x0, 1];
+        out.push(r);
+        next.push(r);
+      }
+    }
+    open = next;
+  }
+  return out;
+}
+
+/** Rettangoli delle tile di una copia, per id: le curve su misura della copia hanno id propri. */
+const clipShapes = new WeakMap<RegionClip, (id: number) => Array<[number, number, number, number]>>();
+
+function shapesOf(clip: RegionClip): (id: number) => Array<[number, number, number, number]> {
+  const known = clipShapes.get(clip);
+  if (known) return known;
+  const reg = new TileRegistry();
+  for (const ct of clip.customTiles ?? []) {
+    const mask = decodeTileMask(ct.mask);
+    if (mask) reg.registerCustomTileWithId(ct.id, mask, ct.angle & 0xff, ct.visual ?? 'loop_curve', Boolean(ct.hasGrassTop), Boolean(ct.flagged), ct.kind ?? 'solid');
+  }
+  const cache = new Map<number, Array<[number, number, number, number]>>();
+  const get = (id: number) => {
+    let rects = cache.get(id);
+    if (!rects) {
+      const def: TileDef = reg.get(id);
+      // una tile che la copia non sa descrivere si vede come quadretto pieno, non sparisce
+      rects = def.kind === 'empty' ? [[0, 0, TILE_SIZE, TILE_SIZE]] : maskRects(def.mask);
+      cache.set(id, rects);
+    }
+    return rects;
+  };
+  clipShapes.set(clip, get);
+  return get;
+}
+
 /**
- * Anteprima di una copia (zona da spostare o da incollare) con l'angolo in (tx, ty):
- * tile pieni semitrasparenti, oggetti come puntini, loop come cerchi.
+ * Anteprima di una copia (zona da spostare, da incollare o blocco da posare) con l'angolo in (tx, ty):
+ * tile semitrasparenti con la loro forma, oggetti come puntini, loop come cerchi.
  */
 export function drawClipGhost(
   ctx: CanvasRenderingContext2D,
@@ -78,15 +133,16 @@ export function drawClipGhost(
 ): void {
   const ox = tx * TILE_SIZE - camX;
   const oy = ty * TILE_SIZE - camY;
+  const shape = shapesOf(clip);
   ctx.save();
   const drawLayer = (grid: readonly number[] | undefined, color: string) => {
     if (!grid) return;
     ctx.fillStyle = color;
     for (let y = 0; y < clip.h; y++) {
       for (let x = 0; x < clip.w; x++) {
-        if (grid[y * clip.w + x] !== TILE.EMPTY) {
-          ctx.fillRect(ox + x * TILE_SIZE, oy + y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-        }
+        const id = grid[y * clip.w + x];
+        if (id === TILE.EMPTY) continue;
+        for (const [rx, ry, rw, rh] of shape(id)) ctx.fillRect(ox + x * TILE_SIZE + rx, oy + y * TILE_SIZE + ry, rw, rh);
       }
     }
   };

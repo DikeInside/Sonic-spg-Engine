@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1271 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1275 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1271 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1275 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -337,7 +337,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità, solidità lrb_only, aggancio al suolo, portata dei sensori, scivolata di Knuckles oltre un bordo, spinta del volo e trasporto di Tails, scatola dell'Insta-Shield e attacco di Tails in volo compresi (178 test)
 │       ├── collisionSweep.test.ts # Collisione in aria fino a 16 px per frame: muri, pavimenti e soffitti sottili mai attraversati, tile lrb_only aperte solo sopra (7 test)
 │       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (25 test)
-│       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic (15 test)
+│       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic (16 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
 │       ├── capsule.test.ts        # La capsula degli animali: tremito, rottura, pezzi che volano via, tre ondate di animali, sempre uguale (4 test)
 │       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico (5 test)
@@ -364,8 +364,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
 │       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)
-│       ├── backWalls.test.ts      # Pareti di fondo: discesa fino al terreno, tile intere, salvataggio e controllo dei file, nessuna collisione, strumento, maniglia, gomma e trascinamento nell'editor (6 test)
-│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, crolli anche sotto Tails, salvataggio dello stile, strumenti e Inspector (10 test)
+│       ├── backWalls.test.ts      # Pareti di fondo: discesa fino al terreno, tile intere, salvataggio e controllo dei file, nessuna collisione, strumento, maniglia, gomma e trascinamento nell'editor (7 test)
+│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, crolli anche sotto Tails, salvataggio dello stile, strumenti e Inspector (12 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
 │       ├── newtron.test.ts        # Newtron: mimetizzato lontano, intero e pieno a una schermata dall'eroe e fra un colpo e l'altro, fotogrammi a puntini solo mentre compare, visto prima del colpo a ogni velocità, torna mimetizzato piano (11 test)
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)

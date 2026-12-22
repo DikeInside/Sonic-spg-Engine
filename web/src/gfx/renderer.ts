@@ -4,7 +4,7 @@ import { Camera } from '../engine/camera';
 import { CharacterId, Player } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { TILE, TileDef } from '../engine/tiles';
-import { drawPlank, drawPlankRopes } from './ledgeArt';
+import { drawPlank, drawPlankRopes, stretchSlices } from './ledgeArt';
 import { BiomeId, BiomeKey, baseBiome } from '../game/biome';
 import {
   CAPSULE_BASE_HEIGHT,
@@ -1810,9 +1810,12 @@ export class PixelRenderer {
         this.drawCliffLedge(ctx, cl, left + shake, sy, biome, terrain);
         continue;
       }
-      const sx = Math.floor(cl.x - camX) + shake;
-      if (sx < -72 || sx > SCREEN_WIDTH + 72) continue;
-      this.atlas.draw(ctx, 'spr_collapsing_floor', 0, sx, sy);
+      if (left > SCREEN_WIDTH + 8 || left + cl.width < -8) continue;
+      const floor = this.atlas.get('spr_collapsing_floor');
+      if (!floor) continue;
+      for (const s of stretchSlices(cl.width, floor.width, 16)) {
+        ctx.drawImage(floor.img, s.sx, 0, s.w, floor.height, left + shake + s.dx, sy - floor.yorigin, s.w, floor.height);
+      }
     }
   }
 

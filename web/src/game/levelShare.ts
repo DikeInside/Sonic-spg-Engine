@@ -343,6 +343,11 @@ export function resizeLevel(
   }
 
   const dropped = dropObjectsOutside(snap, limitX, limitY, newTerrain);
+  // Una parete di fondo che resta a cavallo del bordo si accorcia fin lì (prima teneva la misura intera).
+  for (const w of snap.backWalls ?? []) {
+    w.w = Math.min(w.w, limitX - w.x);
+    w.h = Math.min(w.h, limitY - w.y);
+  }
   if (report) {
     report.removed = dropped.removed;
     report.bossRemoved = dropped.bossRemoved;

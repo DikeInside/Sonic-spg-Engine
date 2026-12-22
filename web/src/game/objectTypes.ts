@@ -147,6 +147,9 @@ export interface CollapsingLedgeObj {
   planks: LedgePlank[];
 }
 
+/** Quanto scende il disegno sotto il piano, per aspetto: l'editor lo prende e lo cancella su tutta l'altezza. */
+export const LEDGE_ART_DEPTH: Readonly<Record<LedgeStyle, number>> = { floor: 31, cliff: 34, planks: 6 };
+
 /** Lo stile letto da un file: quello che non si conosce è la piastrella di serie. */
 export function ledgeStyle(v: unknown): LedgeStyle {
   return typeof v === 'string' && (LEDGE_STYLES as readonly string[]).includes(v) ? (v as LedgeStyle) : 'floor';

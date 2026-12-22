@@ -2,7 +2,7 @@ import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
-import { ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
+import { LEDGE_ART_DEPTH, ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
 import type { CollapsingLedgeObj } from './objectTypes';
 import { PLUGIN_EDITOR_BOX_MAX, clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
 import type { GimmickPlugin, PluginConfigField, PluginEditorBox } from './plugins';
@@ -298,7 +298,7 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
     }
     case 'collapsing': {
       const cl = o.collapsingLedges[sel.index];
-      return cl ? { x: cl.x - cl.width / 2, y: cl.y - 4, w: cl.width, h: 24 } : null;
+      return cl ? { x: cl.x - cl.width / 2, y: cl.y - 4, w: cl.width, h: Math.max(20, LEDGE_ART_DEPTH[cl.style]) + 4 } : null;
     }
     case 'speedTube': {
       const tb = o.speedTubes[sel.index];

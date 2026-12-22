@@ -7,6 +7,8 @@ import {
   TILE_BASE_MASK,
   TILE_FLIP_H,
   TILE_FLIP_V,
+  TileRegistry,
+  decodeTileMask,
   encodeTileMask,
   flipTileId,
 } from '../src/engine/tiles';
@@ -37,6 +39,7 @@ import {
 import { copyRegion, pasteRegion, placeFloating, rectFromCorners, stampAnchor } from '../src/game/editorRegion';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import type { StorageLike } from '../src/game/levelSlots';
+import { maskRects } from '../src/gfx/editorRegionArt';
 import { NO_INPUT, frame } from './kit';
 
 function memoryStorage(failOnSet = false): StorageLike & { data: Map<string, string> } {
@@ -493,6 +496,22 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
       expect(copy(two, 40), block.name).toEqual(copy(one, 40));
       expect(copy(two, 120), block.name).toEqual(copy(one, 40));
     }
+  });
+
+  it('anteprima: ogni tile si vede con la sua forma, e una tile piena è un solo rettangolo', () => {
+    const covered = (rects: ReturnType<typeof maskRects>) => {
+      const m = new Uint8Array(TILE_SIZE * TILE_SIZE);
+      for (const [x, y, w, h] of rects) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) m[j * TILE_SIZE + i]++;
+      return Array.from(m);
+    };
+    const reg = new TileRegistry();
+    expect(maskRects(reg.get(TILE.DIRT_FULL).mask)).toEqual([[0, 0, 16, 16]]);
+    expect(maskRects(new Uint8Array(256))).toEqual([]);
+    // i rettangoli coprono la maschera, pixel per pixel, una volta sola: pendenze, capovolte e curve dei blocchi base
+    const masks = [TILE.SLOPE_45_UP, TILE.SLOPE_45_UP | TILE_FLIP_V].map((id) => reg.get(id).mask);
+    for (const block of getBuiltinTileBlocks()) for (const ct of block.customTiles ?? []) masks.push(decodeTileMask(ct.mask)!);
+    expect(masks.length).toBeGreaterThan(10);
+    for (const mask of masks) expect(covered(maskRects(mask))).toEqual(Array.from(mask, (v) => (v ? 1 : 0)));
   });
 
   it('regressioni revisione: import non sovrascrive id esistenti, normalizza vuoti capovolti, niente flipV su top_only, limite dimensione JSON', () => {

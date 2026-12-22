@@ -1,6 +1,6 @@
 import type { SonicLevelJSON } from './levelSerializer';
 import type { LevelObjects } from './objects';
-import { BACK_WALL_HANDLE, CAMERA_ZONE_HANDLE, CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W, ledgeStyle } from './objectTypes';
+import { BACK_WALL_HANDLE, CAMERA_ZONE_HANDLE, CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W, LEDGE_ART_DEPTH, ledgeStyle } from './objectTypes';
 
 /**
  * Registro unico degli oggetti dei livelli (Milestone 8, punto 10). Per ogni elenco del livello (`rings`, `springs`…)
@@ -188,7 +188,7 @@ export const OBJECT_KINDS = [
     load: (o, j) => {
       o.addCollapsingLedge(j.x, j.y, j.width, ledgeStyle(j.style));
     },
-    erase: (cl, wx, wy) => Math.abs(cl.x - wx) < cl.width / 2 + 4 && Math.abs(cl.y - wy) < 20,
+    erase: (cl, wx, wy) => Math.abs(cl.x - wx) < cl.width / 2 + 4 && wy - cl.y > -20 && wy - cl.y < Math.max(20, LEDGE_ART_DEPTH[cl.style]),
   }),
   kind({
     list: 'swingingPlatforms',

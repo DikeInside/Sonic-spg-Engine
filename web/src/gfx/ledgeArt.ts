@@ -13,6 +13,20 @@ const WOOD_DARK = '#6a3a14';
 const NAIL = '#f0e0b8';
 const ROPE = '#4a2c12';
 
+/**
+ * Pezzi con cui disegnare largo `width` uno sprite largo `spriteW`: i due bordi restano interi e il centro si ripete
+ * (o si taglia). `sx` è la colonna nello sprite, `dx` quella nel disegno. Alla larghezza dello sprite è lo sprite intero.
+ */
+export function stretchSlices(width: number, spriteW: number, cap: number): Array<{ sx: number; dx: number; w: number }> {
+  if (width === spriteW) return [{ sx: 0, dx: 0, w: spriteW }];
+  const edge = Math.min(cap, Math.floor(width / 2));
+  const out = [{ sx: 0, dx: 0, w: edge }];
+  const middle = spriteW - cap * 2;
+  for (let dx = edge; dx < width - edge; dx += middle) out.push({ sx: cap, dx, w: Math.min(middle, width - edge - dx) });
+  out.push({ sx: spriteW - edge, dx: width - edge, w: edge });
+  return out;
+}
+
 /** Le due funi sotto le assi, da `left` per `width` px, con il piano in `top` (coordinate dello schermo). */
 export function drawPlankRopes(ctx: CanvasRenderingContext2D, left: number, top: number, width: number): void {
   ctx.fillStyle = ROPE;
