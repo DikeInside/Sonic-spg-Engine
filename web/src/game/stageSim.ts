@@ -34,6 +34,32 @@ export function freshStageState(level: LevelData, rings = 0): StageState {
   };
 }
 
+/** Che partita è: decide come si parte e come si rinasce. */
+export interface RunKind {
+  superTest?: boolean;
+  bossRush?: boolean;
+  /** Playtest dell'editor dal cursore (F6) o da un segnapunti (F7), non dall'inizio del livello. */
+  fromPoint?: boolean;
+}
+
+/** Anelli e fotogrammi di protezione dai colpi con cui si parte e si rinasce. */
+export interface RunStart {
+  rings: number;
+  invulnFrames: number;
+}
+
+/**
+ * Partenza di una partita. Un playtest da un punto può cominciare addosso a un nemico, con i comandi ancora bloccati dal
+ * cartello del titolo: senza anelli si moriva al primo fotogramma, e con i soli anelli si perdevano subito. Perciò dà 10
+ * anelli e la stessa protezione che segue un colpo. Il playtest dall'inizio (F5) resta come una partita vera.
+ */
+export function runStart(kind: RunKind): RunStart {
+  if (kind.superTest) return { rings: 50, invulnFrames: 0 };
+  if (kind.bossRush) return { rings: 10, invulnFrames: 0 };
+  if (kind.fromPoint) return { rings: 10, invulnFrames: PHYS.HURT_INVULN_FRAMES };
+  return { rings: 0, invulnFrames: 0 };
+}
+
 /**
  * Quello che un passo chiede alla presentazione (suoni, musica, schermate), nell'ordine in cui è successo. La
  * simulazione non suona e non disegna: il gioco legge questi segnali, i test li possono ignorare.
@@ -252,10 +278,10 @@ export class StageSim {
   }
 
   /**
-   * Rinascita all'ultimo segnapunti, con `rings` anelli (il gioco ne dà 50 nel Super test e 10 nella Boss Rush): oggetti
+   * Rinascita all'ultimo segnapunti, con gli anelli e la protezione dati (il gioco li prende da `runStart`): oggetti
    * che si rimettono a posto, boss non ancora battuto da capo. La vita la toglie chi chiama.
    */
-  respawn(rings = 0): void {
+  respawn(rings = 0, invulnFrames = 0): void {
     const { level, player, sidekick, camera, state } = this;
     state.rings = rings;
     level.objects.resetLavaRise();
@@ -272,6 +298,7 @@ export class StageSim {
     this.hitstopJumpBuffer = false;
     camera.unlockArena();
     player.reset(state.respawnX, state.respawnY, true);
+    player.invulnTimer = invulnFrames;
     if (sidekick) sidekick.reset(state.respawnX, state.respawnY);
     camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
   }
