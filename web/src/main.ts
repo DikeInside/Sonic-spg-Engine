@@ -1633,14 +1633,16 @@ function stepPlaying(): void {
       : !isBall && player.visualAngle > 8 && player.visualAngle < 248
         ? -byteAngleToRad(player.visualAngle)
         : 0;
-    player.afterimages.push({
+    const ghost = {
       x: player.x,
       y: player.y,
       facing: player.facing,
       sprite: currentAnim.sprite,
       frame: currentAnim.frame,
       angle: ang,
-    });
+    };
+    player.afterimages.push(ghost);
+    frameInterp.bornAt(ghost, player);
     if (player.afterimages.length > 5) player.afterimages.shift();
   } else if (player.speedShoesTimer === 0 && player.flameDashTimer === 0 && !player.isSuper && player.afterimages.length > 0) {
     player.afterimages.shift();
@@ -1700,7 +1702,7 @@ let lastTime = performance.now();
 /** Frequenza dello schermo e posizioni del passo prima, per il disegno interpolato oltre 60 Hz. */
 const refreshMeter = new RefreshMeter();
 const frameInterp = new FrameInterpolator();
-const interpTargets = () => [sim.camera, sim.player, sim.sidekick?.player, ...movingObjectTargets(sim.level.objects)];
+const interpTargets = () => [sim.camera, sim.player, sim.sidekick?.player, ...sim.player.afterimages, ...movingObjectTargets(sim.level.objects)];
 
 // Scheda nascosta: musica ferma e pausa aperta; al ritorno nessun passo di recupero.
 document.addEventListener('visibilitychange', () => {

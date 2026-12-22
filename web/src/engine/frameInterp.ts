@@ -57,6 +57,15 @@ export class FrameInterpolator {
     for (const it of items) if (it) this.prev.set(it, { x: it.x, y: it.y });
   }
 
+  /**
+   * `it` è nato in questo passo nel punto in cui sta `from` (un'immagine della scia sull'eroe): si disegna sopra di lui
+   * anche a metà strada, invece di sporgergli davanti di mezzo passo. Dal passo dopo sta fermo dov'è nato.
+   */
+  bornAt(it: Positioned, from: Positioned): void {
+    const p = this.prev.get(from);
+    if (p) this.prev.set(it, { x: p.x, y: p.y });
+  }
+
   apply(items: readonly (Positioned | null | undefined)[], alpha: number): () => void {
     const saved: Array<[Positioned, number, number]> = [];
     for (const it of items) {

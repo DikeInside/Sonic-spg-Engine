@@ -384,4 +384,30 @@ describe('Confini della camera: editor, salvataggi, validazione', () => {
     const back = serializeLevel(deserializeLevel(clean!));
     expect(back.cameraZones).toEqual([{ x: 0, y: 0, w: 4096, h: 240 }]);
   });
+
+  it('la scia dell\'eroe veloce: l\'immagine appena nata sta sotto l\'eroe anche a metà strada, poi resta ferma', () => {
+    const interp = new FrameInterpolator();
+    const hero = { x: 100, y: 50 };
+    const trail: Array<{ x: number; y: number }> = [];
+    const targets = () => [hero, ...trail];
+    interp.capture(targets());
+    hero.x = 112;
+    const ghost = { x: hero.x, y: hero.y };
+    trail.push(ghost);
+    interp.bornAt(ghost, hero);
+    let restore = interp.apply(targets(), 0.5);
+    expect(ghost).toEqual({ x: 106, y: 50 });
+    expect(hero).toEqual({ x: 106, y: 50 });
+    restore();
+    expect(ghost).toEqual({ x: 112, y: 50 });
+    // passo dopo: l'eroe va avanti, l'immagine no
+    interp.capture(targets());
+    hero.x = 124;
+    restore = interp.apply(targets(), 0.5);
+    expect(ghost).toEqual({ x: 112, y: 50 });
+    expect(hero.x).toBe(118);
+    restore();
+    // senza un passo catturato non fa niente
+    new FrameInterpolator().bornAt(ghost, hero);
+  });
 });
