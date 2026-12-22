@@ -34,7 +34,11 @@ It does NOT cover:
   Corporation. This is an unofficial, non-commercial fan project and is not
   affiliated with, sponsored or endorsed by SEGA.
 - Third-party assets in assets/orbinaut/ and assets/orbinaut_audio/ that come
-  from Orbinaut Framework: they remain subject to the terms set by their
-  authors.
+  from Orbinaut Framework by Team Orbinaut
+  (https://github.com/TrianglyRU/OrbinautFramework), Copyright (c) 2024
+  Triangly. The framework is under the MIT License (same text as above); for
+  fan games its authors allow non-profit use only and ask to be credited as
+  Team Orbinaut. Those terms cover the team's own work, not material owned by
+  SEGA or other rights holders.
 - Third-party code in vendor/, which keeps its own license
   (see vendor/raylib/LICENSE).
