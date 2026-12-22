@@ -431,6 +431,8 @@ export class LevelEditor {
   private lastPaintedKey = '';
   private strokeSavedUndo = false;
   private boxDragging = false;
+  /** Un dito sta scegliendo dove posare il blocco: l'anteprima lo segue, il blocco si posa quando si alza. */
+  private stampDragging = false;
   private boxEraseMode = false;
   private boxStartTx = -1;
   private boxStartTy = -1;
@@ -609,6 +611,7 @@ export class LevelEditor {
     this.erasing = false;
     this.panning = false;
     this.scrubbingMinimap = false;
+    this.stampDragging = false;
     this.boxDragging = false;
     this.drag = null;
     this.disarmStamp();
@@ -1492,7 +1495,10 @@ export class LevelEditor {
     this.select(null);
     this.syncToolbarUI();
     this.renderBlocksPanel();
-    this.showToast(`${this.stampText()}: CLICCA SULLA MAPPA PER POSARLO • ESC PER SMETTERE`);
+    const how = window.matchMedia?.('(pointer: coarse)').matches
+      ? 'TIENI IL DITO SULLA MAPPA, SPOSTALO E ALZALO PER POSARE'
+      : 'CLICCA SULLA MAPPA PER POSARLO • ESC PER SMETTERE';
+    this.showToast(`${this.stampText()}: ${how}`);
   }
 
   private disarmStamp(): void {
@@ -2331,6 +2337,11 @@ export class LevelEditor {
       }
 
       if (this.stamp) {
+        if (e.pointerType !== 'mouse' && e.button === 0) {
+          // Col dito non c'è un cursore da seguire: l'anteprima si vede tenendolo giù, si posa alzandolo.
+          this.stampDragging = true;
+          return;
+        }
         // Un clic, una copia: niente gesto da seguire. Il tasto destro lascia il blocco invece di cancellare.
         this.activePointer = null;
         if (e.button === 0) this.placeStamp(pos.tx, pos.ty);
@@ -2381,7 +2392,8 @@ export class LevelEditor {
       this.hoverTx = pos.tx;
       this.hoverTy = pos.ty;
 
-      if (this.boxDragging) return;
+      if (this.stampDragging && !this.isOnScreen(pos.sx, pos.sy)) this.hoverTx = this.hoverTy = -1; // via dalla mappa: non si posa
+      if (this.boxDragging || this.stampDragging) return;
       if (this.drag) {
         this.selectPointerMove(pos.tx, pos.ty, pos.wx, pos.wy, e.shiftKey);
         return;
@@ -2404,6 +2416,12 @@ export class LevelEditor {
         // Gesto interrotto dal sistema: il tratto appena disegnato si toglie.
         const prev = this.undoStack.pop();
         if (prev) this.restore(prev);
+      }
+      if (this.stampDragging) {
+        this.stampDragging = false;
+        // Alzato fuori dalla mappa non si posa niente; in ogni caso l'anteprima sparisce col dito.
+        if (!cancelled) this.placeStamp(this.hoverTx, this.hoverTy);
+        this.hoverTx = this.hoverTy = -1;
       }
       if (this.boxDragging && cancelled) this.boxDragging = false;
       if (this.boxDragging) {
@@ -2443,7 +2461,7 @@ export class LevelEditor {
 
   /** true durante un gesto col puntatore (pennello, gomma, box, trascinamento, scorrimento). */
   private isBusy(): boolean {
-    return this.painting || this.erasing || this.panning || this.scrubbingMinimap || this.boxDragging || this.drag !== null;
+    return this.painting || this.erasing || this.panning || this.scrubbingMinimap || this.boxDragging || this.stampDragging || this.drag !== null;
   }
 
   private ensureStrokeUndo(): void {
@@ -2587,7 +2605,10 @@ export class LevelEditor {
   }
 
   private hudPillText(): string {
-    if (this.stamp) return `EDITOR · ${this.stampText()} TX:${this.hoverTx} TY:${this.hoverTy}`;
+    if (this.stamp) {
+      const at = this.level.terrain.inBounds(this.hoverTx, this.hoverTy) ? ` TX:${this.hoverTx} TY:${this.hoverTy}` : '';
+      return `EDITOR · ${this.stampText()}${at}`;
+    }
     const spec = editorTool(this.tool);
     const size = spec?.sizes ? ` ${spec.sizes.label(this.sizeOf(this.tool))}` : '';
     const brush = spec?.brush ? ` · ${this.brushText()}` : '';
