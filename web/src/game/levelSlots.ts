@@ -1,6 +1,8 @@
+import { baseBiome } from './biome';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
 import { SonicLevelJSON, deserializeLevel, serializeLevel } from './levelSerializer';
+import { sanitizeLevelJSON } from './levelValidation';
 
 /**
  * Level Editor v3 — multiple custom save slots in localStorage, each with a
@@ -108,7 +110,8 @@ export function loadLevelSlot(id: string, storage: StorageLike | null = defaultS
   const slot = listLevelSlots(storage).find((s) => s.id === id);
   if (!slot) return null;
   try {
-    return deserializeLevel(slot.level);
+    const json = sanitizeLevelJSON(slot.level);
+    return json ? deserializeLevel(json) : null;
   } catch {
     return null;
   }
@@ -132,8 +135,9 @@ export function renderLevelThumbnail(level: LevelData, width = 120, height = 30)
     const ctx = cv.getContext('2d');
     if (!ctx) return '';
     const t = level.terrain;
-    const ruins = level.biome === 'ruins';
-    const foundry = level.biome === 'foundry';
+    const look = baseBiome(level.biome);
+    const ruins = look === 'ruins';
+    const foundry = look === 'foundry';
     const sunset = level.theme === 'sunset';
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, foundry ? '#1a0608' : ruins ? '#140c38' : sunset ? '#f86828' : '#2878f8');

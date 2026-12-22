@@ -106,8 +106,8 @@ export function buildEmeraldCoastAct2(): LevelData {
   objects.addRingLine(164 * 16, 12 * 16 - 24, 5, 22, 0);
 
   // --- MID BRIDGE CANYON (ty 26, tx 77..176) ---
-  // Waterfall pours directly out from beneath the upper Mid-Skyway cliff (ty=18) into the lagoon!
-  objects.scenery.push({ x: 85 * 16, y: 19 * 16, kind: 'waterfall' });
+  // La cascata scende dal bordo della riva sinistra (la roccia piena da ty 26) nella laguna, dietro l'inizio del ponte
+  objects.scenery.push({ x: 78 * 16 + 8, y: 26 * 16, kind: 'waterfall' });
   objects.addBridge(77 * 16, 26 * 16, 14);
   objects.enemies.push({
     x: 84 * 16,
@@ -153,7 +153,8 @@ export function buildEmeraldCoastAct2(): LevelData {
 
   // Second Bridge + Moving Platform
   objects.addBridge(117 * 16, 26 * 16, 14);
-  objects.scenery.push({ x: 143 * 16, y: 14 * 16, kind: 'waterfall' });
+  // La seconda cascata scende dal bordo della riva destra della laguna
+  objects.scenery.push({ x: 183 * 16 + 8, y: 26 * 16, kind: 'waterfall' });
   objects.enemies.push({
     x: 124 * 16,
     y: 34 * 16,

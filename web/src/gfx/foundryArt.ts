@@ -105,8 +105,8 @@ function ironPlate(ctx: Ctx, x: number, y: number, w: number, h: number): void {
   rivet(ctx, x + w - 4, y + h - 4);
 }
 
-/** Jagged glowing magma crack starting at (x, y). */
-function magmaCrack(ctx: Ctx, x: number, y: number, len: number, r: () => number): void {
+/** Reticolo di crepe vistoso del muro rompibile (fa capire subito che si può rompere). */
+function breakableVein(ctx: Ctx, x: number, y: number, len: number, r: () => number): void {
   let cx = x;
   let cy = y;
   for (let i = 0; i < len; i++) {
@@ -117,41 +117,125 @@ function magmaCrack(ctx: Ctx, x: number, y: number, len: number, r: () => number
   }
 }
 
-function buildStoneTexture(): HTMLCanvasElement {
-  const [c, ctx] = makeCanvas(128, 128);
+/**
+ * Crepa di magma che scende verso il centro del mattone, una riga per pixel, con qualche scatto sempre dalla
+ * stessa parte (così non disegna lettere): bordo sinistro in ombra, nucleo rosso e arancio, alone scuro a
+ * scacchiera sulla destra; solo le crepe più calde hanno il punto giallo.
+ */
+function magmaCrack(ctx: Ctx, x: number, y: number, c: FoundryCrack, r: () => number): void {
+  const mid = Math.floor(c.len / 2);
+  let cx = x;
+  for (let i = 0; i < c.len; i++) {
+    const inner = i >= 2 && i < c.len - 2;
+    const core = c.hot && i === mid ? PAL.magmaYellow : inner ? PAL.magmaOrange : PAL.magmaRed;
+    px(ctx, cx - 1, y + i, 1, 1, PAL.mortar);
+    px(ctx, cx, y + i, 1, 1, core);
+    if (inner && (i & 1) === 0) px(ctx, cx + 1, y + i, 1, 1, PAL.magmaDeep);
+    if (r() < c.slope) cx += c.dir;
+  }
+}
+
+/** Crepa di un mattone: colonna di partenza nel mattone, lunghezza, verso, pendenza e se ha il punto giallo. */
+export interface FoundryCrack {
+  dx: number;
+  len: number;
+  dir: 1 | -1;
+  slope: number;
+  hot: boolean;
+}
+
+/** Un mattone della texture della Zona 3 (32x16, con la malta sulla riga e sulla colonna di partenza). */
+export interface FoundryBrick {
+  x: number;
+  y: number;
+  plate: boolean;
+  seed: number;
+  crack: FoundryCrack | null;
+}
+
+/** Una venatura di magma lungo un giunto orizzontale. */
+export interface FoundrySeam {
+  x: number;
+  y: number;
+  len: number;
+}
+
+/** Due mattoni (32x16, file sfalsate di 16 px) si toccano di lato, sopra o sotto, anche oltre i bordi? */
+export function foundryBricksTouch(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const dy = Math.min((a.y - b.y + 128) % 128, (b.y - a.y + 128) % 128);
+  const dx = Math.min((a.x - b.x + 128) % 128, (b.x - a.x + 128) % 128);
+  return (dy === 0 && dx <= 32) || (dy === 16 && dx < 32);
+}
+
+/**
+ * Il piano della texture della Zona 3, uguale a ogni avvio. Usa la stessa sequenza di numeri casuali di prima:
+ * una piastra d'acciaio che ne toccherebbe un'altra diventa basalto liscio, e lunghezza, pendenza e calore
+ * delle crepe vengono dal seme del mattone, così il resto della texture non cambia.
+ */
+export function foundryPlan(): { bricks: FoundryBrick[]; seams: FoundrySeam[] } {
   const r = rng(7331);
-  px(ctx, 0, 0, 128, 128, PAL.mortar);
+  const bricks: FoundryBrick[] = [];
+  const seams: FoundrySeam[] = [];
   for (let row = 0; row < 8; row++) {
     const y = row * 16;
     const off = (row % 2) * 16;
     for (let col = 0; col < 4; col++) {
       const x = col * 32 + off;
-      const plate = r() < 0.14;
-      const crack = !plate && r() < 0.34;
+      const plateRoll = r() < 0.14;
+      const crackRoll = plateRoll ? 1 : r();
+      const plate = plateRoll && !bricks.some((b) => b.plate && foundryBricksTouch(b, { x, y }));
       const crackX = 6 + Math.floor(r() * 18);
       const seed = Math.floor(r() * 1e9);
-      for (const wrapX of [x, x - 128]) {
-        if (wrapX + 32 <= 0 || wrapX >= 128) continue;
-        if (plate) {
-          ironPlate(ctx, wrapX, y, 32, 16);
-        } else {
-          basaltBlock(ctx, wrapX, y, 32, 16, rng(seed));
-          if (crack) magmaCrack(ctx, wrapX + crackX, y + 3, 7, rng(seed + 1));
-        }
-      }
+      const crack: FoundryCrack | null =
+        !plate && crackRoll < 0.34
+          ? { dx: crackX + 1, len: 6 + (seed % 5), dir: crackX < 15 ? 1 : -1, slope: 0.25 + ((seed >> 3) % 8) * 0.05, hot: (seed >> 7) % 3 === 0 }
+          : null;
+      bricks.push({ x, y, plate, seed, crack });
     }
-    // Glowing magma seams along the horizontal mortar line
     for (let s = 0; s < 3; s++) {
-      if (r() < 0.55) {
-        const sx = Math.floor(r() * 128);
-        const len = 6 + Math.floor(r() * 14);
-        for (let i = 0; i < len; i++) {
-          const gx = (sx + i) % 128;
-          px(ctx, gx, y, 1, 1, i > 1 && i < len - 2 ? PAL.magmaOrange : PAL.magmaRed);
-        }
-        px(ctx, (sx + Math.floor(len / 2)) % 128, y, 2, 1, PAL.magmaYellow);
-      }
+      if (r() < 0.55) seams.push({ x: Math.floor(r() * 128), y, len: 6 + Math.floor(r() * 14) });
     }
+  }
+  return { bricks, seams };
+}
+
+/** Disegna un mattone del piano a partire dalla colonna `x` (la sua, o la copia che rientra dal bordo). */
+export function drawFoundryBrick(ctx: Ctx, b: FoundryBrick, x = b.x): void {
+  if (b.plate) {
+    ironPlate(ctx, x, b.y, 32, 16);
+    return;
+  }
+  basaltBlock(ctx, x, b.y, 32, 16, rng(b.seed));
+  if (b.crack) magmaCrack(ctx, x + b.crack.dx, b.y + 3, b.crack, rng(b.seed + 1));
+}
+
+function buildStoneTexture(): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(128, 128);
+  px(ctx, 0, 0, 128, 128, PAL.mortar);
+  const { bricks, seams } = foundryPlan();
+  for (const b of bricks) {
+    drawFoundryBrick(ctx, b);
+    if (b.x + 32 > 128) drawFoundryBrick(ctx, b, b.x - 128);
+  }
+  // Il bagliore delle venature scalda i bordi del basalto, non quelli delle piastre d'acciaio
+  const onPlate = (gx: number, gy: number) =>
+    bricks.some((b) => b.plate && gy > b.y && gy < b.y + 16 && (gx - b.x + 128) % 128 > 0 && (gx - b.x + 128) % 128 < 32);
+  for (const { x: sx, y, len } of seams) {
+    const above = (y + 127) % 128;
+    const below = (y + 1) % 128;
+    const mid = Math.floor(len / 2);
+    for (let i = 1; i < len - 1; i++) {
+      const gx = (sx + i) % 128;
+      // Solido vicino al punto più caldo, a scacchiera verso le estremità
+      const hot = Math.abs(i - mid) <= 2;
+      if ((hot || (gx & 1) === 0) && !onPlate(gx, above)) px(ctx, gx, above, 1, 1, PAL.magmaDeep);
+      if ((hot || (gx & 1) === 1) && !onPlate(gx, below)) px(ctx, gx, below, 1, 1, PAL.magmaDeep);
+    }
+    for (let i = 0; i < len; i++) {
+      const gx = (sx + i) % 128;
+      px(ctx, gx, y, 1, 1, i > 1 && i < len - 2 ? PAL.magmaOrange : PAL.magmaRed);
+    }
+    px(ctx, (sx + mid) % 128, y, 2, 1, PAL.magmaYellow);
   }
   return c;
 }
@@ -184,10 +268,10 @@ function buildBreakableWall(): HTMLCanvasElement {
     }
   }
   // Bright crack network: the wall is clearly breakable
-  magmaCrack(ctx, 6, 2, 14, r);
-  magmaCrack(ctx, 20, 18, 16, r);
-  magmaCrack(ctx, 9, 36, 14, r);
-  magmaCrack(ctx, 22, 46, 12, r);
+  breakableVein(ctx, 6, 2, 14, r);
+  breakableVein(ctx, 20, 18, 16, r);
+  breakableVein(ctx, 9, 36, 14, r);
+  breakableVein(ctx, 22, 46, 12, r);
   px(ctx, 0, 0, 32, 1, PAL.basaltHi);
   px(ctx, 0, 63, 32, 1, PAL.basaltLo);
   return c;

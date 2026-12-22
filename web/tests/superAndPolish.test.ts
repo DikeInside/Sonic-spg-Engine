@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SonicAnimator } from '../src/engine/animator';
 import { PHYS, TILE_SIZE } from '../src/engine/constants';
-import { InputState, Player } from '../src/engine/player';
+import { Player } from '../src/engine/player';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoast';
@@ -15,15 +15,8 @@ import { ZONE_COURSES, ZoneCourseId } from '../src/game/levelZones';
 import { LevelObjects } from '../src/game/objects';
 import { SpecialStage } from '../src/game/specialStage';
 import { BonusStage } from '../src/game/bonusStage';
+import { NO_INPUT } from './kit';
 
-const NO_INPUT: InputState = {
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  jumpHeld: false,
-  jumpPressed: false,
-};
 
 function makeFlatTerrain(w = 120, h = 40, floorTy = 26): TerrainMap {
   const t = new TerrainMap(w, h);
@@ -243,6 +236,42 @@ describe('Round 3 Game Feel: Coyote Time, Jump Buffer, Knuckles Ledge & Dynamic 
     expect(jumped).toBe(true);
     expect(p.jumping).toBe(true);
     expect(p.ysp).toBeLessThan(-5);
+  });
+
+  it('con il coyote time spento (opzione del menu) il salto dopo il bordo non parte', () => {
+    const t = new TerrainMap(80, 40);
+    for (let tx = 0; tx <= 20; tx++) {
+      t.setTile(tx, 26, TILE.GRASS_FLAT, 'solid');
+      for (let ty = 27; ty < 40; ty++) t.setTile(tx, ty, TILE.DIRT_FULL, 'solid');
+    }
+    const p = new Player(19 * TILE_SIZE, 26 * TILE_SIZE - PHYS.STAND_HEIGHT_RADIUS, 'sonic');
+    p.coyoteEnabled = false;
+    p.grounded = true;
+    p.gsp = 5.0;
+    for (let i = 0; i < 30 && p.grounded; i++) p.step({ ...NO_INPUT, right: true }, t);
+    expect(p.grounded).toBe(false);
+    expect(p.coyoteTimer).toBe(0);
+    p.step({ ...NO_INPUT, right: true, jumpPressed: true, jumpHeld: true }, t);
+    expect(p.jumping).toBe(false);
+    expect(p.events).not.toContain('jump');
+  });
+
+  it('con il buffer del salto spento (opzione del menu) premere prima di atterrare non fa saltare', () => {
+    const terrain = makeFlatTerrain();
+    const floorY = 26 * TILE_SIZE;
+    const p = new Player(200, floorY - PHYS.STAND_HEIGHT_RADIUS - 10, 'sonic');
+    p.jumpBufferEnabled = false;
+    p.grounded = false;
+    p.ysp = 3.5;
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, terrain);
+    expect(p.jumpBufferTimer).toBe(0);
+    let jumped = false;
+    for (let i = 0; i < 8; i++) {
+      p.step({ ...NO_INPUT, jumpHeld: true }, terrain);
+      if (p.events.includes('jump')) jumped = true;
+    }
+    expect(jumped).toBe(false);
+    expect(p.grounded).toBe(true);
   });
 
   it('plays Knuckles authentic climb_ledge pull-up animation when climbing over the top of a wall', () => {

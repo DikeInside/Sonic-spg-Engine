@@ -53,7 +53,6 @@ export function buildVolcanoFoundryAct1(): LevelData {
   stack(27, 26);
   objects.addRingLine(150, 26 * T - 24, 5, 22, 0);
   enemy('motobug', 15 * T, 26 * T - 14, -0.9, 44);
-  monitor(22, 26, 'flame');
 
   // =========================================================================
   // SECTION 2: First lava pit crossed on a conveyor belt (pit tx 31..42)
@@ -184,7 +183,6 @@ export function buildVolcanoFoundryAct1(): LevelData {
   objects.giantRings.push({ x: 271 * T, y: 17 * T - 34, collected: false, flashTimer: 0 });
   objects.checkpoints.push({ x: 268 * T, y: 27 * T, activated: false });
   stack(271, 27);
-  monitor(275, 27, 'ring');
   monitor(278, 27, 'flame');
   enemy('crabmeat', 282 * T, 27 * T - 15, -0.7, 36);
   objects.addRingLine(270 * T, 27 * T - 24, 6, 22, 0);
@@ -248,7 +246,6 @@ export function buildVolcanoFoundryAct1(): LevelData {
   fillFlat(fTx, W - 1, 27);
   objects.checkpoints.push({ x: 454 * T, y: 27 * T, activated: false });
   stack(458, 27);
-  monitor(462, 27, 'ring');
   enemy('motobug', 446 * T, 27 * T - 14, -1.0, 40);
 
   // =========================================================================

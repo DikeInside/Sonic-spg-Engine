@@ -1,0 +1,92 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { SCREEN_WIDTH } from '../src/engine/constants';
+import { TILE } from '../src/engine/tiles';
+import { columnFloors, measureAct, measureRoute, ringGroupSizes, ROUTE_SAMPLE_EVERY } from '../src/game/actMetrics';
+import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
+import { createBlankCustomLevel } from '../src/game/levelSerializer';
+import { STAGES, buildStage } from '../src/game/stages';
+import { runBot } from './kit';
+
+beforeAll(() => registerBuiltinPlugins());
+
+/** Livello vuoto (200×44, pavimento alla riga 26) con una mensola, un gradino basso, una piattaforma e un ponte. */
+function testLevel() {
+  const level = createBlankCustomLevel();
+  const t = level.terrain;
+  for (let tx = 40; tx < 60; tx++) t.setTile(tx, 18, TILE.GRASS_FLAT, 'solid');
+  for (let tx = 80; tx < 90; tx++) t.setTile(tx, 24, TILE.GRASS_FLAT, 'solid');
+  for (let tx = 100; tx < 110; tx++) t.setTile(tx, 20, TILE.PLATFORM_GRASS, 'solid');
+  level.objects.bridges.push({ x: 120 * 16, y: 14 * 16, logCount: 6, logOffsets: [0, 0, 0, 0, 0, 0] } as (typeof level.objects.bridges)[number]);
+  return level;
+}
+
+describe('misure di un Act (mappa intera)', () => {
+  it('pavimenti: una tile su cui si sta con 2 tile libere sopra; piattaforme e ponti contano, un pavimento senza spazio sopra no', () => {
+    const level = testLevel();
+    expect(columnFloors(level, 10)).toEqual([26]);
+    expect(columnFloors(level, 50)).toEqual([18, 26]);
+    // Il gradino alla riga 24 lascia una sola tile libera sul pavimento: sotto non ci si sta in piedi
+    expect(columnFloors(level, 85)).toEqual([24]);
+    expect(columnFloors(level, 105)).toEqual([20, 26]);
+    expect(columnFloors(level, 122)).toEqual([14, 26]);
+    expect(columnFloors(level, 126)).toEqual([26]);
+  });
+
+  it('strade sovrapposte, altezza usata e conti per schermata', () => {
+    const level = testLevel();
+    const m = measureAct(level);
+    expect(m.widthTiles).toBe(200);
+    expect(m.screensWide).toBeCloseTo(3200 / SCREEN_WIDTH);
+    // 20 colonne con la mensola, 10 con la piattaforma, 6 con il ponte: 36 su 200 hanno due strade
+    expect(m.layerShare[2]).toBeCloseTo(36 / 200);
+    expect(m.layerShare[0]).toBe(0);
+    expect(m.layerShare.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+    expect(m.floorTop).toBe(14);
+    expect(m.floorBottom).toBe(26);
+    // La prima schermata (tx 0–26) ha solo il pavimento; la seconda ha la mensola (righe 18–26)
+    expect(m.screens[0]).toMatchObject({ maxFloors: 1, spanTiles: 0, rings: 5 });
+    expect(m.screens[1]).toMatchObject({ maxFloors: 2, spanTiles: 8 });
+    expect(m.counts.rings).toBe(5);
+    expect(m.perScreen.rings).toBeCloseTo(5 / m.screensWide);
+    expect(m.counts.gimmicks).toBe(1);
+  });
+
+  it('gruppi di anelli: in fila stanno insieme, uno lontano fa gruppo da solo', () => {
+    const line = [0, 1, 2, 3, 4].map((i) => ({ x: 100 + i * 24, y: 200 }));
+    const pair = [{ x: 500, y: 200 }, { x: 500, y: 230 }];
+    const single = [{ x: 900, y: 100 }];
+    expect(ringGroupSizes([...single, ...pair, ...line])).toEqual([5, 2, 1]);
+    // Un arco di anelli a 30 px l'uno dall'altro è un solo gruppo
+    const arc = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 300 + i * 24, y: 200 - Math.sin((i / 5) * Math.PI) * 40 }));
+    expect(ringGroupSizes(arc)).toEqual([6]);
+  });
+
+  it('ogni Act della campagna: le quote delle strade fanno 1, i conti per schermata tornano con i totali', () => {
+    for (const s of STAGES) {
+      const level = buildStage(s.id);
+      const m = measureAct(level);
+      expect(m.layerShare.reduce((a, b) => a + b, 0), s.id).toBeCloseTo(1);
+      expect(m.screens.length, s.id).toBe(Math.ceil(level.terrain.pixelWidth / SCREEN_WIDTH));
+      const inside = level.objects.rings.filter((r) => r.x >= 0 && r.x < level.terrain.pixelWidth).length;
+      expect(m.screens.reduce((a, x) => a + x.rings, 0), s.id).toBe(inside);
+      expect(ringGroupSizes(level.objects.rings).reduce((a, b) => a + b, 0), s.id).toBe(m.counts.rings);
+      expect(m.floorTop, s.id).toBeLessThanOrEqual(m.floorBottom);
+      expect(m.floors.length, s.id).toBe(m.widthTiles);
+    }
+  });
+
+  it("percorso dell'Act 1: è lo stesso giro del giocatore automatico dei test, con un punto ogni 4 fotogrammi", () => {
+    const r = measureRoute(buildStage('act1'));
+    const bot = runBot(buildStage('act1'));
+    expect(r.reached).toBe(true);
+    expect(r.frames).toBe(bot.frames);
+    expect(r.warps).toBe(bot.warps);
+    expect(r.samples.length).toBe(Math.floor(r.frames / ROUTE_SAMPLE_EVERY) + 1);
+    expect(r.seconds).toBeCloseTo(r.frames / 60);
+    expect(r.fastShare + r.slowShare).toBeLessThanOrEqual(1);
+    for (const p of r.samples) {
+      expect(p.y).toBeGreaterThanOrEqual(Math.floor(r.topY));
+      expect(p.y).toBeLessThanOrEqual(Math.ceil(r.bottomY));
+    }
+  }, 60000);
+});

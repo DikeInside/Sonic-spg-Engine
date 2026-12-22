@@ -1,486 +1,185 @@
-import { PHYS, SensorDir } from '../engine/constants';
+import { OBJECT_FLOOR_RANGE, PHYS, SensorDir, TILE_SIZE } from '../engine/constants';
 import { Player, ShieldType } from '../engine/player';
+import { SeededRandom } from '../engine/rng';
 import { TerrainMap } from '../engine/terrain';
 import { isZoneBossKind, resetZoneBoss, updateZoneBoss } from './zoneBosses';
-import type { ZoneBossKind } from './zoneBosses';
+import { CAPSULE_ANIMAL_WAVES, CAPSULE_BOOMS, CAPSULE_BREAK_FRAME } from './capsuleBreak';
+import {
+  PLUGIN_EVENT_SOUNDS,
+  PLUGIN_PROJECTILE_SKINS,
+  PLUGIN_SIGNAL_CHANNELS,
+  PLUGIN_SOUNDS,
+  getBadnikPlugin,
+  getGimmickPlugin,
+  pluginConfigDefaults,
+} from './plugins';
+import type { BadnikInstance, GimmickInstance, PluginProjectile, PluginRespawnContext, PluginSound } from './plugins';
+import {
+  RingObj,
+  SpringObj,
+  DashPadObj,
+  SpikeObj,
+  MonitorKind,
+  MonitorObj,
+  CheckpointObj,
+  BumperObj,
+  PushBlockObj,
+  RockObj,
+  BreakableWallObj,
+  BridgeObj,
+  MovingPlatformObj,
+  CollapsingLedgeObj,
+  LEDGE_RESPAWN_FRAMES,
+  LEDGE_SHAKE_FRAMES,
+  LedgeStyle,
+  PLANK_WIDTH,
+  SIGNPOST_FALL_GRAVITY,
+  SIGNPOST_HIT_BOUNCE,
+  SIGNPOST_HIT_COOLDOWN,
+  SIGNPOST_HIT_SCORE,
+  SIGNPOST_MAX_VX,
+  SIGNPOST_PANEL_RISE,
+  SIGNPOST_SCORED_HITS,
+  BONUS_PORTAL_FRAMES,
+  BONUS_PORTAL_RADIUS,
+  BONUS_PORTAL_RINGS,
+  BONUS_PORTAL_RISE,
+  rebuildLedgePlanks,
+  SwingingPlatformObj,
+  SpeedTubeObj,
+  GiantRingObj,
+  AirBubblerObj,
+  WaterBubbleObj,
+  EnemyObj,
+  NEWTRON_CLOAK_MIN,
+  NEWTRON_FADE_IN,
+  NEWTRON_FADE_OUT,
+  NEWTRON_SHOW_RANGE_X,
+  NEWTRON_SHOW_RANGE_Y,
+  newtronAlpha,
+  PluginBadnikObj,
+  PluginGimmickObj,
+  ProjectileObj,
+  ProjectileSkin,
+  LavaRiseObj,
+  LAVA_SINK_SPEED,
+  ConveyorObj,
+  FlameJetObj,
+  IceSheetObj,
+  VineObj,
+  VINE_HANG_OFFSET,
+  QuicksandObj,
+  QUICKSAND_DEATH_DEPTH,
+  QUICKSAND_WALK_DEPTH,
+  NeonPlatformObj,
+  neonPlatformState,
+  GravityZoneObj,
+  CameraZoneObj,
+  BackWallObj,
+  CAMERA_ZONE_MIN_W,
+  CAMERA_ZONE_MIN_H,
+  flameJetPhase,
+  flameJetHeight,
+  INFERNO_FLAME_REACH,
+  INFERNO_FLAME_OFFSET_Y,
+  VULCAN_HEAD_W,
+  VULCAN_HEAD_TOP,
+  VULCAN_HEAD_BOTTOM,
+  VULCAN_HULL_HALF_W,
+  VULCAN_HULL_HALF_H,
+  VULCAN_AIM_FRAMES,
+  VULCAN_AIM_FRAMES_ENRAGED,
+  BossObj,
+  CapsuleObj,
+  CritterObj,
+  SignpostObj,
+  SceneryProp,
+  Particle,
+  ObjectEvent,
+  ObjectUpdateState,
+} from './objectTypes';
+export * from './objectTypes';
 
-export interface RingObj {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  collected: boolean;
-  scattered: boolean;
-  life: number;
-  pickupDelay: number;
+/** Plugin che hanno lanciato un errore: un plugin difettoso si spegne, il gioco continua. */
+const failedPlugins = new Set<string>();
+/** Gimmick spenti dopo un errore (i badnik usano `alive = false`). */
+const disabledGimmicks = new WeakSet<GimmickInstance>();
+/** Badnik dei plugin spenti per un errore (in create, step o onRespawn): restano spenti fino al prossimo Act. */
+const disabledBadniks = new WeakSet<BadnikInstance>();
+
+/** Canale dei collegamenti come intero da 0 a 255, o null. */
+function signalChannel(channel: number): number | null {
+  const c = Math.round(channel);
+  return Number.isFinite(c) && c >= 0 && c < PLUGIN_SIGNAL_CHANNELS ? c : null;
 }
 
-export interface SpringObj {
-  x: number;
-  y: number;
-  dir: 'up' | 'right' | 'up_right';
-  color: 'red' | 'yellow';
-  animTimer: number;
+function reportPluginFailure(id: string, err: unknown): void {
+  if (failedPlugins.has(id)) return;
+  failedPlugins.add(id);
+  console.error(`[plugin] "${id}" ha generato un errore ed è stato disattivato in questo livello:`, err);
 }
 
-export interface DashPadObj {
-  x: number;
-  y: number;
-  dir: 1 | -1;
-  cooldown: number;
+/** Crea l'istanza viva se manca e il plugin è registrato; null se il plugin non c'è (o fallisce). */
+export function ensurePluginBadnik(obj: PluginBadnikObj): BadnikInstance | null {
+  if (obj.inst) return obj.inst;
+  const plugin = getBadnikPlugin(obj.kind);
+  if (!plugin) return null;
+  try {
+    obj.inst = plugin.create(obj.startX, obj.startY, { ...pluginConfigDefaults(plugin.config), ...obj.config });
+  } catch (err) {
+    reportPluginFailure(`badnik:${obj.kind}`, err);
+    obj.inst = { x: obj.startX, y: obj.startY, vx: 0, vy: 0, alive: false, data: {} };
+    disabledBadniks.add(obj.inst);
+  }
+  return obj.inst;
 }
 
-export interface SpikeObj {
-  x: number;
-  y: number;
+export function ensurePluginGimmick(obj: PluginGimmickObj): GimmickInstance | null {
+  if (obj.inst) return obj.inst;
+  const plugin = getGimmickPlugin(obj.kind);
+  if (!plugin) return null;
+  try {
+    obj.inst = plugin.create(obj.startX, obj.startY, { ...pluginConfigDefaults(plugin.config), ...obj.config });
+  } catch (err) {
+    reportPluginFailure(`gimmick:${obj.kind}`, err);
+    obj.inst = { x: obj.startX, y: obj.startY, data: {} };
+    disabledGimmicks.add(obj.inst);
+  }
+  return obj.inst;
 }
-
-export type MonitorKind = 'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility';
-
-export interface MonitorObj {
-  x: number;
-  y: number;
-  kind: MonitorKind;
-  broken: boolean;
-}
-
-export interface CheckpointObj {
-  x: number;
-  y: number;
-  activated: boolean;
-  spinTimer?: number;
-  bonusPortalTimer?: number;
-  bonusUsed?: boolean;
-}
-
-export interface BumperObj {
-  x: number;
-  y: number;
-  hitTimer: number;
-  hitsLeft: number;
-}
-
-export interface PushBlockObj {
-  x: number;
-  y: number; // bottom-center floor Y
-  vx: number;
-  vy: number;
-  pushSfxTick?: number;
-}
-
-export interface RockObj {
-  x: number;
-  y: number;
-}
-
-export interface BreakableWallObj {
-  x: number;
-  y: number; // bottom-center Y
-  broken: boolean;
-}
-
-export interface BridgeObj {
-  x: number; // left edge X
-  y: number; // rest top surface Y
-  logCount: number;
-  logOffsets: number[];
-}
-
-export interface MovingPlatformObj {
-  x: number;
-  y: number;
-  baseX: number;
-  baseY: number;
-  ampX: number;
-  ampY: number;
-  speed: number;
-  phase: number;
-}
-
-export interface CollapsingLedgeObj {
-  x: number; // center X
-  y: number; // top surface Y
-  width: number; // default 64
-  state: 'intact' | 'shaking' | 'collapsed';
-  timer: number;
-  respawnTimer: number;
-}
-
-export interface SwingingPlatformObj {
-  pivotX: number;
-  pivotY: number;
-  chainLinks: number; // e.g. 4..6 links * 16px
-  maxAngle: number;   // radians, e.g. 1.05
-  speed: number;
-  phase: number;
-  x: number;
-  y: number;
-}
-
-export interface SpeedTubeObj {
-  x: number; // center X
-  y: number; // center Y
-  w: number;
-  h: number;
-  exitDir: 1 | -1;
-  boostSpeed: number;
-}
-
-export interface GiantRingObj {
-  x: number;
-  y: number;
-  collected: boolean;
-  flashTimer: number;
-}
-
-export interface AirBubblerObj {
-  x: number;
-  y: number; // floor Y
-  timer: number;
-}
-
-export interface WaterBubbleObj {
-  x: number;
-  y: number;
-  baseX: number;
-  vy: number;
-  phase: number;
-  big: boolean;
-  life: number;
-}
-
-export interface EnemyObj {
-  x: number;
-  y: number;
-  startX: number;
-  startY: number;
-  vx: number;
-  vy?: number;
-  patrolRange: number;
-  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
-  alive: boolean;
-  phase: number;
-  facing?: 1 | -1;
-  cloakAlpha?: number;
-  aiState?: 'roam' | 'hover' | 'fire';
-  aiTimer?: number;
-  fireCooldown?: number;
-  smokeTimer?: number;
-}
-
-export interface ProjectileObj {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  gravity?: number;
-  life: number;
-  fireball?: boolean;
-  bounceFloor?: boolean;
-  crabOrb?: boolean;
-  coconut?: boolean;
-  plasmaBolt?: boolean;
-  /** Volcano Foundry: falling magma rock that splits into two bouncing fireballs on impact. */
-  magmaBomb?: boolean;
-  /** Volcano Foundry Act 2: rock shaken loose from the ceiling; shatters on the floor. */
-  debris?: boolean;
-  /** Zone 4–8 boss shots: look of the projectile. */
-  skin?: ProjectileSkin;
-  /** Rolls along the floor (giant snowballs) instead of falling through it. */
-  rollFloor?: boolean;
-  /** Breaks on the floor: 'shatter' = debris only, 'seed' = 3 thorns, 'mine' = blast + 2 fireballs. */
-  burst?: 'shatter' | 'seed' | 'mine';
-  /** Steers towards the hero (scarabs, missiles): acceleration in px/f². */
-  homing?: number;
-  /** Hit radius (default 6). */
-  radius?: number;
-}
-
-export type ProjectileSkin =
-  | 'icicle'
-  | 'snowball'
-  | 'seed'
-  | 'thorn'
-  | 'sand'
-  | 'scarab'
-  | 'neon'
-  | 'spark'
-  | 'mine'
-  | 'missile';
 
 /**
- * Volcano Foundry Act 2 "LA LAVA SALE!": once the hero passes `triggerX` the ground rumbles,
- * then the act's lava surface climbs towards `topY`; past `stopX` (the shaft exit) it sinks back.
+ * Riporta il boss allo stato di inizio livello (addormentato, vita piena, a casa).
+ * Unico punto di reset: caricamento del livello, editor e respawn del giocatore.
  */
-export interface LavaRiseObj {
-  triggerX: number;
-  stopX: number;
-  /** Resting lava surface (the act's normal lava level). */
-  baseY: number;
-  /** Highest surface the lava reaches. */
-  topY: number;
-  /** Rising speed in px per frame. */
-  speed: number;
-  /** Warning rumble before the lava starts moving. */
-  rumbleFrames: number;
-  state: 'idle' | 'rumble' | 'rising' | 'sinking' | 'done';
-  timer: number;
+export function resetBoss(b: BossObj): void {
+  const links = b.chainLinks ?? 4;
+  b.x = b.homeX;
+  b.y = b.homeY - 82;
+  b.hp = b.maxHp;
+  b.spikeOrbitAngle = 0;
+  b.ballAngle = 0;
+  b.ballX = b.homeX;
+  b.ballY = b.homeY + 20 + links * 16;
+  b.laserState = 'sweep';
+  b.laserTimer = 96;
+  b.laserX = b.homeX;
+  b.flameState = 'patrol';
+  b.flameTimer = 0;
+  b.bombCount = 0;
+  b.hammerState = 'patrol';
+  b.hammerTimer = 0;
+  b.hammerX = b.homeX;
+  b.facing = -1;
+  b.enraged = false;
+  b.phase = 0;
+  b.state = 'sleeping';
+  b.hurtTimer = 0;
+  b.attackTimer = 0;
+  b.diveTimer = 0;
+  b.defeatTimer = 0;
+  if (isZoneBossKind(b.kind)) resetZoneBoss(b);
 }
-
-/** Sinking speed once the hero has escaped the shaft (px per frame). */
-export const LAVA_SINK_SPEED = 2;
-
-/** Volcano Foundry conveyor belt: one-way solid top that carries whoever stands on it. */
-export interface ConveyorObj {
-  x: number; // center X
-  y: number; // top surface Y
-  width: number;
-  speed: number; // px per frame, negative = leftwards
-  scroll: number; // animation offset
-}
-
-/** Volcano Foundry floor vent that periodically erupts a column of fire. */
-export interface FlameJetObj {
-  x: number; // center X
-  y: number; // floor Y (vent sits on the floor)
-  period: number; // frames per full cycle
-  activeFrames: number; // frames the fire column is lethal
-  height: number; // fire column height in px
-  timer: number;
-  /** Fortress Zone laser gate: same rhythm, but the Flame Shield does not protect from it. */
-  laser?: boolean;
-}
-
-/** Glacier Zone: slippery ice sheet laid on a flat floor (low traction, long skids). */
-export interface IceSheetObj {
-  x: number; // center X
-  y: number; // floor surface Y
-  width: number;
-}
-
-/** Jungle Zone: swinging liana; grab its handle in mid-air, jump off with the swing momentum. */
-export interface VineObj {
-  pivotX: number;
-  pivotY: number;
-  length: number; // px from pivot to handle
-  maxAngle: number; // radians
-  speed: number;
-  phase: number;
-  x: number; // handle X
-  y: number; // handle Y
-}
-
-/** The hero hangs this far below the vine handle (hands on the handle). */
-export const VINE_HANG_OFFSET = 16;
-
-/** Desert Zone: quicksand pool. Standing in it slows the hero and swallows him: jump out in time! */
-export interface QuicksandObj {
-  x: number; // center X
-  y: number; // sand surface Y
-  width: number;
-  /** Runtime: how deep the hero has sunk (px). */
-  sink: number;
-}
-
-/** Depth at which the quicksand swallows the hero. */
-export const QUICKSAND_DEATH_DEPTH = 40;
-
-/** A hero who keeps walking floats this deep: shallow enough to step back onto the bank. */
-export const QUICKSAND_WALK_DEPTH = 6;
-
-/** Quicksand pools sit on a pit this deep (deeper than the death depth plus the floor sensors). */
-export const QUICKSAND_PIT_DEPTH = 64;
-
-/** Neon Zone: neon sign platform that switches on and off on a rhythm (solid only while lit). */
-export interface NeonPlatformObj {
-  x: number; // center X
-  y: number; // top surface Y
-  width: number;
-  period: number; // frames per full cycle
-  onFrames: number; // frames lit (solid)
-  timer: number;
-}
-
-export const NEON_WARNING_FRAMES = 30;
-
-/** Neon platform cycle phase (shared by gameplay, renderer and editor preview). */
-export function neonPlatformState(np: NeonPlatformObj): 'on' | 'warning' | 'off' {
-  if (np.timer >= np.onFrames) return 'off';
-  return np.timer >= np.onFrames - NEON_WARNING_FRAMES ? 'warning' : 'on';
-}
-
-/** Fortress Zone: anti-gravity field, a full-height column where gravity is scaled (floaty jumps). */
-export interface GravityZoneObj {
-  x: number; // center X
-  width: number;
-  scale: number; // gravity multiplier (0.3 .. 1)
-}
-
-export const FLAME_JET_WARNING_FRAMES = 36;
-
-/** Current phase of a flame jet cycle (shared by gameplay, renderer and editor preview). */
-export function flameJetPhase(fj: FlameJetObj): 'idle' | 'warning' | 'active' {
-  const activeStart = fj.period - fj.activeFrames;
-  if (fj.timer >= activeStart) return 'active';
-  if (fj.timer >= activeStart - FLAME_JET_WARNING_FRAMES) return 'warning';
-  return 'idle';
-}
-
-/** Current lethal height of the fire column (grows over the first frames of the eruption). */
-export function flameJetHeight(fj: FlameJetObj): number {
-  if (flameJetPhase(fj) !== 'active') return 0;
-  const t = fj.timer - (fj.period - fj.activeFrames) + 1;
-  return Math.round(fj.height * Math.min(1, t / 6));
-}
-
-/** Boss "EGGMOBILE INFERNO" flamethrower geometry (relative to the hull). */
-export const INFERNO_FLAME_REACH = 108;
-export const INFERNO_FLAME_OFFSET_Y = 12;
-
-/** Boss "EGGMOBILE VULCAN" forge hammer geometry (relative to the hull centre). */
-export const VULCAN_HEAD_W = 44;
-export const VULCAN_HEAD_TOP = 34;
-export const VULCAN_HEAD_BOTTOM = 60;
-/** Hull hit box half-size (wide and flat, so standing next to the wedged hammer is safe). */
-export const VULCAN_HULL_HALF_W = 30;
-export const VULCAN_HULL_HALF_H = 20;
-export const VULCAN_AIM_FRAMES = 46;
-export const VULCAN_AIM_FRAMES_ENRAGED = 30;
-
-export interface BossObj {
-  name: string;
-  kind?: 'giganorbi' | 'eggmobile' | 'eggmobile_laser' | 'eggmobile_flame' | 'eggmobile_hammer' | ZoneBossKind;
-  x: number;
-  y: number;
-  homeX: number;
-  homeY: number;
-  arenaMinX: number;
-  arenaMaxX: number;
-  triggerX: number;
-  hp: number;
-  maxHp: number;
-  spikeCount: number;
-  spikeOrbitAngle: number;
-  chainLinks?: number;
-  ballAngle?: number;
-  ballX?: number;
-  ballY?: number;
-  laserState?: 'sweep' | 'aim' | 'beam';
-  laserTimer?: number;
-  laserX?: number;
-  flameState?: 'patrol' | 'charge' | 'blast';
-  flameTimer?: number;
-  bombCount?: number;
-  /** EGGMOBILE VULCAN: patrol → aim (telegraph) → slam → stuck in the floor → rise. */
-  hammerState?: 'patrol' | 'aim' | 'slam' | 'stuck' | 'rise';
-  hammerTimer?: number;
-  /** X where the hammer is going to land (shown on the floor while aiming). */
-  hammerX?: number;
-  /** Zone 4–8 bosses: attack state machine (see zoneBosses.ts). */
-  zState?: string;
-  zTimer?: number;
-  zCount?: number;
-  /** Zone 4–8 bosses: telegraphed target X (and a mirrored second one in phase 2). */
-  aimX?: number;
-  aimX2?: number;
-  /** Zone 4–8 bosses: free-flight velocity (pinball bounce, eruption). */
-  vx?: number;
-  vy?: number;
-  facing?: 1 | -1;
-  enraged?: boolean;
-  phase: number;
-  state: 'sleeping' | 'intro' | 'active' | 'dying' | 'defeated';
-  hurtTimer: number;
-  attackTimer: number;
-  diveTimer: number;
-  defeatTimer: number;
-  dropSignpostOnDefeat: boolean;
-}
-
-export interface CapsuleObj {
-  x: number;
-  y: number; // ground floor Y
-  opened: boolean;
-  openTimer: number;
-}
-
-export interface CritterObj {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  sprite: 'spr_animal_flicky' | 'spr_animal_pocky' | 'spr_animal_ricky';
-  life: number;
-}
-
-export interface SignpostObj {
-  x: number;
-  y: number;
-  groundY?: number;
-  vy?: number;
-  falling?: boolean;
-  hidden?: boolean;
-  triggered: boolean;
-  spinTimer: number;
-}
-
-export interface SceneryProp {
-  x: number;
-  y: number;
-  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack' | ZoneSceneryKind;
-}
-
-/** Zone 4–8 background props (drawn behind the terrain edge like the others). */
-export type ZoneSceneryKind = 'ice_crystal' | 'pine_snow' | 'jungle_fern' | 'jungle_totem' | 'cactus' | 'obelisk' | 'neon_sign' | 'neon_lamp' | 'fortress_pylon' | 'fortress_antenna';
-
-export interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  gravity?: number;
-  life: number;
-  maxLife?: number;
-  color: string;
-  size: number;
-  kind?: 'dot' | 'score' | 'sprite' | 'card' | 'debris';
-  sprite?: string;
-  startFrame?: number;
-  fixedFrame?: number;
-  frameDelay?: number;
-  facing?: 1 | -1;
-  text?: string;
-}
-
-export type ObjectEvent =
-  | 'ring'
-  | 'spring'
-  | 'dash_pad'
-  | 'bumper'
-  | 'push'
-  | 'bonus_warp'
-  | 'laser_beam'
-  | 'explosion'
-  | 'boss_start'
-  | 'boss_hit'
-  | 'boss_explode'
-  | 'boss_defeated'
-  | 'wall_break'
-  | 'break_ledge'
-  | 'checkpoint'
-  | 'giant_ring'
-  | 'hurt'
-  | 'hurt_spikes'
-  | 'ring_scatter'
-  | 'projectile'
-  | 'act_clear'
-  | 'extra_life'
-  | 'shield_flame'
-  | 'shield_bubble'
-  | 'shield_lightning'
-  | 'flame_jet'
-  | 'lava_rumble'
-  | 'boss_slam';
 
 const COMBO_SCORES = [100, 200, 500, 1000];
 
@@ -515,6 +214,10 @@ export class LevelObjects {
   neonPlatforms: NeonPlatformObj[] = [];
   /** Zone 8 Fortress: anti-gravity columns. */
   gravityZones: GravityZoneObj[] = [];
+  /** Confini della camera per zona (vedi `Camera`). */
+  cameraZones: CameraZoneObj[] = [];
+  /** Pareti di fondo: roccia scura dietro il terreno, senza collisione (solo disegno). */
+  backWalls: BackWallObj[] = [];
   /** Vine the hero is hanging from (null = none). */
   private heldVine: VineObj | null = null;
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
@@ -522,6 +225,17 @@ export class LevelObjects {
   /** Volcano Foundry Act 2 rising-lava escape (moves `lavaLevelY`); null = static lava. */
   lavaRise: LavaRiseObj | null = null;
   enemies: EnemyObj[] = [];
+  /** Badnik e gimmick dei plugin (vedi `plugins.ts`). */
+  pluginBadniks: PluginBadnikObj[] = [];
+  pluginGimmicks: PluginGimmickObj[] = [];
+  /** Contatore di frame passato ai plugin come `tick`. */
+  private pluginTick = 0;
+  /** Suoni dei plugin che non sono eventi degli oggetti: lo StageSim li suona e svuota l'elenco. */
+  pluginSounds: PluginSound[] = [];
+  /** Canali dei collegamenti fra oggetti: come li vedono i plugin in questo fotogramma… */
+  private signalsSeen = new Uint8Array(PLUGIN_SIGNAL_CHANNELS);
+  /** …e come li lasciano (diventano visibili al fotogramma dopo). */
+  private signalsSet = new Uint8Array(PLUGIN_SIGNAL_CHANNELS);
   projectiles: ProjectileObj[] = [];
   critters: CritterObj[] = [];
   scenery: SceneryProp[] = [];
@@ -531,10 +245,80 @@ export class LevelObjects {
   signpost: SignpostObj | null = null;
 
   events: ObjectEvent[] = [];
+  /** Numeri casuali con seme di particelle, animali e bolle d'aria (la simulazione lo reimposta a ogni Act). */
+  readonly random = new SeededRandom(1);
   private skidDustTick = 0;
 
   addBumper(x: number, y: number): void {
     this.bumpers.push({ x, y, hitTimer: 0, hitsLeft: 10 });
+  }
+
+  /** Stato di un canale dei collegamenti come lo vedono i plugin in questo fotogramma (false se il canale non esiste). */
+  signal(channel: number): boolean {
+    const c = signalChannel(channel);
+    return c !== null && this.signalsSeen[c] === 1;
+  }
+
+  /** Accende o spegne un canale: lo stato resta, e i plugin lo vedono dal fotogramma dopo. */
+  setSignal(channel: number, on: boolean): void {
+    const c = signalChannel(channel);
+    if (c !== null) this.signalsSet[c] = on ? 1 : 0;
+  }
+
+  /** Rende visibili i canali cambiati in questo fotogramma. */
+  private publishSignals(): void {
+    this.signalsSeen.set(this.signalsSet);
+  }
+
+  /** Suono chiesto da un plugin: i suoni storici passano come eventi degli oggetti, gli altri solo come suono. */
+  private playPluginSound(sound: PluginSound): void {
+    if (!(PLUGIN_SOUNDS as readonly string[]).includes(sound)) return;
+    if (PLUGIN_EVENT_SOUNDS.includes(sound)) this.events.push(sound as ObjectEvent);
+    else if (this.pluginSounds.length < 32) this.pluginSounds.push(sound);
+  }
+
+  /**
+   * Rinascita dell'eroe a un segnapunti: i plugin con `onRespawn` rimettono a posto i loro oggetti (e i canali dei
+   * collegamenti, che valgono subito). Un plugin che va in errore viene spento come in `step`.
+   */
+  respawnPlugins(): void {
+    const ctx: PluginRespawnContext = { tick: this.pluginTick, setSignal: (ch, on) => this.setSignal(ch, on) };
+    for (const g of this.pluginGimmicks) {
+      const plugin = getGimmickPlugin(g.kind);
+      if (!plugin?.onRespawn || !g.inst || disabledGimmicks.has(g.inst)) continue;
+      try {
+        plugin.onRespawn(g.inst, ctx);
+      } catch (err) {
+        reportPluginFailure(`gimmick:${g.kind}`, err);
+        disabledGimmicks.add(g.inst);
+      }
+    }
+    for (const b of this.pluginBadniks) {
+      const plugin = getBadnikPlugin(b.kind);
+      // Un badnik spento per un errore resta spento: onRespawn non lo rimette in vita.
+      if (!plugin?.onRespawn || !b.inst || disabledBadniks.has(b.inst)) continue;
+      try {
+        plugin.onRespawn(b.inst, ctx);
+      } catch (err) {
+        reportPluginFailure(`badnik:${b.kind}`, err);
+        b.inst.alive = false;
+        disabledBadniks.add(b.inst);
+      }
+    }
+    this.publishSignals();
+  }
+
+  /** Badnik di un plugin; i parametri mancanti prendono i valori di default del plugin. */
+  addPluginBadnik(kind: string, x: number, y: number, config: Record<string, number> = {}): PluginBadnikObj {
+    const obj: PluginBadnikObj = { kind, startX: x, startY: y, config: { ...config }, inst: null };
+    this.pluginBadniks.push(obj);
+    return obj;
+  }
+
+  addPluginGimmick(kind: string, x: number, y: number, config: Record<string, number> = {}): PluginGimmickObj {
+    const obj: PluginGimmickObj = { kind, startX: x, startY: y, config: { ...config }, inst: null };
+    this.pluginGimmicks.push(obj);
+    return obj;
   }
 
   addPushBlock(x: number, y: number): void {
@@ -572,6 +356,16 @@ export class LevelObjects {
 
   addNeonPlatform(centerX: number, topY: number, width = 64, period = 150, onFrames = 100, timer = 0): void {
     this.neonPlatforms.push({ x: centerX, y: topY, width, period, onFrames, timer: timer % Math.max(1, period) });
+  }
+
+  addCameraZone(x: number, y: number, w: number, h: number): void {
+    this.cameraZones.push({ x, y, w: Math.max(CAMERA_ZONE_MIN_W, w), h: Math.max(CAMERA_ZONE_MIN_H, h) });
+  }
+
+  /** Parete di fondo, allineata alle tile (almeno una tile per lato). */
+  addBackWall(x: number, y: number, w: number, h: number): void {
+    const snap = (v: number) => Math.round(v / TILE_SIZE) * TILE_SIZE;
+    this.backWalls.push({ x: snap(x), y: snap(y), w: Math.max(TILE_SIZE, snap(w)), h: Math.max(TILE_SIZE, snap(h)) });
   }
 
   addGravityZone(centerX: number, width = 128, scale = 0.45): void {
@@ -844,8 +638,8 @@ export class LevelObjects {
     this.particles.push({
       x,
       y,
-      vx: (Math.random() - 0.5) * 0.4,
-      vy: (Math.random() - 0.5) * 0.4 - 0.15,
+      vx: (this.random.next() - 0.5) * 0.4,
+      vy: (this.random.next() - 0.5) * 0.4 - 0.15,
       life: 18,
       maxLife: 18,
       color: '#ffe848',
@@ -890,12 +684,12 @@ export class LevelObjects {
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       this.particles.push({
-        x: x + (Math.random() - 0.5) * 10,
+        x: x + (this.random.next() - 0.5) * 10,
         y: feetY - 2,
-        vx: side * (0.6 + Math.random() * 1.4),
-        vy: -(0.8 + Math.random() * 1.6),
+        vx: side * (0.6 + this.random.next() * 1.4),
+        vy: -(0.8 + this.random.next() * 1.6),
         gravity: 0.11,
-        life: 16 + Math.floor(Math.random() * 8),
+        life: 16 + Math.floor(this.random.next() * 8),
         maxLife: 24,
         color: i % 2 === 0 ? colA : colB,
         size: i % 3 === 0 ? 3 : 2,
@@ -949,15 +743,20 @@ export class LevelObjects {
     });
   }
 
-  addCollapsingLedge(centerX: number, topY: number, width = 64): void {
-    this.collapsingLedges.push({
+  addCollapsingLedge(centerX: number, topY: number, width = 64, style: LedgeStyle = 'floor'): CollapsingLedgeObj {
+    const cl: CollapsingLedgeObj = {
       x: centerX,
       y: topY,
       width,
+      style,
       state: 'intact',
       timer: 0,
       respawnTimer: 0,
-    });
+      planks: [],
+    };
+    rebuildLedgePlanks(cl);
+    this.collapsingLedges.push(cl);
+    return cl;
   }
 
   addSwingingPlatform(pivotX: number, pivotY: number, chainLinks = 5, maxAngle = 1.0, speed = 0.032, phase = 0): void {
@@ -1039,12 +838,12 @@ export class LevelObjects {
 
   spawnCritter(x: number, y: number): void {
     const types: CritterObj['sprite'][] = ['spr_animal_flicky', 'spr_animal_pocky', 'spr_animal_ricky'];
-    const sprite = types[Math.floor(Math.random() * types.length)];
-    const dir = Math.random() < 0.5 ? -1 : 1;
+    const sprite = types[Math.floor(this.random.next() * types.length)];
+    const dir = this.random.next() < 0.5 ? -1 : 1;
     this.critters.push({
       x,
       y,
-      vx: dir * (1.2 + Math.random() * 0.8),
+      vx: dir * (1.2 + this.random.next() * 0.8),
       vy: -4.2,
       sprite,
       life: 240,
@@ -1082,8 +881,8 @@ export class LevelObjects {
         this.particles.push({
           x: x - 8 + col * 16,
           y: yBottom - 8 - row * 16,
-          vx: pushDir * (2.2 + col * 1.4 + Math.random() * 1.2),
-          vy: -2.0 - row * 0.8 - Math.random() * 1.2,
+          vx: pushDir * (2.2 + col * 1.4 + this.random.next() * 1.2),
+          vy: -2.0 - row * 0.8 - this.random.next() * 1.2,
           gravity: 0.22,
           life: 55,
           color: colors[(row + col) % colors.length],
@@ -1169,22 +968,110 @@ export class LevelObjects {
   update(
     player: Player,
     terrain: TerrainMap,
-    state: {
-      score: number;
-      rings: number;
-      lives?: number;
-      nextLifeRings?: number;
-      respawnX: number;
-      respawnY: number;
-      actClear: boolean;
-    },
+    state: ObjectUpdateState,
     waterLevelY?: number,
     sidekick?: Player,
     pushInputDir: -1 | 0 | 1 = 0
   ): void {
     this.events.length = 0;
+    this.pluginSounds.length = 0;
 
     // 0. Physical Sagging Log Bridges
+    this.updateBridges(player, sidekick);
+
+    // 0b. Moving Floating EHZ Platforms
+    this.updateMovingPlatforms(player, sidekick);
+
+    // 0c. Collapsing Ledges (crumble cleanly 26 frames after stepping on them!)
+    this.updateCollapsingLedges(player, sidekick);
+
+    // 0d. Swinging Pendulum Platforms (chain + arc momentum!)
+    this.updateSwingingPlatforms(player, sidekick);
+
+    // 0e. High-Speed S-Tubes (force rolling tunnel momentum!)
+    this.updateSpeedTubes(player);
+
+    // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider with wall check)
+    this.updateConveyors(player, terrain, sidekick);
+
+    // 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column)
+    this.updateFlameJets(player, state);
+
+    // 0e3b. Zone 4–8 gimmicks: ice, vines, quicksand, neon platforms, anti-gravity
+    this.updateZoneGimmicks(player, sidekick);
+
+    // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
+    this.updateLava(player, state, sidekick);
+
+    // 0f. Underwater Air Bubblers & Rising Breathable Bubbles!
+    this.updateAirBubbles(player, waterLevelY);
+
+    // 1. Rings (with Lightning Shield magnet, scattered bounce, and 100-ring 1UP!)
+    this.updateRings(player, terrain, state, sidekick);
+
+    // 1b. Hidden Giant Rings (Special Stage Chaos Emerald portal!)
+    this.updateGiantRings(player);
+
+    // 2. Springs
+    this.updateSprings(player);
+
+    // 2b. Speed Dash Pads (16-bit Booster Pad with speed sparks + dash_pad SFX!)
+    this.updateDashPads(player);
+
+    // 2c. Pinball Bumpers (radial 7.0 px/f bounce, +10 score while hitsLeft > 0!)
+    this.updateBumpers(player, state);
+
+    // 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!)
+    this.updatePushBlocks(player, terrain, sidekick, pushInputDir);
+
+    // 3. Monitors (smooth solid-top standing without micro-bounce!)
+    this.updateMonitors(player, state);
+
+    // 3b. Solid Rocks (FIXED: butter-smooth standing on top with zero 2-frame bounce!)
+    this.updateRocks(player);
+
+    // 3c. Breakable Checkered Walls (shatter on fast roll / spindash / Knuckles / Super / Flame Dash!)
+    this.updateBreakableWalls(player);
+
+    // 4. Authentic 1:1 Mega Drive Vertical Spikes!
+    this.updateSpikes(player, terrain, state);
+
+    // 5. Checkpoints (Starpost + S3&K 25-Ring Bonus Stage Portal!)
+    this.updateCheckpoints(player, state);
+
+    // 6. Smarter Badniks (Moto Bug, Buzz Bomber, Chopper, AND Crabmeat!)
+    this.updateEnemies(player, terrain, state, waterLevelY, sidekick);
+
+    // 6a. Badnik e gimmick dei plugin
+    this.pluginTick++;
+    this.updatePluginGimmicks(player, terrain, sidekick);
+    this.updatePluginBadniks(player, terrain, state, sidekick);
+    this.publishSignals();
+
+    // 6b. Enemy & Boss Projectiles
+    this.updateProjectiles(player, terrain, state);
+
+    // 6c. Rescued Critters
+    this.updateCritters(terrain);
+
+    // 6d. Mini-Boss Arena & AI (Giganorbi / Eggmobile Wrecking-Ball / Eggmobile Poseidon Laser!)
+    this.updateBoss(player, state);
+
+    // 6e. End-of-Act-2 Animal Capsule
+    this.updateCapsule(player, state);
+
+    // 7. Goal Signpost
+    this.updateSignpost(player, state);
+
+    // 8. Deterministic Skid Dust (every 5 frames instead of jittery Math.random!)
+    this.updateSkidDust(player);
+
+    // 9. Update particles
+    this.updateParticles();
+  }
+
+  /** 0. Physical Sagging Log Bridges */
+  private updateBridges(player: Player, sidekick: Player | undefined): void {
     for (const br of this.bridges) {
       const spanW = br.logCount * 16;
       const onSpanX = player.x >= br.x - 4 && player.x <= br.x + spanW + 4;
@@ -1230,8 +1117,10 @@ export class LevelObjects {
         br.logOffsets[i] += (target - br.logOffsets[i]) * 0.35;
       }
     }
+  }
 
-    // 0b. Moving Floating EHZ Platforms
+  /** 0b. Moving Floating EHZ Platforms */
+  private updateMovingPlatforms(player: Player, sidekick: Player | undefined): void {
     for (const mp of this.movingPlatforms) {
       const prevX = mp.x;
       const prevY = mp.y;
@@ -1251,9 +1140,15 @@ export class LevelObjects {
         sidekick.landOnSolidObject(topY);
       }
     }
+  }
 
-    // 0c. Collapsing Ledges (crumble cleanly 26 frames after stepping on them!)
+  /** 0c. Collapsing Ledges (crumble cleanly 26 frames after stepping on them!) */
+  private updateCollapsingLedges(player: Player, sidekick: Player | undefined): void {
     for (const cl of this.collapsingLedges) {
+      if (cl.style === 'planks') {
+        this.updatePlankBridge(cl, player, sidekick);
+        continue;
+      }
       if (cl.state === 'collapsed') {
         cl.respawnTimer--;
         if (cl.respawnTimer <= 0) {
@@ -1268,25 +1163,99 @@ export class LevelObjects {
         player.landOnSolidObject(cl.y);
         if (cl.state === 'intact') {
           cl.state = 'shaking';
-          cl.timer = 26;
+          cl.timer = LEDGE_SHAKE_FRAMES;
         }
       }
+      // Anche Tails la fa crollare, come in S3K (il crollo guarda tutti e due i giocatori)
       if (sidekick && this.isStandingOnSolidTop(sidekick, cl.x, cl.y, halfW)) {
         sidekick.landOnSolidObject(cl.y);
+        if (cl.state === 'intact') {
+          cl.state = 'shaking';
+          cl.timer = LEDGE_SHAKE_FRAMES;
+        }
       }
 
       if (cl.state === 'shaking') {
         cl.timer--;
         if (cl.timer <= 0) {
           cl.state = 'collapsed';
-          cl.respawnTimer = 300;
+          cl.respawnTimer = LEDGE_RESPAWN_FRAMES;
           this.spawnLedgeCrumble(cl.x, cl.y, cl.width);
           this.events.push('break_ledge');
         }
       }
     }
+  }
 
-    // 0d. Swinging Pendulum Platforms (chain + arc momentum!)
+  /**
+   * Ponte di assi che crolla: ogni asse è una piccola mensola. Chi ci sta sopra la fa tremare; dopo 26 fotogrammi cade,
+   * dopo 5 secondi torna. Di corsa si passa, perché le assi cadono dietro; fermandosi si cade. Come la mensola, le fa
+   * cadere sia l'eroe sia Tails: chi resta indietro su un'asse cade anche se l'altro è già passato.
+   */
+  private updatePlankBridge(cl: CollapsingLedgeObj, player: Player, sidekick: Player | undefined): void {
+    const left = cl.x - cl.width / 2;
+    const half = PLANK_WIDTH / 2;
+    // Chi è lontano dal ponte non ci sta sopra: il ciclo fa solo correre i tempi delle assi
+    const near = (a: Player) => a.x >= left - 32 && a.x <= left + cl.width + 32;
+    const leader = near(player);
+    const follower = sidekick !== undefined && near(sidekick);
+    let broke = false;
+    for (let i = 0; i < cl.planks.length; i++) {
+      const pk = cl.planks[i];
+      const cx = left + i * PLANK_WIDTH + half;
+      if (pk.state === 'collapsed') {
+        pk.respawnTimer--;
+        if (pk.respawnTimer <= 0) {
+          pk.state = 'intact';
+          pk.timer = 0;
+        }
+        continue;
+      }
+      if (leader && this.isStandingOnSolidTop(player, cx, cl.y, half)) {
+        player.landOnSolidObject(cl.y);
+        if (pk.state === 'intact') {
+          pk.state = 'shaking';
+          pk.timer = LEDGE_SHAKE_FRAMES;
+        }
+      }
+      if (follower && sidekick && this.isStandingOnSolidTop(sidekick, cx, cl.y, half)) {
+        sidekick.landOnSolidObject(cl.y);
+        if (pk.state === 'intact') {
+          pk.state = 'shaking';
+          pk.timer = LEDGE_SHAKE_FRAMES;
+        }
+      }
+      if (pk.state === 'shaking') {
+        pk.timer--;
+        if (pk.timer <= 0) {
+          pk.state = 'collapsed';
+          pk.respawnTimer = LEDGE_RESPAWN_FRAMES;
+          this.spawnPlankFall(cx, cl.y, i);
+          broke = true;
+        }
+      }
+    }
+    // Un suono solo per ponte e per fotogramma, anche se cadono più assi insieme
+    if (broke) this.events.push('break_ledge');
+  }
+
+  /** L'asse che cade: un pezzo di legno che ruzzola giù. */
+  private spawnPlankFall(cx: number, topY: number, index: number): void {
+    this.particles.push({
+      x: cx,
+      y: topY + 3,
+      vx: index % 2 === 0 ? -0.3 : 0.3,
+      vy: 0.5,
+      gravity: 0.22,
+      life: 50,
+      color: '#a8682c',
+      size: 8,
+      kind: 'debris',
+    });
+  }
+
+  /** 0d. Swinging Pendulum Platforms (chain + arc momentum!) */
+  private updateSwingingPlatforms(player: Player, sidekick: Player | undefined): void {
     for (const sw of this.swingingPlatforms) {
       const prevX = sw.x;
       const prevY = sw.y;
@@ -1308,8 +1277,10 @@ export class LevelObjects {
         sidekick.landOnSolidObject(topY);
       }
     }
+  }
 
-    // 0e. High-Speed S-Tubes (force rolling tunnel momentum!)
+  /** 0e. High-Speed S-Tubes (force rolling tunnel momentum!) */
+  private updateSpeedTubes(player: Player): void {
     for (const tb of this.speedTubes) {
       if (
         !player.dead &&
@@ -1327,8 +1298,10 @@ export class LevelObjects {
         player.controlLock = 14;
       }
     }
+  }
 
-    // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider with wall check)
+  /** 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider with wall check) */
+  private updateConveyors(player: Player, terrain: TerrainMap, sidekick: Player | undefined): void {
     for (const cv of this.conveyors) {
       cv.scroll = (cv.scroll + cv.speed) % 1024;
       const halfW = cv.width / 2;
@@ -1351,8 +1324,10 @@ export class LevelObjects {
         sidekick.x += cv.speed;
       }
     }
+  }
 
-    // 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column)
+  /** 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column) */
+  private updateFlameJets(player: Player, state: ObjectUpdateState): void {
     for (const fj of this.flameJets) {
       const prevPhase = flameJetPhase(fj);
       fj.timer = (fj.timer + 1) % Math.max(1, fj.period);
@@ -1372,11 +1347,10 @@ export class LevelObjects {
         this.damagePlayer(player, fj.x, state, false);
       }
     }
+  }
 
-    // 0e3b. Zone 4–8 gimmicks: ice, vines, quicksand, neon platforms, anti-gravity
-    this.updateZoneGimmicks(player, sidekick);
-
-    // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
+  /** 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it) */
+  private updateLava(player: Player, state: ObjectUpdateState, sidekick: Player | undefined): void {
     this.updateLavaRise(player);
     if (this.lavaLevelY !== null) {
       const lavaY = this.lavaLevelY;
@@ -1417,8 +1391,10 @@ export class LevelObjects {
       touchLava(player, true);
       if (sidekick) touchLava(sidekick, false);
     }
+  }
 
-    // 0f. Underwater Air Bubblers & Rising Breathable Bubbles!
+  /** 0f. Underwater Air Bubblers & Rising Breathable Bubbles! */
+  private updateAirBubbles(player: Player, waterLevelY: number | undefined): void {
     if (waterLevelY !== undefined) {
       for (const ab of this.airBubblers) {
         ab.timer++;
@@ -1428,7 +1404,7 @@ export class LevelObjects {
             y: ab.y - 8,
             baseX: ab.x,
             vy: -0.65,
-            phase: Math.random() * 6,
+            phase: this.random.next() * 6,
             big: false,
             life: 260,
           });
@@ -1439,7 +1415,7 @@ export class LevelObjects {
             y: ab.y - 10,
             baseX: ab.x,
             vy: -0.75,
-            phase: Math.random() * 6,
+            phase: this.random.next() * 6,
             big: true,
             life: 320,
           });
@@ -1480,8 +1456,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 1. Rings (with Lightning Shield magnet, scattered bounce, and 100-ring 1UP!)
+  /** 1. Rings (with Lightning Shield magnet, scattered bounce, and 100-ring 1UP!) */
+  private updateRings(player: Player, terrain: TerrainMap, state: ObjectUpdateState, sidekick: Player | undefined): void {
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       if (r.collected) continue;
@@ -1538,8 +1516,10 @@ export class LevelObjects {
       checkRingPickup(player);
       if (sidekick) checkRingPickup(sidekick);
     }
+  }
 
-    // 1b. Hidden Giant Rings (Special Stage Chaos Emerald portal!)
+  /** 1b. Hidden Giant Rings (Special Stage Chaos Emerald portal!) */
+  private updateGiantRings(player: Player): void {
     for (const gr of this.giantRings) {
       if (gr.flashTimer > 0) gr.flashTimer--;
       if (gr.collected || player.dead) continue;
@@ -1549,8 +1529,10 @@ export class LevelObjects {
         this.events.push('giant_ring');
       }
     }
+  }
 
-    // 2. Springs
+  /** 2. Springs */
+  private updateSprings(player: Player): void {
     for (const s of this.springs) {
       if (s.animTimer > 0) s.animTimer--;
       if (player.dead) continue;
@@ -1577,8 +1559,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 2b. Speed Dash Pads (16-bit Booster Pad with speed sparks + dash_pad SFX!)
+  /** 2b. Speed Dash Pads (16-bit Booster Pad with speed sparks + dash_pad SFX!) */
+  private updateDashPads(player: Player): void {
     for (const dp of this.dashPads) {
       if (dp.cooldown > 0) dp.cooldown--;
       if (player.dead || dp.cooldown > 0) continue;
@@ -1595,8 +1579,10 @@ export class LevelObjects {
         this.events.push('dash_pad');
       }
     }
+  }
 
-    // 2c. Pinball Bumpers (radial 7.0 px/f bounce, +10 score while hitsLeft > 0!)
+  /** 2c. Pinball Bumpers (radial 7.0 px/f bounce, +10 score while hitsLeft > 0!) */
+  private updateBumpers(player: Player, state: ObjectUpdateState): void {
     for (const bp of this.bumpers) {
       if (bp.hitTimer > 0) bp.hitTimer--;
       if (player.dead || bp.hitTimer > 10) continue;
@@ -1611,6 +1597,7 @@ export class LevelObjects {
         player.grounded = false;
         player.gliding = false;
         player.glideSliding = false;
+        player.glideFalling = false;
         player.flying = false;
         player.x = bp.x + Math.cos(ang) * (17 + player.widthRadius);
         player.y = bp.y + Math.sin(ang) * (17 + player.widthRadius);
@@ -1623,8 +1610,10 @@ export class LevelObjects {
         this.events.push('bumper');
       }
     }
+  }
 
-    // 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!)
+  /** 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!) */
+  private updatePushBlocks(player: Player, terrain: TerrainMap, sidekick: Player | undefined, pushInputDir: -1 | 0 | 1): void {
     for (let i = 0; i < this.pushBlocks.length; i++) {
       const pb = this.pushBlocks[i];
       // Gravity & floor snapping
@@ -1707,8 +1696,10 @@ export class LevelObjects {
         sidekick.landOnSolidObject(topY);
       }
     }
+  }
 
-    // 3. Monitors (smooth solid-top standing without micro-bounce!)
+  /** 3. Monitors (smooth solid-top standing without micro-bounce!) */
+  private updateMonitors(player: Player, state: ObjectUpdateState): void {
     const cardFrames: Record<MonitorKind, number> = {
       ring: 2,
       shoes: 3,
@@ -1724,10 +1715,10 @@ export class LevelObjects {
       const topY = my - 15;
       const dx = player.x - mx;
       const dy = player.y - my;
-      const hitRad = player.instaShieldTimer > 0 ? 10 : 0;
-      const overlapX = player.widthRadius + 14 + hitRad - Math.abs(dx);
-      const overlapY = player.heightRadius + 15 + hitRad - Math.abs(dy);
-      const touchingTop = this.isStandingOnSolidTop(player, mx, topY, 14 + hitRad);
+      // L'Insta-Shield allunga la scatola che rompe il monitor (Player.attackReachX/Y)
+      const overlapX = player.widthRadius + 14 + player.attackReachX - Math.abs(dx);
+      const overlapY = player.heightRadius + 15 + player.attackReachY - Math.abs(dy);
+      const touchingTop = this.isStandingOnSolidTop(player, mx, topY, 14 + player.attackReachX);
 
       const hitFromBelow = overlapX > 0 && overlapY > 0 && dy > 6 && player.ysp < 0;
       const canBreak =
@@ -1786,8 +1777,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 3b. Solid Rocks (FIXED: butter-smooth standing on top with zero 2-frame bounce!)
+  /** 3b. Solid Rocks (FIXED: butter-smooth standing on top with zero 2-frame bounce!) */
+  private updateRocks(player: Player): void {
     for (const rk of this.rocks) {
       if (player.dead) continue;
       const rx = rk.x;
@@ -1827,8 +1820,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 3c. Breakable Checkered Walls (shatter on fast roll / spindash / Knuckles / Super / Flame Dash!)
+  /** 3c. Breakable Checkered Walls (shatter on fast roll / spindash / Knuckles / Super / Flame Dash!) */
+  private updateBreakableWalls(player: Player): void {
     for (const bw of this.breakableWalls) {
       if (bw.broken || player.dead) continue;
       const wx = bw.x;
@@ -1878,10 +1873,13 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 4. Authentic 1:1 Mega Drive Vertical Spikes!
-    // SOLID BLOCK ON LEFT/RIGHT SIDES (NO DAMAGE when walking into side — stops & pushes!),
-    // LETHAL ONLY ON THE SHARP TOP TIPS when landing/falling from above!
+  /** 4. Authentic 1:1 Mega Drive Vertical Spikes!
+   * SOLID BLOCK ON LEFT/RIGHT SIDES (NO DAMAGE when walking into side — stops & pushes!),
+   * LETHAL ONLY ON THE SHARP TOP TIPS when landing/falling from above!
+   */
+  private updateSpikes(player: Player, terrain: TerrainMap, state: ObjectUpdateState): void {
     for (const sp of this.spikes) {
       if (player.dead) continue;
       const sx = sp.x;
@@ -1900,7 +1898,10 @@ export class LevelObjects {
         feetY >= topY - 3 &&
         feetY <= topY + 12
       ) {
+        // Chi è già stato colpito (rimbalzo all'indietro) atterra sulle punte come su un blocco,
+        // come nell'originale: prima ci passava attraverso e finiva dentro la spina.
         if (
+          !player.hurt &&
           player.instaShieldTimer === 0 &&
           player.invulnTimer === 0 &&
           player.invincibilityTimer === 0 &&
@@ -1915,7 +1916,33 @@ export class LevelObjects {
         const overlapX = player.widthRadius + halfW - Math.abs(dx);
         const overlapY = player.heightRadius + halfH - Math.abs(dy);
         if (overlapX > 0 && overlapY > 0 && feetY > topY + 6) {
-          if (dx < 0) {
+          // Una spina contro un muro non spinge l'eroe dentro il terreno (cadrebbe fuori dal mondo):
+          // lo spinge dall'altra parte, oppure, se è chiuso da tutte e due, lo posa sulle punte.
+          const intoWall = (side: -1 | 1) => {
+            const hit = terrain.castSensor(
+              sx + side * (halfW + player.widthRadius),
+              player.y,
+              side === 1 ? SensorDir.RIGHT : SensorDir.LEFT,
+              player.layer,
+              true
+            );
+            return hit.found && hit.distance < 0;
+          };
+          let pushLeft = dx < 0;
+          if (intoWall(pushLeft ? -1 : 1)) pushLeft = !pushLeft;
+          if (intoWall(pushLeft ? -1 : 1)) {
+            if (
+              !player.hurt &&
+              player.instaShieldTimer === 0 &&
+              player.invulnTimer === 0 &&
+              player.invincibilityTimer === 0 &&
+              !player.isSuper
+            ) {
+              this.damagePlayer(player, sx, state, true);
+            } else {
+              player.landOnSolidObject(topY);
+            }
+          } else if (pushLeft) {
             player.x = sx - halfW - player.widthRadius;
             if (player.gsp > 0) {
               player.gsp = 0;
@@ -1933,8 +1960,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 5. Checkpoints (Starpost + S3&K 25-Ring Bonus Stage Portal!)
+  /** 5. Segnapunti; con BONUS_PORTAL_RINGS anelli sopra si apre per poco il portale del bonus, che si prende saltando. */
+  private updateCheckpoints(player: Player, state: ObjectUpdateState): void {
     for (const cp of this.checkpoints) {
       if (cp.spinTimer && cp.spinTimer > 0) cp.spinTimer--;
       if (cp.bonusPortalTimer && cp.bonusPortalTimer > 0) {
@@ -1942,7 +1971,7 @@ export class LevelObjects {
         if (
           !player.dead &&
           !player.grounded &&
-          Math.hypot(player.x - cp.x, player.y - (cp.y - 68)) < 24
+          Math.hypot(player.x - cp.x, player.y - (cp.y - BONUS_PORTAL_RISE)) < BONUS_PORTAL_RADIUS
         ) {
           cp.bonusPortalTimer = 0;
           cp.bonusUsed = true;
@@ -1955,14 +1984,16 @@ export class LevelObjects {
         cp.spinTimer = 36;
         state.respawnX = cp.x;
         state.respawnY = cp.y - 24;
-        if (state.rings >= 25 && !cp.bonusUsed) {
-          cp.bonusPortalTimer = 420;
+        if (state.rings >= BONUS_PORTAL_RINGS && !cp.bonusUsed) {
+          cp.bonusPortalTimer = BONUS_PORTAL_FRAMES;
         }
         this.events.push('checkpoint');
       }
     }
+  }
 
-    // 6. Smarter Badniks (Moto Bug, Buzz Bomber, Chopper, AND Crabmeat!)
+  /** 6. Smarter Badniks (Moto Bug, Buzz Bomber, Chopper, AND Crabmeat!) */
+  private updateEnemies(player: Player, terrain: TerrainMap, state: ObjectUpdateState, waterLevelY: number | undefined, sidekick: Player | undefined): void {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       e.phase += 0.08;
@@ -1973,7 +2004,7 @@ export class LevelObjects {
           e.vx *= -1;
         }
         const floorHit = terrain.castSensor(e.x, e.y + 14, SensorDir.DOWN, 0, false);
-        if (floorHit.found && floorHit.distance >= -12 && floorHit.distance <= 12) {
+        if (floorHit.found && Math.abs(floorHit.distance) <= OBJECT_FLOOR_RANGE) {
           e.y += floorHit.distance;
         }
         e.smokeTimer = (e.smokeTimer ?? 0) + 1;
@@ -2000,7 +2031,7 @@ export class LevelObjects {
         if (stateAI === 'roam') {
           e.x += e.vx;
           const floorHit = terrain.castSensor(e.x, e.y + 15, SensorDir.DOWN, 0, false);
-          if (floorHit.found && floorHit.distance >= -12 && floorHit.distance <= 12) {
+          if (floorHit.found && Math.abs(floorHit.distance) <= OBJECT_FLOOR_RANGE) {
             e.y += floorHit.distance;
           }
           if (Math.abs(e.x - e.startX) > e.patrolRange) {
@@ -2141,11 +2172,15 @@ export class LevelObjects {
           }
         }
       } else if (e.kind === 'newtron') {
-        // Authentic Sonic 1 GHZ camouflaging chameleon!
+        // Camaleonte mimetico: compare quando l'eroe si avvicina e resta pieno finché l'eroe gli sta vicino
         if (e.fireCooldown && e.fireCooldown > 0) e.fireCooldown--;
         const stateAI = e.aiState ?? 'roam';
+        const watching =
+          !player.dead && Math.abs(player.x - e.x) < NEWTRON_SHOW_RANGE_X && Math.abs(player.y - e.y) < NEWTRON_SHOW_RANGE_Y;
+        const alpha = newtronAlpha(e);
+        e.cloakAlpha =
+          watching || stateAI !== 'roam' ? Math.min(1, alpha + NEWTRON_FADE_IN) : Math.max(NEWTRON_CLOAK_MIN, alpha - NEWTRON_FADE_OUT);
         if (stateAI === 'roam') {
-          e.cloakAlpha = Math.max(0.22, (e.cloakAlpha ?? 0.22) - 0.04);
           if (
             !player.dead &&
             (!e.fireCooldown || e.fireCooldown <= 0) &&
@@ -2157,9 +2192,9 @@ export class LevelObjects {
             e.aiTimer = 24;
           }
         } else if (stateAI === 'hover') {
-          e.cloakAlpha = Math.min(1, (e.cloakAlpha ?? 0.22) + 0.05);
           e.aiTimer = (e.aiTimer ?? 1) - 1;
           if (e.aiTimer <= 0) {
+            // In 24 fotogrammi è comparso del tutto da tempo
             e.cloakAlpha = 1;
             e.aiState = 'fire';
             e.aiTimer = 32;
@@ -2175,7 +2210,6 @@ export class LevelObjects {
             this.events.push('projectile');
           }
         } else if (stateAI === 'fire') {
-          e.cloakAlpha = 1;
           e.aiTimer = (e.aiTimer ?? 1) - 1;
           if (e.aiTimer <= 0) {
             e.aiState = 'roam';
@@ -2239,12 +2273,11 @@ export class LevelObjects {
         }
       }
 
-      const extra = player.instaShieldTimer > 0 ? 12 : 0;
       const bodyCenterY = e.kind === 'coconuts' ? e.y + 8 : e.y;
       const dx = Math.abs(player.x - e.x);
       const dy = Math.abs(player.y - bodyCenterY);
-      if (dx < player.widthRadius + 15 + extra && dy < player.heightRadius + 13 + extra) {
-        const tailsPropellerHit = player.character === 'tails' && player.flying && bodyCenterY < player.y + 4;
+      if (dx < player.widthRadius + 15 + player.attackReachX && dy < player.heightRadius + 13 + player.attackReachY) {
+        const tailsPropellerHit = player.hitsFromFlight(e.x, bodyCenterY);
         if (player.isAttacking || tailsPropellerHit) {
           e.alive = false;
           const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
@@ -2261,8 +2294,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 6b. Enemy & Boss Projectiles
+  /** 6b. Enemy & Boss Projectiles */
+  private updateProjectiles(player: Player, terrain: TerrainMap, state: ObjectUpdateState): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
       if (pr.homing && !player.dead) {
@@ -2319,22 +2354,32 @@ export class LevelObjects {
           continue;
         }
       }
+      if (pr.popOnFloor && pr.vy > 0) {
+        const hit = terrain.castSensor(pr.x, pr.y + 4, SensorDir.DOWN, 0, false);
+        if (hit.found && hit.distance <= 0 && hit.distance >= -16) {
+          this.projectiles.splice(i, 1);
+          this.popPluginProjectile(pr.x, pr.y + 4 + hit.distance, pr.skin);
+          continue;
+        }
+      }
       pr.life--;
       if (pr.life <= 0) {
         this.projectiles.splice(i, 1);
         continue;
       }
+      // L'Insta-Shield ferma il proiettile nella sua scatola più grande; Tails in volo quello che arriva da sopra (SPG)
       if (
         !player.dead &&
-        Math.abs(player.x - pr.x) < player.widthRadius + pr_r &&
-        Math.abs(player.y - pr.y) < player.heightRadius + pr_r
+        Math.abs(player.x - pr.x) < player.widthRadius + pr_r + player.attackReachX &&
+        Math.abs(player.y - pr.y) < player.heightRadius + pr_r + player.attackReachY
       ) {
         const isFireProj = Boolean(pr.fireball || pr.magmaBomb);
         if (
           player.isSuper ||
           player.instaShieldTimer > 0 ||
           player.invincibilityTimer > 0 ||
-          (player.shield === 'flame' && isFireProj)
+          (player.shield === 'flame' && isFireProj) ||
+          player.hitsFromFlight(pr.x, pr.y)
         ) {
           this.projectiles.splice(i, 1);
         } else {
@@ -2343,8 +2388,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 6c. Rescued Critters
+  /** 6c. Rescued Critters */
+  private updateCritters(terrain: TerrainMap): void {
     for (let i = this.critters.length - 1; i >= 0; i--) {
       const c = this.critters[i];
       c.life--;
@@ -2363,8 +2410,10 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 6d. Mini-Boss Arena & AI (Giganorbi / Eggmobile Wrecking-Ball / Eggmobile Poseidon Laser!)
+  /** 6d. Mini-Boss Arena & AI (Giganorbi / Eggmobile Wrecking-Ball / Eggmobile Poseidon Laser!) */
+  private updateBoss(player: Player, state: ObjectUpdateState): void {
     if (this.boss && this.boss.state !== 'defeated') {
       const b = this.boss;
       if (b.hurtTimer > 0) b.hurtTimer--;
@@ -2521,8 +2570,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 32 + player.widthRadius + extra) {
+            if (dist < 32 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2632,8 +2680,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 32 + player.widthRadius + extra) {
+            if (dist < 32 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2724,8 +2771,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 32 + player.widthRadius + extra) {
+            if (dist < 32 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2823,8 +2869,7 @@ export class LevelObjects {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
             const dist = Math.hypot(dx, dy);
-            const extra = player.instaShieldTimer > 0 ? 10 : 0;
-            if (dist < 30 + player.widthRadius + extra) {
+            if (dist < 30 + player.widthRadius + player.attackReachX) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2863,8 +2908,8 @@ export class LevelObjects {
         b.y += 0.35;
         if (b.defeatTimer % 10 === 0) {
           this.spawnExplosion(
-            b.x + (Math.random() - 0.5) * 56,
-            b.y + (Math.random() - 0.5) * 48
+            b.x + (this.random.next() - 0.5) * 56,
+            b.y + (this.random.next() - 0.5) * 48
           );
           this.events.push('boss_explode');
         }
@@ -2880,17 +2925,42 @@ export class LevelObjects {
             this.signpost.x = Math.max(b.arenaMinX + 80, Math.min(b.arenaMaxX - 80, b.homeX + 40));
             this.signpost.y = b.homeY - 140;
             this.signpost.vy = 1.5;
+            this.signpost.vx = 0;
+            this.signpost.minX = b.arenaMinX + 24;
+            this.signpost.maxX = b.arenaMaxX - 24;
+            this.signpost.hits = 0;
+            this.signpost.hitCooldown = 0;
             this.signpost.spinTimer = 110;
           }
         }
       }
     }
+  }
 
-    // 6e. End-of-Act-2 Animal Capsule
+  /** 6e. End-of-Act-2 Animal Capsule */
+  private updateCapsule(player: Player, state: ObjectUpdateState): void {
     if (this.capsule) {
       const cap = this.capsule;
       if (cap.opened) {
         cap.openTimer++;
+        // Trema con tre piccoli scoppi, poi si spacca e gli animali saltano fuori a ondate (capsuleBreak.ts)
+        const t = cap.openTimer;
+        for (const b of CAPSULE_BOOMS) {
+          if (b.t !== t) continue;
+          this.spawnExplosion(cap.x + b.dx, cap.y + b.dy);
+          this.events.push('explosion');
+        }
+        if (t === CAPSULE_BREAK_FRAME) {
+          this.spawnExplosion(cap.x - 12, cap.y - 40);
+          this.spawnExplosion(cap.x + 12, cap.y - 34);
+          this.events.push('boss_explode');
+        }
+        for (const w of CAPSULE_ANIMAL_WAVES) {
+          if (w.t !== t) continue;
+          for (let i = 0; i < w.count; i++) {
+            this.spawnCritter(cap.x + (this.random.next() - 0.5) * 40, cap.y - 30 - this.random.next() * 12);
+          }
+        }
       } else if (!player.dead) {
         const cx = cap.x;
         const capTopY = cap.y - 64;
@@ -2918,10 +2988,7 @@ export class LevelObjects {
           this.spawnExplosion(cx, capTopY + 12, '1000');
           state.score += 1000;
           state.actClear = true;
-          for (let i = 0; i < 12; i++) {
-            this.spawnCritter(cx + (Math.random() - 0.5) * 40, cap.y - 36 - Math.random() * 20);
-          }
-          this.events.push('boss_explode');
+          this.events.push('explosion');
           this.events.push('act_clear');
         } else if (this.isStandingOnSolidTop(player, cx, capTopY, 32)) {
           player.landOnSolidObject(capTopY);
@@ -2938,16 +3005,58 @@ export class LevelObjects {
         }
       }
     }
+  }
 
-    // 7. Goal Signpost
+  /** 7. Goal Signpost */
+  private updateSignpost(player: Player, state: ObjectUpdateState): void {
     if (this.signpost && !this.signpost.hidden) {
       const sg = this.signpost;
       if (sg.falling) {
-        sg.vy = (sg.vy ?? 0) + 0.16;
+        // Chi lo colpisce in volo lo fa saltare: in alto e verso il lato opposto a dove lo si prende
+        if (sg.hitCooldown) sg.hitCooldown--;
+        if (
+          !player.dead &&
+          !player.grounded &&
+          !sg.hitCooldown &&
+          Math.abs(player.x - sg.x) < 18 + player.widthRadius &&
+          Math.abs(player.y - (sg.y - SIGNPOST_PANEL_RISE)) < 18 + player.heightRadius
+        ) {
+          sg.vy = SIGNPOST_HIT_BOUNCE;
+          const push = (sg.x - player.x) * 0.12 + player.xsp * 0.35;
+          sg.vx = Math.max(-SIGNPOST_MAX_VX, Math.min(SIGNPOST_MAX_VX, push));
+          sg.hitCooldown = SIGNPOST_HIT_COOLDOWN;
+          sg.hits = (sg.hits ?? 0) + 1;
+          if (sg.hits <= SIGNPOST_SCORED_HITS) {
+            state.score += SIGNPOST_HIT_SCORE;
+            this.particles.push({
+              x: sg.x - 8,
+              y: sg.y - SIGNPOST_PANEL_RISE - 26,
+              vx: 0,
+              vy: -0.65,
+              life: 48,
+              color: '#ffffff',
+              size: 8,
+              kind: 'score',
+              text: String(SIGNPOST_HIT_SCORE),
+            });
+          }
+          this.spawnRingSparkle(sg.x, sg.y - SIGNPOST_PANEL_RISE);
+          this.events.push('signpost_hit');
+        }
+        sg.vy = (sg.vy ?? 0) + SIGNPOST_FALL_GRAVITY;
         sg.y += sg.vy;
+        sg.x += sg.vx ?? 0;
+        if (sg.minX !== undefined && sg.x < sg.minX) {
+          sg.x = sg.minX;
+          sg.vx = Math.abs(sg.vx ?? 0) * 0.6;
+        } else if (sg.maxX !== undefined && sg.x > sg.maxX) {
+          sg.x = sg.maxX;
+          sg.vx = -Math.abs(sg.vx ?? 0) * 0.6;
+        }
         const floorY = sg.groundY ?? 26 * 16;
-        if (sg.y >= floorY) {
+        if (sg.vy > 0 && sg.y >= floorY) {
           sg.y = floorY;
+          sg.vx = 0;
           sg.falling = false;
           sg.triggered = true;
           sg.spinTimer = 90;
@@ -2965,14 +3074,16 @@ export class LevelObjects {
         sg.spinTimer--;
         if (sg.spinTimer % 8 === 0) {
           this.spawnRingSparkle(
-            sg.x + (Math.random() - 0.5) * 44,
-            sg.y - 32 + (Math.random() - 0.5) * 32
+            sg.x + (this.random.next() - 0.5) * 44,
+            sg.y - 32 + (this.random.next() - 0.5) * 32
           );
         }
       }
     }
+  }
 
-    // 8. Deterministic Skid Dust (every 5 frames instead of jittery Math.random!)
+  /** 8. Deterministic Skid Dust (every 5 frames instead of jittery Math.random!) */
+  private updateSkidDust(player: Player): void {
     if (player.skidding) {
       this.skidDustTick++;
       if (this.skidDustTick % 5 === 1) {
@@ -2993,8 +3104,10 @@ export class LevelObjects {
     } else {
       this.skidDustTick = 0;
     }
+  }
 
-    // 9. Update particles
+  /** 9. Update particles */
+  private updateParticles(): void {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx;
@@ -3172,10 +3285,9 @@ export class LevelObjects {
     if (player.dead) return;
     const dx = player.x - b.x;
     const dy = player.y - b.y;
-    const extra = player.instaShieldTimer > 0 ? 10 : 0;
     if (
-      Math.abs(dx) < VULCAN_HULL_HALF_W + player.widthRadius + extra &&
-      Math.abs(dy) < VULCAN_HULL_HALF_H + player.heightRadius + extra
+      Math.abs(dx) < VULCAN_HULL_HALF_W + player.widthRadius + player.attackReachX &&
+      Math.abs(dy) < VULCAN_HULL_HALF_H + player.heightRadius + player.attackReachY
     ) {
       if (player.isAttacking && b.hurtTimer === 0) {
         b.hp--;
@@ -3199,13 +3311,286 @@ export class LevelObjects {
     }
   }
 
+  private updatePluginGimmicks(player: Player, terrain: TerrainMap, sidekick?: Player): void {
+    const actors = sidekick ? [player, sidekick] : [player];
+    // Dove stavano gli attori prima del passo di fisica di questo frame, preso prima che i plugin cambino le velocità
+    // (una molla lancia l'eroe): serve ai solidi a scatola per capire da che parte arriva.
+    const previous = actors.map((a) => ({ x: a.x - a.xsp, y: a.y - a.ysp }));
+    for (const g of this.pluginGimmicks) {
+      const plugin = getGimmickPlugin(g.kind);
+      const inst = plugin ? ensurePluginGimmick(g) : null;
+      if (!plugin || !inst || disabledGimmicks.has(inst)) continue;
+      const heldBefore = actors.map((a) => a.objectControl);
+      try {
+        plugin.step(inst, {
+          player,
+          terrain,
+          tick: this.pluginTick,
+          sidekick,
+          playSound: (sound) => this.playPluginSound(sound),
+          signal: (ch) => this.signal(ch),
+          setSignal: (ch, on) => this.setSignal(ch, on),
+        });
+      } catch (err) {
+        reportPluginFailure(`gimmick:${g.kind}`, err);
+        disabledGimmicks.add(inst);
+        // Il gimmick spento lascia chi teneva: nessuno resta appeso a un oggetto che non si muove più
+        actors.forEach((a, i) => {
+          if (a.objectControl && (a.objectHolder === inst || !heldBefore[i])) a.releaseFromObject(0, 0, false);
+        });
+        continue;
+      }
+      // Chi è stato preso in questo passo è tenuto da questo gimmick
+      actors.forEach((a, i) => {
+        if (a.objectControl && !heldBefore[i]) a.objectHolder = inst;
+      });
+      // Piattaforme dei plugin: stessa regola delle piattaforme mobili del gioco.
+      const solid = inst.solid;
+      let carrying = 0;
+      if (solid && Number.isFinite(solid.topY) && Number.isFinite(solid.halfW) && solid.halfW > 0) {
+        // Limiti di sicurezza: un piano largo al massimo 512 px, che si sposta al massimo di 32 px per frame.
+        const halfW = Math.min(256, solid.halfW);
+        const dx = Number.isFinite(solid.dx) ? Math.max(-32, Math.min(32, solid.dx as number)) : 0;
+        const dy = Number.isFinite(solid.dy) ? Math.max(-32, Math.min(32, solid.dy as number)) : 0;
+        // Lo spostamento vale per questo frame soltanto: un plugin che non lo riscrive non trascina nessuno.
+        solid.dx = 0;
+        solid.dy = 0;
+        for (const a of actors) {
+          // Chi stava sopra prima che il piano si muovesse: si controlla sulla posizione vecchia.
+          if (!this.isStandingOnSolidTop(a, inst.x - dx, solid.topY - dy, halfW, Math.max(0, dy))) continue;
+          carrying++;
+          // Fermo e già appoggiato al terreno alla stessa altezza (piano a filo del pavimento): non serve agganciarlo.
+          if (dx === 0 && dy === 0 && a.grounded && !a.standingOnObject && Math.abs(a.y + a.heightRadius - solid.topY) < 0.5) continue;
+          a.x += dx;
+          a.landOnSolidObject(solid.topY);
+        }
+      }
+      // Solidi a scatola dei plugin: pieni su tutti i lati.
+      const box = inst.solidBox;
+      if (box && Number.isFinite(box.halfW) && Number.isFinite(box.halfH) && box.halfW > 0 && box.halfH > 0) {
+        const halfW = Math.min(256, box.halfW);
+        const halfH = Math.min(256, box.halfH);
+        const cx = Number.isFinite(box.cx) ? (box.cx as number) : inst.x;
+        const cy = Number.isFinite(box.cy) ? (box.cy as number) : inst.y;
+        const bdx = Number.isFinite(box.dx) ? Math.max(-32, Math.min(32, box.dx as number)) : 0;
+        const bdy = Number.isFinite(box.dy) ? Math.max(-32, Math.min(32, box.dy as number)) : 0;
+        box.dx = 0;
+        box.dy = 0;
+        if (Number.isFinite(cx) && Number.isFinite(cy)) {
+          actors.forEach((a, i) => {
+            if (this.collideSolidBox(a, previous[i], terrain, cx, cy, halfW, halfH, bdx, bdy)) carrying++;
+          });
+        }
+      }
+      inst.carrying = carrying;
+    }
+  }
+
+  /**
+   * Solido a scatola: sopra ci si appoggia e si viene portati se la scatola si sposta; sotto si sbatte la testa solo
+   * salendo (come i blocchi da spingere); ai lati ci si ferma. Da che parte si esce lo decide dove stava l'attore
+   * rispetto alla scatola nel frame prima, così una scatola sottile o veloce non si attraversa. Se la scatola si muove
+   * e l'unico posto libero è dentro il terreno (schiacciato contro un muro o contro il pavimento), l'attore muore come
+   * nei giochi classici. true se l'attore ci sta sopra.
+   */
+  private collideSolidBox(
+    a: Player,
+    prev: { x: number; y: number },
+    terrain: TerrainMap,
+    cx: number,
+    cy: number,
+    halfW: number,
+    halfH: number,
+    dx: number,
+    dy: number
+  ): boolean {
+    if (a.dead || a.objectControl) return false;
+    const topY = cy - halfH;
+    const moved = dx !== 0 || dy !== 0;
+    // Chi stava sopra prima che la scatola si muovesse: si controlla sulla posizione vecchia.
+    if (this.isStandingOnSolidTop(a, cx - dx, topY - dy, halfW, Math.max(0, dy))) {
+      a.x += dx;
+      a.landOnSolidObject(topY);
+      return true;
+    }
+    const ox = a.x - cx;
+    const oy = a.y - cy;
+    if (a.widthRadius + halfW - Math.abs(ox) <= 0 || a.heightRadius + halfH - Math.abs(oy) <= 0) return false;
+    // Dove stava l'attore rispetto alla scatola nel frame prima (le due posizioni vecchie).
+    const px = prev.x - (cx - dx);
+    const py = prev.y - (cy - dy);
+    const wasAbove = py + a.heightRadius <= -halfH + 4;
+    const wasBelow = py - a.heightRadius >= halfH - 0.5;
+    if (wasAbove) {
+      // dall'alto (anche cadendo veloce): ci si appoggia
+      if (a.ysp < 0) return false;
+      a.landOnSolidObject(topY);
+      return true;
+    }
+    if (wasBelow) {
+      if (a.ysp < 0) {
+        // salendo: la testa contro il fondo
+        a.y = cy + halfH + a.heightRadius;
+        a.ysp = 0;
+      } else if (dy > 0 && a.grounded) {
+        // la scatola scende su chi sta a terra sotto di lei: schiacciato contro il pavimento
+        a.die();
+      } else {
+        // in aria: spinto in giù, davanti alla scatola
+        a.y = cy + halfH + a.heightRadius;
+      }
+      return false;
+    }
+    // di lato: fuori dalla scatola dalla parte in cui stava, ferma la corsa verso di lei
+    const side: 1 | -1 = px < 0 || (px === 0 && ox < 0) ? -1 : 1;
+    const targetX = cx + side * (halfW + a.widthRadius);
+    const wall = terrain.castSensor(targetX + side * a.widthRadius, a.y, side > 0 ? SensorDir.RIGHT : SensorDir.LEFT, a.layer, false);
+    if (wall.found && wall.distance < 0) {
+      // fuori dalla scatola c'è il terreno: se la scatola spinge, schiaccia; se è ferma, l'attore resta dov'è
+      if (moved) a.die();
+      return false;
+    }
+    const into = side < 0 ? a.gsp > 0 || a.xsp > 0 : a.gsp < 0 || a.xsp < 0;
+    a.x = targetX;
+    if (side < 0 ? a.xsp > 0 : a.xsp < 0) a.xsp = 0;
+    if (a.grounded && (side < 0 ? a.gsp > 0 : a.gsp < 0)) a.gsp = 0;
+    if (a.grounded && into) a.pushing = true;
+    return false;
+  }
+
+  private updatePluginBadniks(
+    player: Player,
+    terrain: TerrainMap,
+    state: { score: number; rings: number },
+    sidekick?: Player
+  ): void {
+    for (const b of this.pluginBadniks) {
+      const plugin = getBadnikPlugin(b.kind);
+      const e = plugin ? ensurePluginBadnik(b) : null;
+      if (!plugin || !e || !e.alive) continue;
+      try {
+        plugin.step(e, {
+          player,
+          terrain,
+          tick: this.pluginTick,
+          damagePlayer: (sourceX, isSpike = false) => this.damagePlayer(player, sourceX, state, isSpike),
+          awardScore: (points, x, y) => this.awardPluginScore(state, points, x, y),
+          spawnProjectile: (p) => this.spawnPluginProjectile(p),
+          playSound: (sound) => this.playPluginSound(sound),
+          signal: (ch) => this.signal(ch),
+        });
+      } catch (err) {
+        reportPluginFailure(`badnik:${b.kind}`, err);
+        e.alive = false;
+        disabledBadniks.add(e);
+        continue;
+      }
+      if (!e.alive || player.dead || !Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
+      // Sepolto o nascosto: in questo momento non si tocca.
+      if (e.intangible) continue;
+
+      // Stesse regole dei badnik classici: chi arriva in attacco vince, gli altri si fanno male.
+      // Un badnik corazzato (punte fuori, metallo rovente) ferisce anche chi attacca, salvo invincibilità e Super.
+      const r = Math.max(4, plugin.hitboxRadius);
+      const armored = e.armored === true;
+      if (!armored && sidekick && sidekick.isAttacking && Math.abs(sidekick.x - e.x) < r + 7 && Math.abs(sidekick.y - e.y) < r + 7) {
+        this.defeatPluginBadnik(e, state, 100);
+        continue;
+      }
+      const dx = Math.abs(player.x - e.x);
+      const dy = Math.abs(player.y - e.y);
+      // Il raggio in più dell'insta-shield allunga solo l'attacco: ci si fa male solo a contatto.
+      const touching = dx < player.widthRadius + r && dy < player.heightRadius + r;
+      if (dx < player.widthRadius + r + player.attackReachX && dy < player.heightRadius + r + player.attackReachY) {
+        const tailsPropellerHit = player.hitsFromFlight(e.x, e.y);
+        const unstoppable = player.isSuper || player.invincibilityTimer > 0;
+        if (armored && !unstoppable) {
+          if (touching) this.damagePlayer(player, e.x, state, false);
+        } else if (player.isAttacking || tailsPropellerHit || (armored && unstoppable)) {
+          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
+          player.comboCount++;
+          if (!player.grounded && !player.gliding && !player.flying && player.ysp > 0) {
+            player.ysp = -Math.max(4.5, Math.abs(player.ysp));
+          }
+          this.defeatPluginBadnik(e, state, pts);
+        } else if (touching) {
+          this.damagePlayer(player, e.x, state, false);
+        }
+      }
+    }
+  }
+
+  private defeatPluginBadnik(e: BadnikInstance, state: { score: number }, points: number): void {
+    e.alive = false;
+    state.score += points;
+    this.spawnExplosion(e.x, e.y, points.toString());
+    this.spawnCritter(e.x, e.y);
+    this.events.push('explosion');
+  }
+
+  private awardPluginScore(state: { score: number }, points: number, x: number, y: number): void {
+    if (!Number.isFinite(points) || points <= 0) return;
+    const pts = Math.min(100000, Math.round(points));
+    state.score += pts;
+    this.particles.push({ x: x - 8, y: y - 10, vx: 0, vy: -0.65, life: 48, color: '#ffffff', size: 8, kind: 'score', text: String(pts) });
+  }
+
+  /** Colpo di un badnik plugin; numeri non validi o troppi colpi a schermo vengono ignorati. */
+  private spawnPluginProjectile(p: PluginProjectile): void {
+    if (this.projectiles.length >= 200) return;
+    if (![p.x, p.y, p.vx, p.vy].every(Number.isFinite)) return;
+    const life = Number.isFinite(p.life) ? Math.max(1, Math.min(600, Math.round(p.life!))) : 120;
+    this.projectiles.push({
+      x: p.x,
+      y: p.y,
+      vx: p.vx,
+      vy: p.vy,
+      gravity: Number.isFinite(p.gravity) ? p.gravity : undefined,
+      life,
+      radius: Number.isFinite(p.radius) ? Math.max(2, Math.min(32, p.radius!)) : undefined,
+      skin: typeof p.skin === 'string' && (PLUGIN_PROJECTILE_SKINS as readonly string[]).includes(p.skin) ? p.skin : undefined,
+      popOnFloor: p.breakOnFloor === true ? true : undefined,
+    });
+    this.events.push('projectile');
+  }
+
+  /** Sbuffo di un colpo dei plugin che tocca terra. */
+  private popPluginProjectile(x: number, floorY: number, skin: ProjectileSkin | undefined): void {
+    const color = skin === 'glyph' ? '#7ff6ff' : skin === 'shard' ? '#cfeeff' : skin === 'laser' ? '#ff4fd8' : '#ffe14a';
+    for (let i = 0; i < 4; i++) {
+      this.particles.push({
+        x: x + (i - 1.5) * 2,
+        y: floorY - 2,
+        vx: (i - 1.5) * 0.5,
+        vy: -1 - (i % 2) * 0.4,
+        gravity: 0.12,
+        life: 14,
+        color,
+        size: 2,
+        kind: 'dot',
+      });
+    }
+  }
+
   damagePlayer(
     player: Player,
     sourceX: number,
     state: { rings: number },
     isSpike: boolean
   ): void {
-    if (player.dead || player.isSuper || player.invulnTimer > 0 || player.invincibilityTimer > 0 || player.hurt) return;
+    // Con l'Insta-Shield acceso l'eroe è invincibile (SPG): vale per ogni oggetto, anche dei plugin. Chi è tenuto da un
+    // gimmick che lo ripara (il tubo di vetro) non si fa male finché ci resta.
+    if (
+      player.dead ||
+      player.isSuper ||
+      player.invulnTimer > 0 ||
+      player.invincibilityTimer > 0 ||
+      player.instaShieldTimer > 0 ||
+      player.hurt ||
+      (player.objectControl && (player.objectHolder as GimmickInstance | null)?.shieldsHeld === true)
+    ) {
+      return;
+    }
 
     if (player.shield === 'none' && state.rings === 0) {
       player.die();

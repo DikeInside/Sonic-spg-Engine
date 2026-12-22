@@ -1,6 +1,7 @@
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../engine/constants';
 import { CharacterId, InputState, ShieldType } from '../engine/player';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
+import { accessibility } from './accessibility';
 
 export type BonusStageEvent =
   | 'ring'
@@ -260,7 +261,7 @@ export class BonusStage {
     this.px += this.vx;
     this.py += this.vy;
     this.spinAngle += 0.32 * this.facing;
-    if (this.tick % 2 === 0) {
+    if (this.tick % 2 === 0) { // scia ogni 2 frame: non è un lampo
       this.trail.push({ x: this.px, y: this.py });
       if (this.trail.length > 4) this.trail.shift();
     }
@@ -434,8 +435,8 @@ export class BonusStage {
   }
 
   render(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas): void {
-    const shakeX = this.shakeTimer > 0 ? Math.round(Math.sin(this.tick * 2.3) * 2) : 0;
-    const shakeY = this.shakeTimer > 0 ? Math.round(Math.cos(this.tick * 2.9) * 2) : 0;
+    const shakeX = this.shakeTimer > 0 && !accessibility.reduceFlashes ? Math.round(Math.sin(this.tick * 2.3) * 2) : 0;
+    const shakeY = this.shakeTimer > 0 && !accessibility.reduceFlashes ? Math.round(Math.cos(this.tick * 2.9) * 2) : 0;
     ctx.save();
     if (shakeX !== 0 || shakeY !== 0) ctx.translate(shakeX, shakeY);
     // 1. Scrolling authentic Orbinaut Bonus Stage tiled backdrop

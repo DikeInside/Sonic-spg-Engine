@@ -1,14 +1,50 @@
-import { PHYS, SCREEN_HEIGHT, SCREEN_WIDTH } from './constants';
+import { CAMERA_FOCAL_Y, CAMERA_LOOK_DOWN, CAMERA_LOOK_UP, PHYS, SCREEN_HEIGHT, SCREEN_WIDTH } from './constants';
 import { Player } from './player';
+import { SeededRandom } from './rng';
 
 /**
  * Exact Sonic 3 A.I.R. / Mania Camera Box
  * - 16px horizontal deadzone
  * - Extended Camera Look-Ahead (±44px lead when running fast / spindashing!)
  * - Smooth vertical ground tracking (6px/f slow, 16px/f fast) + ±32px air deadzone
- * - Look up (-88px) / Crouch (+72px) after 2s
+ * - Look up (CAMERA_LOOK_UP) / Crouch (CAMERA_LOOK_DOWN) after 2s, 2 px/frame
+ * - Confini per zona: un rettangolo del livello che contiene l'eroe limita l'inquadratura (i bordi si spostano piano)
  * - Spindash / Flame Dash lag + tactile screen-shake support
  */
+/** Confine della camera per una zona del livello, in pixel del mondo. */
+export interface CameraZone {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Pixel per frame con cui i bordi della camera vanno verso quelli della zona nuova. */
+export const CAMERA_BOUND_SPEED = 8;
+
+/** I bordi che valgono per un eroe in (px, py): quelli della prima zona che lo contiene, o il livello intero. */
+export function cameraBoundsFor(
+  zones: readonly CameraZone[],
+  px: number,
+  py: number,
+  levelW: number,
+  levelH: number
+): { left: number; right: number; top: number; bottom: number } {
+  for (const z of zones) {
+    if (px >= z.x && px < z.x + z.w && py >= z.y && py < z.y + z.h) {
+      const left = Math.max(0, z.x);
+      const top = Math.max(0, z.y);
+      return {
+        left,
+        right: Math.max(left + SCREEN_WIDTH, Math.min(levelW, z.x + z.w)),
+        top,
+        bottom: Math.max(top + SCREEN_HEIGHT, Math.min(levelH, z.y + z.h)),
+      };
+    }
+  }
+  return { left: 0, right: levelW, top: 0, bottom: levelH };
+}
+
 export class Camera {
   x = 0;
   y = 0;
@@ -17,10 +53,21 @@ export class Camera {
   shakeTimer = 0;
   shakeX = 0;
   shakeY = 0;
+  /** Falso con l'opzione «riduci lampi e scossoni»: lo schermo non trema mai. */
+  shakeEnabled = true;
   arenaLocked = false;
   lockMinX = 0;
   lockMaxX: number | null = null;
   lockTargetY: number | null = null;
+  /** Numeri casuali con seme del tremolio dello schermo. */
+  readonly random = new SeededRandom(2);
+  /** Confini per zona del livello in gioco (li imposta `snapTo`). */
+  zones: readonly CameraZone[] = [];
+  /** Bordi attuali della camera: vanno verso quelli della zona dell'eroe a `CAMERA_BOUND_SPEED` per frame. */
+  boundLeft = 0;
+  boundRight = Infinity;
+  boundTop = 0;
+  boundBottom = Infinity;
 
   private historyX: number[] = [];
   private historyY: number[] = [];
@@ -40,12 +87,19 @@ export class Camera {
   }
 
   triggerShake(frames = 10): void {
+    if (!this.shakeEnabled) return;
     this.shakeTimer = Math.max(this.shakeTimer, frames);
   }
 
-  snapTo(player: Player, levelW: number, levelH: number): void {
+  snapTo(player: Player, levelW: number, levelH: number, zones?: readonly CameraZone[]): void {
+    if (zones) this.zones = zones;
+    const b = cameraBoundsFor(this.zones, player.x, player.y, levelW, levelH);
+    this.boundLeft = b.left;
+    this.boundRight = b.right;
+    this.boundTop = b.top;
+    this.boundBottom = b.bottom;
     this.x = player.x - SCREEN_WIDTH / 2;
-    this.y = player.y - SCREEN_HEIGHT * 0.44;
+    this.y = player.y - CAMERA_FOCAL_Y;
     this.lookOffset = 0;
     this.lookAhead = 0;
     this.shakeTimer = 0;
@@ -60,7 +114,29 @@ export class Camera {
     this.clamp(levelW, levelH);
   }
 
+  /**
+   * Confini per zona. Un bordo che si allarga (si esce dalla zona) scatta subito: la camera ha già il suo limite
+   * di velocità e non salta. Un bordo che si stringe parte dal bordo dell'inquadratura e si avvicina di
+   * `CAMERA_BOUND_SPEED` px per frame, così la camera rientra nella zona senza scatti.
+   */
+  private updateBounds(player: Player, levelW: number, levelH: number): void {
+    const b = cameraBoundsFor(this.zones, player.x, player.y, levelW, levelH);
+    const narrowUp = (cur: number, target: number, view: number) => {
+      if (!Number.isFinite(cur) || target <= cur) return target;
+      return Math.min(target, Math.max(cur, Math.min(target, view)) + CAMERA_BOUND_SPEED);
+    };
+    const narrowDown = (cur: number, target: number, view: number) => {
+      if (!Number.isFinite(cur) || target >= cur) return target;
+      return Math.max(target, Math.min(cur, Math.max(target, view)) - CAMERA_BOUND_SPEED);
+    };
+    this.boundLeft = narrowUp(this.boundLeft, b.left, this.x);
+    this.boundTop = narrowUp(this.boundTop, b.top, this.y);
+    this.boundRight = narrowDown(this.boundRight, b.right, this.x + SCREEN_WIDTH);
+    this.boundBottom = narrowDown(this.boundBottom, b.bottom, this.y + SCREEN_HEIGHT);
+  }
+
   update(player: Player, levelW: number, levelH: number): void {
+    this.updateBounds(player, levelW, levelH);
     this.historyX.push(player.x);
     this.historyY.push(player.y);
     if (this.historyX.length > 32) {
@@ -96,12 +172,17 @@ export class Camera {
       if (this.shakeTimer > 0) {
         this.shakeTimer--;
         const mag = Math.min(4, Math.ceil(this.shakeTimer / 3));
-        this.shakeX = (Math.random() - 0.5) * mag * 2;
-        this.shakeY = (Math.random() - 0.5) * mag * 2;
+        this.shakeX = (this.random.next() - 0.5) * mag * 2;
+        this.shakeY = (this.random.next() - 0.5) * mag * 2;
       } else {
         this.shakeX = 0;
         this.shakeY = 0;
       }
+      // Nell'arena i confini comprendono sempre l'inquadratura: allo sblocco la camera non salta.
+      this.boundLeft = Math.min(this.boundLeft, this.x);
+      this.boundTop = Math.min(this.boundTop, this.y);
+      this.boundRight = Math.max(this.boundRight, this.x + SCREEN_WIDTH);
+      this.boundBottom = Math.max(this.boundBottom, this.y + SCREEN_HEIGHT);
       return;
     }
 
@@ -134,9 +215,9 @@ export class Camera {
     // Look Up / Crouch vertical offset (+ subtle downward lookahead when plunging fast!)
     let desiredLook = 0;
     if (player.lookingUp && player.lookTimer >= PHYS.LOOK_DELAY_FRAMES) {
-      desiredLook = -88;
+      desiredLook = -CAMERA_LOOK_UP;
     } else if (player.crouching && !player.spindashing && player.lookTimer >= PHYS.LOOK_DELAY_FRAMES) {
-      desiredLook = 72;
+      desiredLook = CAMERA_LOOK_DOWN;
     } else if (!player.grounded && !player.superFlying && player.ysp > 6.5) {
       desiredLook = 26;
     }
@@ -147,7 +228,7 @@ export class Camera {
     }
 
     // Vertical camera tracking
-    const focalY = this.y + SCREEN_HEIGHT * 0.44 - this.lookOffset;
+    const focalY = this.y + CAMERA_FOCAL_Y - this.lookOffset;
     if (player.grounded) {
       const diff = targetY - focalY;
       const maxScroll = Math.abs(player.gsp) >= 8 ? 16 : 6;
@@ -170,8 +251,8 @@ export class Camera {
     if (this.shakeTimer > 0) {
       this.shakeTimer--;
       const mag = Math.min(4, Math.ceil(this.shakeTimer / 3));
-      this.shakeX = (Math.random() - 0.5) * mag * 2;
-      this.shakeY = (Math.random() - 0.5) * mag * 2;
+      this.shakeX = (this.random.next() - 0.5) * mag * 2;
+      this.shakeY = (this.random.next() - 0.5) * mag * 2;
     } else {
       this.shakeX = 0;
       this.shakeY = 0;
@@ -181,6 +262,15 @@ export class Camera {
   }
 
   private clamp(levelW: number, levelH: number): void {
+    // Prima i confini della zona (l'arena del boss, se c'è, conta di più ed è sotto)
+    if (!this.arenaLocked) {
+      const maxBX = Math.max(this.boundLeft, this.boundRight - SCREEN_WIDTH);
+      const maxBY = Math.max(this.boundTop, this.boundBottom - SCREEN_HEIGHT);
+      if (this.x < this.boundLeft) this.x = this.boundLeft;
+      if (this.x > maxBX) this.x = maxBX;
+      if (this.y < this.boundTop) this.y = this.boundTop;
+      if (this.y > maxBY) this.y = maxBY;
+    }
     const minX = this.lockMinX;
     const maxX =
       this.lockMaxX !== null

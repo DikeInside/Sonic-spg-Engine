@@ -3,6 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <!-- iPhone non ha lo schermo intero via API: aggiunto alla Home, il gioco si apre senza barre. -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sonic SPG" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="theme-color" content="#060812" />
+  <!-- Web app installabile (Android/Chrome/Edge): manifest e icone stanno in assets/, la cartella pubblica di Vite. -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <title>Sonic 3 &amp; K Engine — 1:1 SPG + Level Editor</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -134,6 +145,10 @@
     }
     .ed-input:focus { outline: 1px solid #ffd820; border-color: #ffd820; }
     .ed-slots[hidden] { display: none; }
+    /* Strumento Selezione: azioni sulla zona */
+    .ed-region[hidden] { display: none; }
+    .ed-region .ed-btn.ed-exit { margin-inline-start: 0; }
+    .ed-region .ed-hint { color: #93c5fd; }
     .ed-slots {
       border-block-start: 1px dashed #1e3a8a;
       padding-block-start: 4px;
@@ -168,6 +183,24 @@
       text-overflow: ellipsis;
     }
     .ed-slot .ed-btn.ed-exit { margin-inline-start: 0; }
+    .ed-blocks[hidden] { display: none; }
+    .ed-blocks {
+      border-block-start: 1px dashed #1e3a8a;
+      padding-block-start: 4px;
+      max-block-size: 132px;
+      overflow-y: auto;
+    }
+    .ed-block img {
+      image-rendering: pixelated;
+      border: 1px solid #1e3a8a;
+      inline-size: 64px;
+      block-size: 36px;
+    }
+    .ed-block-tag {
+      font-size: 9px;
+      color: #ffd820;
+      letter-spacing: 0.04em;
+    }
     .ed-hint {
       font-size: 10px;
       color: #64748b;
@@ -259,6 +292,18 @@
       padding: 4px 10px;
     }
     #controls-bar b { color: #f8fafc; }
+    #controls-bar .bar-btn {
+      font: inherit;
+      color: inherit;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 4px;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+    #controls-bar .bar-btn:hover,
+    #controls-bar .bar-btn:focus-visible { border-color: #38bdf8; color: #f8fafc; }
+    #controls-bar .bar-btn[hidden] { display: none; }
     #controls-bar .pill {
       background: #1e293b;
       color: #38bdf8;
@@ -285,12 +330,13 @@
       body:not(.touch-active) #touch-controls { display: none; }
     }
 
+    /* Croce grande: 40% del lato corto dello schermo, tra 148 e 200 px. */
     .touch-dpad {
       position: absolute;
-      inset-inline-start: max(16px, env(safe-area-inset-left, 0px));
-      inset-block-end: max(18px, env(safe-area-inset-bottom, 0px));
-      inline-size: 112px;
-      block-size: 112px;
+      inset-inline-start: max(14px, env(safe-area-inset-left, 0px));
+      inset-block-end: max(16px, env(safe-area-inset-bottom, 0px));
+      inline-size: clamp(148px, 40vmin, 200px);
+      block-size: clamp(148px, 40vmin, 200px);
       border-radius: 50%;
       background: radial-gradient(circle, rgba(16, 36, 84, 0.52) 0%, rgba(8, 16, 40, 0.34) 70%);
       border: 2px solid rgba(120, 200, 255, 0.42);
@@ -301,7 +347,7 @@
       grid-template-rows: repeat(3, 1fr);
       place-items: center;
       color: rgba(235, 245, 255, 0.78);
-      font-size: 14px;
+      font-size: clamp(18px, 5vmin, 26px);
       font-weight: bold;
     }
     .touch-dpad.pressed {
@@ -334,10 +380,47 @@
       background: rgba(255, 216, 32, 0.72);
       color: #081228;
     }
-    .touch-pause {
+    .touch-top {
       position: absolute;
       inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
       inset-block-start: max(12px, env(safe-area-inset-top, 0px));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .touch-fs {
+      inline-size: 44px;
+      block-size: 44px;
+      padding: 0;
+      border-radius: 50%;
+      background: rgba(8, 18, 44, 0.58);
+      border: 1px solid rgba(148, 197, 255, 0.45);
+      color: #e2e8f0;
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .touch-fs[hidden] { display: none; }
+    .touch-fs svg {
+      inline-size: 22px;
+      block-size: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .touch-fs .fs-exit,
+    body.is-fullscreen .touch-fs .fs-enter { display: none; }
+    body.is-fullscreen .touch-fs .fs-exit { display: block; }
+    .touch-fs.pressed {
+      background: rgba(255, 216, 32, 0.75);
+      color: #081228;
+    }
+    .touch-pause {
       min-block-size: 44px;
       min-inline-size: 64px;
       padding: 6px 14px;
@@ -371,17 +454,24 @@
         <span></span><span>▼</span><span></span>
       </div>
       <button type="button" class="touch-jump" data-touch="jump" aria-label="Jump">JUMP</button>
-      <button type="button" class="touch-pause" data-touch="pause" aria-label="Pause">PAUSE</button>
+      <div class="touch-top">
+        <button type="button" class="touch-fs" data-fullscreen aria-label="Schermo intero" aria-pressed="false">
+          <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+          <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg>
+        </button>
+        <button type="button" class="touch-pause" data-touch="pause" aria-label="Pause">PAUSE</button>
+      </div>
     </div>
   </div>
   <div id="controls-bar">
-    <span><b>Frecce/WASD</b> Muovi</span>
-    <span><b>Z/Spazio</b> Salto, Volo, Planata, Scudi</span>
-    <span><b>Esc/P</b> Pausa</span>
+    <span><b data-keyhint="move">Frecce/WASD</b> Muovi</span>
+    <span><b data-keyhint="jump">Z/Spazio</b> Salto, Volo, Planata, Scudi</span>
+    <span><b data-keyhint="pause">Esc/P</b> Pausa</span>
     <span><b>R</b> Respawn</span>
     <span><b>F1</b> Debug</span>
     <span><b>F2</b> Level Editor</span>
     <span><b>M</b> Musica</span>
+    <button type="button" class="bar-btn" data-fullscreen aria-pressed="false"><b>F</b> <span class="fs-label">Schermo intero</span></button>
     <span class="pill" id="gamepad-status">Gamepad: pronto</span>
   </div>
   <script type="module" src="/src/main.ts"></script>

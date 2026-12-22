@@ -6,7 +6,7 @@
 
 ## 1. Primo Setup sulla VPS
 
-Requisiti: **Git** e **Node.js 20+** (usato solo in fase di build).
+Requisiti: **Git** e **Node.js 26** o più recente (usato solo in fase di build; la versione è in `.nvmrc`).
 
 ```bash
 git clone https://github.com/DikeInside/Sonic-spg-Engine.git /var/www/sonic-spg-engine
@@ -19,7 +19,7 @@ Lo script `scripts/deploy-vps.sh` esegue automaticamente:
 1. `git pull --ff-only origin main`
 2. `npm ci` in `web/`
 3. `npm test` (tutti i test Vitest — blocca il deploy se qualcosa fallisce)
-4. `npm run build` → genera `web/dist/` pronto da servire (con tutti gli sprite e audio già inclusi con percorsi relativi `./`).
+4. `npm run build` → genera `web/dist/` pronto da servire (con tutti gli sprite e audio già inclusi con percorsi relativi `./`; i file di `assets/` che il gioco non usa vengono tolti, vedi `web/src/build/unpublishedAssets.ts`).
 
 Per ogni aggiornamento futuro sulla VPS basterà lanciare:
 
@@ -49,6 +49,12 @@ server {
     location ~* \.(js|css|png|ogg|wav|json)$ {
         expires 7d;
         add_header Cache-Control "public";
+    }
+
+    # Manifest della web app installabile: tipo giusto e sempre aggiornato
+    location ~* \.webmanifest$ {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache";
     }
 
     location / {

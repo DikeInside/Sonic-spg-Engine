@@ -933,8 +933,9 @@ export function updateZoneBoss(
   const hull = HULL[kind] ?? { w: 30, h: 22 };
   const dx = player.x - b.x;
   const dy = player.y - b.y;
-  const extra = player.instaShieldTimer > 0 ? 10 : 0;
-  if (Math.abs(dx) >= hull.w + player.widthRadius + extra || Math.abs(dy) >= hull.h + player.heightRadius + extra) return;
+  if (Math.abs(dx) >= hull.w + player.widthRadius + player.attackReachX || Math.abs(dy) >= hull.h + player.heightRadius + player.attackReachY) {
+    return;
+  }
   if (b.hurtTimer > 0) return;
   if (player.isAttacking) {
     b.hp--;

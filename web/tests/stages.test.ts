@@ -5,8 +5,10 @@ import { TailsSidekick } from '../src/engine/sidekick';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
 import { LEVEL_SELECT_ROWS, STAGES, bossStartPoint, buildStage, moveSpawnToBoss, nextCampaignStep } from '../src/game/stages';
+import { StageSim } from '../src/game/stageSim';
+import { NO_INPUT } from './kit';
 
-const IDLE = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+const IDLE = NO_INPUT;
 const RIGHT = { ...IDLE, right: true };
 
 describe('Level Select — stage registry', () => {
@@ -63,6 +65,18 @@ describe('Level Select — stage registry', () => {
       expect(lvl.objects.boss?.name).toBe(st.boss);
     }
   });
+
+  it('ogni Act: 2 o 3 segnapunti, al più 6 monitor, una sola invincibilità e nessun monitor da 10 anelli', () => {
+    for (const st of STAGES) {
+      const o = buildStage(st.id).objects;
+      const kinds = o.monitors.map((m) => m.kind);
+      expect(o.checkpoints.length, st.id).toBeGreaterThanOrEqual(2);
+      expect(o.checkpoints.length, st.id).toBeLessThanOrEqual(3);
+      expect(kinds.length, st.id).toBeLessThanOrEqual(6);
+      expect(kinds.filter((k) => k === 'invincibility').length, st.id).toBeLessThanOrEqual(1);
+      expect(kinds.filter((k) => k === 'ring').length, st.id).toBe(0);
+    }
+  });
 });
 
 describe('Super Sonic & CPU Tails', () => {
@@ -74,7 +88,9 @@ describe('Super Sonic & CPU Tails', () => {
       sonic.jumping = true;
       sonic.ysp = 1;
       sonic.isSuper = superSonic;
-      const sk = new TailsSidekick(300, 200 - 28);
+      // Sotto i piedi di Tails: fra 32 e 48 px sotto il suo centro, a meno di 16 px di lato (S3K)
+      const sk = new TailsSidekick(300, 200 - 36);
+      sk.player.x = 300;
       sk.player.grounded = false;
       sk.player.flying = true;
       sk.step(sonic, IDLE, terrain, false);
@@ -101,19 +117,13 @@ describe('Level Select — start in front of the boss', () => {
       expect(lvl.spawnX).toBe(p0.x);
       expect(lvl.spawnY).toBe(p0.y);
 
-      const state = { score: 0, rings: 0, lives: 3, nextLifeRings: 100, respawnX: p0.x, respawnY: p0.y, actClear: false };
-      const p = new Player(lvl.spawnX, lvl.spawnY, 'sonic');
-      for (let i = 0; i < 30; i++) {
-        p.step(IDLE, lvl.terrain);
-        lvl.objects.update(p, lvl.terrain, state, lvl.waterLevelY);
-      }
+      const sim = StageSim.start(lvl, { character: 'sonic' });
+      const p = sim.player;
+      for (let i = 0; i < 30; i++) sim.step(IDLE);
       expect(p.grounded).toBe(true);
       expect(b.state).toBe('sleeping');
 
-      for (let i = 0; i < 240 && b.state === 'sleeping'; i++) {
-        p.step(RIGHT, lvl.terrain);
-        lvl.objects.update(p, lvl.terrain, state, lvl.waterLevelY);
-      }
+      for (let i = 0; i < 240 && b.state === 'sleeping'; i++) sim.step(RIGHT);
       expect(b.state).not.toBe('sleeping');
       expect(p.dead).toBe(false);
     });

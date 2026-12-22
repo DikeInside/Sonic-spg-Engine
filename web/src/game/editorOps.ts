@@ -1,8 +1,13 @@
 import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
-import { BossObj, LevelObjects, MonitorKind } from './objects';
-import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind, isZoneBossKind, resetZoneBoss } from './zoneBosses';
+import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
+import { ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
+import type { CollapsingLedgeObj } from './objectTypes';
+import { PLUGIN_EDITOR_BOX_MAX, clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
+import type { GimmickPlugin, PluginConfigField, PluginEditorBox } from './plugins';
+import { SIMPLE_BOUNDS_LISTS, simpleObjectBounds } from './objectRegistry';
+import { ZONE_BOSS_FLOOR_OFFSET, ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
 
 /**
  * Pure (DOM-free) Level Editor v3 operations: Boss & Animal Capsule placement,
@@ -73,35 +78,6 @@ function writeArena(b: BossObj, homeX: number): void {
   b.triggerX = b.arenaMinX + 56;
 }
 
-function resetBossRuntime(b: BossObj): void {
-  const links = b.chainLinks ?? 4;
-  b.x = b.homeX;
-  b.y = b.homeY - 82;
-  b.hp = b.maxHp;
-  b.spikeOrbitAngle = 0;
-  b.ballAngle = 0;
-  b.ballX = b.homeX;
-  b.ballY = b.homeY + 20 + links * 16;
-  b.laserState = 'sweep';
-  b.laserTimer = 96;
-  b.laserX = b.homeX;
-  b.flameState = 'patrol';
-  b.flameTimer = 0;
-  b.bombCount = 0;
-  b.hammerState = 'patrol';
-  b.hammerTimer = 0;
-  b.hammerX = b.homeX;
-  b.facing = -1;
-  b.enraged = false;
-  b.phase = 0;
-  b.state = 'sleeping';
-  b.hurtTimer = 0;
-  b.attackTimer = 0;
-  b.diveTimer = 0;
-  b.defeatTimer = 0;
-  if (isZoneBossKind(b.kind)) resetZoneBoss(b);
-}
-
 /** Hidden signpost that falls into the arena when the boss is defeated (same spot objects.ts drops it). */
 function placeBossSignpost(level: LevelData, b: BossObj): void {
   const floorY = bossFloorY(b);
@@ -149,7 +125,7 @@ export function placeBoss(level: LevelData, kind: BossKind, centerX: number, flo
     dropSignpostOnDefeat: !level.objects.capsule,
   };
   writeArena(b, clampArenaCenter(level, centerX));
-  resetBossRuntime(b);
+  resetBoss(b);
   level.objects.boss = b;
 
   if (b.dropSignpostOnDefeat) {
@@ -225,7 +201,7 @@ export function changeBossKind(level: LevelData, kind: BossKind): void {
   b.spikeCount = preset.spikeCount;
   b.chainLinks = preset.chainLinks;
   b.maxHp = preset.hp;
-  resetBossRuntime(b);
+  resetBoss(b);
   if (ending === 'signpost') placeBossSignpost(level, b);
 }
 
@@ -262,7 +238,9 @@ export type SelectionType =
   | 'vine'
   | 'quicksand'
   | 'neon'
-  | 'gravity';
+  | 'gravity'
+  | 'pluginBadnik'
+  | 'pluginGimmick';
 
 export interface Selection {
   type: SelectionType;
@@ -358,17 +336,51 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
       const gz = o.gravityZones[sel.index];
       return gz ? { x: gz.x - gz.width / 2, y: 0, w: gz.width, h: level.terrain.height * TILE_SIZE } : null;
     }
+    case 'pluginBadnik': {
+      const b = o.pluginBadniks[sel.index];
+      if (!b) return null;
+      const r = Math.max(10, Math.min(48, getBadnikPlugin(b.kind)?.hitboxRadius ?? 12)) + 4;
+      return { x: b.startX - r, y: b.startY - r, w: r * 2, h: r * 2 };
+    }
+    case 'pluginGimmick': {
+      const g = o.pluginGimmicks[sel.index];
+      if (!g) return null;
+      const plugin = getGimmickPlugin(g.kind);
+      const box = plugin ? pluginEditorBox(plugin, g.config) : null;
+      if (box) return { x: g.startX + box.left, y: g.startY + box.top, w: box.right - box.left, h: box.bottom - box.top };
+      const r = Math.max(10, Math.min(64, plugin?.size ?? 16));
+      return { x: g.startX - r, y: g.startY - r, w: r * 2, h: r * 2 };
+    }
   }
 }
 
-/** Topmost inspectable object under a world point (small objects win over large areas). */
-export function pickObjectAt(level: LevelData, wx: number, wy: number): Selection | null {
+/** Riquadro `editorBox` del plugin, ristretto a misure sensate; null se manca o non è valido. */
+function pluginEditorBox(plugin: GimmickPlugin, config: Record<string, number>): PluginEditorBox | null {
+  if (!plugin.editorBox) return null;
+  try {
+    const b = plugin.editorBox({ ...pluginConfigDefaults(plugin.config), ...config });
+    const lim = (v: unknown) => Math.max(-PLUGIN_EDITOR_BOX_MAX, Math.min(PLUGIN_EDITOR_BOX_MAX, Number(v)));
+    const left = lim(b?.left);
+    const top = lim(b?.top);
+    const right = lim(b?.right);
+    const bottom = lim(b?.bottom);
+    if (![left, top, right, bottom].every(Number.isFinite) || right - left < 8 || bottom - top < 8) return null;
+    return { left, top, right, bottom };
+  } catch {
+    return null;
+  }
+}
+
+/** Inspectable objects in hit-test order (small objects first, large areas last). */
+function inspectorOrder(level: LevelData): Array<[SelectionType, number]> {
   const o = level.objects;
-  const order: Array<[SelectionType, number]> = [
+  return [
     ['monitor', o.monitors.length],
     ['spring', o.springs.length],
     ['dashPad', o.dashPads.length],
     ['enemy', o.enemies.length],
+    ['pluginBadnik', o.pluginBadniks.length],
+    ['pluginGimmick', o.pluginGimmicks.length],
     ['flameJet', o.flameJets.length],
     ['capsule', o.capsule ? 1 : 0],
     ['boss', o.boss ? 1 : 0],
@@ -384,11 +396,134 @@ export function pickObjectAt(level: LevelData, wx: number, wy: number): Selectio
     ['speedTube', o.speedTubes.length],
     ['gravity', o.gravityZones.length],
   ];
-  for (const [type, count] of order) {
+}
+
+/** Topmost inspectable object under a world point (small objects win over large areas). */
+export function pickObjectAt(level: LevelData, wx: number, wy: number): Selection | null {
+  for (const [type, count] of inspectorOrder(level)) {
     for (let i = count - 1; i >= 0; i--) {
       const b = selectionBounds(level, { type, index: i });
       if (b && hit(b, wx, wy)) return { type, index: i };
     }
+  }
+  return null;
+}
+
+/** Nome della lista JSON per ogni tipo selezionabile dall'Inspector (boss e capsula sono unici). */
+export const SELECTION_LIST: Readonly<Record<string, string>> = {
+  spring: 'springs',
+  dashPad: 'dashPads',
+  enemy: 'enemies',
+  bridge: 'bridges',
+  swing: 'swingingPlatforms',
+  moving: 'movingPlatforms',
+  collapsing: 'collapsingLedges',
+  speedTube: 'speedTubes',
+  monitor: 'monitors',
+  conveyor: 'conveyors',
+  flameJet: 'flameJets',
+  iceSheet: 'iceSheets',
+  vine: 'vines',
+  quicksand: 'quicksands',
+  neon: 'neonPlatforms',
+  gravity: 'gravityZones',
+  pluginBadnik: 'pluginBadniks',
+  pluginGimmick: 'pluginGimmicks',
+};
+
+/** Oggetto che lo strumento Selezione può trascinare. */
+export interface DragTarget {
+  /**
+   * Cosa spostare con `moveObject` di editorRegion: nome della lista del JSON
+   * (`rings`, `springs`…) oppure `boss`, `capsule`, `spawn`, `signpost`.
+   */
+  key: string;
+  index: number;
+  /** Tipo per l'Inspector, se l'oggetto ne ha uno. */
+  sel: Selection | null;
+  /** Cornice nel mondo, per l'anteprima dello spostamento. */
+  bounds: Bounds;
+}
+
+
+
+/** Tipo dell'Inspector per ogni lista che ne ha uno (inverso di SELECTION_LIST). */
+const SELECTION_OF_LIST: Readonly<Record<string, SelectionType>> = Object.fromEntries(
+  Object.entries(SELECTION_LIST).map(([type, list]) => [list, type as SelectionType]),
+);
+
+function spawnBounds(level: LevelData): Bounds {
+  return { x: level.spawnX - 11, y: level.spawnY - 21, w: 22, h: 40 };
+}
+
+function signpostBounds(level: LevelData): Bounds | null {
+  const sg = level.objects.signpost;
+  return sg && !sg.hidden ? { x: sg.x - 16, y: sg.y - 48, w: 32, h: 48 } : null;
+}
+
+/** L'oggetto `index` della lista `key` (o un elemento unico) come bersaglio, con la sua cornice; null se non c'è. */
+export function dragTargetFor(level: LevelData, key: string, index: number): DragTarget | null {
+  if (key === 'spawn') return { key, index: 0, sel: null, bounds: spawnBounds(level) };
+  if (key === 'signpost') {
+    const b = signpostBounds(level);
+    return b ? { key, index: 0, sel: null, bounds: b } : null;
+  }
+  const type: SelectionType | undefined = key === 'boss' || key === 'capsule' ? key : SELECTION_OF_LIST[key];
+  if (type) {
+    const sel: Selection = { type, index };
+    const b = selectionBounds(level, sel);
+    return b ? { key, index, sel, bounds: b } : null;
+  }
+  const b = simpleObjectBounds(level.objects, key, index);
+  return b ? { key, index, sel: null, bounds: b } : null;
+}
+
+/** Mezza larghezza della maniglia al centro di una colonna antigravità. */
+export const GRAVITY_HANDLE_HALF = 10;
+
+/**
+ * Oggetto da trascinare sotto il punto: vince il più piccolo fra quelli colpiti, così un
+ * anello sopra una piattaforma si prende senza spostare la piattaforma. Le colonne
+ * antigravità occupano tutta l'altezza: si prendono solo dalla maniglia al centro, il resto
+ * della colonna lascia tracciare il riquadro.
+ */
+export function pickDraggableAt(level: LevelData, wx: number, wy: number): DragTarget | null {
+  let best: DragTarget | null = null;
+  let bestArea = Infinity;
+  const consider = (t: DragTarget) => {
+    const area = t.bounds.w * t.bounds.h;
+    if (hit(t.bounds, wx, wy) && area <= bestArea) {
+      best = t;
+      bestArea = area;
+    }
+  };
+  for (const [type, count] of inspectorOrder(level)) {
+    if (type === 'gravity') continue;
+    for (let i = 0; i < count; i++) {
+      const sel: Selection = { type, index: i };
+      const b = selectionBounds(level, sel);
+      if (b) consider({ key: type === 'boss' || type === 'capsule' ? type : SELECTION_LIST[type], index: i, sel, bounds: b });
+    }
+  }
+  // Oggetti senza Inspector: la cornice viene dal registro unico degli oggetti.
+  for (const list of SIMPLE_BOUNDS_LISTS) {
+    const n = (level.objects[list] as unknown[]).length;
+    for (let i = 0; i < n; i++) {
+      const b = simpleObjectBounds(level.objects, list, i);
+      if (b) consider({ key: list, index: i, sel: null, bounds: b });
+    }
+  }
+  consider({ key: 'spawn', index: 0, sel: null, bounds: spawnBounds(level) });
+  const sb = signpostBounds(level);
+  if (sb) consider({ key: 'signpost', index: 0, sel: null, bounds: sb });
+  if (best) return best;
+
+  const zones = level.objects.gravityZones;
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (Math.abs(zones[i].x - wx) > GRAVITY_HANDLE_HALF) continue;
+    const sel: Selection = { type: 'gravity', index: i };
+    const b = selectionBounds(level, sel);
+    if (b) return { key: 'gravityZones', index: i, sel, bounds: b };
   }
   return null;
 }
@@ -617,9 +752,30 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
       const cl = o.collapsingLedges[sel.index];
       if (!cl) return null;
       return {
-        title: 'PIATTAFORMA CROLLANTE',
+        title: cl.style === 'planks' ? 'PONTE CHE CROLLA' : cl.style === 'cliff' ? 'MENSOLA CHE CROLLA' : 'PIATTAFORMA CROLLANTE',
         deletable: true,
-        fields: [{ key: 'collapseWidth', label: 'Larghezza', kind: 'number', value: cl.width, min: 32, max: 128, step: 16 }],
+        fields: [
+          {
+            key: 'collapseStyle',
+            label: 'Aspetto',
+            kind: 'select',
+            value: cl.style,
+            options: [
+              { value: 'floor', label: 'Piastrella' },
+              { value: 'cliff', label: 'Roccia (crolla tutta)' },
+              { value: 'planks', label: 'Assi (una alla volta)' },
+            ],
+          },
+          {
+            key: 'collapseWidth',
+            label: 'Larghezza',
+            kind: 'number',
+            value: cl.width,
+            min: ledgeWidthRange(cl.style)[0],
+            max: ledgeWidthRange(cl.style)[1],
+            step: 16,
+          },
+        ],
       };
     }
     case 'speedTube': {
@@ -738,13 +894,79 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
         ],
       };
     }
+    case 'pluginBadnik': {
+      const b = o.pluginBadniks[sel.index];
+      if (!b) return null;
+      const plugin = getBadnikPlugin(b.kind);
+      return {
+        title: plugin ? `NEMICO: ${plugin.label}` : `NEMICO PLUGIN MANCANTE: ${b.kind}`,
+        deletable: true,
+        fields: pluginConfigInspectorFields(plugin?.config, b),
+      };
+    }
+    case 'pluginGimmick': {
+      const g = o.pluginGimmicks[sel.index];
+      if (!g) return null;
+      const plugin = getGimmickPlugin(g.kind);
+      return {
+        title: plugin ? `GIMMICK: ${plugin.label}` : `GIMMICK PLUGIN MANCANTE: ${g.kind}`,
+        deletable: true,
+        fields: pluginConfigInspectorFields(plugin?.config, g),
+      };
+    }
   }
+}
+
+/** Chiave dei campi Inspector dei plugin: `cfg:<nome del parametro>`. */
+const PLUGIN_FIELD_PREFIX = 'cfg:';
+
+function pluginConfigInspectorFields(
+  fields: PluginConfigField[] | undefined,
+  obj: PluginBadnikObj | PluginGimmickObj
+): InspectorField[] {
+  return (fields ?? []).map((f) => ({
+    key: PLUGIN_FIELD_PREFIX + f.key,
+    label: f.label,
+    kind: 'number',
+    value: obj.config[f.key] ?? f.default,
+    min: f.min,
+    max: f.max,
+    step: f.step ?? 1,
+  }));
+}
+
+/** Aggiorna un parametro del plugin e ricrea l'istanza, così l'anteprima e il playtest lo usano. */
+function applyPluginConfig(
+  fields: PluginConfigField[] | undefined,
+  obj: PluginBadnikObj | PluginGimmickObj,
+  key: string,
+  raw: string | number
+): boolean {
+  if (!key.startsWith(PLUGIN_FIELD_PREFIX)) return false;
+  const field = fields?.find((f) => f.key === key.slice(PLUGIN_FIELD_PREFIX.length));
+  if (!field) return false;
+  const v = clampPluginConfigValue(field, typeof raw === 'string' ? raw.replace(',', '.') : raw);
+  if (v === null) return false;
+  obj.config[field.key] = v;
+  obj.inst = null;
+  return true;
 }
 
 function clampNum(raw: string | number, min: number, max: number): number | null {
   const n = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
   if (!Number.isFinite(n)) return null;
   return Math.max(min, Math.min(max, n));
+}
+
+/**
+ * Nuova larghezza di una piattaforma che crolla, con il bordo sinistro fermo: un ponte posato sulle tile resta
+ * sulla griglia anche quando si aggiunge o si toglie un'asse.
+ */
+function resizeLedgeKeepingLeft(cl: CollapsingLedgeObj, width: number): void {
+  const left = cl.x - cl.width / 2;
+  cl.width = width;
+  rebuildLedgePlanks(cl);
+  cl.x = left + cl.width / 2;
 }
 
 function cleanName(raw: string | number, fallback: string): string {
@@ -814,7 +1036,7 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
         const v = clampNum(raw, 2, 7);
         if (v === null) return false;
         b.chainLinks = Math.round(v);
-        resetBossRuntime(b);
+        resetBoss(b);
         return true;
       }
       if (key === 'bossSpikes') {
@@ -919,10 +1141,18 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
     }
     case 'collapsing': {
       const cl = o.collapsingLedges[sel.index];
-      if (!cl || key !== 'collapseWidth') return false;
-      const v = clampNum(raw, 32, 128);
+      if (!cl) return false;
+      if (key === 'collapseStyle') {
+        cl.style = ledgeStyle(raw);
+        const [min, max] = ledgeWidthRange(cl.style);
+        resizeLedgeKeepingLeft(cl, Math.min(max, Math.max(min, cl.width)));
+        return true;
+      }
+      if (key !== 'collapseWidth') return false;
+      const [min, max] = ledgeWidthRange(cl.style);
+      const v = clampNum(raw, min, max);
       if (v === null) return false;
-      cl.width = Math.round(v / 16) * 16;
+      resizeLedgeKeepingLeft(cl, Math.round(v / 16) * 16);
       return true;
     }
     case 'speedTube': {
@@ -1087,6 +1317,14 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
       }
       return false;
     }
+    case 'pluginBadnik': {
+      const b = o.pluginBadniks[sel.index];
+      return b ? applyPluginConfig(getBadnikPlugin(b.kind)?.config, b, key, raw) : false;
+    }
+    case 'pluginGimmick': {
+      const g = o.pluginGimmicks[sel.index];
+      return g ? applyPluginConfig(getGimmickPlugin(g.kind)?.config, g, key, raw) : false;
+    }
     case 'capsule':
       return false;
   }
@@ -1141,5 +1379,9 @@ export function deleteSelection(level: LevelData, sel: Selection): boolean {
       return drop(o.neonPlatforms);
     case 'gravity':
       return drop(o.gravityZones);
+    case 'pluginBadnik':
+      return drop(o.pluginBadniks);
+    case 'pluginGimmick':
+      return drop(o.pluginGimmicks);
   }
 }

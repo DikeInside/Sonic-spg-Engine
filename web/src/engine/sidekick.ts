@@ -1,9 +1,24 @@
 import { SonicAnimator } from './animator';
-import { PHYS, SensorDir } from './constants';
-import { InputState, Player } from './player';
-import { TerrainMap } from './terrain';
+import { PHYS, SensorDir, TILE_SIZE } from './constants';
+import { InputState, Player, lrbEntryFromAbove } from './player';
+
+/** Tails non riprende chi è saltato via per 18 fotogrammi, chi è atterrato o è stato lasciato per 60 (Orbinaut Framework). */
+const CARRY_COOLDOWN_JUMP = 18;
+const CARRY_COOLDOWN_DROP = 60;
+/** Sonic sta 31 px sotto il centro di Tails (le mani dei due disegni); nell'originale 28. */
+const CARRY_OFFSET_Y = 31;
+import { SensorResult, TerrainMap } from './terrain';
 
 const INPUT_DELAY_FRAMES = 16;
+const NO_COMMANDS: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+
+/** Il secondo giocatore tiene Tails finché usa il secondo gamepad: dopo 10 secondi senza comandi lo riprende il computer. */
+export const P2_IDLE_FRAMES = 600;
+/** Guidato dal secondo giocatore e fuori dallo schermo dell'eroe per 5 secondi, Tails torna in volo accanto all'eroe. */
+export const P2_OFFSCREEN_FRAMES = 300;
+/** Fuori dallo schermo dell'eroe (424 × 240, l'eroe più o meno al centro): più in là di così dall'eroe. */
+export const P2_OFFSCREEN_X = 240;
+export const P2_OFFSCREEN_Y = 150;
 
 /**
  * Authentic Sonic 2 / Sonic 3 AI Tails Sidekick + Co-op Flight Carry!
@@ -12,7 +27,13 @@ const INPUT_DELAY_FRAMES = 16;
  * - Respawns flying down from above in Helicopter Flight whenever separated (> 235px)
  * - Co-op Carry: hold UP + Jump while airborne (or jump under flying Tails) to grab Tails' feet
  *   and steer him in 8-second Helicopter Flight to reach high routes & Giant Rings!
+ *   Mentre porta, Tails vola con la sua fisica di volo (SPG e Orbinaut Framework): spinta di 30 fotogrammi a pressione,
+ *   gravità 0,03125, accelerazione e velocità massima dell'aria, stanco dopo 480 fotogrammi; lo guida chi è portato.
  * - Never loses Sonic's rings or takes fatal damage
+ * - Secondo giocatore: qualunque comando dal secondo gamepad gli dà Tails, come nei Sonic classici, finché non lo lascia
+ *   fermo per 10 secondi; allora torna il computer. Lo guida senza ritardo e senza aiuti; il computer lo riporta in volo
+ *   accanto all'eroe solo se è fuori dal suo schermo da 5 secondi o è caduto in una fossa. Se porta l'eroe, guida lui il
+ *   volo; l'eroe si lascia con Giù + Salto. Su + Salto dell'eroe non lo chiama (è un aiuto per chi gioca da solo).
  */
 export class TailsSidekick {
   readonly player: Player;
@@ -24,6 +45,17 @@ export class TailsSidekick {
   private inputQueue: InputState[] = [];
   private rescueFlying = false;
   private stuckTimer = 0;
+  /** Sonic portato è entrato dall'alto in un blocco lrb_only: i lati del blocco non lo fermano finché ne è dentro. */
+  private leaderLrbDrop = false;
+  /** Fotogrammi che restano al secondo giocatore prima che Tails torni al computer. */
+  private p2Timer = 0;
+  /** Fotogrammi di fila che Tails, guidato dal secondo giocatore, passa fuori dallo schermo dell'eroe. */
+  private p2OffscreenTimer = 0;
+
+  /** Tails è guidato dal secondo giocatore. */
+  get playerTwo(): boolean {
+    return this.p2Timer > 0;
+  }
 
   constructor(startX: number, startY: number) {
     this.player = new Player(startX - 24, startY, 'tails');
@@ -40,13 +72,109 @@ export class TailsSidekick {
     this.carryCooldown = 0;
     this.stuckTimer = 0;
     this.player.rescueRequested = false;
+    this.p2Timer = 0;
+    this.p2OffscreenTimer = 0;
+    this.player.secondPlayer = false;
+  }
+
+  /** Sopra Sonic c'è posto per Tails che arriva a prenderlo (Su + Salto): né la testa di Sonic né Tails nel pieno. */
+  private roomAbove(leader: Player, terrain: TerrainMap): boolean {
+    const tailsTop = leader.y - CARRY_OFFSET_Y - PHYS.TAILS_STAND_HEIGHT_RADIUS;
+    for (const y of [leader.y - leader.heightRadius, leader.y - CARRY_OFFSET_Y, tailsTop]) {
+      const r = terrain.castSensor(leader.x, y, SensorDir.DOWN, leader.layer, true, true);
+      if (r.found && r.distance < 0) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Sonic portato contro il terreno, dopo che Tails si è mosso e lo ha portato con sé da (prevX, prevY). Prima i piedi,
+   * con i due sensori del pavimento: se sono entrati in un pavimento al più di |ysp| + 8 px (come l'atterraggio in aria),
+   * o lo hanno attraversato nel passo, Sonic ci si posa; salendo le piattaforme attraversabili non contano. Poi i lati,
+   * alla testa, al centro e ai piedi: se uno è entrato in un muro, o lo ha attraversato nel passo (un muro più sottile del
+   * passo starebbe fra i due sensori), Sonic si ferma fuori. Nei blocchi lrb_only in cui è entrato dall'alto i lati non
+   * contano, come per chi cade da solo. Restituisce true se ha toccato il terreno: allora Tails lo lascia.
+   */
+  private carriedLeaderBlocked(leader: Player, terrain: TerrainMap, prevX: number, prevY: number): boolean {
+    const hr = leader.heightRadius;
+    const movedX = leader.x - prevX;
+    const movedY = leader.y - prevY;
+    let floorY: number | null = null;
+    let floorAngle = 0;
+    const takeFloor = (surface: number, angle: number) => {
+      if (floorY === null || surface < floorY) {
+        floorY = surface;
+        floorAngle = angle;
+      }
+    };
+    for (const side of [-1, 1]) {
+      const ox = side * leader.widthRadius;
+      const r = terrain.castSensor(leader.x + ox, leader.y + hr, SensorDir.DOWN, leader.layer, leader.ysp < 0, true);
+      if (r.found && r.distance <= 0 && r.distance >= -(Math.abs(leader.ysp) + 8)) takeFloor(leader.y + hr + r.distance, r.angle);
+      if (movedY > 0) {
+        const sw = terrain.castSensor(prevX + ox, prevY + hr, SensorDir.DOWN, leader.layer, false, true);
+        if (sw.found && sw.distance >= 0 && sw.distance < movedY) takeFloor(prevY + hr + sw.distance, sw.angle);
+      }
+    }
+    if (floorY !== null) {
+      leader.y = floorY - hr;
+      leader.grounded = true;
+      leader.ysp = 0;
+      leader.angle = floorAngle;
+      return true;
+    }
+
+    const probes: Array<{ x: number; y: number; px: number; py: number; side: -1 | 1 }> = [];
+    for (const dy of [-hr + 4, 0, hr - 4]) {
+      for (const side of [-1, 1] as const) {
+        const ox = side * PHYS.PUSH_RADIUS;
+        probes.push({ x: leader.x + ox, y: leader.y + dy, px: prevX + ox, py: prevY + dy, side });
+      }
+    }
+    const lrbAt = (x: number, y: number) =>
+      terrain.getTileDefAt(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE), leader.layer).kind === 'lrb_only';
+    if (!probes.some((p) => lrbAt(p.x, p.y))) this.leaderLrbDrop = false;
+    else if (!this.leaderLrbDrop) {
+      this.leaderLrbDrop = probes.some(
+        (p) => lrbAt(p.x, p.y) && !lrbAt(p.px, p.py) && lrbEntryFromAbove(terrain, leader.layer, p.px, p.py, p.x, p.y)
+      );
+    }
+    for (const p of probes) {
+      const dir = p.side > 0 ? SensorDir.RIGHT : SensorDir.LEFT;
+      const wall = terrain.castSensor(p.x, p.y, dir, leader.layer, true, this.leaderLrbDrop);
+      if (wall.found && wall.distance < 0) {
+        leader.x += p.side * wall.distance;
+        leader.xsp = 0;
+        return true;
+      }
+      if (Math.sign(movedX) === p.side) {
+        const sw = terrain.castSensor(p.px, p.py, dir, leader.layer, true, this.leaderLrbDrop);
+        if (sw.found && sw.distance >= 0 && sw.distance < Math.abs(movedX)) {
+          leader.x = prevX + p.side * sw.distance;
+          leader.xsp = 0;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Tails lascia Sonic senza farlo saltare (atterrato, contro un muro, Tails a terra) e non lo riprende per 60 fotogrammi. */
+  private dropLeader(leader: Player): void {
+    leader.releaseFromTailsCarry(false);
+    this.carryingLeader = false;
+    this.player.carryingPartner = false;
+    this.player.flying = false;
+    this.carryCooldown = CARRY_COOLDOWN_DROP;
   }
 
   step(
     leader: Player,
     leaderInput: InputState,
     terrain: TerrainMap,
-    actClear: boolean
+    actClear: boolean,
+    /** Comandi del secondo gamepad, se c'è. */
+    p2Input?: InputState
   ): void {
     // Keep Tails invulnerable & never dead
     this.player.dead = false;
@@ -54,16 +182,29 @@ export class TailsSidekick {
     this.player.events.length = 0;
     if (this.carryCooldown > 0) this.carryCooldown--;
 
+    // Qualunque comando dal secondo gamepad dà Tails al secondo giocatore per 10 secondi
+    const p2Any = !!p2Input && (p2Input.left || p2Input.right || p2Input.up || p2Input.down || p2Input.jumpHeld);
+    if (p2Any) this.p2Timer = P2_IDLE_FRAMES;
+    else if (this.p2Timer > 0) this.p2Timer--;
+    const p2 = this.p2Timer > 0;
+    const p2In = p2 && p2Input ? p2Input : NO_COMMANDS;
+    this.player.secondPlayer = p2;
+
     // Release carry if Sonic got hurt, died, or act cleared
-    if (this.carryingLeader && (leader.dead || leader.hurt || !leader.carriedByTails || actClear)) {
+    if (
+      this.carryingLeader &&
+      (leader.dead || leader.hurt || !leader.carriedByTails || leader.objectControl || this.player.objectControl || actClear)
+    ) {
       this.carryingLeader = false;
       this.player.carryingPartner = false;
       leader.carriedByTails = false;
       this.player.flying = false;
-      this.carryCooldown = 45;
+      this.carryCooldown = CARRY_COOLDOWN_DROP;
     }
 
     // Trigger Sonic 3 Co-op Flight Carry:
+    // La pressione che lo fa prendere non è anche una spinta del volo
+    let grabbedNow = false;
     // 1) Classic single-player assist: press UP + Jump while Sonic is airborne!
     // 2) Or jump right into flying Tails' feet!
     if (
@@ -72,17 +213,42 @@ export class TailsSidekick {
       !leader.dead &&
       !leader.hurt &&
       !leader.grounded &&
+      // Un oggetto (un tubo) lo guida: Tails non lo prende.
+      !leader.objectControl &&
+      !this.player.objectControl &&
       !actClear
     ) {
-      const distToFeet = Math.hypot(leader.x - this.player.x, leader.y - (this.player.y + 28));
-      const assistGrab = leaderInput.up && leaderInput.jumpPressed;
+      // Presa come in S3K (Orbinaut Framework): Tails in volo prende chi gli arriva sotto i piedi, fra 32 e 48 px sotto il
+      // suo centro e a meno di 16 px di lato, anche saltandogli incontro
+      const dx = leader.x - this.player.x;
+      const dy = leader.y - this.player.y;
+      // Su + Salto (non Giù, che lo lascerebbe subito), e solo se sopra Sonic c'è posto per Tails
+      const assistGrab = !p2 && leaderInput.up && !leaderInput.down && leaderInput.jumpPressed && this.roomAbove(leader, terrain);
       // Super Sonic flies on his own: CPU Tails (who mimics the double jump) must not snatch him mid-air
       const touchFlyingGrab =
-        this.player.flying && distToFeet < 28 && leader.ysp >= -0.5 && !leader.isSuper && leader.superTransformTimer === 0;
+        this.player.flying &&
+        !this.player.grounded &&
+        Math.abs(dx) < 16 &&
+        dy >= 32 &&
+        dy < 48 &&
+        !leader.isSuper &&
+        leader.superTransformTimer === 0;
       if (assistGrab || touchFlyingGrab) {
-        if (Math.hypot(leader.x - this.player.x, leader.y - this.player.y) > 48) {
+        grabbedNow = true;
+        if (assistGrab && !touchFlyingGrab) {
+          // Aiuto del gioco a un giocatore (non c'è in S3K): Tails arriva sopra Sonic e comincia un volo nuovo. Tiene la
+          // velocità orizzontale di Sonic; quella verticale la ferma se cade e la porta al più a −1 se sale (la salita
+          // della spinta del volo), perché con la gravità del volo un salto appena cominciato lo porterebbe molto in alto
           this.player.x = leader.x;
-          this.player.y = Math.max(24, leader.y - 31);
+          this.player.y = Math.max(24, leader.y - CARRY_OFFSET_Y);
+          this.player.xsp = leader.xsp;
+          this.player.ysp = Math.min(0, Math.max(PHYS.TAILS_FLY_LIFT_UNTIL, leader.ysp));
+          this.player.flyTimer = PHYS.TAILS_FLY_FRAMES;
+          this.player.flyTired = false;
+          this.player.flyLift = false;
+        } else {
+          // Tails in volo tiene il suo tempo, al più gli 8 secondi del volo (il volo di soccorso ne dà di più)
+          this.player.flyTimer = Math.min(this.player.flyTimer, PHYS.TAILS_FLY_FRAMES);
         }
         this.carryingLeader = true;
         this.player.carryingPartner = true;
@@ -93,13 +259,11 @@ export class TailsSidekick {
         this.player.rolling = false;
         this.player.jumping = false;
         this.player.flying = true;
-        this.player.flyTimer = 480;
-        this.player.flyTired = false;
+        this.player.flyLift = false;
+        this.player.flyLiftFrames = 0;
         this.player.layer = leader.layer;
         this.player.facing = leader.facing;
-        this.player.xsp = Math.max(-2.6, Math.min(2.6, leader.xsp * 0.65));
-        this.player.ysp = -1.6;
-        this.player.events.push('flight');
+        this.leaderLrbDrop = false;
       }
     }
 
@@ -111,105 +275,55 @@ export class TailsSidekick {
         this.carryingLeader = false;
         this.player.carryingPartner = false;
         this.player.flying = false;
-        this.carryCooldown = 45;
-        leader.releaseFromTailsCarry(true);
+        this.carryCooldown = CARRY_COOLDOWN_JUMP;
+        leader.releaseFromTailsCarry(true, leaderInput.right ? 1 : leaderInput.left ? -1 : 0);
         this.currentAnim = this.animator.update(this.player, actClear);
         return;
       }
 
-      // Steer Tails horizontally
-      if (leaderInput.left) {
-        this.player.xsp = Math.max(-2.8, this.player.xsp - 0.14);
-        this.player.facing = -1;
-      } else if (leaderInput.right) {
-        this.player.xsp = Math.min(2.8, this.player.xsp + 0.14);
-        this.player.facing = 1;
-      } else {
-        this.player.xsp *= 0.94;
-        if (Math.abs(this.player.xsp) < 0.05) this.player.xsp = 0;
+      // Tails vola con la fisica del suo volo; lo guida chi è portato (con il secondo giocatore, lui): destra e sinistra,
+      // e il salto per la spinta
+      const pilot = p2 ? p2In : leaderInput;
+      this.player.step(
+        {
+          left: pilot.left,
+          right: pilot.right,
+          up: false,
+          down: false,
+          jumpPressed: pilot.jumpPressed && !grabbedNow,
+          jumpHeld: pilot.jumpHeld,
+        },
+        terrain
+      );
+      // Il suono della presa dopo il passo di Tails, che svuota gli eventi
+      if (grabbedNow) this.player.events.push('flight');
+      // Non oltre la cima del livello (come prima): lì non c'è soffitto che lo fermi
+      if (this.player.y < 24) {
+        this.player.y = 24;
+        if (this.player.ysp < 0) this.player.ysp = 0;
+        this.player.flyLift = false;
       }
-
-      // Helicopter lift stamina & vertical thrust
-      if (this.player.flyTimer > 0) {
-        this.player.flyTimer--;
-      } else {
-        this.player.flyTired = true;
-      }
-      if (!this.player.flyTired && leaderInput.jumpPressed) {
-        this.player.ysp = Math.max(-2.5, this.player.ysp - 1.5);
-        this.player.events.push('flight');
-      }
-      const grav = this.player.flyTired ? 0.085 : 0.045;
-      const maxFall = this.player.flyTired ? 2.6 : 1.35;
-      this.player.ysp = Math.min(maxFall, this.player.ysp + grav);
-
-      // Periodic helicopter rotor SFX
-      this.player.flySfxTick++;
-      if (this.player.flySfxTick % 14 === 0) {
-        this.player.events.push(this.player.flyTired ? 'flight_tired' : 'flight');
-      }
-
-      // Move Tails with basic ceiling & wall collision
-      this.player.x = Math.max(16, Math.min(terrain.pixelWidth - 16, this.player.x + this.player.xsp));
-      const wallDir = this.player.xsp >= 0 ? SensorDir.RIGHT : SensorDir.LEFT;
-      if (Math.abs(this.player.xsp) > 0.05) {
-        const wallProbe = terrain.castSensor(
-          this.player.x + Math.sign(this.player.xsp) * PHYS.PUSH_RADIUS,
-          this.player.y + 10,
-          wallDir,
-          this.player.layer,
-          true
-        );
-        if (wallProbe.found && wallProbe.distance < 0) {
-          this.player.x += Math.sign(this.player.xsp) * wallProbe.distance;
-          this.player.xsp = 0;
-        }
-      }
-
-      this.player.y = Math.max(24, this.player.y + this.player.ysp);
-      if (this.player.ysp < 0) {
-        const ceilProbe = terrain.castSensor(
-          this.player.x,
-          this.player.y - this.player.heightRadius,
-          SensorDir.UP,
-          this.player.layer,
-          true
-        );
-        if (ceilProbe.found && ceilProbe.distance < 0) {
-          this.player.y -= ceilProbe.distance;
-          this.player.ysp = 0;
-        }
+      if (this.player.grounded || !this.player.flying) {
+        // Tails tocca terra (o il volo finisce): lascia Sonic dov'è
+        this.dropLeader(leader);
+        this.currentAnim = this.animator.update(this.player, actClear);
+        return;
       }
 
       // Lock Sonic's hands directly into Tails' hands (aligned to spr_tails_fly_carry + spr_sonic_grab origins!)
+      const prevX = leader.x;
+      const prevY = leader.y;
       leader.x = this.player.x;
-      leader.y = this.player.y + 31;
+      leader.y = this.player.y + CARRY_OFFSET_Y;
       leader.xsp = this.player.xsp;
       leader.ysp = this.player.ysp;
       leader.gsp = this.player.xsp;
       leader.facing = this.player.facing;
       leader.layer = this.player.layer;
 
-      // Land Sonic cleanly when descending onto floor!
-      if (this.player.ysp > 0) {
-        const floorProbe = terrain.castSensor(
-          leader.x,
-          leader.y + leader.heightRadius,
-          SensorDir.DOWN,
-          leader.layer,
-          false
-        );
-        if (floorProbe.found && floorProbe.distance <= 0) {
-          leader.y += floorProbe.distance;
-          leader.grounded = true;
-          leader.ysp = 0;
-          leader.angle = floorProbe.angle;
-          leader.releaseFromTailsCarry(false);
-          this.carryingLeader = false;
-          this.player.carryingPartner = false;
-          this.player.flying = false;
-          this.carryCooldown = 30;
-        }
+      // Sonic contro il terreno: si posa su un pavimento o esce da un muro, e Tails lo lascia
+      if (this.carriedLeaderBlocked(leader, terrain, prevX, prevY)) {
+        this.dropLeader(leader);
       }
 
       this.currentAnim = this.animator.update(this.player, actClear);
@@ -226,13 +340,21 @@ export class TailsSidekick {
     const dy = leader.y - this.player.y;
     const dist = Math.hypot(dx, dy);
 
+    // Il secondo giocatore va dove vuole: si conta solo quanto resta fuori dallo schermo dell'eroe (non mentre un
+    // oggetto, come l'aquilone, lo porta)
+    if (p2 && !this.player.objectControl && (Math.abs(dx) > P2_OFFSCREEN_X || Math.abs(dy) > P2_OFFSCREEN_Y)) {
+      this.p2OffscreenTimer++;
+    } else {
+      this.p2OffscreenTimer = 0;
+    }
+    if (p2) this.stuckTimer = 0;
+    const lost = p2 ? this.p2OffscreenTimer >= P2_OFFSCREEN_FRAMES : dist > 235 || this.stuckTimer > 110;
+
     // If far away or fallen into a pit, engage Sonic 2/3 Helicopter Rescue Flight!
-    if (
-      !this.rescueFlying &&
-      (dist > 235 || this.player.y > terrain.pixelHeight - 8 || this.stuckTimer > 110 || this.player.rescueRequested)
-    ) {
+    if (!this.rescueFlying && (lost || this.player.y > terrain.pixelHeight - 8 || this.player.rescueRequested)) {
       this.rescueFlying = true;
       this.stuckTimer = 0;
+      this.p2OffscreenTimer = 0;
       this.player.rescueRequested = false;
       if (dist > 340 || this.player.y > terrain.pixelHeight - 8) {
         this.player.x = leader.x - leader.facing * 56;
@@ -244,6 +366,8 @@ export class TailsSidekick {
       this.player.jumping = false;
       this.player.flying = true;
       this.player.flyTimer = 600;
+      this.player.flyLift = false;
+      this.player.flyLiftFrames = 0;
       this.player.flyTired = false;
     }
 
@@ -268,6 +392,13 @@ export class TailsSidekick {
         this.player.xsp = leader.xsp * 0.5;
         this.player.ysp = 0;
       }
+      this.currentAnim = this.animator.update(this.player, actClear);
+      return;
+    }
+
+    // Il secondo giocatore lo guida così com'è, senza ritardo e senza aiuti
+    if (p2) {
+      this.player.step(p2In, terrain);
       this.currentAnim = this.animator.update(this.player, actClear);
       return;
     }

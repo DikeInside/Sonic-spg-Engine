@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <title>Mappa dell'Act — Sonic SPG Engine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #060812; color: #e2e8f0; font: 13px/1.45 'Courier New', monospace; }
+    header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+      padding: 8px 12px; background: #0d1424; border-bottom: 1px solid #23304a; }
+    header h1 { font-size: 14px; color: #8fd0ff; margin-right: 6px; }
+    header a { color: #8fd0ff; }
+    label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+    select, button { font: inherit; background: #16213a; color: #e2e8f0; border: 1px solid #34466b; border-radius: 3px; padding: 2px 6px; }
+    button { cursor: pointer; }
+    #status { color: #f5c542; }
+    #metrics { padding: 8px 12px; display: grid; gap: 2px 18px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+    #metrics b { color: #8fd0ff; font-weight: normal; }
+    #legend { padding: 0 12px 8px; display: flex; flex-wrap: wrap; gap: 4px 14px; color: #9fb0c8; }
+    #legend i { display: inline-block; width: 18px; height: 4px; vertical-align: middle; margin-right: 4px; }
+    #wrap { overflow: auto; padding: 0 12px 12px; }
+    canvas { display: block; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MAPPA DELL'ACT</h1>
+    <label>Act <select id="act"></select></label>
+    <label>Scala <select id="scale">
+      <option value="1">100%</option>
+      <option value="0.5">50%</option>
+      <option value="0.25" selected>25%</option>
+    </select></label>
+    <label><input type="checkbox" id="grid" checked /> schermate</label>
+    <label><input type="checkbox" id="counts" checked /> conti</label>
+    <label><input type="checkbox" id="route" checked /> percorso</label>
+    <label><input type="checkbox" id="layers" checked /> strade</label>
+    <button id="png" type="button">Scarica PNG</button>
+    <span id="status"></span>
+    <a href="./index.html">← gioco</a>
+  </header>
+  <div id="metrics"></div>
+  <div id="legend"></div>
+  <div id="wrap"><canvas id="map"></canvas></div>
+  <script type="module" src="/src/actMap.ts"></script>
+</body>
+</html>
