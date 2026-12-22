@@ -2,6 +2,28 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
 import { P2_IDLE_FRAMES, P2_OFFSCREEN_FRAMES, P2_OFFSCREEN_X, TailsSidekick } from '../src/engine/sidekick';
+import {
+  DEFAULT_BINDINGS,
+  DEFAULT_PLAYER2_KEYS,
+  Player2Keys,
+  clonePlayer2Keys,
+  heroActionWithoutKeys,
+  loadPlayer2Keys,
+  rebind,
+  rebindPlayer2,
+  sanitizePlayer2Keys,
+  savePlayer2Keys,
+} from '../src/game/accessibility';
+import {
+  CONTROLS_LAYOUT,
+  PLAYER2_ROWS,
+  activatePlayer2Row,
+  capturePlayer2Key,
+  controlsRows,
+  controlsTabAt,
+  createControlsState,
+  showControlsPage,
+} from '../src/game/controlsScreen';
 import { InputManager } from '../src/game/input';
 import { createBlankCustomLevel } from '../src/game/levelSerializer';
 import { LevelObjects } from '../src/game/objects';
@@ -165,5 +187,125 @@ describe('Il secondo gamepad (InputManager)', () => {
     const none = input.pollPlayer2();
     expect(input.secondGamepadConnected).toBe(false);
     expect(none.left || none.right || none.up || none.down || none.jumpHeld || none.jumpPressed).toBe(false);
+  });
+});
+
+describe('Il secondo giocatore sulla stessa tastiera', () => {
+  type KeyListener = (e: unknown) => void;
+  const listeners = new Map<string, KeyListener>();
+  const press = (code: string, down = true) =>
+    listeners.get(down ? 'keydown' : 'keyup')?.({ code, repeat: false, target: null, preventDefault: () => {} });
+  const g = globalThis as { window?: unknown };
+  const hadWindow = 'window' in g;
+  const oldWindow = g.window;
+  afterEach(() => {
+    if (hadWindow) g.window = oldWindow;
+    else delete g.window;
+    vi.unstubAllGlobals();
+    listeners.clear();
+  });
+  function keyboard(p2: Player2Keys): InputManager {
+    g.window = { addEventListener: (type: string, cb: KeyListener) => listeners.set(type, cb) };
+    vi.stubGlobal('navigator', { getGamepads: () => [] });
+    const input = new InputManager();
+    input.setPlayer2Keys(p2);
+    return input;
+  }
+  const ON: Player2Keys = { ...clonePlayer2Keys(DEFAULT_PLAYER2_KEYS), enabled: true };
+
+  it('di serie è spento: WASD muove l\'eroe anche in due e Tails non ha tasti', () => {
+    const input = keyboard(DEFAULT_PLAYER2_KEYS);
+    input.playingDuo = true;
+    press('KeyD');
+    press('KeyG');
+    expect(input.poll().right).toBe(true);
+    const p2 = input.pollPlayer2();
+    expect(p2.right || p2.jumpHeld).toBe(false);
+  });
+
+  it('acceso, giocando in due: WASD e G sono di Tails, frecce e Spazio dell\'eroe, tutti insieme', () => {
+    const input = keyboard(ON);
+    input.playingDuo = true;
+    press('KeyA');
+    press('KeyG');
+    press('ArrowRight');
+    let p1 = input.poll();
+    let p2 = input.pollPlayer2();
+    expect([p1.left, p1.right, p1.jumpHeld]).toEqual([false, true, false]);
+    expect([p2.left, p2.right, p2.jumpPressed]).toEqual([true, false, true]);
+    // Il salto tenuto non è una nuova pressione; l'eroe salta per conto suo
+    press('Space');
+    p1 = input.poll();
+    p2 = input.pollPlayer2();
+    expect(p1.jumpPressed).toBe(true);
+    expect([p2.jumpHeld, p2.jumpPressed]).toEqual([true, false]);
+    press('KeyG', false);
+    expect(input.pollPlayer2().jumpHeld).toBe(false);
+  });
+
+  it('nei menu, in pausa e da soli (`playingDuo` falso) WASD torna all\'eroe e Tails non riceve niente', () => {
+    const input = keyboard(ON);
+    press('KeyS');
+    expect(input.poll().down).toBe(true);
+    expect(input.pollPlayer2().down).toBe(false);
+  });
+
+  it('i tasti di Tails si cambiano, si scambiano fra loro e non tolgono all\'eroe l\'ultimo tasto di un\'azione', () => {
+    const c = rebindPlayer2(ON, DEFAULT_BINDINGS, 'jump', 'KeyV');
+    expect(c.ok && c.player2.keys.jump).toBe('KeyV');
+    const swap = rebindPlayer2(ON, DEFAULT_BINDINGS, 'jump', 'KeyA');
+    expect(swap.ok && [swap.player2.keys.jump, swap.player2.keys.left, swap.swappedWith]).toEqual(['KeyA', 'KeyG', 'left']);
+    expect(rebindPlayer2(ON, DEFAULT_BINDINGS, 'jump', 'KeyP')).toEqual({ ok: false, reason: 'hero-last-key', action: 'pause' });
+    expect(rebindPlayer2(ON, DEFAULT_BINDINGS, 'jump', 'KeyR')).toEqual({ ok: false, reason: 'reserved' });
+    // Anche dall'altra parte: l'eroe con SU solo su W lascerebbe SU a Tails
+    const hero = { ...DEFAULT_BINDINGS, up: ['KeyW'] };
+    expect(heroActionWithoutKeys(hero, ON)).toBe('up');
+    expect(rebind({ ...DEFAULT_BINDINGS, up: ['ArrowUp'] }, 'jump', 'ArrowUp').ok).toBe(false);
+    expect(rebind({ ...DEFAULT_BINDINGS, up: ['ArrowUp', 'KeyW'] }, 'jump', 'ArrowUp', ON)).toEqual({ ok: false, reason: 'player2-keys', action: 'up' });
+    expect(rebind({ ...DEFAULT_BINDINGS, up: ['ArrowUp', 'KeyW'] }, 'jump', 'ArrowUp', DEFAULT_PLAYER2_KEYS).ok).toBe(true);
+  });
+
+  it('si salva; dati guasti o doppi tornano ai tasti di serie, e senza tasti per l\'eroe si spegne', () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+    const custom = { enabled: true, keys: { ...ON.keys, jump: 'KeyV' } };
+    savePlayer2Keys(custom, storage);
+    expect(loadPlayer2Keys(DEFAULT_BINDINGS, storage)).toEqual(custom);
+    expect(loadPlayer2Keys({ ...DEFAULT_BINDINGS, up: ['KeyW'] }, storage).enabled).toBe(false);
+    savePlayer2Keys(DEFAULT_PLAYER2_KEYS, storage);
+    expect(data.size).toBe(0);
+    for (const bad of [null, 3, { enabled: 'sì' }, { enabled: true, keys: { ...ON.keys, up: 'KeyA' } }, { enabled: true, keys: { left: 'F1' } }]) {
+      expect(sanitizePlayer2Keys(bad).keys).toEqual(DEFAULT_PLAYER2_KEYS.keys);
+    }
+    data.set('sonic-spg-keys2-v1', '{rotto');
+    expect(loadPlayer2Keys(DEFAULT_BINDINGS, storage)).toEqual(DEFAULT_PLAYER2_KEYS);
+  });
+
+  it('la pagina di Tails nella schermata TASTI: si apre, accende, cambia un tasto e ripristina', () => {
+    const st = createControlsState();
+    expect(controlsTabAt(CONTROLS_LAYOUT.right - 20, CONTROLS_LAYOUT.tabTop + 4)).toBe('tails');
+    expect(controlsTabAt(CONTROLS_LAYOUT.left + 20, CONTROLS_LAYOUT.tabTop + 4)).toBe('hero');
+    expect(controlsTabAt(CONTROLS_LAYOUT.left + 20, CONTROLS_LAYOUT.top)).toBeNull();
+    expect(showControlsPage(st, 'tails')).toBe(true);
+    expect(showControlsPage(st, 'tails')).toBe(false);
+    expect(controlsRows('tails')).toHaveLength(controlsRows('hero').length);
+    const on = activatePlayer2Row(st, DEFAULT_PLAYER2_KEYS, DEFAULT_BINDINGS);
+    expect(on.kind === 'toggle' && on.player2?.enabled).toBe(true);
+    // Eroe con SU solo su W: accenderla lo lascerebbe senza SU
+    expect(activatePlayer2Row(st, DEFAULT_PLAYER2_KEYS, { ...DEFAULT_BINDINGS, up: ['KeyW'] })).toEqual({ kind: 'toggle', player2: undefined });
+    expect(st.messageTone).toBe('warn');
+    st.selectedIndex = PLAYER2_ROWS.indexOf('jump');
+    expect(activatePlayer2Row(st, ON, DEFAULT_BINDINGS).kind).toBe('capture');
+    expect(showControlsPage(st, 'hero')).toBe(false);
+    expect(capturePlayer2Key(st, ON, DEFAULT_BINDINGS, 'KeyV')?.keys.jump).toBe('KeyV');
+    expect(st.capturing).toBeNull();
+    st.selectedIndex = PLAYER2_ROWS.indexOf('reset');
+    expect(activatePlayer2Row(st, { enabled: true, keys: { ...ON.keys, jump: 'KeyV' } }, DEFAULT_BINDINGS).player2).toEqual(ON);
+    st.selectedIndex = PLAYER2_ROWS.indexOf('back');
+    expect(activatePlayer2Row(st, ON, DEFAULT_BINDINGS).kind).toBe('back');
   });
 });

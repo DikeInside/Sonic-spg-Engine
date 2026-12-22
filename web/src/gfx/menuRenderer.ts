@@ -11,7 +11,7 @@ import { SoundCheckView, drawSoundCheck } from './soundCheckArt';
 import { ZONE_BIOMES, ZoneBiome } from './zoneArt';
 import { drawZoneThumb } from './zoneBackdrop';
 import { SpriteAtlas } from './pixelAtlas';
-import { KeyBindings, blinkOn } from '../game/accessibility';
+import { KeyBindings, Player2Keys, blinkOn } from '../game/accessibility';
 import { ControlsState } from '../game/controlsScreen';
 import { drawControls } from './controlsArt';
 
@@ -824,9 +824,9 @@ export class MenuRenderer {
   }
 
   /** TASTI: rimappare i comandi della tastiera. */
-  renderControls(ctx: CanvasRenderingContext2D, tick: number, state: ControlsState, bindings: KeyBindings): void {
+  renderControls(ctx: CanvasRenderingContext2D, tick: number, state: ControlsState, bindings: KeyBindings, player2: Player2Keys): void {
     this.drawMenuBackdrop(ctx, tick, 'TASTI', 0.85);
-    drawControls(ctx, this.atlas, tick, state, bindings);
+    drawControls(ctx, this.atlas, tick, state, bindings, player2);
   }
 
   /** Sound Check: elenco di musiche ed effetti da ascoltare uno per uno. */

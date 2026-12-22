@@ -31,19 +31,28 @@ import { registerBuiltinPlugins } from './game/builtinPlugins';
 import { registerOfflineSupport } from './game/offline';
 import {
   KeyBindings,
+  Player2Keys,
   accessibility,
+  heroBindingsBeside,
   keyHintText,
   loadBindings,
+  loadPlayer2Keys,
   onSystemReducedMotionChange,
+  player2HintText,
   saveBindings,
+  savePlayer2Keys,
   systemPrefersReducedMotion,
 } from './game/accessibility';
 import {
   activateControlsRow,
+  activatePlayer2Row,
   captureControlsKey,
+  capturePlayer2Key,
   controlsRowAt,
+  controlsTabAt,
   createControlsState,
   moveControls,
+  showControlsPage,
   tickControls,
 } from './game/controlsScreen';
 import { SpecialStage } from './game/specialStage';
@@ -726,6 +735,8 @@ canvas.addEventListener('click', (e) => {
       audio.play('menu_move');
       return;
     }
+    const tab = controlsTabAt(cx, cy);
+    if (tab && showControlsPage(controlsState, tab)) audio.play('menu_move');
     const row = controlsRowAt(cx, cy);
     if (row < 0) return;
     if (row !== controlsState.selectedIndex) {
@@ -1145,15 +1156,30 @@ function adjustOption(row: OptionsRow, delta: number): void {
 const controlsState = createControlsState();
 let keyBindings: KeyBindings = loadBindings();
 input.setBindings(keyBindings);
+let player2Keys: Player2Keys = loadPlayer2Keys(keyBindings);
+input.setPlayer2Keys(player2Keys);
 updateKeyHints();
 
 /** Le scritte dei comandi sotto lo schermo seguono la mappatura dei tasti. */
 function updateKeyHints(): void {
-  const text = keyHintText(keyBindings);
+  const duo = player2Keys.enabled;
+  const text = keyHintText(duo ? heroBindingsBeside(keyBindings, player2Keys) : keyBindings);
+  const tails = document.getElementById('keyhint-tails');
+  if (tails) {
+    tails.hidden = !duo;
+    tails.querySelector('b')!.textContent = player2HintText(player2Keys);
+  }
   for (const el of document.querySelectorAll<HTMLElement>('[data-keyhint]')) {
     const key = el.dataset.keyhint as keyof typeof text;
     if (key in text) el.textContent = text[key];
   }
+}
+
+function setPlayer2Keys(next: Player2Keys): void {
+  player2Keys = next;
+  input.setPlayer2Keys(next);
+  savePlayer2Keys(next);
+  updateKeyHints();
 }
 
 function setKeyBindings(next: KeyBindings): void {
@@ -1165,6 +1191,7 @@ function setKeyBindings(next: KeyBindings): void {
 
 function openControls(): void {
   audio.play('menu_confirm');
+  controlsState.page = 'hero';
   controlsState.selectedIndex = 0;
   controlsState.capturing = null;
   controlsState.messageTimer = 0;
@@ -1190,6 +1217,10 @@ function leaveControls(): void {
 
 /** Invio (o tocco sulla riga già scelta) nella schermata TASTI. */
 function activateControls(): void {
+  if (controlsState.page === 'tails') {
+    activatePlayer2Controls();
+    return;
+  }
   const res = activateControlsRow(controlsState);
   if (res.kind === 'back') {
     leaveControls();
@@ -1199,7 +1230,7 @@ function activateControls(): void {
   } else {
     audio.play('menu_move');
     input.captureNextKey((code) => {
-      const next = captureControlsKey(controlsState, keyBindings, code);
+      const next = captureControlsKey(controlsState, keyBindings, code, player2Keys);
       if (next) {
         setKeyBindings(next);
         audio.play('menu_confirm');
@@ -1207,6 +1238,24 @@ function activateControls(): void {
         audio.play('menu_move');
       }
     });
+  }
+}
+
+/** Invio nella pagina di Tails. */
+function activatePlayer2Controls(): void {
+  const res = activatePlayer2Row(controlsState, player2Keys, keyBindings);
+  if (res.kind === 'back') {
+    leaveControls();
+  } else if (res.kind === 'capture') {
+    audio.play('menu_move');
+    input.captureNextKey((code) => {
+      const next = capturePlayer2Key(controlsState, player2Keys, keyBindings, code);
+      if (next) setPlayer2Keys(next);
+      audio.play(next ? 'menu_confirm' : 'menu_move');
+    });
+  } else {
+    if (res.player2) setPlayer2Keys(res.player2);
+    audio.play(res.player2 ? 'menu_confirm' : 'menu_move');
   }
 }
 
@@ -1224,6 +1273,8 @@ function stepControls(): void {
   } else if (inp.downRepeat) {
     moveControls(controlsState, 1);
     audio.play('menu_move');
+  } else if (inp.leftPressed || inp.rightPressed) {
+    if (showControlsPage(controlsState, inp.rightPressed ? 'tails' : 'hero')) audio.play('menu_move');
   }
   if (inp.pausePressed) leaveControls();
   else if (inp.startPressed) activateControls();
@@ -1353,7 +1404,10 @@ function canOpenPauseMenu(): boolean {
 }
 
 function stepPlaying(): void {
+  // La tastiera si divide solo mentre si gioca: in pausa e a fine partita ogni tasto serve a scegliere
+  input.playingDuo = sim.sidekick !== null && !pauseState.active && gameOverTimer === 0;
   const inp = input.poll();
+  input.playingDuo = false;
   // Validi per questo passo: chi cambia Act più sotto (`startStage`, `respawnPlayer`…) esce subito dopo.
   const { level, player, sidekick, state } = sim;
 
@@ -1434,8 +1488,10 @@ function stepPlaying(): void {
 
   // Il passo di gioco vero e proprio (eroe, Tails, oggetti, camera) sta in StageSim; qui suoni, musica e schermate.
   const locked = !seamlessTitleCard && titleCardTimer > 95;
-  // Il secondo gamepad guida Tails, se c'è
+  // Il secondo gamepad, o i tasti di Tails, guidano Tails
+  input.playingDuo = sidekick !== null;
   const p2Input = sidekick ? input.pollPlayer2() : undefined;
+  input.playingDuo = false;
   const result = sim.step(inp, locked, p2Input);
   if (result === 'hitstop') return;
   for (const cue of sim.cues) {
@@ -1805,7 +1861,7 @@ function renderScreen(): void {
   } else if (screen === 'options') {
     renderer.menus.renderOptionsScreen(ctx, tick, optionsState);
   } else if (screen === 'controls') {
-    renderer.menus.renderControls(ctx, tick, controlsState, keyBindings);
+    renderer.menus.renderControls(ctx, tick, controlsState, keyBindings, player2Keys);
   } else if (screen === 'soundcheck') {
     const playing = audio.getTrack();
     renderer.menus.renderSoundCheck(ctx, tick, {

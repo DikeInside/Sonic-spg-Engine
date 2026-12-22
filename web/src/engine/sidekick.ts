@@ -12,7 +12,7 @@ import { SensorResult, TerrainMap } from './terrain';
 const INPUT_DELAY_FRAMES = 16;
 const NO_COMMANDS: InputState = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
 
-/** Il secondo giocatore tiene Tails finché usa il secondo gamepad: dopo 10 secondi senza comandi lo riprende il computer. */
+/** Il secondo giocatore tiene Tails finché usa i suoi comandi (secondo gamepad o tasti di Tails): dopo 10 secondi senza comandi lo riprende il computer. */
 export const P2_IDLE_FRAMES = 600;
 /** Guidato dal secondo giocatore e fuori dallo schermo dell'eroe per 5 secondi, Tails torna in volo accanto all'eroe. */
 export const P2_OFFSCREEN_FRAMES = 300;
@@ -30,8 +30,8 @@ export const P2_OFFSCREEN_Y = 150;
  *   Mentre porta, Tails vola con la sua fisica di volo (SPG e Orbinaut Framework): spinta di 30 fotogrammi a pressione,
  *   gravità 0,03125, accelerazione e velocità massima dell'aria, stanco dopo 480 fotogrammi; lo guida chi è portato.
  * - Never loses Sonic's rings or takes fatal damage
- * - Secondo giocatore: qualunque comando dal secondo gamepad gli dà Tails, come nei Sonic classici, finché non lo lascia
- *   fermo per 10 secondi; allora torna il computer. Lo guida senza ritardo e senza aiuti; il computer lo riporta in volo
+ * - Secondo giocatore: qualunque suo comando (secondo gamepad o tasti di Tails) gli dà Tails, come nei Sonic classici,
+ *   finché non lo lascia fermo per 10 secondi; allora torna il computer. Lo guida senza ritardo e senza aiuti; il computer lo riporta in volo
  *   accanto all'eroe solo se è fuori dal suo schermo da 5 secondi o è caduto in una fossa. Se porta l'eroe, guida lui il
  *   volo; l'eroe si lascia con Giù + Salto. Su + Salto dell'eroe non lo chiama (è un aiuto per chi gioca da solo).
  */
@@ -173,7 +173,7 @@ export class TailsSidekick {
     leaderInput: InputState,
     terrain: TerrainMap,
     actClear: boolean,
-    /** Comandi del secondo gamepad, se c'è. */
+    /** Comandi del secondo giocatore, se c'è. */
     p2Input?: InputState
   ): void {
     // Keep Tails invulnerable & never dead
@@ -182,7 +182,7 @@ export class TailsSidekick {
     this.player.events.length = 0;
     if (this.carryCooldown > 0) this.carryCooldown--;
 
-    // Qualunque comando dal secondo gamepad dà Tails al secondo giocatore per 10 secondi
+    // Qualunque suo comando dà Tails al secondo giocatore per 10 secondi
     const p2Any = !!p2Input && (p2Input.left || p2Input.right || p2Input.up || p2Input.down || p2Input.jumpHeld);
     if (p2Any) this.p2Timer = P2_IDLE_FRAMES;
     else if (this.p2Timer > 0) this.p2Timer--;

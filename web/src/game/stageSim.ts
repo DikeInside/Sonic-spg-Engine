@@ -206,7 +206,7 @@ export class StageSim {
 
   /**
    * Un fotogramma di gioco. `locked`: comandi bloccati dal gioco (cartello del titolo); a fine Act e da morti lo sono
-   * comunque. Durante il fermo sui colpi forti si muove solo la camera. `p2Input`: comandi del secondo gamepad, che
+   * comunque. Durante il fermo sui colpi forti si muove solo la camera. `p2Input`: comandi del secondo giocatore, che
    * guidano Tails (vedi `TailsSidekick`); bloccati quando lo sono quelli dell'eroe.
    */
   step(input: InputState, locked = false, p2Input?: InputState): StageStepResult {

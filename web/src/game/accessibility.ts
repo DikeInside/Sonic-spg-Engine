@@ -106,10 +106,13 @@ export function sanitizeBindings(raw: unknown): KeyBindings {
 
 export type RebindResult =
   | { ok: true; bindings: KeyBindings; movedFrom: BindableAction | null }
-  | { ok: false; reason: 'reserved' | 'invalid' | 'last-key'; action?: BindableAction };
+  | { ok: false; reason: 'reserved' | 'invalid' | 'last-key' | 'player2-keys'; action?: BindableAction };
 
-/** Assegna `code` ad `action`: lo mette per primo e lo toglie dall'azione che lo usava. */
-export function rebind(current: Readonly<KeyBindings>, action: BindableAction, code: string): RebindResult {
+/**
+ * Assegna `code` ad `action`: lo mette per primo e lo toglie dall'azione che lo usava. Con la tastiera divisa in due
+ * (`player2` acceso) ogni azione dell'eroe deve tenere almeno un tasto che Tails non usa.
+ */
+export function rebind(current: Readonly<KeyBindings>, action: BindableAction, code: string, player2?: Readonly<Player2Keys>): RebindResult {
   if (!CODE_RE.test(code)) return { ok: false, reason: 'invalid' };
   if (RESERVED_CODES.has(code)) return { ok: false, reason: 'reserved' };
   const next = cloneBindings(current);
@@ -122,7 +125,107 @@ export function rebind(current: Readonly<KeyBindings>, action: BindableAction, c
     movedFrom = other;
   }
   next[action] = [code, ...next[action].filter((c) => c !== code)].slice(0, MAX_KEYS_PER_ACTION);
+  const blocked = player2?.enabled ? heroActionWithoutKeys(next, player2) : null;
+  if (blocked) return { ok: false, reason: 'player2-keys', action: blocked };
   return { ok: true, bindings: next, movedFrom };
+}
+
+// ---------------------------------------------------------------------------
+// Secondo giocatore sulla stessa tastiera
+// ---------------------------------------------------------------------------
+
+export const PLAYER2_ACTIONS = ['left', 'right', 'up', 'down', 'jump'] as const;
+export type Player2Action = (typeof PLAYER2_ACTIONS)[number];
+
+/**
+ * Tastiera divisa in due (Duo Sonic & Tails): `enabled` la accende, `keys` sono i tasti di Tails, uno per azione. Mentre
+ * si gioca in due quei tasti non sono più dell'eroe, che tiene gli altri suoi (di serie le frecce); nei menu e da soli
+ * tutto resta com'è.
+ */
+export interface Player2Keys {
+  enabled: boolean;
+  keys: Record<Player2Action, string>;
+}
+
+/** Spento di serie: chi gioca da solo con WASD non deve ritrovarsi a guidare Tails. */
+export const DEFAULT_PLAYER2_KEYS: Readonly<Player2Keys> = {
+  enabled: false,
+  keys: { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS', jump: 'KeyG' },
+};
+
+const PLAYER2_STORAGE_KEY = 'sonic-spg-keys2-v1';
+
+export function clonePlayer2Keys(p: Readonly<Player2Keys>): Player2Keys {
+  return { enabled: p.enabled, keys: { ...p.keys } };
+}
+
+/** I tasti che restano all'eroe quando Tails usa i suoi. */
+export function heroBindingsBeside(hero: Readonly<KeyBindings>, p2: Readonly<Player2Keys>): KeyBindings {
+  const taken = new Set(Object.values(p2.keys));
+  return Object.fromEntries(BINDABLE_ACTIONS.map((a) => [a, hero[a].filter((c) => !taken.has(c))])) as KeyBindings;
+}
+
+/** La prima azione dell'eroe che resterebbe senza tasti accanto a quelli di Tails, o null. */
+export function heroActionWithoutKeys(hero: Readonly<KeyBindings>, p2: Readonly<Player2Keys>): BindableAction | null {
+  const left = heroBindingsBeside(hero, p2);
+  return BINDABLE_ACTIONS.find((a) => left[a].length === 0) ?? null;
+}
+
+/** Tasti di Tails salvati: codici validi e tutti diversi, altrimenti quelli di serie. */
+export function sanitizePlayer2Keys(raw: unknown): Player2Keys {
+  const out = clonePlayer2Keys(DEFAULT_PLAYER2_KEYS);
+  if (!raw || typeof raw !== 'object') return out;
+  const r = raw as { enabled?: unknown; keys?: unknown };
+  out.enabled = r.enabled === true;
+  const saved = r.keys && typeof r.keys === 'object' ? (r.keys as Record<string, unknown>) : {};
+  const codes = PLAYER2_ACTIONS.map((a) => saved[a]);
+  const valid = codes.every((c): c is string => typeof c === 'string' && CODE_RE.test(c) && !RESERVED_CODES.has(c));
+  if (valid && new Set(codes).size === codes.length) PLAYER2_ACTIONS.forEach((a, i) => (out.keys[a] = codes[i]));
+  return out;
+}
+
+export type RebindPlayer2Result =
+  | { ok: true; player2: Player2Keys; swappedWith: Player2Action | null }
+  | { ok: false; reason: 'reserved' | 'invalid' | 'hero-last-key'; action?: BindableAction };
+
+/** Dà `code` all'azione di Tails. Se era già di un'altra sua azione le due si scambiano il tasto. */
+export function rebindPlayer2(
+  current: Readonly<Player2Keys>,
+  hero: Readonly<KeyBindings>,
+  action: Player2Action,
+  code: string
+): RebindPlayer2Result {
+  if (!CODE_RE.test(code)) return { ok: false, reason: 'invalid' };
+  if (RESERVED_CODES.has(code)) return { ok: false, reason: 'reserved' };
+  const next = clonePlayer2Keys(current);
+  const other = PLAYER2_ACTIONS.find((a) => a !== action && next.keys[a] === code) ?? null;
+  if (other) next.keys[other] = next.keys[action];
+  next.keys[action] = code;
+  const blocked = heroActionWithoutKeys(hero, next);
+  if (blocked) return { ok: false, reason: 'hero-last-key', action: blocked };
+  return { ok: true, player2: next, swappedWith: other };
+}
+
+export function loadPlayer2Keys(hero: Readonly<KeyBindings>, storage: Pick<Storage, 'getItem'> | null = safeStorage()): Player2Keys {
+  try {
+    const raw = storage?.getItem(PLAYER2_STORAGE_KEY);
+    const p2 = raw ? sanitizePlayer2Keys(JSON.parse(raw)) : clonePlayer2Keys(DEFAULT_PLAYER2_KEYS);
+    // Tasti salvati che toglierebbero all'eroe l'ultimo tasto di un'azione: la tastiera resta sua
+    if (heroActionWithoutKeys(hero, p2)) p2.enabled = false;
+    return p2;
+  } catch {
+    return clonePlayer2Keys(DEFAULT_PLAYER2_KEYS);
+  }
+}
+
+export function savePlayer2Keys(p2: Readonly<Player2Keys>, storage: Pick<Storage, 'setItem' | 'removeItem'> | null = safeStorage()): void {
+  try {
+    const isDefault = !p2.enabled && PLAYER2_ACTIONS.every((a) => p2.keys[a] === DEFAULT_PLAYER2_KEYS.keys[a]);
+    if (isDefault) storage?.removeItem(PLAYER2_STORAGE_KEY);
+    else storage?.setItem(PLAYER2_STORAGE_KEY, JSON.stringify(p2));
+  } catch {
+    // Senza memoria del browser la scelta vale solo per questa partita.
+  }
 }
 
 /** Nome breve del tasto, per il menu (solo lettere maiuscole, cifre e spazi). */
@@ -187,6 +290,11 @@ export function keyHintText(b: Readonly<KeyBindings>): { move: string; jump: str
     jump: same('jump') ? 'Z/Spazio' : b.jump.slice(0, 2).map(hintKey).join('/'),
     pause: `Esc/${hintKey(b.pause[0])}`,
   };
+}
+
+/** I tasti di Tails per la riga dei comandi sotto lo schermo: «A D W S + G». */
+export function player2HintText(p2: Readonly<Player2Keys>): string {
+  return `${(['left', 'right', 'up', 'down'] as const).map((a) => hintKey(p2.keys[a])).join(' ')} + ${hintKey(p2.keys.jump)}`;
 }
 
 /** I primi tasti di un'azione, per il menu. */

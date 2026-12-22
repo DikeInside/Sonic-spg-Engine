@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1291 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1297 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1291 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1297 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -188,7 +188,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Coyote Time** e **Buffer del salto** ON/OFF (aggiunte moderne, non nei giochi originali; attive di serie), **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Sound Check** (nelle Opzioni): ascolto di tutte le musiche (26) e di tutti gli effetti (51), con spettro dell'audio in uscita, durata e loop; funziona anche al tocco.
-- **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti.
+- **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti. Una seconda pagina, `TAILS IN DUE`, divide la tastiera fra due giocatori: accesa, giocando con Sonic e Tails i tasti di Tails (di serie `WASD` e `G`, si cambiano) guidano lui e l'eroe tiene gli altri suoi.
 - **Riduci lampi e scossoni** (Opzioni): segue la preferenza di sistema «riduci movimento» finché non si sceglie. Niente tremolio della telecamera, dissolvenze nere invece che bianche, nessun lampeggio più veloce di 3 al secondo.
 - **Gioco offline**: il sito pubblicato installa un service worker (`sw.js`, generato al build) che salva i file del gioco, poi scarica in sottofondo musiche ed effetti. Senza connessione il gioco si apre e si gioca; dopo un aggiornamento le schede già aperte restano sulla versione precedente.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.ogg` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
@@ -206,7 +206,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 | Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` / `K` / `J` | A / B |
 | Super Peel-Out (Sonic, da fermo) | `Su` + `Salto` (tieni `Su` 0.5s, rilascia) | Su + A |
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
-| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | — | Secondo gamepad, qualunque comando |
+| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | `W A S D` + `G`, se accesi in Opzioni → `TASTI` → `TAILS IN DUE` | Secondo gamepad, qualunque comando |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
 | **Volo Super Sonic (8 direzioni) & Super Dash** | `Salto` in aria da Super (`Salto` = Super Dash, `Giù + Salto` = esci / Drop Dash) | A in aria |
 | Pausa / Conferma Menu / **Salta Conteggio Act Clear** | `Esc` / `P` / `Enter` (`Salto` o `Enter` sull'Act Clear) | Start / A |
@@ -245,7 +245,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── terrainShapes.ts # Generatori zero-DOM di curve di raggio qualsiasi, quarter-pipe, half-pipe e rampe di lancio
 │   │   │   ├── tileBlocks.ts   # Libreria zero-DOM di blocchi di tile riusabili (cattura, specchiatura H/V, posa con rimappatura customTiles e strati A/B)
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
-│   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry + secondo giocatore (secondo gamepad)
+│   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry + secondo giocatore (secondo gamepad o tastiera in due)
 │   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
@@ -304,7 +304,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── lazyLoad.ts               # Caricamento alla prima richiesta (l'editor)
 │   │   │   ├── fullscreen.ts             # Schermo intero e orientamento
 │   │   │   ├── keyRepeat.ts              # Ripetizione del tasto tenuto premuto nei menu (scatta subito, poi dopo 20 fotogrammi ogni 6)
-│   │   │   └── input.ts                  # Tastiera + Gamepad API (il secondo gamepad guida Tails) + controlli Touch, frecce con ripetizione per i menu
+│   │   │   └── input.ts                  # Tastiera + Gamepad API (il secondo gamepad o i tasti di Tails guidano Tails) + controlli Touch, frecce con ripetizione per i menu
 │   │   ├── build/
 │   │   │   ├── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
 │   │   │   ├── serviceWorker.ts          # Genera dist/sw.js con l'elenco dei file pubblicati
@@ -356,7 +356,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── stages.test.ts         # Level Select, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
 │       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, ponti, particelle e lava che sale, strumento e salvataggio dei confini (19 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, anelli e protezione di partenza, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera, passaggio da un Act all'altro (18 test)
-│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad (6 test)
+│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad, la tastiera in due (12 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (152 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)

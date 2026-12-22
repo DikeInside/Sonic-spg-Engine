@@ -78,7 +78,7 @@ registerGimmickPlugin({
   corpo e spirale delle molle del bioma (`springLook(biome)` in `gfx/springArt.ts`).
 
 - **Tails.** `ctx.sidekick` è Tails, se c'è nel livello. Di solito lo guida il computer, che lo fa seguire l'eroe; se
-  `ctx.sidekick.secondPlayer` è vero lo guida il secondo giocatore (secondo gamepad), e un gimmick che di solito lascia
+  `ctx.sidekick.secondPlayer` è vero lo guida il secondo giocatore (secondo gamepad o tastiera in due), e un gimmick che di solito lascia
   stare Tails può trattarlo come l'eroe, come fa l'Aquilone.
 
 - **Piano solido.** Se in `step` si imposta `inst.solid = { halfW, topY, dx?, dy? }`, il gimmick è una piattaforma
