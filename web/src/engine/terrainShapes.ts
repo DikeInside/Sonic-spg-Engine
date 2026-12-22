@@ -273,10 +273,13 @@ export function stampQuarterPipe(
           }
         }
         if (solidCount === 0) continue;
-        // Angolo segnalato su tutto il labbro: di lato è un muro (64 o 192), in cima un pavimento piano. Con l'angolo
-        // della parete scritto nella tile, chi atterrava sulla cima di un labbro a metà tile si ritrovava in parete.
-        const tileGrass = Boolean(opts.hasGrassTop) && step === lipTiles && (solidCount === TILE_SIZE * TILE_SIZE || !touchesWall);
-        const tileId = resolveShapeTileId(terrain, mask, solidCount, 0, true, tileGrass, kind, visual);
+        // Angolo segnalato su tutto il labbro: di lato è un muro (64 o 192), in cima un pavimento piano. Senza segno, chi
+        // atterrava sulla cima di un labbro a metà tile si ritrovava in parete. La mezza tile porta comunque scritto
+        // l'angolo della parete: è quello che resta se il segno si toglie dall'editor.
+        const inside = solidCount === TILE_SIZE * TILE_SIZE || !touchesWall;
+        const byteAngle = inside ? 0 : dir === 'right' ? 64 : 192;
+        const tileGrass = Boolean(opts.hasGrassTop) && step === lipTiles && inside;
+        const tileId = resolveShapeTileId(terrain, mask, solidCount, byteAngle, true, tileGrass, kind, visual);
         terrain.setTile(curTx, ty, tileId, target);
       }
     }

@@ -1901,6 +1901,10 @@ export class LevelEditor {
     if (!r) return;
     const before = this.snapshot();
     const done = toggleRegionFlag(this.level.terrain, r);
+    if (done.full) {
+      this.showToast('TROPPE TILE SU MISURA NEL LIVELLO: SCEGLI UNA ZONA PIÙ PICCOLA');
+      return;
+    }
     if (done.tiles === 0) {
       this.showToast('LA ZONA NON HA PENDENZE O CURVE: I BLOCCHI PIENI SONO GIÀ DRITTI');
       return;

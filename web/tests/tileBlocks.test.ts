@@ -528,6 +528,9 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     expect(back.objects.pluginGimmicks[0]).toMatchObject({ kind: 'path-tube', startX: 106 * TILE_SIZE, startY: 16 * TILE_SIZE });
     expect(back.objects.pluginGimmicks[0].config).toMatchObject({ dx1: 5, speed: 6 });
     expect(back.loops!.map((l) => [l.centerTx, l.bottomFloorTy, l.radiusTiles])).toEqual([[110, 23, 5]]);
+    // una zona che finisce appena sopra il pavimento del loop lo tiene lo stesso
+    const above = regionClipToTileBlock(copyRegion(json, { ...zone, h: 13 }), 'sopra', 'SOPRA')!;
+    expect(above.loops).toEqual([{ centerTx: 10, bottomFloorTy: 13, radiusTiles: 5 }]);
     // posarlo non cambia il blocco in libreria
     expect(listSavedBlocks(storage)[0].block).toEqual(block);
 

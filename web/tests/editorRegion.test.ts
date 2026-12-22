@@ -597,6 +597,25 @@ describe('Editor: angolo dritto (segnalato) sulle tile di una zona (Milestone 9,
     expect(serializeLevel(level)).toEqual(plain);
   });
 
+  it('se il livello finirebbe oltre il numero di tile su misura che si salvano, non cambia niente e lo dice', () => {
+    const level = createBlankCustomLevel();
+    const t = level.terrain;
+    const half = LEVEL_LIMITS.maxCustomTiles / 2 + 1;
+    for (let i = 0; i < half; i++) {
+      const mask = new Uint8Array(256);
+      for (let b = 0; b < 12; b++) mask[b] = (i >> b) & 1;
+      mask[255] = 1;
+      const id = t.registry.registerCustomTile(mask, 32, 'grass_slope', false, false);
+      t.setTile(i % 50, Math.floor(i / 50), id);
+      t.setTile(100 + (i % 50), Math.floor(i / 50), id);
+    }
+    const before = Array.from(t.solid);
+    expect(toggleRegionFlag(t, { tx: 0, ty: 0, w: 50, h: 22 })).toEqual({ flagged: true, tiles: 0, full: true });
+    expect(Array.from(t.solid)).toEqual(before);
+    expect(toggleRegionFlag(t, { tx: 0, ty: 0, w: 50, h: 1 })).toEqual({ flagged: true, tiles: 50 });
+    expect(sanitizeLevelJSON(serializeLevel(level))!.customTiles).toHaveLength(half + 50);
+  });
+
   it('con una zona mista completa il segno; senza tile sagomate non fa niente; i loop non si toccano', () => {
     const level = ramp();
     const t = level.terrain;

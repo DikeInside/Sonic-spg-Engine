@@ -59,7 +59,8 @@ function cleanContents(raw: unknown, width: number, height: number): BlockConten
   const lists = r.objects && typeof r.objects === 'object' && !Array.isArray(r.objects) ? (r.objects as Record<string, unknown>) : {};
   const own = (key: string) => (Object.prototype.hasOwnProperty.call(lists, key) && Array.isArray(lists[key]) ? lists[key] : []);
   const w = Math.max(width, LEVEL_LIMITS.levelWidth[0]);
-  const h = Math.max(height, LEVEL_LIMITS.levelHeight[0]);
+  // Una riga in più: il pavimento di un loop può stare appena sotto il blocco, come nelle zone copiate
+  const h = Math.max(height + 1, LEVEL_LIMITS.levelHeight[0]);
   const level = sanitizeLevelJSON({
     version: 1,
     width: w,
@@ -81,7 +82,7 @@ function cleanContents(raw: unknown, width: number, height: number): BlockConten
     if (kept.length > 0) objects[key] = kept;
   }
   const loops = (level.loops as unknown as NonNullable<TileBlock['loops']>)
-    .filter((l) => l.centerTx < width && l.bottomFloorTy < height)
+    .filter((l) => l.centerTx < width && l.bottomFloorTy <= height)
     .map((l) => ({ centerTx: l.centerTx, bottomFloorTy: l.bottomFloorTy, radiusTiles: l.radiusTiles }));
   return { ...(Object.keys(objects).length > 0 ? { objects } : {}), ...(loops.length > 0 ? { loops } : {}) };
 }

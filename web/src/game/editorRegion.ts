@@ -62,6 +62,14 @@ export const REGION_LISTS: ReadonlyArray<{ list: string; xKey: string; yKey: str
 
 const COLLISION_LAYERS = ['solid', 'planeA', 'planeB'] as const;
 
+/** Sagome piene, per tile: l'editor lo chiede a ogni fotogramma per tutto quello che si vede. */
+const fullMasks = new WeakMap<Uint8Array, boolean>();
+function isFullMask(mask: Uint8Array): boolean {
+  let full = fullMasks.get(mask);
+  if (full === undefined) fullMasks.set(mask, (full = mask.every((v) => v !== 0)));
+  return full;
+}
+
 /**
  * Tile su cui l'angolo segnalato si può mettere e togliere: quelle con una sagoma propria. I blocchi pieni lo portano
  * già, alle piattaforme attraversabili (piane, solo da sopra) non serve, e i loop si ristampano da soli.
@@ -69,7 +77,7 @@ const COLLISION_LAYERS = ['solid', 'planeA', 'planeB'] as const;
 function canFlagTile(terrain: TerrainMap, tx: number, ty: number, layer: (typeof COLLISION_LAYERS)[number]): TileDef | null {
   if (!terrain.inBounds(tx, ty) || (layer !== 'solid' && terrain.isLoopOwned(tx, ty, layer))) return null;
   const def = terrain.registry.get(terrain[layer][ty * terrain.width + tx]);
-  return def.kind === 'empty' || def.kind === 'top_only' || def.mask.every((v) => v !== 0) ? null : def;
+  return def.kind === 'empty' || def.kind === 'top_only' || isFullMask(def.mask) ? null : def;
 }
 
 /** Le tile della zona con una sagoma propria e l'angolo segnalato (per disegnare il segno nell'editor). */
@@ -83,13 +91,34 @@ export function flaggedTilesInRegion(terrain: TerrainMap, r: TileRect): Array<{ 
   return out;
 }
 
+type LayerTile = { tx: number; ty: number; layer: (typeof COLLISION_LAYERS)[number] };
+
+/** Quante tile su misura può avere al massimo il livello se queste cambiano e ogni loro id ne chiede una nuova. */
+function customTilesAfter(terrain: TerrainMap, change: readonly LayerTile[]): number {
+  const kept = new Set<number>();
+  const renewed = new Set<number>();
+  const layers = { solid: terrain.solid.slice(), planeA: terrain.planeA.slice(), planeB: terrain.planeB.slice(), fg: terrain.fgOverlay };
+  for (const f of change) {
+    const idx = f.ty * terrain.width + f.tx;
+    renewed.add(layers[f.layer][idx]);
+    layers[f.layer][idx] = TILE.EMPTY;
+  }
+  for (const grid of Object.values(layers)) {
+    for (const id of grid) {
+      if ((id & TILE_BASE_MASK) >= TILE.DYNAMIC_START) kept.add(id & TILE_BASE_MASK);
+    }
+  }
+  return kept.size + renewed.size;
+}
+
 /**
  * Segna l'angolo delle tile della zona come «dritto» (SPG: angolo segnalato, chi le tocca usa il proprio angolo
  * arrotondato a 90°): serve ai bordi delle rampe. Se sono già tutte segnate toglie il segno. Restituisce che cosa ha
- * fatto e su quante tile; con 0 tile non cambia niente.
+ * fatto e su quante tile; con 0 tile non cambia niente. `full`: il livello avrebbe troppe tile su misura per salvarsi
+ * intero, quindi non si è toccato niente.
  */
-export function toggleRegionFlag(terrain: TerrainMap, r: TileRect): { flagged: boolean; tiles: number } {
-  const found: Array<{ tx: number; ty: number; layer: (typeof COLLISION_LAYERS)[number]; flagged: boolean }> = [];
+export function toggleRegionFlag(terrain: TerrainMap, r: TileRect): { flagged: boolean; tiles: number; full?: true } {
+  const found: Array<LayerTile & { flagged: boolean }> = [];
   for (const layer of COLLISION_LAYERS) {
     for (let ty = r.ty; ty < r.ty + r.h; ty++) {
       for (let tx = r.tx; tx < r.tx + r.w; tx++) {
@@ -100,6 +129,7 @@ export function toggleRegionFlag(terrain: TerrainMap, r: TileRect): { flagged: b
   }
   const flagged = found.some((f) => !f.flagged);
   const change = found.filter((f) => f.flagged !== flagged);
+  if (customTilesAfter(terrain, change) > LEVEL_LIMITS.maxCustomTiles) return { flagged, tiles: 0, full: true };
   for (const f of change) {
     const id = terrain[f.layer][f.ty * terrain.width + f.tx];
     terrain.setTile(f.tx, f.ty, terrain.registry.withFlag(id, flagged), f.layer);

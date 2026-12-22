@@ -22,6 +22,7 @@ import { buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoastAct1';
 import { deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { decodeLevelFromShareCode, encodeLevelToShareCode, resizeLevelWidth } from '../src/game/levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
+import { toggleRegionFlag } from '../src/game/editorRegion';
 import { NO_INPUT } from './kit';
 
 const keys = (overrides: Partial<typeof NO_INPUT> = {}) => ({ ...NO_INPUT, ...overrides });
@@ -270,7 +271,17 @@ describe('Generatori di terreno: curve, quarter-pipe, half-pipe, rampe e loop mu
       expect(top.found, `${dx}`).toBe(true);
       expect(top.angle, `${dx} px dentro il labbro`).toBe(0);
     }
-    // e chi ci cade sopra resta in piedi
+    // tolto il segno dall'editor (che lo toglie anche al labbro) di lato resta un muro, non un pavimento
+    const bare = flatTerrain(80, 40, floorTy);
+    bare.stampQuarterPipe(startTx, floorTy, radiusPx, dir, { lipTiles: 2 });
+    const all = { tx: 30, ty: 0, w: 30, h: floorTy };
+    expect(toggleRegionFlag(bare, all).flagged).toBe(true);
+    expect(toggleRegionFlag(bare, all).flagged).toBe(false);
+    expect(bare.castSensor(wallX - into * 6, topY + 20, dir === 'right' ? SensorDir.RIGHT : SensorDir.LEFT, 0)).toMatchObject({
+      found: true,
+      angle: dir === 'right' ? 64 : 192,
+    });
+    // e chi cade sul labbro segnato resta in piedi
     const p = new Player(wallX + into * 5, topY - 60);
     p.grounded = false;
     for (let f = 0; f < 40; f++) p.step(keys(), t);
