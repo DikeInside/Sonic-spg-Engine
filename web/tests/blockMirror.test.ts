@@ -4,7 +4,8 @@ import { Player, type InputState } from '../src/engine/player';
 import { TILE } from '../src/engine/tiles';
 import { blockObjectCount, blockToRegionClip, regionClipToTileBlock } from '../src/game/blockLibrary';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
-import { copyRegion, pasteRegion, type RegionClip } from '../src/game/editorRegion';
+import { applyInspectorField, describeSelection } from '../src/game/editorOps';
+import { copyRegion, pasteRegion, type PasteReport, type RegionClip } from '../src/game/editorRegion';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel, type SonicLevelJSON } from '../src/game/levelSerializer';
 import { OBJECT_LISTS, sanitizeLevelJSON } from '../src/game/levelValidation';
@@ -99,7 +100,10 @@ const samples: Record<string, Item[]> = {
     { kind: 'skimmer', x: 200, y: 100, config: {} },
     { kind: 'thread-spider', x: 300, y: 40, config: {} },
   ],
-  pluginGimmicks: [{ kind: 'path-tube', x: 100, y: 200, config: { dx1: 5, dy1: -3 } }],
+  pluginGimmicks: [
+    { kind: 'path-tube', x: 100, y: 200, config: { dx1: 5, dy1: -3 } },
+    { kind: 'boost-hoop', x: 300, y: 100, config: { angle: 45, sweep: 135 } },
+  ],
   scenery: [{ x: 200, y: 256, kind: 'palm' }],
   cameraZones: [{ x: 100, y: 10, w: 424, h: 240 }],
   backWalls: [{ x: 32, y: 48, w: 64, h: 80 }],
@@ -141,16 +145,17 @@ describe('Specchiare gli oggetti di un blocco', () => {
       gravityZones: 1,
       enemies: 1,
       pluginBadniks: 1,
-      pluginGimmicks: 1,
+      pluginGimmicks: 2,
       cameraZones: 1,
       backWalls: 1,
     });
     expect(clip.loops).toEqual([]);
-    expect(blockObjectCount(clip)).toBe(14);
+    expect(blockObjectCount(clip)).toBe(15);
     // Il muro occupava le righe da 192 a 256: capovolto va da 64 a 128. La parete di fondo da 48–128 a 192–272
     expect(clip.objects.breakableWalls[0]).toEqual({ x: 72, y: 128 });
     expect(clip.objects.backWalls[0]).toEqual({ x: 32, y: 192, w: 64, h: 80 });
     expect(clip.objects.pluginGimmicks[0]).toMatchObject({ x: 100, y: 120, config: { dx1: 5, dy1: 3 } });
+    expect(clip.objects.pluginGimmicks[1]).toMatchObject({ x: 300, y: 220, config: { angle: 315, sweep: -135 } });
     // Il blocco della libreria non cambia
     expect(all).toEqual(block(samples, [{ centerTx: 40, bottomFloorTy: 16, radiusTiles: 5 }]));
   });
@@ -161,7 +166,8 @@ describe('Specchiare gli oggetti di un blocco', () => {
     registerGimmickPlugin({ ...base, kind: 'prova-terra' });
     registerGimmickPlugin({ ...base, kind: 'prova-errore', mirror: () => { throw new Error('no'); } });
     registerGimmickPlugin({ ...base, kind: 'prova-nan', mirror: () => ({ dx: NaN }) });
-    const kinds = ['prova-aria', 'prova-terra', 'prova-errore', 'prova-nan', 'sconosciuto'];
+    registerGimmickPlugin({ ...base, kind: 'prova-campi', config: 'rotto' as never, mirror: () => ({}) });
+    const kinds = ['prova-aria', 'prova-terra', 'prova-errore', 'prova-nan', 'prova-campi', 'sconosciuto'];
     try {
       const made = block({ pluginGimmicks: kinds.map((kind) => ({ kind, x: 100, y: 50, config: { a: 1 } })) });
       const seen = (opts: { flipH?: boolean; flipV?: boolean }) => blockToRegionClip(made, opts).objects.pluginGimmicks;
@@ -170,6 +176,58 @@ describe('Specchiare gli oggetti di un blocco', () => {
     } finally {
       for (const kind of kinds) unregisterGimmickPlugin(kind);
     }
+  });
+
+  it('capovolto l\'interruttore resta fuori, e con lui le porte e le piattaforme che comandava; le altre no', () => {
+    const made = block({
+      pluginGimmicks: [
+        { kind: 'switch', x: 200, y: 250, config: {} }, // canale di serie: 1
+        { kind: 'door', x: 300, y: 240, config: {} },
+        { kind: 'path-platform', x: 400, y: 100, config: { dx1: 4, channel: 1 } },
+        { kind: 'path-platform', x: 500, y: 100, config: { dx1: 4 } },
+        { kind: 'door', x: 600, y: 240, config: { channel: 7 } },
+      ],
+    });
+    const seen = (opts: { flipH?: boolean; flipV?: boolean }) => blockToRegionClip(made, opts).objects.pluginGimmicks.map((g) => g.x);
+    expect(seen({ flipV: true })).toEqual([500, 600]);
+    expect(seen({ flipH: true })).toEqual([760, 660, 560, 460, 360]);
+  });
+
+  it('chi cade oltre i bordi del livello si conta: ai due lati, oggetti e loop', () => {
+    // Un ponte che sporge a destra del blocco e un anello sul suo bordo sinistro
+    const made = block({ rings: [{ x: 0, y: 60 }, { x: 40, y: 60 }], bridges: [{ x: 58 * T, y: 200, logCount: 6 }] }, [{ centerTx: 7, bottomFloorTy: 16, radiusTiles: 5 }]);
+    const lost = (flipH: boolean, tx: (width: number) => number) => {
+      const json = emptyLevel();
+      const report: PasteReport = { dropped: 0, outside: 0 };
+      pasteRegion(json, blockToRegionClip(made, { flipH }), tx(json.width), 20, report);
+      return [report.outside, json.rings.length, json.bridges?.length ?? 0, json.loops?.length ?? 0];
+    };
+    expect(lost(false, () => 0)).toEqual([0, 2, 1, 1]);
+    expect(lost(true, () => 0)).toEqual([1, 2, 0, 1]);
+    // A destra: l'anello finisce un pixel oltre l'ultimo, e il loop non ha posto per la sua rampa
+    expect(lost(true, (width) => width - W)).toEqual([2, 1, 1, 0]);
+    expect(lost(true, (width) => width - W - 2)).toEqual([0, 2, 1, 1]);
+  });
+
+  it('una molla con un verso che non esiste spinge in su, anche specchiata', () => {
+    for (const dir of ['down', 'constructor', 'toString', 5, null]) {
+      const made = block({ springs: [{ x: 48, y: 256, dir, color: 'red' }] });
+      for (const flipH of [false, true]) {
+        const level = placed(blockToRegionClip(made, { flipH }));
+        expect(level.objects.springs.map((s) => s.dir), String(dir)).toEqual(['up']);
+      }
+    }
+  });
+
+  it('una piattaforma che gira in tondo, specchiata, tiene il suo giro anche se se ne cambia la velocità', () => {
+    const made = block({ movingPlatforms: [{ baseX: 200, baseY: 100, ampX: 50, ampY: 30, speed: 0.03, phase: 1 }] });
+    const level = placed(blockToRegionClip(made, { flipH: true }));
+    const sel = { type: 'moving', index: 0 } as const;
+    const speed = () => describeSelection(level, sel)!.fields.find((f) => f.key === 'moveSpeed')!.value;
+    expect(level.objects.movingPlatforms[0].speed).toBe(-0.03);
+    expect(speed()).toBe(0.03);
+    expect(applyInspectorField(level, sel, 'moveSpeed', 0.05)).toBe(true);
+    expect([level.objects.movingPlatforms[0].speed, speed()]).toEqual([-0.05, 0.05]);
   });
 
   it('chi si muove da solo si muove allo specchio, fotogramma per fotogramma', () => {
@@ -227,6 +285,8 @@ describe('Specchiare gli oggetti di un blocco', () => {
     ['cavatappi', { pluginGimmicks: [{ kind: 'corkscrew', x: 300, y: 248, config: { turns: 2, span: 12, depth: 32 } }] }, { from: 200, speed: 8, frames: 60 }],
     ['corrente', { pluginGimmicks: [{ kind: 'water-current', x: 350, y: 220, config: { width: 10, height: 6, dir: 0, speed: 8 } }] }, { from: 200, speed: 3 }],
     ['anello bussola', { pluginGimmicks: [{ kind: 'boost-hoop', x: 300, y: 238, config: { angle: 45, sweep: 0 } }] }, { from: 200, speed: 3 }],
+    ['anello bussola che gira', { pluginGimmicks: [{ kind: 'boost-hoop', x: 300, y: 238, config: { angle: 0, sweep: 180 } }] }, { from: 200, speed: 3 }],
+    ['anello bussola già girato', { pluginGimmicks: [{ kind: 'boost-hoop', x: 440, y: 238, config: { angle: 0, sweep: 90 } }] }, { from: 200, speed: 3 }],
     ['zattera', { pluginGimmicks: [{ kind: 'sand-skiff', x: 300, y: 150, config: { distance: 160, dir: 0 } }] }, { from: 300, y: 120, frames: 200 }],
     ['aquilone', { pluginGimmicks: [{ kind: 'sea-kite', x: 300, y: 240, config: {} }] }, { from: 200, speed: 3 }],
     ['muro', { breakableWalls: [{ x: 400, y: 256 }] }, { from: 200, speed: 3 }],

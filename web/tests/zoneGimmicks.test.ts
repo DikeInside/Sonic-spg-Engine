@@ -529,6 +529,10 @@ describe('Anello bussola (Neon)', () => {
     const seq = [0, 1, 2, 3, 4, 5].map((k) => hoopAim(0, 90, k * HOOP_TURN));
     expect(seq).toEqual([0, 45, 90, 45, 0, 45]);
     expect(hoopAim(270, 180, 2 * HOOP_TURN)).toBe(0);
+    // Con un giro negativo va in senso orario, come allo specchio
+    expect([0, 1, 2, 3, 4].map((k) => hoopAim(180, -90, k * HOOP_TURN))).toEqual([180, 135, 90, 135, 180]);
+    expect(hoopAim(0, -45, HOOP_TURN)).toBe(315);
+    expect([90, -90, 0].map((s) => hoopTurningSoon(s, HOOP_TURN - 1))).toEqual([true, true, false]);
     const level = createBlankCustomLevel();
     const p = new Player(800, 300, 'sonic');
     p.grounded = false;

@@ -22,6 +22,7 @@ import type { RegionClip } from './editorRegion';
 import type { StorageLike } from './levelSlots';
 import { LEVEL_LIMITS, OBJECT_LISTS, sanitizeLevelJSON } from './levelValidation';
 import { mirrorObjectLists } from './objectRegistry';
+import { getGimmickPlugin } from './plugins';
 
 /**
  * Libreria persistente di blocchi riusabili per l'Editor (`localStorage` + export/import JSON + blocchi base).
@@ -240,6 +241,14 @@ export function blockToRegionClip(
   };
 }
 
+/** Il canale di un gimmick, anche quando non è scritto perché è quello di serie; undefined se non ne usa. */
+function channelOf(g: Record<string, unknown>): number | undefined {
+  const field = getGimmickPlugin(String(g.kind))?.config?.find((f) => f.key === 'channel');
+  if (!field) return undefined;
+  const set = Number((g.config as Record<string, unknown> | undefined)?.channel);
+  return Math.round(Number.isFinite(set) ? set : field.default);
+}
+
 function mirrorContents(block: TileBlock, flipH: boolean, flipV: boolean): BlockContents {
   let objects = structuredClone(block.objects ?? {});
   let loops = (block.loops ?? []).map((l) => ({ ...l }));
@@ -248,7 +257,10 @@ function mirrorContents(block: TileBlock, flipH: boolean, flipV: boolean): Block
     loops = loops.map((l) => ({ ...l, centerTx: block.width - l.centerTx }));
   }
   if (flipV) {
+    // Gli interruttori restano fuori: porte e piattaforme che comandavano resterebbero ferme per sempre, quindi anche loro
+    const cut = new Set((objects.pluginGimmicks ?? []).filter((g) => g.kind === 'switch').map(channelOf));
     objects = mirrorObjectLists(objects, 'v', block.height * TILE_SIZE);
+    if (cut.size > 0 && objects.pluginGimmicks) objects.pluginGimmicks = objects.pluginGimmicks.filter((g) => !cut.has(channelOf(g)));
     loops = [];
   }
   return { objects, loops };

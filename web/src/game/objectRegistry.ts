@@ -113,6 +113,8 @@ const halfTurn = (phase: number) => Math.round((((phase || 0) + Math.PI) % (Math
 /** Un verso o una velocità dall'altra parte (mai -0). */
 const opposite = <N extends number>(v: N): N => (0 - v) as N;
 const MIRROR_SPRING: Record<SpringDir, SpringDir> = { up: 'up', right: 'left', left: 'right', up_right: 'up_left', up_left: 'up_right' };
+/** Il verso di una molla letto da un file: uno che non esiste diventa `up`. */
+const springDir = (raw: unknown): SpringDir => (typeof raw === 'string' && Object.hasOwn(MIRROR_SPRING, raw) ? (raw as SpringDir) : 'up');
 /** Nemici che volano: gli unici che hanno senso anche in un blocco capovolto. */
 const FLYING_ENEMIES: ReadonlySet<string> = new Set(['buzzbomber', 'sol']);
 
@@ -126,8 +128,8 @@ function mirrorPlugin(
 ): PluginItem | null {
   const at = floating(o, axis, size);
   if (!plugin?.mirror) return axis === 'h' || plugin?.placement === 'air' ? at : null;
-  const full = { ...Object.fromEntries((plugin.config ?? []).map((f) => [f.key, f.default])), ...o.config };
   try {
+    const full = { ...Object.fromEntries((plugin.config ?? []).map((f) => [f.key, f.default])), ...o.config };
     const change = plugin.mirror(full, axis);
     if (!change) return null;
     const out = { ...at, x: at.x + (change.dx ?? 0), y: at.y + (change.dy ?? 0), config: { ...o.config, ...change.config } };
@@ -152,9 +154,9 @@ export const OBJECT_KINDS = [
     list: 'springs',
     pos: ['x', 'y'],
     save: (s) => ({ x: round(s.x), y: round(s.y), dir: s.dir, color: s.color }),
-    load: (o, j) => o.springs.push({ x: j.x, y: j.y, dir: j.dir, color: j.color, animTimer: 0 }),
+    load: (o, j) => o.springs.push({ x: j.x, y: j.y, dir: springDir(j.dir), color: j.color, animTimer: 0 }),
     mirror: (s, axis, size) => {
-      if (axis === 'h') return { ...s, x: size - s.x, dir: MIRROR_SPRING[s.dir] ?? s.dir };
+      if (axis === 'h') return { ...s, x: size - s.x, dir: MIRROR_SPRING[springDir(s.dir)] };
       // Una molla di lato è alta 32 px; una che spinge in su non ha un verso capovolto
       return s.dir === 'right' || s.dir === 'left' ? upright(s, axis, size, 32) : null;
     },

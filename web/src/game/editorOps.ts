@@ -746,7 +746,7 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
         fields: [
           { key: 'moveAmpX', label: 'Ampiezza X', kind: 'number', value: mp.ampX, min: 0, max: 192, step: 8 },
           { key: 'moveAmpY', label: 'Ampiezza Y', kind: 'number', value: mp.ampY, min: 0, max: 192, step: 8 },
-          { key: 'moveSpeed', label: 'Velocità', kind: 'number', value: round(mp.speed), min: 0.005, max: 0.08, step: 0.005 },
+          { key: 'moveSpeed', label: 'Velocità', kind: 'number', value: round(Math.abs(mp.speed)), min: 0.005, max: 0.08, step: 0.005 },
         ],
       };
     }
@@ -1136,7 +1136,8 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
       if (key === 'moveSpeed') {
         const v = clampNum(raw, 0.005, 0.08);
         if (v === null) return false;
-        mp.speed = round(v, 4);
+        // Chi gira in tondo al contrario (un blocco specchiato) ha velocità negativa: il senso resta
+        mp.speed = round(mp.speed < 0 ? -v : v, 4);
         return true;
       }
       return false;

@@ -76,11 +76,16 @@ describe('Editor: posare un blocco col dito', () => {
     expect(map()).toBe(placed);
   });
 
-  it('alzato fuori dalla mappa, o col gesto interrotto dal telefono, non posa niente', () => {
+  it('alzato fuori dalla mappa, sulla minimappa, o col gesto interrotto dal telefono, non posa niente', () => {
     const before = map();
     send('pointerdown', 100, 60);
     send('pointermove', 100, -40);
     send('pointerup', 100, -40);
+    expect(map()).toBe(before);
+    send('pointerdown', 100, 60);
+    send('pointermove', SCREEN_WIDTH - 40, SCREEN_HEIGHT - 20);
+    expect([ed.hoverTx, ed.hoverTy]).toEqual([-1, -1]);
+    send('pointerup', SCREEN_WIDTH - 40, SCREEN_HEIGHT - 20);
     expect(map()).toBe(before);
     send('pointerdown', 100, 60);
     send('pointercancel', 100, 60);

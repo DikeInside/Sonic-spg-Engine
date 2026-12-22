@@ -340,6 +340,11 @@ export interface EditorOpenOptions {
   campaignStageId?: BuiltInStageId | null;
 }
 
+/** Cosa un incolla ha lasciato fuori, da aggiungere all'avviso. */
+function lostText(r: PasteReport): string {
+  return `${r.outside > 0 ? ` • ${r.outside} FUORI DAI BORDI` : ''}${r.dropped > 0 ? ` • ${r.dropped} OLTRE I LIMITI` : ''}`;
+}
+
 export interface EditorCallbacks {
   /** `fromPoint`: si parte dal cursore o da un segnapunti, con qualche anello e una breve protezione (`runStart`). */
   onPlaytest: (level: LevelData, fromPoint: boolean) => void;
@@ -1537,14 +1542,13 @@ export class LevelEditor {
     const t = this.level.terrain;
     if (!this.stamp || !t.inBounds(tx, ty)) return;
     const at = stampAnchor(this.stamp.clip, tx, ty, t.width, t.height);
-    const report: PasteReport = { dropped: 0 };
+    const report: PasteReport = { dropped: 0, outside: 0 };
     const { json, placed } = placeFloating(serializeLevel(this.level), this.stamp.clip, at.tx, at.ty, report);
     if (!placed) return;
     this.pushUndo();
     this.applyLevelJSON(json, null, null);
     this.callbacks.onPlaySfx('menu_confirm');
-    const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
-    this.showToast(`${this.stampText()} POSATO${full} • CTRL+Z ANNULLA`);
+    this.showToast(`${this.stampText()} POSATO${lostText(report)} • CTRL+Z ANNULLA`);
   }
 
   private saveSelectedRegionAsBlock(): void {
@@ -1887,7 +1891,7 @@ export class LevelEditor {
     };
     const at = pasteAnchor(clip, pointer, view);
     const before = serializeLevel(this.level);
-    const report: PasteReport = { dropped: 0 };
+    const report: PasteReport = { dropped: 0, outside: 0 };
     const { json, placed } = placeFloating(before, clip, at.tx, at.ty, report);
     if (!placed) {
       this.showToast('FUORI DAL LIVELLO: SPOSTA LA VISTA E RIPROVA');
@@ -1900,8 +1904,7 @@ export class LevelEditor {
     this.syncRegionUI();
     this.callbacks.onPlaySfx('menu_confirm');
     const cut = placed.w < clip.w || placed.h < clip.h ? ' TAGLIATA AL BORDO' : '';
-    const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
-    this.showToast(`INCOLLATO ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
+    this.showToast(`INCOLLATO ${clip.w}×${clip.h}${cut}${lostText(report)} • TRASCINALO`);
   }
 
   /** Segna (o toglie) l'angolo dritto sulle tile sagomate della zona. */
@@ -2392,7 +2395,8 @@ export class LevelEditor {
       this.hoverTx = pos.tx;
       this.hoverTy = pos.ty;
 
-      if (this.stampDragging && !this.isOnScreen(pos.sx, pos.sy)) this.hoverTx = this.hoverTy = -1; // via dalla mappa: non si posa
+      // Via dalla mappa, o sulla minimappa che la copre: lì non si posa
+      if (this.stampDragging && (!this.isOnScreen(pos.sx, pos.sy) || this.isInsideMinimap(pos.sx, pos.sy))) this.hoverTx = this.hoverTy = -1;
       if (this.boxDragging || this.stampDragging) return;
       if (this.drag) {
         this.selectPointerMove(pos.tx, pos.ty, pos.wx, pos.wy, e.shiftKey);

@@ -367,7 +367,7 @@ describe('Editor: correzioni della revisione', () => {
     const json = sample();
     const clip = copyRegion(json, AROUND_PLATFORM);
     json.rings = Array.from({ length: LEVEL_LIMITS.maxObjectsPerList }, (_, i) => ({ x: 8 + (i % 100), y: 8 }));
-    const report: PasteReport = { dropped: 0 };
+    const report: PasteReport = { dropped: 0, outside: 0 };
     pasteRegion(json, clip, 60, 18, report);
     expect(json.rings.length).toBe(LEVEL_LIMITS.maxObjectsPerList);
     expect(report.dropped).toBe(1);
@@ -375,7 +375,7 @@ describe('Editor: correzioni della revisione', () => {
     const j2 = sample();
     j2.loops = Array.from({ length: LEVEL_LIMITS.maxLoops }, (_, i) => ({ centerTx: 12 + i, bottomFloorTy: 26, radiusTiles: 8 }));
     const loopClip = { w: 23, h: 20, solid: new Array(23 * 20).fill(TILE.EMPTY), objects: {}, loops: [{ centerTx: 11, bottomFloorTy: 19, radiusTiles: 8 }] };
-    const r2: PasteReport = { dropped: 0 };
+    const r2: PasteReport = { dropped: 0, outside: 0 };
     pasteRegion(j2, loopClip, 100, 7, r2);
     expect(j2.loops.length).toBe(LEVEL_LIMITS.maxLoops);
     expect(r2.dropped).toBe(1);
@@ -554,7 +554,7 @@ describe('Editor: zone con customTiles, strati A/B/FG e switcher', () => {
       loops: [],
     };
     expect(isClipEmpty(clip)).toBe(false);
-    const report: PasteReport = { dropped: 0 };
+    const report: PasteReport = { dropped: 0, outside: 0 };
     pasteRegion(json, clip, 10, 10, report);
     expect(report.dropped).toBe(1);
     expect(json.switchers.length).toBe(LEVEL_LIMITS.maxSwitchers);

@@ -77,7 +77,7 @@ fatti di blocchi pieni si percorrono. Restano segnalati anche capovolti.
 
 Tutti gli array opzionali possono essere omessi se vuoti:
 
-- **Base**: `rings`, `springs` (`dir: 'up' | 'right' | 'up_right' | 'left' | 'up_left'`, `color: 'red' | 'yellow'`), `dashPads`, `spikes`, `monitors` (`'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility'`), `checkpoints`, `rocks`, `breakableWalls`, `giantRings` (max 1 attivo per livello).
+- **Base**: `rings`, `springs` (`dir: 'up' | 'right' | 'up_right' | 'left' | 'up_left'`; un verso sconosciuto vale `up`, `color: 'red' | 'yellow'`), `dashPads`, `spikes`, `monitors` (`'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility'`), `checkpoints`, `rocks`, `breakableWalls`, `giantRings` (max 1 attivo per livello).
 - **Meccanici**: `bridges`, `movingPlatforms`, `collapsingLedges` (`{ x, y, width, style? }`: `x` centro, `y` piano; `style` facoltativo, `'cliff'` mensola di roccia della Zona che crolla tutta insieme, `'planks'` ponte di assi che cede un'asse da 16 px alla volta, assente = piastrella di serie; roccia e assi sono larghe al più 640 px, il ponte si arrotonda a assi intere; cedono 26 fotogrammi dopo che ci si sale e tornano dopo 5 secondi), `swingingPlatforms`, `speedTubes`, `bumpers`, `pushBlocks`, `airBubblers` (`{ x, y, timer? }`, con `timer` opzionale `0..119` per la fase iniziale delle bolle).
 - **Biomi Zone 3–8**:
   - `conveyors`: `{ x, y, width, speed }`

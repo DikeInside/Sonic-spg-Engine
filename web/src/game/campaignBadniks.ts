@@ -341,8 +341,7 @@ export function encounterTraps(level: LevelData, b: CampaignBadnik, floor: numbe
     ...o.dashPads.map(
       (q): Box => ({ x0: q.x - 16, x1: q.x + 16, y0: q.y - 16, y1: q.y + 16, what: 'acceleratore', clear: ['dashPad', q.x], forward: q.dir > 0 })
     ),
-    // Le molle spingono in su, a destra o in diagonale: mai indietro
-    ...o.springs.map((q): Box => ({ x0: q.x - 16, x1: q.x + 16, y0: q.y - 16, y1: q.y + 16, what: 'molla', forward: true })),
+    ...o.springs.map((q): Box => ({ x0: q.x - 16, x1: q.x + 16, y0: q.y - 16, y1: q.y + 16, what: 'molla', forward: q.dir !== 'left' && q.dir !== 'up_left' })),
     ...o.speedTubes.map((q): Box => ({ x0: q.x - q.w / 2, x1: q.x + q.w / 2, y0: q.y - q.h / 2, y1: q.y + q.h / 2, what: 'tubo' })),
   ];
   const reach = encounterReach(b);

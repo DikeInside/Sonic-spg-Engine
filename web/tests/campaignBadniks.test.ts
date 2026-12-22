@@ -15,6 +15,7 @@ import {
   type ClearKind,
 } from '../src/game/campaignBadniks';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
+import type { SpringDir } from '../src/game/objectTypes';
 import { getBadnikPlugin, pluginConfigDefaults, type BadnikPlugin } from '../src/game/plugins';
 import { RAW_STAGE_BUILDERS } from '../src/game/stageBuilders';
 import { STAGES, buildStage } from '../src/game/stages';
@@ -373,9 +374,11 @@ describe('Badnik delle Zone nella campagna', () => {
     expect(withObj((l) => l.objects.dashPads.push({ x: b.x + body + 40, y: floor - 8, dir: 1, cooldown: 0 }))).toBeNull();
     expect(withObj((l) => l.objects.dashPads.push({ x: b.x + body + 40, y: floor - 8, dir: -1, cooldown: 0 }))).toBe('acceleratore');
     // Le molle spingono in su o avanti: prima dell'incontro lanciano l'eroe dentro il nemico, dopo il corpo lo portano via
-    const spring = (x: number) => (l: LevelData) => l.objects.springs.push({ x, y: floor - 8, dir: 'up', color: 'yellow', animTimer: 0 });
+    const spring = (x: number, dir: SpringDir = 'up') => (l: LevelData) => l.objects.springs.push({ x, y: floor - 8, dir, color: 'yellow', animTimer: 0 });
     expect(withObj(spring(b.x - reach - 100))).toBe('molla');
     expect(withObj(spring(b.x + body + 40))).toBeNull();
+    // Verso sinistra rimandano indietro, come un acceleratore
+    for (const dir of ['left', 'up_left'] as const) expect(withObj(spring(b.x + body + 40, dir))).toBe('molla');
     // Un anello gigante porta allo Special Stage: al ritorno l'eroe riappare lì, alla stessa velocità, addosso al nemico
     expect(withObj((l) => l.objects.giantRings.push({ x: b.x + 20, y: floor - 40, collected: false, flashTimer: 0 }))).toBe('anello gigante');
     // Un altro nemico alla stessa quota, entro la portata + 96 px

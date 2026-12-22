@@ -414,9 +414,12 @@ export function clearRegion(json: SonicLevelJSON, r: TileRect): void {
   json.loops = (json.loops ?? []).filter((l) => !loopInRect(r, l));
 }
 
-/** Quanti oggetti, loop, tile custom o switcher un incolla ha dovuto lasciare fuori (oltre i limiti del formato). */
+/** Quello che un incolla ha dovuto lasciare fuori. */
 export interface PasteReport {
+  /** Oggetti, loop, tile custom o switcher oltre i limiti del formato. */
   dropped: number;
+  /** Oggetti, loop o switcher che cadevano oltre i bordi del livello. */
+  outside: number;
 }
 
 /**
@@ -558,7 +561,10 @@ export function pasteRegion(
       const ny = Math.round(sw.y + oy);
       const cx = nx + sw.w * 0.5;
       const cy = ny + sw.h * 0.5;
-      if (cx < 0 || cx >= maxX || cy < 0 || cy >= maxY) continue;
+      if (cx < 0 || cx >= maxX || cy < 0 || cy >= maxY) {
+        if (report) report.outside++;
+        continue;
+      }
       if (swList.length >= LEVEL_LIMITS.maxSwitchers) {
         if (report) report.dropped++;
         continue;
@@ -576,7 +582,10 @@ export function pasteRegion(
       const o = structuredClone(item);
       const x = (o[meta.xKey] as number) + ox;
       const y = meta.yKey ? (o[meta.yKey] as number) + oy : 0;
-      if (x < 0 || x >= maxX || y < 0 || y >= maxY) continue;
+      if (x < 0 || x >= maxX || y < 0 || y >= maxY) {
+        if (report) report.outside++;
+        continue;
+      }
       if (target.length >= LEVEL_LIMITS.maxObjectsPerList) {
         if (report) report.dropped++;
         continue;
@@ -591,8 +600,11 @@ export function pasteRegion(
   for (const l of clip.loops) {
     const placed = { centerTx: l.centerTx + tx, bottomFloorTy: l.bottomFloorTy + ty, radiusTiles: l.radiusTiles };
     const rad = placed.radiusTiles;
-    if (placed.centerTx - rad - 2 < 0 || placed.centerTx + rad + 2 >= json.width) continue;
-    if (placed.bottomFloorTy - rad * 2 - 2 < 0 || placed.bottomFloorTy >= json.height) continue;
+    const wide = placed.centerTx - rad - 2 < 0 || placed.centerTx + rad + 2 >= json.width;
+    if (wide || placed.bottomFloorTy - rad * 2 - 2 < 0 || placed.bottomFloorTy >= json.height) {
+      if (report) report.outside++;
+      continue;
+    }
     if (loops.length >= LEVEL_LIMITS.maxLoops) {
       if (report) report.dropped++;
       continue;

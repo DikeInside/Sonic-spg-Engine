@@ -447,7 +447,7 @@ export interface BoostHoopData {
 
 const HOOP_FIELDS: PluginConfigField[] = [
   { key: 'angle', label: 'Direzione °', default: 0, min: 0, max: 315, step: 45 },
-  { key: 'sweep', label: 'Giro ° (0 fisso)', default: 0, min: 0, max: 180, step: 45 },
+  { key: 'sweep', label: 'Giro ° (0 fisso)', default: 0, min: -180, max: 180, step: 45 },
   { key: 'speed', label: 'Velocità', default: 10, min: 6, max: 16, step: 1 },
   { key: 'size', label: 'Raggio px', default: 14, min: 10, max: 24, step: 2 },
 ];
@@ -458,18 +458,18 @@ export const HOOP_TURN = 50;
 /** Frame prima dello scatto in cui le frecce lampeggiano. */
 export const HOOP_TURN_WARN = 12;
 
-/** Direzione della freccia al frame `phase`: avanti e indietro fra angle e angle + sweep. */
+/** Direzione della freccia al frame `phase`: avanti e indietro fra angle e angle + sweep (negativo: in senso orario). */
 export function hoopAim(angle: number, sweep: number, phase: number): number {
-  const n = Math.round(sweep / 45);
+  const n = Math.round(Math.abs(sweep) / 45);
   if (n <= 0) return angle;
   const idx = Math.floor(Math.max(0, phase) / HOOP_TURN) % (2 * n);
   const pos = idx <= n ? idx : 2 * n - idx;
-  return (angle + pos * 45) % 360;
+  return (angle + Math.sign(sweep) * pos * 45 + 360) % 360;
 }
 
 /** true negli ultimi frame prima che la freccia scatti (per l'avviso). */
 export function hoopTurningSoon(sweep: number, phase: number): boolean {
-  return sweep > 0 && phase % HOOP_TURN >= HOOP_TURN - HOOP_TURN_WARN;
+  return sweep !== 0 && phase % HOOP_TURN >= HOOP_TURN - HOOP_TURN_WARN;
 }
 
 /** Spinta (vx, vy) per una direzione in gradi, 0 = destra, 90 = su. */
@@ -484,7 +484,7 @@ export const boostHoopPlugin: GimmickPlugin = {
   label: 'Anello bussola',
   biome: 'neon',
   description:
-    'Anello di luce: attraversalo e ti lancia dove punta la freccia. Con «Giro» oltre 0 la freccia gira a scatti fra due direzioni (i punti sul bordo dicono quali) e lampeggia prima di girare: bisogna entrare al momento giusto.',
+    'Anello di luce: attraversalo e ti lancia dove punta la freccia. Con «Giro» diverso da 0 la freccia gira a scatti fra due direzioni (i punti sul bordo dicono quali) e lampeggia prima di girare: bisogna entrare al momento giusto.',
   placement: 'air',
   size: 16,
   editorBox: (c) => {
@@ -539,8 +539,8 @@ export const boostHoopPlugin: GimmickPlugin = {
       ctx.playSound?.('dash_pad');
     }
   },
-  // Allo specchio la freccia gira dall'altra parte: si parte dall'altro estremo del giro
-  mirror: (c, axis) => ({ config: { angle: mirrorAngle(c.angle + c.sweep, axis) } }),
+  // Allo specchio la freccia gira dall'altra parte
+  mirror: (c, axis) => ({ config: { angle: mirrorAngle(c.angle, axis), sweep: 0 - c.sweep } }),
   draw: drawBoostHoop,
 };
 
