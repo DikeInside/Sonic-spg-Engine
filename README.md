@@ -401,21 +401,28 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 ├── AGENTS.md                   # Comandi e regole per chi lavora al progetto (anche agenti AI)
 ├── CLAUDE.md                   # Rimanda ad AGENTS.md (per Claude Code)
 ├── ROADMAP.md                  # Milestone fatte e in corso, principi di level design
+├── LICENSE                     # Licenza MIT del codice (esclusi marchi SEGA e asset di terzi)
 ├── .nvmrc                      # Versione di Node (26), usata anche dalla CI
 ├── .github/workflows/
 │   └── deploy-pages.yml        # Deploy automatico su GitHub Pages
 ├── src/ & tests/ & Makefile    # Prototipo nativo storico in C/Raylib
-└── references/                 # Specifiche SPG e riferimenti di design
+└── references/                 # Specifiche SPG (fisica e loop)
 ```
 
 ---
 
 ## Note sugli Asset e Licenza
 
-- Gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset open-source di **Orbinaut Framework** insieme a sprite pixel-art 16-bit e colonne sonore FM originali create ad hoc per questo progetto (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm`). Texture e sprite di Volcano Foundry e le texture del terreno delle Zone 4–8 sono generati in codice (`web/src/gfx/foundryArt.ts`, `web/src/gfx/zoneArt.ts`), come i Badnik e i gimmick delle Zone.
+> **Fan game non ufficiale, gratuito e senza scopo di lucro.** Questo progetto non è affiliato, sponsorizzato né approvato da SEGA. *Sonic the Hedgehog* e tutti i nomi, i personaggi e i marchi collegati appartengono a **SEGA Corporation**. Il gioco non viene venduto e non accetta donazioni.
+
+- **Codice**: il codice sorgente originale del progetto è rilasciato con licenza **MIT** (vedi [`LICENSE`](LICENSE)).
+- **Personaggi e marchi SEGA**: esclusi dalla licenza MIT. Non possono essere riutilizzati sulla base di questa licenza.
+- **Asset di terze parti**: gli sprite, gli effetti sonori e le musiche `.ogg` in `assets/orbinaut/` e `assets/orbinaut_audio/` includono asset di **Orbinaut Framework**, che restano soggetti alle condizioni dei rispettivi autori e non sono coperti dalla licenza MIT di questo progetto.
+- **Crediti — [Orbinaut Framework](https://github.com/TrianglyRU/OrbinautFramework) di Team Orbinaut**: Copyright (c) 2024 Triangly, [licenza MIT](https://github.com/TrianglyRU/OrbinautFramework/blob/master/LICENSE.md). Per i fan game gli autori ne consentono l'uso solo **senza scopo di lucro** e chiedono di essere citati come *Team Orbinaut*. Queste condizioni riguardano il lavoro del team, non i personaggi, la grafica e le musiche che appartengono a SEGA o ad altri titolari. Grazie a Triangly, Michael Gallinago, techncolour, Natufox e a tutto il team.
+- **Asset creati per il progetto**: sprite pixel-art 16-bit e colonne sonore FM create ad hoc (Eggmobile, Wrecking Ball, Dash Pad, emblema titolo, palme EHZ, sprite posteriori Special Stage, colonne/pietre Hydro Ruins, tracce `*_fm`). Texture e sprite di Volcano Foundry e le texture del terreno delle Zone 4–8 sono generati in codice (`web/src/gfx/foundryArt.ts`, `web/src/gfx/zoneArt.ts`), come i Badnik e i gimmick delle Zone. Le immagini sorgente in `assets/raw/` servono agli script di `tools/` e non sono incluse nella build del gioco.
+- **Codice di terze parti**: `vendor/raylib/` mantiene la propria licenza (`vendor/raylib/LICENSE`).
 - **Audio compresso in OGG Vorbis qualità 5** (08/12/2026): musiche ed effetti passano da 34 a 10,6 MB, con lo stesso numero di campioni degli originali (i loop restano senza stacchi). I file prima della conversione sono nella cronologia git. Per aggiungere un suono nuovo, convertilo così e punta `web/src/game/audio.ts` al file `.ogg`:
   ```bash
   ffmpeg -i nuovo.wav -map_metadata -1 -c:a libvorbis -q:a 5 nuovo.ogg
   ```
   Le tracce rigenerate da `web/scripts/generate_fm_ost.py` escono in WAV: vanno convertite allo stesso modo.
-- Questo progetto è un fan-engine / prototipo educativo non commerciale; Sonic the Hedgehog e i relativi personaggi appartengono a SEGA.
