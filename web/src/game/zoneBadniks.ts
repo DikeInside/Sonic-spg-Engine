@@ -547,6 +547,8 @@ export const icicleDropPlugin: BadnikPlugin = {
         return;
     }
   },
+  // Pende dal soffitto: capovolto non ha a che appendersi
+  mirror: (_, axis) => (axis === 'h' ? {} : null),
   draw: drawIcicleDrop,
 };
 
@@ -686,6 +688,8 @@ export const threadSpiderPlugin: BadnikPlugin = {
       }
     }
   },
+  // Pende dal soffitto: capovolto non ha a che appendersi
+  mirror: (_, axis) => (axis === 'h' ? {} : null),
   draw: drawThreadSpider,
 };
 

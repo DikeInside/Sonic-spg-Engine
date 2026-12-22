@@ -448,7 +448,7 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     const dstJson = serializeLevel(dstLevel);
 
     const stampedClip = blockToRegionClip(block!, { flipH: true });
-    expect(Object.keys(stampedClip.objects)).toEqual([]);
+    expect(stampedClip.objects.rings).toContainEqual({ x: 4 * TILE_SIZE, y: TILE_SIZE }); // era a 2 tile da sinistra su 6
     const placed = pasteRegion(dstJson, stampedClip, 30, 23);
     expect(placed).toEqual({ tx: 30, ty: 23, w: 6, h: 3 });
 
@@ -501,7 +501,7 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     }
   });
 
-  it('un blocco tiene oggetti e loop: salvato, riletto e posato altrove li rimette allo stesso posto; specchiato o «solo terreno» no (Milestone 9, blocco 5)', () => {
+  it('un blocco tiene oggetti e loop: salvato, riletto e posato altrove li rimette allo stesso posto; con «solo terreno» no (Milestone 9, blocco 5)', () => {
     const level = createBlankCustomLevel();
     level.objects = new LevelObjects();
     for (let x = 30; x < 34; x++) level.terrain.setTile(x, 20, TILE.GRASS_FLAT, 'solid');
@@ -534,7 +534,7 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     // posarlo non cambia il blocco in libreria
     expect(listSavedBlocks(storage)[0].block).toEqual(block);
 
-    for (const opts of [{ flipH: true }, { flipV: true }, { terrainOnly: true }]) {
+    for (const opts of [{ terrainOnly: true }, { terrainOnly: true, flipH: true }]) {
       const clip = blockToRegionClip(saved, opts);
       expect(clip.objects, JSON.stringify(opts)).toEqual({});
       expect(clip.loops, JSON.stringify(opts)).toEqual([]);

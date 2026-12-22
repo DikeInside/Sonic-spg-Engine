@@ -1370,7 +1370,7 @@ export class LevelEditor {
     row.appendChild(
       mk(
         this.blockTerrainOnly ? '◌ SOLO TERRENO' : '● CON OGGETTI',
-        'Posa i blocchi con i loro oggetti e loop, o solo il terreno. Specchiati si posano sempre senza oggetti',
+        'Posa i blocchi con i loro oggetti e loop, o solo il terreno. Specchiati si girano anche gli oggetti; sottosopra restano solo quelli sospesi',
         () => {
           this.blockTerrainOnly = !this.blockTerrainOnly;
           if (this.stamp) this.armStamp(this.stamp.block);
@@ -1519,8 +1519,11 @@ export class LevelEditor {
   private stampText(): string {
     if (!this.stamp) return '';
     const flips = `${this.blockFlipH ? 'H' : ''}${this.blockFlipV ? 'V' : ''}`;
-    const bare = blockObjectCount(this.stamp.block) > 0 && !clipHasObjects(this.stamp.clip) && this.stamp.clip.loops.length === 0;
-    return `BLOCCO "${this.stamp.block.name}" ${this.stamp.clip.w}×${this.stamp.clip.h}${flips ? ` [${flips}]` : ''}${bare ? ' SOLO TERRENO' : ''}`;
+    const all = blockObjectCount(this.stamp.block);
+    const left = all - blockObjectCount(this.stamp.clip);
+    // Senza oggetti per scelta, o perché capovolti non funzionano: si dice quanti restano fuori
+    const bare = left === 0 ? '' : left === all ? ' SOLO TERRENO' : ` SENZA ${left} ${left === 1 ? 'OGGETTO' : 'OGGETTI'}`;
+    return `BLOCCO "${this.stamp.block.name}" ${this.stamp.clip.w}×${this.stamp.clip.h}${flips ? ` [${flips}]` : ''}${bare}`;
   }
 
   /** Posa il blocco pronto con il centro sulla tile indicata; una voce di Annulla per ogni posa. */

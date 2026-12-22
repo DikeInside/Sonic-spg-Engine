@@ -189,6 +189,25 @@ export interface PluginRespawnContext {
   setSignal: (channel: number, on: boolean) => void;
 }
 
+/** Asse di una specchiatura: `'h'` scambia destra e sinistra, `'v'` sopra e sotto. */
+export type MirrorAxis = 'h' | 'v';
+
+/**
+ * Come cambia un oggetto di un plugin quando l'editor specchia un blocco: i parametri nuovi (quelli che mancano restano
+ * com'erano) e di quanto spostarlo, in px, dal punto specchiato (per chi non è centrato sul suo punto d'appoggio).
+ */
+export interface PluginMirror {
+  config?: Record<string, number>;
+  dx?: number;
+  dy?: number;
+}
+
+/**
+ * Riceve i parametri dell'oggetto, completi dei valori di serie. `null`: così girato non funziona, e il blocco si posa
+ * senza. Se la funzione manca l'oggetto si sposta soltanto; sottosopra restano solo quelli `placement: 'air'`.
+ */
+export type PluginMirrorFn = (config: Readonly<Record<string, number>>, axis: MirrorAxis) => PluginMirror | null;
+
 export interface BadnikInstance {
   x: number;
   y: number;
@@ -220,6 +239,8 @@ export interface BadnikPlugin {
   placement?: PluginPlacement;
   /** Parametri regolabili nell'Inspector, passati a `create` dentro `config`. */
   config?: PluginConfigField[];
+  /** Come si specchia in un blocco dell'editor (vedi `PluginMirrorFn`). */
+  mirror?: PluginMirrorFn;
   draw?: PluginDraw<BadnikInstance>;
   /** Chiamata quando l'eroe rinasce a un segnapunti (anche per i badnik già battuti: può rimetterli in vita). */
   onRespawn?: (inst: BadnikInstance, ctx: PluginRespawnContext) => void;
@@ -345,6 +366,8 @@ export interface GimmickPlugin {
    */
   editorBox?: (config: Record<string, number>) => PluginEditorBox;
   config?: PluginConfigField[];
+  /** Come si specchia in un blocco dell'editor (vedi `PluginMirrorFn`). */
+  mirror?: PluginMirrorFn;
   draw?: PluginDraw<GimmickInstance>;
   /** Livello di disegno: 'behind' (di serie, dietro l'eroe) o 'front' (davanti, come l'arco dei loop). */
   layer?: PluginDrawLayer;

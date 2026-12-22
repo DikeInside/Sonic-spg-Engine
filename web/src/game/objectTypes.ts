@@ -18,10 +18,13 @@ export interface RingObj {
   pickupDelay: number;
 }
 
+/** Dove spinge una molla. */
+export type SpringDir = 'up' | 'right' | 'up_right' | 'left' | 'up_left';
+
 export interface SpringObj {
   x: number;
   y: number;
-  dir: 'up' | 'right' | 'up_right';
+  dir: SpringDir;
   color: 'red' | 'yellow';
   animTimer: number;
 }

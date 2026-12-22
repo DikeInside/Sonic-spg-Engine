@@ -662,8 +662,10 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
             value: s.dir,
             options: [
               { value: 'up', label: '↑ Su' },
-              { value: 'up_right', label: '↗ Diagonale' },
-              { value: 'right', label: '→ Orizzontale' },
+              { value: 'up_right', label: '↗ Diagonale a destra' },
+              { value: 'up_left', label: '↖ Diagonale a sinistra' },
+              { value: 'right', label: '→ Destra' },
+              { value: 'left', label: '← Sinistra' },
             ],
           },
           {
@@ -1055,7 +1057,7 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
     case 'spring': {
       const s = o.springs[sel.index];
       if (!s) return false;
-      if (key === 'springDir' && (raw === 'up' || raw === 'up_right' || raw === 'right')) {
+      if (key === 'springDir' && (raw === 'up' || raw === 'up_right' || raw === 'right' || raw === 'up_left' || raw === 'left')) {
         s.dir = raw;
         return true;
       }

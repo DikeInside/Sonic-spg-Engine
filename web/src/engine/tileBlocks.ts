@@ -430,7 +430,7 @@ export function transformTileBlock(
           ),
         }
       : {}),
-    // Specchiato resta il solo terreno: molle, versi e percorsi degli oggetti non si capovolgono da soli
+    // Specchiato qui resta il solo terreno: come si girano gli oggetti lo sa il gioco (`blockToRegionClip`)
     ...(block.objects && !flipH && !flipV ? { objects: structuredClone(block.objects) } : {}),
     ...(block.loops && !flipH && !flipV ? { loops: block.loops.map((l) => ({ ...l })) } : {}),
   };

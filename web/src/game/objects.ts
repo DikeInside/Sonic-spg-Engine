@@ -1579,16 +1579,17 @@ export class LevelObjects {
           s.animTimer = 20;
           this.events.push('spring');
         }
-      } else if (s.dir === 'up_right') {
+      } else if (s.dir === 'up_right' || s.dir === 'up_left') {
         if (Math.abs(player.x - s.x) < 20 && Math.abs(player.y - (s.y - 14)) < 22) {
           const spd = s.color === 'red' ? 11.5 : 8.5;
-          player.launchFromSpring(spd, -spd, 14);
+          player.launchFromSpring(s.dir === 'up_left' ? -spd : spd, -spd, 14);
           s.animTimer = 20;
           this.events.push('spring');
         }
       } else {
         if (Math.abs(player.x - s.x) < 16 && Math.abs(player.y - (s.y - 16)) < 20) {
-          player.launchFromSpring(s.color === 'red' ? 16 : 10, 0, 16);
+          const spd = s.color === 'red' ? 16 : 10;
+          player.launchFromSpring(s.dir === 'left' ? -spd : spd, 0, 16);
           s.animTimer = 20;
           this.events.push('spring');
         }

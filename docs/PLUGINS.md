@@ -30,7 +30,7 @@ registerBadnikPlugin({
   create(x, y, config) { return { x, y, vx: 0, vy: 0, alive: true, data: {} }; },
   step(inst, ctx) { /* muove inst.x, inst.y; può ferire, dare punti, sparare */ },
   draw(ctx, inst, screenX, screenY, tick) { /* origine al centro dell'oggetto */ },
-  // facoltativi: description, biome, placement, config, onRespawn
+  // facoltativi: description, biome, placement, config, mirror, onRespawn
 });
 ```
 
@@ -70,7 +70,7 @@ registerGimmickPlugin({
   create(x, y, config) { return { x, y, data: {} }; },
   step(inst, ctx) { /* ctx: player, terrain, tick, sidekick, playSound, signal, setSignal */ },
   draw(ctx, inst, screenX, screenY, tick, biome) {},
-  // facoltativi: description, biome, placement, size, editorBox, config, layer, onRespawn
+  // facoltativi: description, biome, placement, size, editorBox, config, layer, mirror, onRespawn
 });
 ```
 
@@ -124,6 +124,12 @@ registerGimmickPlugin({
   Per oggetti larghi o alti si usa `editorBox(config)`, che restituisce `{ left, top, right, bottom }`
   in px rispetto al punto d'appoggio (ogni bordo al massimo 256).
 - `placement` vale come per i badnik: `'ground'` mette la base dell'oggetto sul pavimento.
+- **Specchiatura nell'editor.** Quando si posa un blocco specchiato, `mirror(config, axis)` (gimmick e badnik) dice come
+  cambia l'oggetto: riceve i parametri completi e l'asse, `'h'` (destra e sinistra) o `'v'` (sopra e sotto), e
+  restituisce `{ config?, dx?, dy? }`: i soli parametri che cambiano, e di quanto spostarlo in px dal punto specchiato
+  se non è centrato lì. `null` = così girato non funziona, e il blocco si posa senza. Esempio, un ventilatore con un verso:
+  `mirror: (c, axis) => axis === 'h' ? { config: { dir: 1 - c.dir } } : null`. Senza `mirror` l'oggetto si sposta e basta;
+  sottosopra restano solo quelli con `placement: 'air'`.
 
 ## Suoni
 

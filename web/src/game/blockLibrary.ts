@@ -21,6 +21,7 @@ import {
 import type { RegionClip } from './editorRegion';
 import type { StorageLike } from './levelSlots';
 import { LEVEL_LIMITS, OBJECT_LISTS, sanitizeLevelJSON } from './levelValidation';
+import { mirrorObjectLists } from './objectRegistry';
 
 /**
  * Libreria persistente di blocchi riusabili per l'Editor (`localStorage` + export/import JSON + blocchi base).
@@ -93,8 +94,8 @@ export function cleanBlock(raw: unknown): TileBlock | null {
   return block ? { ...block, ...cleanContents(raw, block.width, block.height) } : null;
 }
 
-/** Quanti oggetti (loop compresi) porta un blocco. */
-export function blockObjectCount(block: TileBlock): number {
+/** Quanti oggetti (loop compresi) porta un blocco, o la sua copia pronta da posare. */
+export function blockObjectCount(block: BlockContents): number {
   return Object.values(block.objects ?? {}).reduce((n, list) => n + list.length, 0) + (block.loops?.length ?? 0);
 }
 
@@ -215,14 +216,16 @@ export function regionClipToTileBlock(
 }
 
 /**
- * Converte un `TileBlock` in un `RegionClip` pronto da posare nell'Editor. Specchiato (H/V), o con `terrainOnly`, porta
- * solo il terreno.
+ * Converte un `TileBlock` in un `RegionClip` pronto da posare nell'Editor. Specchiato (H/V) porta anche gli oggetti,
+ * girati uno per uno; quelli che così non funzionano (un monitor o un loop a testa in giù) restano fuori. Con
+ * `terrainOnly` porta solo il terreno.
  */
 export function blockToRegionClip(
   block: TileBlock,
   opts: { flipH?: boolean; flipV?: boolean; terrainOnly?: boolean } = {}
 ): RegionClip {
   const active = opts.flipH || opts.flipV ? transformTileBlock(block, opts) : transformTileBlock(block);
+  const contents = opts.terrainOnly ? {} : mirrorContents(block, opts.flipH === true, opts.flipV === true);
   return {
     w: active.width,
     h: active.height,
@@ -232,9 +235,23 @@ export function blockToRegionClip(
     ...(active.fg ? { fg: active.fg } : {}),
     ...(active.customTiles ? { customTiles: active.customTiles } : {}),
     ...(active.switchers ? { switchers: active.switchers } : {}),
-    objects: (!opts.terrainOnly && active.objects) || {},
-    loops: (!opts.terrainOnly && active.loops) || [],
+    objects: contents.objects ?? {},
+    loops: contents.loops ?? [],
   };
+}
+
+function mirrorContents(block: TileBlock, flipH: boolean, flipV: boolean): BlockContents {
+  let objects = structuredClone(block.objects ?? {});
+  let loops = (block.loops ?? []).map((l) => ({ ...l }));
+  if (flipH) {
+    objects = mirrorObjectLists(objects, 'h', block.width * TILE_SIZE);
+    loops = loops.map((l) => ({ ...l, centerTx: block.width - l.centerTx }));
+  }
+  if (flipV) {
+    objects = mirrorObjectLists(objects, 'v', block.height * TILE_SIZE);
+    loops = [];
+  }
+  return { objects, loops };
 }
 
 /** Elenco dei blocchi utente salvati, dal più recente al meno recente. Le voci corrotte vengono scartate. */

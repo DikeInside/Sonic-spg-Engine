@@ -2060,10 +2060,10 @@ export class PixelRenderer {
       const frame = s.animTimer > 0 ? Math.min(9, Math.floor((20 - s.animTimer) / 2) + 1) : 0;
       if (s.dir === 'up') {
         this.atlas.draw(ctx, springSpriteName(biome, 'v', s.color), frame, sx, sy - 8);
-      } else if (s.dir === 'up_right') {
-        this.atlas.draw(ctx, springSpriteName(biome, 'd', s.color), frame, sx, sy - 14);
+      } else if (s.dir === 'up_right' || s.dir === 'up_left') {
+        this.atlas.draw(ctx, springSpriteName(biome, 'd', s.color), frame, sx, sy - 14, s.dir === 'up_left' ? -1 : 1);
       } else {
-        this.atlas.draw(ctx, springSpriteName(biome, 'h', s.color), frame, sx, sy - 16);
+        this.atlas.draw(ctx, springSpriteName(biome, 'h', s.color), frame, sx, sy - 16, s.dir === 'left' ? -1 : 1);
       }
     }
   }

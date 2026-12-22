@@ -3,6 +3,7 @@ import type { Player } from '../engine/player';
 import type { TerrainMap } from '../engine/terrain';
 import { drawBoostHoop, drawSandSkiff, drawSeaKite, drawSteamPiston, drawVineHammock } from '../gfx/zoneGimmickArt';
 import type { GimmickInstance, GimmickPlugin, GimmickPluginContext, PluginConfigField } from './plugins';
+import { mirrorAngle, mirrorSegments } from './stockGimmicks';
 import { type PathPoint, pathLength, pointAlong } from './stockGimmicks';
 
 /**
@@ -418,6 +419,7 @@ export const sandSkiffPlugin: GimmickPlugin = {
     }
     g.solid = { halfW: SKIFF_HALF_W, topY: top, dx: g.x - x0 };
   },
+  mirror: (c, axis) => (axis === 'h' ? { config: { dir: Math.round(c.dir) === 1 ? 0 : 1 } } : {}),
   draw: drawSandSkiff,
 };
 
@@ -537,6 +539,8 @@ export const boostHoopPlugin: GimmickPlugin = {
       ctx.playSound?.('dash_pad');
     }
   },
+  // Allo specchio la freccia gira dall'altra parte: si parte dall'altro estremo del giro
+  mirror: (c, axis) => ({ config: { angle: mirrorAngle(c.angle + c.sweep, axis) } }),
   draw: drawBoostHoop,
 };
 
@@ -816,6 +820,7 @@ export const seaKitePlugin: GimmickPlugin = {
     d.t = 0;
     g.drawSpan = null;
   },
+  mirror: (c, axis) => (axis === 'h' ? { config: mirrorSegments(c, axis) } : null),
   draw: drawSeaKite,
 };
 
