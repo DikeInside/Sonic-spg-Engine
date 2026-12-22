@@ -60,6 +60,21 @@ export function runStart(kind: RunKind): RunStart {
   return { rings: 0, invulnFrames: 0 };
 }
 
+/** Come comincia un Act dopo un altro (o dopo un menu): vedi `StageSim.nextAct`. */
+export interface NextActOptions {
+  character: CharacterId;
+  /** Tails guidato dal computer accanto all'eroe. */
+  sidekick: boolean;
+  /** Anelli e protezione di partenza (il gioco li prende da `runStart`); di serie nessuno. */
+  start?: RunStart;
+  /** Punteggio e vite con cui si continua; se manca, partita nuova: 0 punti e 3 vite. */
+  progress?: { score: number; lives: number };
+  /** L'eroe tiene scudo, scarpe, invincibilità e Super dell'Act prima. */
+  keepPowers?: boolean;
+  /** Dall'Act 1 all'Act 2 senza stacco: restano anche gli anelli e l'eroe entra già di corsa. */
+  running?: boolean;
+}
+
 /**
  * Quello che un passo chiede alla presentazione (suoni, musica, schermate), nell'ordine in cui è successo. La
  * simulazione non suona e non disegna: il gioco legge questi segnali, i test li possono ignorare.
@@ -161,6 +176,32 @@ export class StageSim {
       emeralds: () => options.emeralds ?? 0,
       seed: options.seed,
     });
+  }
+
+  /**
+   * L'Act dopo: una simulazione nuova con lo stesso eroe e la stessa camera, rimessi alla partenza di `level`. Questa
+   * non va più usata.
+   */
+  nextAct(level: LevelData, options: NextActOptions): StageSim {
+    const { player, camera } = this;
+    const start = options.start ?? { rings: 0, invulnFrames: 0 };
+    const state = freshStageState(level, start.rings);
+    if (options.progress) {
+      state.score = options.progress.score;
+      state.lives = options.progress.lives;
+    }
+    player.character = options.character;
+    player.reset(level.spawnX, level.spawnY, !options.keepPowers);
+    player.invulnTimer = start.invulnFrames;
+    if (options.running) {
+      state.rings = this.state.rings;
+      state.nextLifeRings = this.state.nextLifeRings;
+      player.gsp = 6;
+      player.xsp = 6;
+    }
+    const sidekick = options.sidekick ? new TailsSidekick(level.spawnX - (options.running ? 24 : 0), level.spawnY) : null;
+    camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
+    return new StageSim({ level, player, sidekick, camera, state, emeralds: this.emeralds });
   }
 
   /**

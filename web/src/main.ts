@@ -1,9 +1,7 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
-import { Camera } from './engine/camera';
 import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
 import { FrameInterpolator, RefreshMeter, movingObjectTargets } from './engine/frameInterp';
 import { Player } from './engine/player';
-import { TailsSidekick } from './engine/sidekick';
 import { MusicTrack, SoundManager } from './game/audio';
 import { BonusStage } from './game/bonusStage';
 import type { LevelEditor } from './game/editor';
@@ -49,7 +47,7 @@ import {
   tickControls,
 } from './game/controlsScreen';
 import { SpecialStage } from './game/specialStage';
-import { type RunStart, runStart, StageSim, StageState } from './game/stageSim';
+import { type RunStart, runStart, StageSim } from './game/stageSim';
 import {
   SOUND_CHECK_UNLOCK_TRACK,
   buildMusicEntries,
@@ -388,17 +386,27 @@ function stageTrackFor(lvl: LevelData): MusicTrack {
   return musicForBiome(lvl.biome, lvl.actNumber, lvl.theme);
 }
 
-let level: LevelData = buildStage('act1');
-let player = new Player(level.spawnX, level.spawnY, heroChoiceToChar(selectState.heroChoice));
-let sidekick: TailsSidekick | null = null;
+/** Un Act pronto prima di cominciare: ci sono sempre un livello e un eroe, anche nei menu. */
+function idleStageSim(): StageSim {
+  const level = buildStage('act1');
+  const player = new Player(level.spawnX, level.spawnY, heroChoiceToChar(selectState.heroChoice));
+  return new StageSim({ level, player, emeralds: effectiveEmeralds });
+}
+
+/**
+ * L'Act in corso senza grafica né suono: livello, eroe, Tails, camera e punteggio stanno solo qui (`sim.level`,
+ * `sim.player`…). Intorno ci sono menu, suoni e disegno. Cambiando Act `sim` è un oggetto nuovo: chi aspetta (le
+ * funzioni passate a `transitionTo`) lo rilegga, senza tenersi le sue parti.
+ */
+let sim = idleStageSim();
 const animator = new SonicAnimator();
 let currentAnim: { sprite: SonicAnimName; frame: number } = { sprite: 'spr_sonic_idle', frame: 0 };
-const camera = new Camera();
 
 /** «Riduci lampi e scossoni»: la scelta del giocatore o, se non l'ha mai fatta, quella del sistema. */
 function applyAccessibility(): void {
   accessibility.reduceFlashes = settings.reduceFlashes ?? systemPrefersReducedMotion();
   optionsState.reduceFlashes = accessibility.reduceFlashes;
+  const { camera } = sim;
   camera.shakeEnabled = !accessibility.reduceFlashes;
   if (!camera.shakeEnabled) {
     camera.shakeTimer = 0;
@@ -411,24 +419,6 @@ applyAccessibility();
 onSystemReducedMotionChange(() => {
   if (settings.reduceFlashes === null) applyAccessibility();
 });
-camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
-
-const gameState: StageState = {
-  score: 0,
-  rings: 0,
-  lives: 3,
-  nextLifeRings: 100,
-  timeFrames: 0,
-  respawnX: level.spawnX,
-  respawnY: level.spawnY,
-  actClear: false,
-};
-
-/** L'Act in corso senza grafica né suono (eroe, Tails, oggetti, camera): qui intorno ci sono menu, suoni e disegno. */
-function createStageSim(): StageSim {
-  return new StageSim({ level, player, sidekick, camera, state: gameState, emeralds: effectiveEmeralds });
-}
-let sim = createStageSim();
 
 let titleCardTimer = 0;
 let seamlessTitleCard = false;
@@ -473,16 +463,28 @@ const editorLoader = new LazyLoader<LevelEditor>(() =>
   }),
 );
 
-function startStage(stageId: BuiltInStageId, keepProgress = false, atBoss = false): void {
+/** Come si arriva a un Act: di serie una partita nuova. */
+interface StageEntry {
+  /** Punteggio e vite con cui si continua. */
+  progress?: { score: number; lives: number };
+  /** L'Act dopo della stessa partita: l'eroe tiene scudo e potenziamenti. */
+  keepPowers?: boolean;
+  atBoss?: boolean;
+}
+
+/** L'Act dopo della partita in corso. */
+const continuing = (): StageEntry => ({ progress: sim.state, keepPowers: true });
+
+function startStage(stageId: BuiltInStageId, entry: StageEntry = {}): void {
   editor?.close();
   isCustomStage = false;
   customSourceTemplate = null;
   returnToEditorAfterTest = false;
   playtestFromPoint = false;
   currentStageId = stageId;
-  level = buildStage(stageId);
-  currentStartAtBoss = atBoss && moveSpawnToBoss(level);
-  beginStageCommon(keepProgress);
+  const level = buildStage(stageId);
+  currentStartAtBoss = Boolean(entry.atBoss) && moveSpawnToBoss(level);
+  beginStageCommon(level, entry);
 }
 
 function startCustomStage(customLevel: LevelData, fromPoint = false): void {
@@ -493,8 +495,7 @@ function startCustomStage(customLevel: LevelData, fromPoint = false): void {
   currentStartAtBoss = false;
   isCustomStage = true;
   customSourceTemplate = cloneLevelData(customLevel);
-  level = cloneLevelData(customLevel);
-  beginStageCommon(false);
+  beginStageCommon(cloneLevelData(customLevel));
 }
 
 function startBossRush(): void {
@@ -502,8 +503,7 @@ function startBossRush(): void {
   bossRushActive = true;
   bossRushIndex = 0;
   bossRushFrames = 0;
-  startStage(BOSS_RUSH_STAGES[0], false, true);
-  gameState.rings = Math.max(gameState.rings, 10);
+  startStage(BOSS_RUSH_STAGES[0], { atBoss: true });
 }
 
 /** Anelli e protezione della partita in corso, uguali alla partenza e a ogni rinascita. */
@@ -511,48 +511,33 @@ function currentRunStart(): RunStart {
   return runStart({ superTest: superTestRun, bossRush: bossRushActive, fromPoint: playtestFromPoint });
 }
 
-function beginStageCommon(keepProgress: boolean): void {
-  const start = currentRunStart();
-  if (!keepProgress) {
-    gameState.score = 0;
-    gameState.lives = 3;
-  }
-  gameState.rings = start.rings;
-  gameState.nextLifeRings = 100;
-  gameState.timeFrames = 0;
-  gameState.respawnX = level.spawnX;
-  gameState.respawnY = level.spawnY;
-  gameState.actClear = false;
+/** Passa all'Act dato (`sim` diventa quello nuovo) e rimette da capo cartello del titolo, pausa e conteggi. */
+function enterAct(level: LevelData, entry: StageEntry, running: boolean): void {
+  const character = heroChoiceToChar(selectState.heroChoice);
+  sim = sim.nextAct(level, {
+    character,
+    sidekick: selectState.heroChoice === 'sonic_tails',
+    start: running ? undefined : currentRunStart(),
+    progress: entry.progress,
+    keepPowers: entry.keepPowers,
+    running,
+  });
+  applyHeroOptions();
+  animator.reset();
   actClearTally = null;
   pauseState.active = false;
   pauseState.selectedIndex = 0;
   respawnRequested = false;
   gameOverTimer = 0;
   oneUpTimer = 0;
-  seamlessTitleCard = false;
+  seamlessTitleCard = running;
   titleCardTimer = 130;
-
-  const charId = heroChoiceToChar(selectState.heroChoice);
-  player.character = charId;
-  applyHeroOptions();
-  player.reset(level.spawnX, level.spawnY, !keepProgress);
-  player.invulnTimer = start.invulnFrames;
-  animator.reset();
-
-  if (selectState.heroChoice === 'sonic_tails') {
-    sidekick = new TailsSidekick(level.spawnX, level.spawnY);
-  } else {
-    sidekick = null;
-  }
-  sim = createStageSim();
-
-  const stageKey = isCustomStage ? 'custom' : currentStageId;
-  ghostRecorder.startRun(stageKey, charId);
-
-  camera.unlockArena();
-  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
+  ghostRecorder.startRun(isCustomStage ? 'custom' : currentStageId, character);
   screen = 'playing';
+}
 
+function beginStageCommon(level: LevelData, entry: StageEntry = {}): void {
+  enterAct(level, entry, false);
   const track = stageTrackFor(level);
   audio.setSpeedShoesRate(false);
   audio.unlock(track);
@@ -564,54 +549,14 @@ function beginStageCommon(keepProgress: boolean): void {
  * No black fade cut: preserves score, lives, rings, and elemental shield, launches running with live Title Card!
  */
 function startAct2Seamlessly(nextStageId: BuiltInStageId): void {
-  const prevShield = player.shield;
-  const prevRings = gameState.rings;
-  const prevNextLife = gameState.nextLifeRings;
   isCustomStage = false;
   customSourceTemplate = null;
   returnToEditorAfterTest = false;
   currentStageId = nextStageId;
   currentStartAtBoss = false;
-  level = buildStage(nextStageId);
+  enterAct(buildStage(nextStageId), continuing(), true);
 
-  gameState.rings = prevRings;
-  gameState.nextLifeRings = prevNextLife;
-  gameState.timeFrames = 0;
-  gameState.respawnX = level.spawnX;
-  gameState.respawnY = level.spawnY;
-  gameState.actClear = false;
-  actClearTally = null;
-  pauseState.active = false;
-  pauseState.selectedIndex = 0;
-  respawnRequested = false;
-  gameOverTimer = 0;
-  oneUpTimer = 0;
-  seamlessTitleCard = true;
-  titleCardTimer = 130;
-
-  const charId = heroChoiceToChar(selectState.heroChoice);
-  player.character = charId;
-  applyHeroOptions();
-  player.reset(level.spawnX, level.spawnY, false);
-  player.shield = prevShield;
-  player.gsp = 6.0;
-  player.xsp = 6.0;
-  player.facing = 1;
-  animator.reset();
-
-  if (selectState.heroChoice === 'sonic_tails') {
-    sidekick = new TailsSidekick(level.spawnX - 24, level.spawnY);
-  } else {
-    sidekick = null;
-  }
-  sim = createStageSim();
-
-  ghostRecorder.startRun(currentStageId, charId);
-  camera.unlockArena();
-  camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
-  screen = 'playing';
-
-  const track = stageTrackFor(level);
+  const track = stageTrackFor(sim.level);
   audio.setSpeedShoesRate(false);
   audio.playMusic(track);
 }
@@ -641,7 +586,7 @@ function openEditorOn(
 function openEditorFromPlay(): void {
   const template = isCustomStage ? customSourceTemplate : null;
   const stageId = !isCustomStage && !bossRushActive ? currentStageId : null;
-  openEditorOn(stageId ? buildStage(stageId) : (template ?? level), template !== null && returnToEditorAfterTest, stageId);
+  openEditorOn(stageId ? buildStage(stageId) : (template ?? sim.level), template !== null && returnToEditorAfterTest, stageId);
 }
 
 function respawnPlayer(fullReset = false): void {
@@ -652,7 +597,7 @@ function respawnPlayer(fullReset = false): void {
     } else if (isCustomStage && customSourceTemplate) {
       startCustomStage(customSourceTemplate, playtestFromPoint);
     } else {
-      startStage(currentStageId, false, currentStartAtBoss);
+      startStage(currentStageId, { atBoss: currentStartAtBoss });
     }
     return;
   }
@@ -662,11 +607,11 @@ function respawnPlayer(fullReset = false): void {
   sim.respawn(start.rings, start.invulnFrames);
   animator.reset();
   audio.setSpeedShoesRate(false);
-  audio.playMusic(stageTrackFor(level));
+  audio.playMusic(stageTrackFor(sim.level));
 }
 
 function desiredInitialTrackForScreen(): MusicTrack {
-  if (screen === 'playing') return stageTrackFor(level);
+  if (screen === 'playing') return stageTrackFor(sim.level);
   // Nel Sound Check la musica la sceglie l'utente: lo sblocco dell'audio non ne fa partire nessuna.
   if (screen === 'soundcheck') return SOUND_CHECK_UNLOCK_TRACK;
   if (screen === 'select' || screen === 'levelselect' || screen === 'options' || screen === 'controls' || screen === 'editor') return 'select';
@@ -858,15 +803,11 @@ function confirmSelectSlot(): void {
   if (selectState.selectedSlot === 0) {
     const save = selectState.campaignSave;
     if (save && save.stageId !== 'act1' && selectState.campaignSubMode === 'continue') {
-      transitionTo(() => {
-        gameState.score = save.score;
-        gameState.lives = save.lives;
-        startStage(save.stageId, true);
-      });
+      transitionTo(() => startStage(save.stageId, { progress: save }));
     } else {
       transitionTo(() => {
         clearCampaignSave();
-        startStage('act1', false);
+        startStage('act1');
       });
     }
   } else if (selectState.selectedSlot === 1) {
@@ -877,7 +818,7 @@ function confirmSelectSlot(): void {
     }
   } else if (selectState.selectedSlot === 2) {
     const target: BuiltInStageId = selectState.zonePick;
-    transitionTo(() => startStage(target, false));
+    transitionTo(() => startStage(target));
   } else if (selectState.selectedSlot === 3) {
     if (selectState.customSubMode === 'play' && selectState.hasCustomLevel) {
       const saved = loadCustomLevelFromStorage();
@@ -1036,13 +977,13 @@ function confirmLevelSelectRow(): void {
     bossRushActive = false;
     const id = row.stage.id;
     const atBoss = levelSelectState.startAtBoss;
-    transitionTo(() => startStage(id, false, atBoss));
+    transitionTo(() => startStage(id, { atBoss }));
     return;
   }
   const charId = heroChoiceToChar(selectState.heroChoice);
   audio.play('warp_enter');
   transitionTo(() => {
-    player.character = charId;
+    sim.player.character = charId;
     extraStageFromLevelSelect = true;
     if (row.kind === 'special') {
       specialStage.start(charId, settings.emeralds);
@@ -1123,6 +1064,7 @@ function activateOption(row: OptionsRow): void {
 
 /** Le abilità e gli aiuti scelti nelle Opzioni, sull'eroe. */
 function applyHeroOptions(): void {
+  const { player } = sim;
   player.dropDashEnabled = settings.dropDash;
   player.peelOutEnabled = settings.peelOut;
   player.coyoteEnabled = settings.coyote;
@@ -1146,13 +1088,13 @@ function adjustOption(row: OptionsRow, delta: number): void {
   } else if (row === 'dropDash') {
     optionsState.dropDash = !optionsState.dropDash;
     settings.dropDash = optionsState.dropDash;
-    player.dropDashEnabled = settings.dropDash;
+    applyHeroOptions();
     saveSettings(settings);
     audio.play('menu_move');
   } else if (row === 'peelOut') {
     optionsState.peelOut = !optionsState.peelOut;
     settings.peelOut = optionsState.peelOut;
-    player.peelOutEnabled = settings.peelOut;
+    applyHeroOptions();
     saveSettings(settings);
     audio.play('menu_move');
   } else if (row === 'coyote') {
@@ -1335,8 +1277,8 @@ function stepSpecialStage(): void {
         settings.emeralds = Math.min(7, settings.emeralds + 1);
         selectState.emeralds = settings.emeralds;
         saveSettings(settings);
-        gameState.rings += 50;
-        gameState.score += 2000;
+        sim.state.rings += 50;
+        sim.state.score += 2000;
       }
       if (extraStageFromLevelSelect) {
         extraStageFromLevelSelect = false;
@@ -1344,7 +1286,7 @@ function stepSpecialStage(): void {
         return;
       }
       screen = 'playing';
-      audio.playMusic(stageTrackFor(level));
+      audio.playMusic(stageTrackFor(sim.level));
     }, 'white');
   }
 }
@@ -1371,20 +1313,21 @@ function stepBonusStage(): void {
         openLevelSelect(levelSelectReturn);
         return;
       }
-      gameState.rings += res.ringsEarned;
-      gameState.score += res.ringsEarned * 10;
+      const { level, player, camera, state } = sim;
+      state.rings += res.ringsEarned;
+      state.score += res.ringsEarned * 10;
       if (res.shieldWon) {
         player.shield = res.shieldWon;
       }
-      player.x = gameState.respawnX;
-      player.y = gameState.respawnY;
+      player.x = state.respawnX;
+      player.y = state.respawnY;
       player.xsp = 0;
       player.ysp = 0;
       player.gsp = 0;
       player.grounded = true;
       camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
       screen = 'playing';
-      audio.playMusic(stageTrackFor(level));
+      audio.playMusic(stageTrackFor(sim.level));
     }, 'white');
   }
 }
@@ -1406,11 +1349,13 @@ function stepEnding(): void {
 
 /** La pausa si apre solo in gioco attivo: non durante title card, morte, Game Over o fine atto. */
 function canOpenPauseMenu(): boolean {
-  return !gameState.actClear && !player.dead && gameOverTimer === 0 && titleCardTimer <= 95;
+  return !sim.state.actClear && !sim.player.dead && gameOverTimer === 0 && titleCardTimer <= 95;
 }
 
 function stepPlaying(): void {
   const inp = input.poll();
+  // Validi per questo passo: chi cambia Act più sotto (`startStage`, `respawnPlayer`…) esce subito dopo.
+  const { level, player, sidekick, state } = sim;
 
   if (gamepadEl) {
     gamepadEl.textContent = !input.gamepadConnected
@@ -1424,7 +1369,7 @@ function stepPlaying(): void {
   const wantsRespawn = respawnRequested;
   respawnRequested = false;
   if (wantsRespawn && !pauseState.active && !player.dead && gameOverTimer === 0) {
-    respawnPlayer(gameState.actClear);
+    respawnPlayer(state.actClear);
     return;
   }
 
@@ -1512,11 +1457,11 @@ function stepPlaying(): void {
     } else if (cue.kind === 'act_clear') {
       audio.setSpeedShoesRate(false);
       audio.playActClear();
-      ghostRecorder.finishRunAndMaybeSave(gameState.timeFrames);
-      const secs = Math.floor(gameState.timeFrames / 60);
+      ghostRecorder.finishRunAndMaybeSave(state.timeFrames);
+      const secs = Math.floor(state.timeFrames / 60);
       const timeBonus =
         secs < 30 ? 50000 : secs < 45 ? 10000 : secs < 60 ? 5000 : secs < 90 ? 4000 : secs < 120 ? 3000 : 1000;
-      const ringBonus = gameState.rings * 100;
+      const ringBonus = state.rings * 100;
       actClearTally = {
         timer: 1,
         timeBonus,
@@ -1530,13 +1475,13 @@ function stepPlaying(): void {
     } else if (cue.kind === 'warp') {
       if (cue.to === 'special') {
         transitionTo(() => {
-          specialStage.start(player.character, settings.emeralds);
+          specialStage.start(sim.player.character, settings.emeralds);
           screen = 'special';
           audio.playMusic('special');
         }, 'white');
       } else {
         transitionTo(() => {
-          bonusStage.start(player.character);
+          bonusStage.start(sim.player.character);
           screen = 'bonus';
           audio.playMusic('bonus');
         }, 'white');
@@ -1545,7 +1490,7 @@ function stepPlaying(): void {
     }
   }
 
-  if (!player.dead && !gameState.actClear && !sim.bossActive) {
+  if (!player.dead && !state.actClear && !sim.bossActive) {
     audio.setSpeedShoesRate(player.speedShoesTimer > 0);
     const drowningDanger =
       player.underwater && !player.isSuper && player.shield !== 'bubble' && player.airTimer <= 600;
@@ -1567,8 +1512,8 @@ function stepPlaying(): void {
   if (player.dead) {
     currentAnim = animator.update(player, false);
     if (player.deathTimer >= 120) {
-      gameState.lives--;
-      if (gameState.lives <= 0) {
+      state.lives--;
+      if (state.lives <= 0) {
         gameOverTimer = 180;
         audio.playMusic('game_over');
       } else {
@@ -1578,7 +1523,7 @@ function stepPlaying(): void {
     return;
   }
 
-  if (gameState.actClear && actClearTally) {
+  if (state.actClear && actClearTally) {
     actClearTally.timer++;
     // Wait for the ~1.6s celebration + overlay slide-in (95f delay + 30f slide) before ticking points!
     if (actClearTally.timer > 125 && !actClearTally.done) {
@@ -1588,11 +1533,11 @@ function stepPlaying(): void {
         actClearTally.timeBonus = 0;
         actClearTally.ringBonus = 0;
         actClearTally.totalAdded += rem;
-        gameState.score += rem;
+        state.score += rem;
         actClearTally.done = true;
         audio.play('tally_done');
         if (!isCustomStage) {
-          saveRecord(currentStageId, gameState.score, gameState.timeFrames);
+          saveRecord(currentStageId, state.score, state.timeFrames);
           selectState.records = loadRecords();
         }
       } else {
@@ -1604,14 +1549,14 @@ function stepPlaying(): void {
           const take = Math.min(step, actClearTally.timeBonus);
           actClearTally.timeBonus -= take;
           actClearTally.totalAdded += take;
-          gameState.score += take;
+          state.score += take;
           ticked = true;
         }
         if (actClearTally.ringBonus > 0) {
           const take = Math.min(step, actClearTally.ringBonus);
           actClearTally.ringBonus -= take;
           actClearTally.totalAdded += take;
-          gameState.score += take;
+          state.score += take;
           ticked = true;
         }
         if (ticked) {
@@ -1620,7 +1565,7 @@ function stepPlaying(): void {
           actClearTally.done = true;
           audio.play('tally_done');
           if (!isCustomStage) {
-            saveRecord(currentStageId, gameState.score, gameState.timeFrames);
+            saveRecord(currentStageId, state.score, state.timeFrames);
             selectState.records = loadRecords();
           }
         }
@@ -1633,10 +1578,7 @@ function stepPlaying(): void {
         bossRushIndex++;
         if (bossRushIndex < BOSS_RUSH_STAGES.length) {
           const nextBossStage = BOSS_RUSH_STAGES[bossRushIndex];
-          transitionTo(() => {
-            startStage(nextBossStage, true, true);
-            gameState.rings = Math.max(gameState.rings, 10);
-          });
+          transitionTo(() => startStage(nextBossStage, { ...continuing(), atBoss: true }));
         } else {
           saveBestBossRush(bossRushFrames);
           bossRushActive = false;
@@ -1651,11 +1593,11 @@ function stepPlaying(): void {
         // a new zone fades in, the last act (Orbital Fortress Act 2) leads to the ending.
         const step = nextCampaignStep(currentStageId);
         if (step.kind === 'seamless') {
-          saveCampaignSave({ stageId: step.stage, score: gameState.score, lives: gameState.lives });
+          saveCampaignSave({ stageId: step.stage, score: state.score, lives: state.lives });
           startAct2Seamlessly(step.stage);
         } else if (step.kind === 'fade') {
-          saveCampaignSave({ stageId: step.stage, score: gameState.score, lives: gameState.lives });
-          transitionTo(() => startStage(step.stage, true));
+          saveCampaignSave({ stageId: step.stage, score: state.score, lives: state.lives });
+          transitionTo(() => startStage(step.stage, continuing()));
         } else {
           clearCampaignSave();
           transitionTo(() => {
@@ -1670,10 +1612,10 @@ function stepPlaying(): void {
       return;
     }
   } else if (titleCardTimer <= 95) {
-    gameState.timeFrames++;
+    state.timeFrames++;
     if (bossRushActive) bossRushFrames++;
     ghostRecorder.recordFrame(
-      gameState.timeFrames,
+      state.timeFrames,
       player.x,
       player.y,
       player.facing,
@@ -1682,7 +1624,7 @@ function stepPlaying(): void {
     );
   }
 
-  currentAnim = animator.update(player, gameState.actClear);
+  currentAnim = animator.update(player, state.actClear);
 
   if ((player.speedShoesTimer > 0 || player.flameDashTimer > 0 || (player.isSuper && player.superTransformTimer === 0)) && tick % 2 === 0) {
     const isBall = player.rolling || player.jumping || player.spindashing;
@@ -1758,7 +1700,7 @@ let lastTime = performance.now();
 /** Frequenza dello schermo e posizioni del passo prima, per il disegno interpolato oltre 60 Hz. */
 const refreshMeter = new RefreshMeter();
 const frameInterp = new FrameInterpolator();
-const interpTargets = () => [camera, player, sidekick?.player, ...movingObjectTargets(level.objects)];
+const interpTargets = () => [sim.camera, sim.player, sim.sidekick?.player, ...movingObjectTargets(sim.level.objects)];
 
 // Scheda nascosta: musica ferma e pausa aperta; al ritorno nessun passo di recupero.
 document.addEventListener('visibilitychange', () => {
@@ -1900,12 +1842,13 @@ function renderScreen(): void {
       ctx,
       tick,
       heroChoiceToChar(selectState.heroChoice),
-      gameState.score,
+      sim.state.score,
       settings.emeralds
     );
   } else {
+    const { level, player, sidekick, camera, state } = sim;
     const ghostSample = settings.timeAttackGhost
-      ? ghostRecorder.getPlaybackSample(gameState.timeFrames)
+      ? ghostRecorder.getPlaybackSample(state.timeFrames)
       : null;
     // Schermi oltre 60 Hz: camera, eroi e oggetti mobili a metà strada fra l'ultimo passo e quello prima (solo per il disegno).
     const restoreInterp =
@@ -1921,10 +1864,10 @@ function renderScreen(): void {
       level.objects,
       camera,
       tick,
-      gameState.score,
-      gameState.rings,
-      gameState.lives,
-      gameState.timeFrames,
+      state.score,
+      state.rings,
+      state.lives,
+      state.timeFrames,
       level.actNumber,
       level.zoneName,
       level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning'),
