@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1344 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1349 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1344 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1349 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -249,7 +249,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
-│   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata; camera, eroi, oggetti mobili, particelle, tronchi dei ponti e lava a metà strada)
+│   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata; camera, eroi, oggetti mobili, particelle, tronchi dei ponti e lava a metà strada; anche menu, Special e Bonus Stage, finale, dissolvenze e cartello del titolo)
 │   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock, confini per zona, sguardo 104/88 px, eroe 16 px sopra il centro, inquadratura per due giocatori
 │   │   ├── game/
 │   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom: solidi a scatola, collegamenti, livello di disegno, rinascita, suoni; biomi (stile proprio, sfondo di un bioma di serie) e musiche con introduzione
@@ -364,6 +364,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica, immagini e cielo propri, molle proprie) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (18 test)
 │       ├── menuRenderer.test.ts   # Menu disegnati a parte dal mondo (2 test)
+│       ├── smoothScreens.test.ts  # Menu, Special Stage e Bonus Stage lisci oltre 60 Hz: metà strada fra due passi, gioco identico, disegni su pixel interi (5 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
 │       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)

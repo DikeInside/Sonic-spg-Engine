@@ -196,13 +196,13 @@ export class MenuRenderer {
 
       // Subtle diagonal speed-lines
       ctx.fillStyle = 'rgba(56, 168, 255, 0.14)';
-      const stripeShift = (introTimer * 8) % 48;
+      const stripeShift = Math.floor(introTimer * 8) % 48;
       for (let sx = -48 + stripeShift; sx < SCREEN_WIDTH + 48; sx += 48) {
         ctx.fillRect(sx, 0, 2, SCREEN_HEIGHT);
       }
 
       // Blue Genesis ribbon bar behind main title
-      const barW = Math.min(SCREEN_WIDTH, introTimer * 18);
+      const barW = Math.min(SCREEN_WIDTH, Math.floor(introTimer * 18));
       ctx.fillStyle = '#0c2878';
       ctx.fillRect(Math.floor(cx - barW / 2), 86, barW, 64);
       ctx.fillStyle = '#ffd820';

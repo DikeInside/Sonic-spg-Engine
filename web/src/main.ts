@@ -1,6 +1,16 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
 import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
-import { FrameInterpolator, RefreshMeter, movingObjectTargets } from './engine/frameInterp';
+import {
+  FrameInterpolator,
+  type Positioned,
+  RefreshMeter,
+  bonusHero,
+  bonusStageTargets,
+  counterView,
+  movingObjectTargets,
+  pointView,
+  specialStageTargets,
+} from './engine/frameInterp';
 import { Player } from './engine/player';
 import { MusicTrack, SoundManager } from './game/audio';
 import { BonusStage } from './game/bonusStage';
@@ -1349,6 +1359,7 @@ function stepBonusStage(): void {
     bonusStage.timerFrames = 0;
   }
   bonusStage.step(inp);
+  for (const t of bonusStage.trail) frameInterp.bornAt(t, bonusHero(bonusStage));
   for (const ev of bonusStage.events) {
     if (ev === 'bonus_clear') {
       audio.play('tally_done');
@@ -1759,7 +1770,43 @@ let lastTime = performance.now();
 /** Frequenza dello schermo e posizioni del passo prima, per il disegno interpolato oltre 60 Hz. */
 const refreshMeter = new RefreshMeter();
 const frameInterp = new FrameInterpolator();
-const interpTargets = () => [sim.camera, sim.player, sim.sidekick?.player, ...sim.player.afterimages, ...movingObjectTargets(sim.level.objects)];
+/** I contatori che muovono le schermate, come campi: nel disegno valgono per un momento un numero con la virgola. */
+const clocks = {
+  get tick() {
+    return tick;
+  },
+  set tick(n: number) {
+    tick = n;
+  },
+  get titleIntro() {
+    return titleIntroTimer;
+  },
+  set titleIntro(n: number) {
+    titleIntroTimer = n;
+  },
+  get titleCard() {
+    return titleCardTimer;
+  },
+  set titleCard(n: number) {
+    titleCardTimer = n;
+  },
+};
+
+/** Tutto quello che si muove nella schermata aperta. */
+function interpTargets(): Array<Positioned | null | undefined> {
+  const out: Array<Positioned | null | undefined> = [pointView(fadeState, null, 'alpha', 0.1)];
+  if (screen === 'playing') {
+    out.push(sim.camera, sim.player, sim.sidekick?.player, ...sim.player.afterimages, ...movingObjectTargets(sim.level.objects));
+    out.push(counterView(clocks, 'titleCard'), actClearTally && counterView(actClearTally, 'timer'));
+  } else if (screen === 'bonus') {
+    out.push(...bonusStageTargets(bonusStage));
+  } else if (screen !== 'editor') {
+    out.push(counterView(clocks, 'tick'));
+    if (screen === 'title') out.push(counterView(clocks, 'titleIntro'));
+    else if (screen === 'special') out.push(...specialStageTargets(specialStage));
+  }
+  return out;
+}
 
 // Scheda nascosta: musica ferma e pausa aperta; al ritorno nessun passo di recupero.
 document.addEventListener('visibilitychange', () => {
@@ -1852,7 +1899,21 @@ function frame(now: number): void {
   }
 }
 
+/** Schermi oltre 60 Hz: tutto a metà strada fra l'ultimo passo e quello prima, solo per il tempo del disegno. */
 function renderScreen(): void {
+  const still = screen === 'playing' && pauseState.active;
+  const fadeFull = fadeState.alpha >= 1;
+  const restore = refreshMeter.highRefresh && !still ? frameInterp.apply(interpTargets(), accumulator / FIXED_DT) : null;
+  // A dissolvenza piena la schermata è già quella nuova: non deve intravedersi
+  if (fadeFull) fadeState.alpha = 1;
+  try {
+    drawScreen();
+  } finally {
+    restore?.();
+  }
+}
+
+function drawScreen(): void {
   if (screen === 'title') {
     renderer.menus.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended());
   } else if (screen === 'select') {
@@ -1909,12 +1970,6 @@ function renderScreen(): void {
     const ghostSample = settings.timeAttackGhost
       ? ghostRecorder.getPlaybackSample(state.timeFrames)
       : null;
-    // Schermi oltre 60 Hz: camera, eroi e oggetti mobili a metà strada fra l'ultimo passo e quello prima (solo per il disegno).
-    const restoreInterp =
-      screen === 'playing' && !pauseState.active && refreshMeter.highRefresh
-        ? frameInterp.apply(interpTargets(), accumulator / FIXED_DT)
-        : null;
-    try {
     renderer.render(
       ctx,
       level.terrain,
@@ -1945,9 +2000,6 @@ function renderScreen(): void {
       seamlessTitleCard,
       bossRushActive ? { index: bossRushIndex, total: BOSS_RUSH_STAGES.length, frames: bossRushFrames } : null
     );
-    } finally {
-      restoreInterp?.();
-    }
   }
 
   if (fadeState.phase !== 'none') {
