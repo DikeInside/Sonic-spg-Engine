@@ -244,6 +244,41 @@ describe('Generatori di terreno: curve, quarter-pipe, half-pipe, rampe e loop mu
     expect(lander.angle).toBe(0);
   });
 
+  it.each([
+    { dir: 'right' as const, radiusPx: 72 },
+    { dir: 'left' as const, radiusPx: 72 },
+    { dir: 'right' as const, radiusPx: 64 },
+    { dir: 'left' as const, radiusPx: 56 },
+  ])('labbro sopra un quarter-pipe $dir di raggio $radiusPx: di lato è un muro, in cima un piano, anche a metà tile', ({ dir, radiusPx }) => {
+    const floorTy = 30;
+    const t = flatTerrain(80, 40, floorTy);
+    const startTx = 40;
+    t.stampQuarterPipe(startTx, floorTy, radiusPx, dir, { lipTiles: 2 });
+    const span = Math.ceil(radiusPx / TILE_SIZE);
+    const topY = (floorTy - span - 2) * TILE_SIZE;
+    // la faccia verticale: a `radiusPx` dal bordo del blocco, dal lato della curva
+    const x0 = dir === 'right' ? startTx * TILE_SIZE : (startTx + 1) * TILE_SIZE;
+    const wallX = dir === 'right' ? x0 + radiusPx : x0 - radiusPx;
+    const into = dir === 'right' ? 1 : -1;
+    const side = t.castSensor(wallX - into * 6, topY + 20, dir === 'right' ? SensorDir.RIGHT : SensorDir.LEFT, 0);
+    expect(side.found).toBe(true);
+    expect(side.distance).toBeCloseTo(6, 5);
+    expect(side.angle).toBe(dir === 'right' ? 64 : 192);
+    // il blocco finisce una tile dopo la curva
+    for (let dx = 1; dx < span * TILE_SIZE - radiusPx + 16; dx += 3) {
+      const top = t.castSensor(wallX + into * dx, topY - 8, SensorDir.DOWN, 0);
+      expect(top.found, `${dx}`).toBe(true);
+      expect(top.angle, `${dx} px dentro il labbro`).toBe(0);
+    }
+    // e chi ci cade sopra resta in piedi
+    const p = new Player(wallX + into * 5, topY - 60);
+    p.grounded = false;
+    for (let f = 0; f < 40; f++) p.step(keys(), t);
+    expect(p.grounded).toBe(true);
+    expect(p.angle).toBe(0);
+    expect(p.y + p.heightRadius).toBeCloseTo(topY, 5);
+  });
+
   it('half-pipe: l\'eroe risale da un lato, scende nella conca e risale dal lato opposto', () => {
     const floorTy = 30;
     const t = new TerrainMap(80, 40);
