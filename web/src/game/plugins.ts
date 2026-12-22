@@ -316,8 +316,8 @@ export interface GimmickInstance {
   carrying?: number;
   /**
    * Se true, chi il gimmick tiene (`objectControl` preso nel suo `step`) non si fa male finché lo tiene: nemici, colpi e
-   * pericoli non lo feriscono (un tubo di vetro). I colpi che lo toccano spariscono come sempre; i nemici che tocca in
-   * palla si abbattono come sempre.
+   * pericoli non lo feriscono (un tubo di vetro). I colpi che lo toccano rimbalzano via; i nemici che tocca in palla si
+   * abbattono come sempre.
    */
   shieldsHeld?: boolean;
   /**

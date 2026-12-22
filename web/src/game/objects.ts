@@ -44,6 +44,8 @@ import {
   BONUS_PORTAL_RADIUS,
   BONUS_PORTAL_RINGS,
   BONUS_PORTAL_RISE,
+  DEFLECT_FRAMES,
+  DEFLECT_SPEED,
   rebuildLedgePlanks,
   SwingingPlatformObj,
   SpeedTubeObj,
@@ -182,6 +184,30 @@ export function resetBoss(b: BossObj): void {
 }
 
 const COMBO_SCORES = [100, 200, 500, 1000];
+
+/** Tenuto da un gimmick che lo ripara (il tubo di vetro): nemici, colpi e pericoli non lo feriscono. */
+function shieldedByHolder(player: Player): boolean {
+  return player.objectControl && (player.objectHolder as GimmickInstance | null)?.shieldsHeld === true;
+}
+
+/** Il colpo fermato rimbalza via nella direzione opposta all'eroe e non ferisce più. */
+function deflectProjectile(pr: ProjectileObj, player: Player): void {
+  const dx = pr.x - player.x;
+  const dy = pr.y - player.y;
+  const dist = Math.hypot(dx, dy);
+  pr.deflected = true;
+  pr.vx = dist > 0.01 ? (dx / dist) * DEFLECT_SPEED : 0;
+  pr.vy = dist > 0.01 ? (dy / dist) * DEFLECT_SPEED : -DEFLECT_SPEED;
+  pr.life = DEFLECT_FRAMES;
+}
+
+/**
+ * Distanza fra il centro dell'eroe e quello di un boss a cerchio, tolto quanto si allarga la scatola dell'Insta-Shield:
+ * 16 px di lato, 13 (in palla) sopra e sotto. Senza Insta-Shield è la distanza fra i centri.
+ */
+function reachDistance(player: Player, dx: number, dy: number): number {
+  return Math.hypot(Math.max(0, Math.abs(dx) - player.attackReachX), Math.max(0, Math.abs(dy) - player.attackReachY));
+}
 
 export class LevelObjects {
   rings: RingObj[] = [];
@@ -2300,6 +2326,12 @@ export class LevelObjects {
   private updateProjectiles(player: Player, terrain: TerrainMap, state: ObjectUpdateState): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
+      if (pr.deflected) {
+        pr.x += pr.vx;
+        pr.y += pr.vy;
+        if (--pr.life <= 0) this.projectiles.splice(i, 1);
+        continue;
+      }
       if (pr.homing && !player.dead) {
         const ang = Math.atan2(player.y - pr.y, player.x - pr.x);
         pr.vx += Math.cos(ang) * pr.homing;
@@ -2367,7 +2399,8 @@ export class LevelObjects {
         this.projectiles.splice(i, 1);
         continue;
       }
-      // L'Insta-Shield ferma il proiettile nella sua scatola più grande; Tails in volo quello che arriva da sopra (SPG)
+      // L'Insta-Shield ferma il proiettile nella sua scatola più grande; Tails in volo quello che arriva da sopra (SPG);
+      // il vetro del tubo quello che lo tocca. Il colpo fermato rimbalza via, quello che ferisce sparisce
       if (
         !player.dead &&
         Math.abs(player.x - pr.x) < player.widthRadius + pr_r + player.attackReachX &&
@@ -2379,9 +2412,10 @@ export class LevelObjects {
           player.instaShieldTimer > 0 ||
           player.invincibilityTimer > 0 ||
           (player.shield === 'flame' && isFireProj) ||
-          player.hitsFromFlight(pr.x, pr.y)
+          player.hitsFromFlight(pr.x, pr.y) ||
+          shieldedByHolder(player)
         ) {
-          this.projectiles.splice(i, 1);
+          deflectProjectile(pr, player);
         } else {
           this.damagePlayer(player, pr.x, state, false);
           this.projectiles.splice(i, 1);
@@ -2569,8 +2603,7 @@ export class LevelObjects {
           if (!player.dead) {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 32 + player.widthRadius + player.attackReachX) {
+            if (reachDistance(player, dx, dy) < 32 + player.widthRadius) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2679,8 +2712,7 @@ export class LevelObjects {
           if (!player.dead) {
             const dx = player.x - b.x;
             const dy = player.y - b.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 32 + player.widthRadius + player.attackReachX) {
+            if (reachDistance(player, dx, dy) < 32 + player.widthRadius) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2770,8 +2802,7 @@ export class LevelObjects {
             // Eggmobile hull collision (jump-attack target!)
             const dx = player.x - b.x;
             const dy = player.y - b.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 32 + player.widthRadius + player.attackReachX) {
+            if (reachDistance(player, dx, dy) < 32 + player.widthRadius) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -2868,8 +2899,7 @@ export class LevelObjects {
 
             const dx = player.x - b.x;
             const dy = player.y - b.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 30 + player.widthRadius + player.attackReachX) {
+            if (reachDistance(player, dx, dy) < 30 + player.widthRadius) {
               if (player.isAttacking && b.hurtTimer === 0) {
                 b.hp--;
                 b.hurtTimer = 34;
@@ -3587,7 +3617,7 @@ export class LevelObjects {
       player.invincibilityTimer > 0 ||
       player.instaShieldTimer > 0 ||
       player.hurt ||
-      (player.objectControl && (player.objectHolder as GimmickInstance | null)?.shieldsHeld === true)
+      shieldedByHolder(player)
     ) {
       return;
     }

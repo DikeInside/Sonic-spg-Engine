@@ -693,6 +693,8 @@ export class Player {
     if (!v) return;
     this.vineHold = null;
     this.vineCooldown = 24;
+    // È un salto: insta-shield, drop dash e mossa dello scudo tornano disponibili, come da un aquilone
+    this.shieldUsed = false;
     this.xsp = v.vx * 1.4;
     this.ysp = Math.min(-5.2, v.vy * 1.2 - 4.6);
     this.grounded = false;

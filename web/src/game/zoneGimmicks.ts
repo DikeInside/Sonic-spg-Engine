@@ -116,7 +116,7 @@ export const steamPistonPlugin: GimmickPlugin = {
   label: 'Pistone',
   biome: 'foundry',
   description:
-    'Botola a strisce nel pavimento: salici sopra, sbuffa vapore e ti porta in alto su un pistone (Tails viene con te, ma da solo non la fa partire). Resta su finché ci state sopra, poi riscende piano. Si ferma da solo sotto un soffitto.',
+    'Botola a strisce nel pavimento: salici sopra, sbuffa vapore e ti porta in alto su un pistone (Tails viene con te; da solo la fa partire se lo guida il secondo giocatore). Resta su finché ci state sopra, poi riscende piano. Si ferma da solo sotto un soffitto.',
   placement: 'ground',
   size: 16,
   editorBox: () => ({ left: -24, top: 0, right: 24, bottom: 26 }),
@@ -134,16 +134,17 @@ export const steamPistonPlugin: GimmickPlugin = {
     const d = g.data as unknown as SteamPistonData;
     const riding = (g.carrying ?? 0) > 0;
     const before = pistonTopY(g);
-    // Parte solo per l'eroe: Tails che lo segue non lo manda su da solo (ma viene portato).
-    const p = ctx.player;
-    const heroOn =
+    // Parte per l'eroe e per Tails guidato dal secondo giocatore: il Tails che segue da solo viene portato, ma non lo
+    // manda su.
+    const standsOn = (p: Player) =>
       !p.dead &&
       p.grounded &&
       Math.abs(p.x - g.x) <= PISTON_HALF_W + p.widthRadius - 2 &&
       Math.abs(p.y + p.heightRadius - before) <= 1;
+    const riderOn = standsOn(ctx.player) || (ctx.sidekick?.secondPlayer === true && standsOn(ctx.sidekick));
     switch (d.state) {
       case 'rest':
-        if (heroOn) {
+        if (riderOn) {
           d.state = 'hiss';
           d.t = PISTON_HISS;
           ctx.playSound?.('push');
@@ -170,7 +171,7 @@ export const steamPistonPlugin: GimmickPlugin = {
         else if (--d.t <= 0) d.state = 'down';
         break;
       case 'down':
-        if (heroOn) {
+        if (riderOn) {
           d.state = 'hiss';
           d.t = Math.ceil(PISTON_HISS / 2);
           break;

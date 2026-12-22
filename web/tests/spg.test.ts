@@ -4,7 +4,7 @@ import { type CharacterId, type InputState, Player } from '../src/engine/player'
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE, TileRegistry, flipTileId } from '../src/engine/tiles';
 import { TailsSidekick } from '../src/engine/sidekick';
-import { LevelObjects } from '../src/game/objects';
+import { type BossObj, DEFLECT_FRAMES, DEFLECT_SPEED, LevelObjects, resetBoss } from '../src/game/objects';
 import { clearCustomPlugins, registerBadnikPlugin } from '../src/game/plugins';
 import { NO_INPUT, freshState } from './kit';
 
@@ -1440,10 +1440,94 @@ describe('Insta-Shield e volo di Tails contro nemici, monitor e proiettili (Mile
       objects.projectiles.push({ x: 300 + dx, y: 300, vx: 0, vy: 0, life: 30, radius: 6 });
       const p = spinning(300, 300, true);
       objects.update(p, t, freshState());
-      return objects.projectiles.length === 0 && !p.hurt;
+      return objects.projectiles[0]?.deflected === true && !p.hurt;
     };
     expect(stopped(7 + 6 + 16 - 1)).toBe(true);
     expect(stopped(7 + 6 + 16 + 1)).toBe(false);
+  });
+
+  it('lasciando la liana la mossa dello scudo torna disponibile, come dopo ogni salto (Milestone 9, blocco 5)', () => {
+    const t = new TerrainMap(60, 40);
+    const p = spinning(300, 200, false);
+    p.shieldUsed = true;
+    p.attachToVine(3, 0);
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
+    expect(p.vineHold).toBeNull();
+    expect(p.shieldUsed).toBe(false);
+    expect(p.instaShieldTimer).toBe(0);
+    // la pressione dopo è l'Insta-Shield
+    p.step(NO_INPUT, t);
+    p.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true }, t);
+    expect(p.instaShieldTimer).toBeGreaterThan(0);
+  });
+
+  it('un colpo fermato rimbalza via dall\'eroe a 8 px per frame e non ferisce più; quello che ferisce sparisce (Milestone 9, blocco 5)', () => {
+    const t = new TerrainMap(60, 40);
+    const shot = (dx: number, dy: number) => ({ x: 300 + dx, y: 300 + dy, vx: -2, vy: 0, gravity: 0.2, homing: 0.1, life: 200, radius: 6 });
+    const objects = new LevelObjects();
+    objects.projectiles.push(shot(12, 0));
+    const p = spinning(300, 300, true);
+    objects.update(p, t, freshState());
+    const pr = objects.projectiles[0];
+    // via dall'eroe: verso destra, con la sola velocità del rimbalzo
+    expect(Math.hypot(pr.vx, pr.vy)).toBeCloseTo(DEFLECT_SPEED, 9);
+    expect(pr.vx).toBeGreaterThan(7.9);
+    const { x, y, vx, vy } = pr;
+    // né gravità né inseguimento lo riportano indietro, e un altro eroe sulla sua strada non si fa male
+    p.instaShieldTimer = 0;
+    p.x = x + vx * 5;
+    p.y = y;
+    for (let f = 0; f < 10; f++) objects.update(p, t, freshState());
+    expect(pr.x).toBeCloseTo(x + vx * 10, 6);
+    expect(pr.y).toBeCloseTo(y + vy * 10, 6);
+    expect(p.hurt).toBe(false);
+    for (let f = 0; f < DEFLECT_FRAMES; f++) objects.update(p, t, freshState());
+    expect(objects.projectiles).toHaveLength(0);
+
+    // esattamente sull'eroe: va in su
+    objects.projectiles.push({ x: 300, y: 300, vx: 0, vy: 0, life: 30 });
+    objects.update(spinning(300, 300, true), t, freshState());
+    expect(objects.projectiles[0]).toMatchObject({ deflected: true, vx: 0, vy: -DEFLECT_SPEED });
+    objects.projectiles.length = 0;
+
+    // senza niente che lo fermi: ferisce e sparisce
+    objects.projectiles.push(shot(8, 0));
+    const hit = spinning(300, 300, false);
+    objects.update(hit, t, freshState());
+    expect(hit.hurt).toBe(true);
+    expect(objects.projectiles).toHaveLength(0);
+  });
+
+  it('con l\'Insta-Shield un boss a cerchio si colpisce fino a 16 px oltre il contatto di lato e 13 sopra (Milestone 9, blocco 5)', () => {
+    const t = new TerrainMap(200, 40);
+    const hits = (kind: 'eggmobile_flame' | 'eggmobile_laser', reach: number, dx: number, dy: number, shield: boolean) => {
+      const boss: BossObj = {
+        name: 'PROVA', kind, x: 1600, y: 200, homeX: 1600, homeY: 200, arenaMinX: 1400, arenaMaxX: 1824, triggerX: 1500,
+        hp: 8, maxHp: 8, spikeCount: 0, spikeOrbitAngle: 0, state: 'sleeping', hurtTimer: 0, attackTimer: 0, defeatTimer: 0,
+      } as unknown as BossObj;
+      resetBoss(boss);
+      boss.state = 'active';
+      const objects = new LevelObjects();
+      objects.boss = boss;
+      // un passo per sapere dove il boss si muove, poi l'eroe alla distanza voluta dalla sua posizione nuova
+      const probe = structuredClone(boss);
+      const other = new LevelObjects();
+      other.boss = probe;
+      other.update(spinning(1600 + 150, 100, false), t, freshState());
+      const p = spinning(probe.x + Math.sign(dx) * (reach + Math.abs(dx)), probe.y + Math.sign(dy) * (reach + Math.abs(dy)), shield);
+      if (dx === 0) p.x = probe.x;
+      if (dy === 0) p.y = probe.y;
+      objects.update(p, t, freshState());
+      return boss.hp < 8;
+    };
+    // Contatto senza Insta-Shield: raggio 32 (o 30) + 7
+    for (const [kind, reach] of [['eggmobile_flame', 39], ['eggmobile_laser', 39]] as const) {
+      expect(hits(kind, reach, 14, 0, true), `${kind} di lato`).toBe(true);
+      expect(hits(kind, reach, 18, 0, true), `${kind} di lato, oltre`).toBe(false);
+      expect(hits(kind, reach, 0, -11, true), `${kind} sopra`).toBe(true);
+      expect(hits(kind, reach, 0, -15, true), `${kind} sopra, oltre`).toBe(false);
+      expect(hits(kind, reach, 2, 0, false), `${kind} senza`).toBe(false);
+    }
   });
 
   it('con l\'Insta-Shield un nemico dei plugin si abbatte fino a 16 px oltre il contatto; uno corazzato non ferisce', () => {

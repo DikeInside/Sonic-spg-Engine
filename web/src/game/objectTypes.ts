@@ -309,7 +309,13 @@ export interface ProjectileObj {
   radius?: number;
   /** Plugin shots: pop in a small puff when they land on the floor. */
   popOnFloor?: boolean;
+  /** Fermato dall'eroe e rimbalzato via: va dritto, attraversa il terreno e non ferisce più. */
+  deflected?: boolean;
 }
+
+/** Velocità di un colpo fermato che rimbalza via dall'eroe (8 px per frame, come in S3K), e quanto dura. */
+export const DEFLECT_SPEED = 8;
+export const DEFLECT_FRAMES = 60;
 
 export type ProjectileSkin =
   | 'icicle'
