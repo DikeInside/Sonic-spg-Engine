@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TILE_SIZE } from '../src/engine/constants';
+import { CAMERA_PARTNER_X, CAMERA_PARTNER_Y } from '../src/engine/camera';
+import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
-import { P2_DOWN_FRAMES, P2_IDLE_FRAMES, P2_OFFSCREEN_FRAMES, P2_OFFSCREEN_X, TailsSidekick } from '../src/engine/sidekick';
+import { P2_DOWN_FRAMES, P2_IDLE_FRAMES, P2_OFFSCREEN_FRAMES, TailsSidekick } from '../src/engine/sidekick';
 import {
   DEFAULT_BINDINGS,
   DEFAULT_PLAYER2_KEYS,
@@ -87,7 +88,7 @@ describe('Tails guidato dal secondo giocatore (Milestone 9, punto 2.3)', () => {
     expect(Math.abs(tails.player.x - home)).toBeLessThan(24);
   });
 
-  it('va lontano quanto vuole; fuori dallo schermo dell\'eroe per 5 secondi, torna in volo accanto a lui', () => {
+  it('va lontano quanto vuole; fuori dall\'inquadratura per 5 secondi, torna in volo accanto a lui', () => {
     const { sim, tails } = duo(800);
     const t = tails.player;
     let firstOff = -1;
@@ -95,7 +96,7 @@ describe('Tails guidato dal secondo giocatore (Milestone 9, punto 2.3)', () => {
     let farthest = 0;
     for (let f = 0; f < 900; f++) {
       const dx = t.x - sim.player.x;
-      if (Math.abs(dx) > P2_OFFSCREEN_X && firstOff < 0) firstOff = f;
+      if (sim.camera.outOfView(t) && firstOff < 0) firstOff = f;
       // Corre a destra fin oltre 320 px, poi si ferma; dopo il ritorno non tocca più nulla
       sim.step(NO_INPUT, false, dx < 320 && rescueAt < 0 ? RIGHT : NO_INPUT);
       if (rescueAt < 0) farthest = Math.max(farthest, t.x - sim.player.x);
@@ -384,6 +385,61 @@ describe('Gli oggetti e il Tails del secondo giocatore', () => {
     sim.step(NO_INPUT, false, { ...NO_INPUT, jumpHeld: true });
     expect(t.jumping).toBe(true);
     expect(sim.cues.some((c) => c.kind === 'sfx' && c.name === 'jump')).toBe(true);
+  });
+});
+
+describe('La camera per due', () => {
+  /** Eroe fermo a 1000, Tails del secondo giocatore spostato di (dx, dy) e tenuto lì, `n` fotogrammi. */
+  function held(dx: number, dy: number, n = 200, p2 = true) {
+    const { sim, tails } = duo(1000);
+    const t = tails.player;
+    const y = sim.player.y;
+    for (let f = 0; f < n; f++) {
+      sim.step(NO_INPUT, false, p2 ? { ...NO_INPUT, up: true } : undefined);
+      t.x = sim.player.x + dx;
+      t.y = y + dy;
+      t.ysp = t.xsp = t.gsp = 0;
+      t.rescueRequested = t.returning = false;
+    }
+    const on = (a: { x: number; y: number }) => a.x > sim.camera.x && a.x < sim.camera.x + SCREEN_WIDTH && a.y > sim.camera.y && a.y < sim.camera.y + SCREEN_HEIGHT;
+    return { sim, t, both: on(t) && on(sim.player) };
+  }
+
+  it('si sposta verso Tails, metà della distanza e non oltre il limite, e li tiene dentro tutti e due', () => {
+    const base = held(0, 0, 200, false).sim.camera.x;
+    expect(held(80, 0).sim.camera.x - base).toBeCloseTo(40, 0);
+    expect(held(-250, 0).sim.camera.partnerX).toBe(-CAMERA_PARTNER_X);
+    expect(held(0, -140).sim.camera.partnerY).toBe(-CAMERA_PARTNER_Y);
+    // A 250 px di lato con la camera solo sull'eroe sarebbe fuori (mezzo schermo è 212)
+    for (const [dx, dy] of [[250, 0], [-250, 0], [200, -140], [0, -140]]) expect(held(dx, dy).both, `${dx} ${dy}`).toBe(true);
+  });
+
+  it('col computer, da soli, o con Tails troppo lontano segue solo l\'eroe', () => {
+    const base = held(0, 0, 200, false).sim.camera;
+    expect(held(80, 0, 200, false).sim.camera.x).toBe(base.x);
+    const far = held(400, 0).sim.camera;
+    expect([far.partnerX, far.x]).toEqual([0, base.x]);
+  });
+
+  it('se l\'eroe corre e Tails resta indietro guarda avanti; non fa mai uno scatto', () => {
+    const { sim, tails } = duo(1000);
+    const t = tails.player;
+    // Tails fermo indietro: la camera va verso di lui; poi l'eroe parte di corsa
+    t.x = 860;
+    for (let f = 0; f < 120; f++) sim.step(NO_INPUT, false, UP);
+    expect(sim.camera.partnerX).toBeLessThan(-50);
+    let x = sim.camera.x;
+    let v = 0;
+    for (let f = 0; f < 200; f++) {
+      sim.step(RIGHT, false, UP);
+      const step = sim.camera.x - x;
+      expect(Math.abs(step - v)).toBeLessThan(4);
+      v = step;
+      x = sim.camera.x;
+    }
+    expect(sim.player.gsp).toBeGreaterThan(5.2);
+    expect(sim.camera.partnerX).toBe(0);
+    expect(sim.camera.lookAhead).toBe(44);
   });
 });
 

@@ -448,6 +448,7 @@ export class PixelRenderer {
     // 4c. Sonic & Tails AI Sidekick rendered right behind Sonic!
     if (sidekick && !player.dead) {
       this.renderPlayer(ctx, sidekick.player, sidekick.anim, camX, camY, tick);
+      if (sidekick.player.secondPlayer && !sidekick.player.returning && !sidekick.player.dead) this.renderPartnerMarker(ctx, sidekick.player, camX, camY);
     }
 
     // 5. Living Player
@@ -2960,6 +2961,30 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_font_digits', frame, x, centerY);
       }
       x += charW;
+    }
+  }
+
+  /** Il secondo giocatore è fuori dall'inquadratura: «2P» e una freccia al bordo dalla sua parte. */
+  private renderPartnerMarker(ctx: CanvasRenderingContext2D, p: Player, camX: number, camY: number): void {
+    const x = Math.floor(p.x - camX);
+    const y = Math.floor(p.y - camY);
+    const left = x < -8;
+    const right = x > SCREEN_WIDTH + 8;
+    if (!left && !right && y >= -8 && y <= SCREEN_HEIGHT + 8) return;
+    const mx = Math.max(20, Math.min(SCREEN_WIDTH - 20, x));
+    const my = Math.max(68, Math.min(SCREEN_HEIGHT - 44, y));
+    // Targhetta scura con il bordo arancione: si legge su ogni sfondo
+    ctx.fillStyle = '#ffb030';
+    ctx.fillRect(mx - 11, my - 8, 22, 15);
+    ctx.fillStyle = '#101838';
+    ctx.fillRect(mx - 10, my - 7, 20, 13);
+    this.atlas.drawSmallText(ctx, '2P', mx, my - 4, '#ffffff', 'center');
+    // Freccia a righe di pixel interi, dalla parte di Tails
+    ctx.fillStyle = '#ffb030';
+    for (let i = 0; i < 5; i++) {
+      const half = 4 - i;
+      if (left || right) ctx.fillRect(right ? mx + 11 + i : mx - 12 - i, my - 1 - half, 1, half * 2 + 1);
+      else ctx.fillRect(mx - half, y > 0 ? my + 7 + i : my - 9 - i, half * 2 + 1, 1);
     }
   }
 

@@ -221,7 +221,7 @@ export class StageSim {
       if (input.jumpPressed) this.hitstopJumpBuffer = true;
       if (p2Input?.jumpPressed) this.hitstopP2Jump = true;
       this.hitstopFrames--;
-      camera.update(player, terrain.pixelWidth, terrain.pixelHeight);
+      camera.update(player, terrain.pixelWidth, terrain.pixelHeight, this.cameraPartner());
       return 'hitstop';
     }
 
@@ -286,7 +286,7 @@ export class StageSim {
     }
 
     if (sidekick && !player.dead) {
-      sidekick.step(player, effectiveInput, terrain, state.actClear, p2Commands);
+      sidekick.step(player, effectiveInput, terrain, state.actClear, p2Commands, camera.outOfView(sidekick.player));
       sidekick.player.updateWater(level.waterLevelY, terrain);
       if (!sidekick.playerTwo || sidekick.player.returning) {
         // Guidato dal computer (o mentre torna in volo) Tails non annega
@@ -324,8 +324,14 @@ export class StageSim {
     if (this.objectEvents()) return 'warp';
 
     if (player.dead) return 'dead';
-    camera.update(player, terrain.pixelWidth, terrain.pixelHeight);
+    camera.update(player, terrain.pixelWidth, terrain.pixelHeight, this.cameraPartner());
     return 'ok';
+  }
+
+  /** Chi la camera deve tenere dentro insieme all'eroe: il Tails del secondo giocatore, se è in gioco per conto suo. */
+  private cameraPartner(): Player | undefined {
+    const s = this.sidekick;
+    return s?.playerTwo && !s.carryingLeader && !s.player.dead && !s.player.returning ? s.player : undefined;
   }
 
   /**

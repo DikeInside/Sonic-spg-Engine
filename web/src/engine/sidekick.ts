@@ -14,11 +14,8 @@ const NO_COMMANDS: InputState = { left: false, right: false, up: false, down: fa
 
 /** Il secondo giocatore tiene Tails finché usa i suoi comandi (secondo gamepad o tasti di Tails): dopo 10 secondi senza comandi lo riprende il computer. */
 export const P2_IDLE_FRAMES = 600;
-/** Guidato dal secondo giocatore e fuori dallo schermo dell'eroe per 5 secondi, Tails torna in volo accanto all'eroe. */
+/** Guidato dal secondo giocatore e fuori dall'inquadratura per 5 secondi, Tails torna in volo accanto all'eroe. */
 export const P2_OFFSCREEN_FRAMES = 300;
-/** Fuori dallo schermo dell'eroe (424 × 240, l'eroe più o meno al centro): più in là di così dall'eroe. */
-export const P2_OFFSCREEN_X = 240;
-export const P2_OFFSCREEN_Y = 150;
 /** Guidato dal secondo giocatore e battuto (schiacciato, annegato): cade per un secondo e mezzo, poi torna in volo. */
 export const P2_DOWN_FRAMES = 90;
 /** Tornato accanto all'eroe, il secondo giocatore è protetto per due secondi. */
@@ -36,7 +33,7 @@ export const P2_RETURN_INVULN_FRAMES = 120;
  * - Never loses Sonic's rings; guidato dal computer niente lo ferisce
  * - Secondo giocatore: qualunque suo comando (secondo gamepad o tasti di Tails) gli dà Tails, come nei Sonic classici,
  *   finché non lo lascia fermo per 10 secondi; allora torna il computer. Lo guida senza ritardo e senza aiuti; il computer lo riporta in volo
- *   accanto all'eroe solo se è fuori dal suo schermo da 5 secondi o è caduto in una fossa. Se porta l'eroe, guida lui il
+ *   accanto all'eroe solo se è fuori dall'inquadratura da 5 secondi o è caduto in una fossa. Se porta l'eroe, guida lui il
  *   volo; l'eroe si lascia con Giù + Salto. Su + Salto dell'eroe non lo chiama (è un aiuto per chi gioca da solo).
  *   Gli oggetti lo toccano come l'eroe: può essere colpito (sbalzato via, poi protetto) e annegare, ma non perde mai gli
  *   anelli dell'eroe né una vita: battuto, torna in volo.
@@ -54,7 +51,7 @@ export class TailsSidekick {
   private leaderLrbDrop = false;
   /** Fotogrammi che restano al secondo giocatore prima che Tails torni al computer. */
   private p2Timer = 0;
-  /** Fotogrammi di fila che Tails, guidato dal secondo giocatore, passa fuori dallo schermo dell'eroe. */
+  /** Fotogrammi di fila che Tails, guidato dal secondo giocatore, passa fuori dall'inquadratura. */
   private p2OffscreenTimer = 0;
   /** Da quanti fotogrammi il Tails del secondo giocatore è battuto e cade. */
   private p2DownTimer = 0;
@@ -208,7 +205,9 @@ export class TailsSidekick {
     terrain: TerrainMap,
     actClear: boolean,
     /** Comandi del secondo giocatore, se c'è. */
-    p2Input?: InputState
+    p2Input?: InputState,
+    /** Tails è fuori dall'inquadratura: lo dice chi ha la camera (`StageSim`). */
+    outOfView = false
   ): void {
     this.player.events.length = 0;
     if (this.carryCooldown > 0) this.carryCooldown--;
@@ -387,9 +386,9 @@ export class TailsSidekick {
     const dy = leader.y - this.player.y;
     const dist = Math.hypot(dx, dy);
 
-    // Il secondo giocatore va dove vuole: si conta solo quanto resta fuori dallo schermo dell'eroe (non mentre un
-    // oggetto, come l'aquilone, lo porta)
-    if (p2 && !this.player.objectControl && (Math.abs(dx) > P2_OFFSCREEN_X || Math.abs(dy) > P2_OFFSCREEN_Y)) {
+    // Il secondo giocatore va dove vuole: si conta solo quanto resta fuori dall'inquadratura (non mentre un oggetto,
+    // come l'aquilone, lo porta)
+    if (p2 && !this.player.objectControl && outOfView) {
       this.p2OffscreenTimer++;
     } else {
       this.p2OffscreenTimer = 0;
