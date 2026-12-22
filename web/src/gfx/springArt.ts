@@ -1,8 +1,7 @@
 /**
  * Molle con il disegno del bioma (Milestone 9, punto 2.5). Ogni bioma ha la sua base, bassa, nel materiale del suo
  * terreno, e una spirale del suo colore; il cuscinetto resta rosso o giallo, perché dice quanto spinge la molla.
- * Emerald tiene la molla classica (gli sprite `spr_spring_*` degli asset). Le molle nuove hanno la misura, l'origine e
- * i 10 fotogrammi di quelle classiche, con il cuscinetto negli stessi punti: si posano e scattano allo stesso modo.
+ * Hanno la misura, l'origine e i 10 fotogrammi delle molle classiche (gli sprite `spr_spring_*` degli asset), con il cuscinetto negli stessi punti: si posano e scattano allo stesso modo.
  *
  * Il disegno si fa in coordinate della molla: `u` cresce dalla base verso la faccia che spinge, `w` va di traverso
  * (0 in mezzo). Le molle dritte leggono un pixel per pixel, la diagonale ruota le coordinate di 45°.
@@ -17,7 +16,7 @@ export type SpringColor = 'red' | 'yellow';
 /** Verticale, diagonale (in su a destra) e orizzontale (verso destra), come gli sprite classici. */
 export type SpringFacing = 'v' | 'd' | 'h';
 export type SpringState = 'rest' | 'compressed' | 'extended';
-export type SpringMotif = 'classic' | 'gold_band' | 'rivets' | 'frost' | 'vine' | 'carving' | 'neon' | 'hazard';
+export type SpringMotif = 'shell' | 'gold_band' | 'rivets' | 'frost' | 'vine' | 'carving' | 'neon' | 'hazard';
 
 export interface SpringLook {
   outline: string;
@@ -39,8 +38,8 @@ export const SPRING_PADS: Record<SpringColor, readonly [string, string, string]>
 const Z = ZONE_PALETTES;
 
 export const SPRING_LOOKS: Record<BiomeId, SpringLook> = {
-  // Emerald: la molla classica degli asset; questi colori servono alla molla in 8 direzioni (com'era prima).
-  emerald: { outline: '#1a1620', base: ['#2c2e3a', '#4a4c5c', '#6a6e82'], coil: ['#6a6e82', '#c8ccd8'], motif: 'classic', motifColors: ['#4a4c5c', '#6a6e82'] },
+  // Emerald: una conchiglia della spiaggia, color sabbia con le coste corallo, spirale d'acciaio.
+  emerald: { outline: '#4a1c14', base: ['#c87858', '#f4c8a0', '#fff4e0'], coil: ['#5c6484', '#d4dcec'], motif: 'shell', motifColors: ['#d05c40', '#ffffff'] },
   // Rovine: pietra di giada con una fascia d'oro, spirale di bronzo.
   ruins: { outline: '#12102c', base: ['#1e5262', '#30788a', '#58a8b0'], coil: ['#8a6420', '#ecc868'], motif: 'gold_band', motifColors: ['#b88a2c', '#f4dc8c'] },
   // Fonderia: ferro scuro con i chiodi roventi, spirale di rame.
@@ -105,13 +104,12 @@ export function springLook(biome: string | undefined): SpringLook {
   return SPRING_LOOKS[springLookId(biome)];
 }
 
-/** Nome dello sprite della molla nel bioma: quella del plugin di bioma se ne porta una, in Emerald quella classica. */
+/** Nome dello sprite della molla nel bioma: quella del plugin di bioma se ne porta una. */
 export function springSpriteName(biome: string | undefined, facing: SpringFacing, color: SpringColor): string {
   const plugin = pluginBiome(biome);
   const own = plugin?.springImages?.[facing]?.[color];
   if (plugin && own) return pluginImageName(plugin, own);
-  const look = springLookId(biome);
-  return look === 'emerald' ? `spr_spring_${facing}_${color}` : `spr_spring_${facing}_${color}_${look}`;
+  return `spr_spring_${facing}_${color}_${springLookId(biome)}`;
 }
 
 /**
@@ -123,6 +121,11 @@ function motifPixel(look: SpringLook, r: number, top: number, c: number): string
   const plain = r === top ? light : r === 0 ? dark : mid;
   const [m0, m1] = look.motifColors;
   switch (look.motif) {
+    case 'shell':
+      // Le coste si allargano dal fondo al bordo, come in un ventaglio; il bordo è chiaro e smerlato
+      if (r === top) return c % 4 === 2 ? m0 : m1;
+      if (r === 0) return c % 4 === 0 ? m0 : dark;
+      return c % 4 === 2 ? m0 : c % 4 === 3 ? light : mid;
     case 'gold_band':
       return r === 1 ? (c % 6 === 3 ? m1 : m0) : plain;
     case 'rivets':
@@ -252,11 +255,10 @@ export function buildSpringStrip(look: SpringLook, color: SpringColor, facing: S
   return c;
 }
 
-/** Registra le molle di ogni bioma che non usa quelle classiche. */
+/** Registra le molle di ogni bioma. */
 export function registerSpringArt(atlas: CanvasSpriteSink): void {
   for (const biome of BIOME_IDS) {
     const look = SPRING_LOOKS[biome];
-    if (look.motif === 'classic') continue;
     for (const facing of ['v', 'd', 'h'] as const) {
       for (const color of ['red', 'yellow'] as const) {
         const F = SPRING_FRAME[facing];
