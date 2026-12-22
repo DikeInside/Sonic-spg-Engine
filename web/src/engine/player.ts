@@ -212,10 +212,14 @@ export class Player {
   /** Set on the CPU sidekick when it lands in a hazard it cannot climb out of (e.g. lava): fly back to the leader. */
   rescueRequested = false;
   /**
-   * Tails guidato dal secondo giocatore (secondo gamepad) e non dal computer. Lo scrive `TailsSidekick` a ogni passo;
-   * i gimmick che lasciano stare il Tails che segue da solo (l'aquilone) lo trattano come l'eroe.
+   * Tails guidato dal secondo giocatore e non dal computer. Lo scrive `TailsSidekick` a ogni passo; gli oggetti e i
+   * gimmick che lasciano stare il Tails che segue da solo (molle, spine, l'aquilone) lo trattano come l'eroe.
    */
   secondPlayer = false;
+  /** Tails sta tornando in volo accanto all'eroe: passa davanti a tutto e gli oggetti non lo toccano. */
+  returning = false;
+  /** Direzione premuta nell'ultimo passo (0 se nessuna o tutte e due). */
+  inputDir: -1 | 0 | 1 = 0;
 
   // Super Sonic state (+ Free 8-Way Flight & Super Dash)
   isSuper = false;
@@ -344,6 +348,8 @@ export class Player {
     this.climbLedgeTargetY = 0;
     this.rescueRequested = false;
     this.secondPlayer = false;
+    this.returning = false;
+    this.inputDir = 0;
     this.events = [];
     this.debugSensors = [];
     this.coyoteTimer = 0;
@@ -919,6 +925,7 @@ export class Player {
 
   step(input: InputState, terrain: TerrainMap): void {
     this.events.length = 0;
+    this.inputDir = input.right && !input.left ? 1 : input.left && !input.right ? -1 : 0;
     this.debugSensors.length = 0;
     this.rollAngle = 0;
     // La spinta del volo vale solo in volo: atterrando, o finito il volo in altro modo, non resta accesa

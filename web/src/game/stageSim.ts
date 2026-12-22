@@ -140,6 +140,7 @@ export class StageSim {
   /** Fermo di qualche fotogramma sui colpi forti (boss, esplosioni, muri rotti); il salto premuto intanto vale dopo. */
   hitstopFrames = 0;
   hitstopJumpBuffer = false;
+  private hitstopP2Jump = false;
   /** Il boss è comparso e l'arena è chiusa. */
   bossActive = false;
   readonly random = new SeededRandom(3);
@@ -218,6 +219,7 @@ export class StageSim {
 
     if (this.hitstopFrames > 0) {
       if (input.jumpPressed) this.hitstopJumpBuffer = true;
+      if (p2Input?.jumpPressed) this.hitstopP2Jump = true;
       this.hitstopFrames--;
       camera.update(player, terrain.pixelWidth, terrain.pixelHeight);
       return 'hitstop';
@@ -226,6 +228,8 @@ export class StageSim {
     const controlsLocked = locked || state.actClear || player.dead;
     const bufferedJump = input.jumpPressed || this.hitstopJumpBuffer;
     this.hitstopJumpBuffer = false;
+    const p2Commands = p2Input && !controlsLocked ? { ...p2Input, jumpPressed: p2Input.jumpPressed || this.hitstopP2Jump } : undefined;
+    this.hitstopP2Jump = false;
     const effectiveInput: InputState = controlsLocked
       ? { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false }
       : { ...input, jumpPressed: bufferedJump };
@@ -282,10 +286,14 @@ export class StageSim {
     }
 
     if (sidekick && !player.dead) {
-      sidekick.step(player, effectiveInput, terrain, state.actClear, controlsLocked ? undefined : p2Input);
+      sidekick.step(player, effectiveInput, terrain, state.actClear, p2Commands);
       sidekick.player.updateWater(level.waterLevelY, terrain);
-      sidekick.player.airTimer = 1080; // Tails non annega, anche guidato dal secondo giocatore
-      if (sidekick.carryingLeader) {
+      if (!sidekick.playerTwo || sidekick.player.returning) {
+        // Guidato dal computer (o mentre torna in volo) Tails non annega
+        sidekick.player.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+        sidekick.player.drownCountdown = 0;
+      }
+      if (sidekick.carryingLeader && !sidekick.playerTwo) {
         for (const sev of sidekick.player.events) {
           if (sev === 'flight' || sev === 'flight_tired') this.cues.push({ kind: 'sfx', name: sev });
         }
@@ -310,7 +318,9 @@ export class StageSim {
       objects.pluginSounds.length = 0;
     }
 
-    this.playerEvents();
+    this.playerEvents(player);
+    // Il Tails del secondo giocatore si sente e solleva polvere e schizzi come l'eroe
+    if (sidekick?.playerTwo && !player.dead) this.playerEvents(sidekick.player);
     if (this.objectEvents()) return 'warp';
 
     if (player.dead) return 'dead';
@@ -344,11 +354,11 @@ export class StageSim {
     camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
   }
 
-  private playerEvents(): void {
-    const { level, player, state, camera } = this;
+  private playerEvents(player: Player): void {
+    const { level, state, camera } = this;
     const objects = level.objects;
     for (const ev of player.events) {
-      if (ev === 'death' || ev === 'drown') {
+      if ((ev === 'death' || ev === 'drown') && player === this.player) {
         this.cues.push({ kind: 'death', name: ev });
       } else if (ev === 'spindash_rev') {
         this.cues.push({ kind: 'sfx', name: 'spindash_rev', rate: 1.0 + player.spindashRev * 0.065 });

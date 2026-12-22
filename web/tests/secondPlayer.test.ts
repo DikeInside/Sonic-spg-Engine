@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
-import { P2_IDLE_FRAMES, P2_OFFSCREEN_FRAMES, P2_OFFSCREEN_X, TailsSidekick } from '../src/engine/sidekick';
+import { P2_DOWN_FRAMES, P2_IDLE_FRAMES, P2_OFFSCREEN_FRAMES, P2_OFFSCREEN_X, TailsSidekick } from '../src/engine/sidekick';
 import {
   DEFAULT_BINDINGS,
   DEFAULT_PLAYER2_KEYS,
@@ -26,8 +26,10 @@ import {
 } from '../src/game/controlsScreen';
 import { InputManager } from '../src/game/input';
 import { createBlankCustomLevel } from '../src/game/levelSerializer';
-import { LevelObjects } from '../src/game/objects';
+import type { BossObj } from '../src/game/objectTypes';
+import { LevelObjects, resetBoss } from '../src/game/objects';
 import { StageSim } from '../src/game/stageSim';
+import { ZONE_BOSS_KINDS } from '../src/game/zoneBosses';
 import { NO_INPUT, freshState } from './kit';
 
 const T = TILE_SIZE;
@@ -147,6 +149,241 @@ describe('Tails guidato dal secondo giocatore (Milestone 9, punto 2.3)', () => {
     expect(tails.playerTwo).toBe(false);
     sim.step(NO_INPUT, false, LEFT);
     expect(tails.playerTwo).toBe(true);
+  });
+});
+
+describe('Gli oggetti e il Tails del secondo giocatore', () => {
+  /** Come `duo`, con Tails lontano dall'eroe (160 px a sinistra), a terra, già del secondo giocatore o del computer. */
+  function apart(p2 = true) {
+    const { sim, tails } = duo(1000);
+    const t = tails.player;
+    t.x = 840;
+    sim.step(NO_INPUT, false, p2 ? { ...NO_INPUT, down: true } : undefined);
+    t.gsp = t.xsp = 0;
+    expect(t.grounded).toBe(true);
+    expect(t.secondPlayer).toBe(p2);
+    return { sim, t, tails, objects: sim.level.objects, feet: t.y + t.heightRadius };
+  }
+  const idle = (sim: StageSim, n = 1) => {
+    for (let f = 0; f < n; f++) sim.step(NO_INPUT, false, NO_INPUT);
+  };
+
+  it('molla, pedana e bumper lo lanciano; il Tails del computer li attraversa come prima', () => {
+    for (const p2 of [true, false]) {
+      let c = apart(p2);
+      c.objects.springs.push({ x: c.t.x, y: c.feet + 16, dir: 'up', color: 'red', animTimer: 0 });
+      idle(c.sim);
+      expect(c.t.ysp < -10, `molla ${p2}`).toBe(p2);
+      c = apart(p2);
+      c.objects.dashPads.push({ x: c.t.x, y: c.feet, dir: -1, cooldown: 0 });
+      idle(c.sim);
+      expect(c.t.gsp < -10, `pedana ${p2}`).toBe(p2);
+      c = apart(p2);
+      c.objects.addBumper(c.t.x - 14, c.t.y);
+      idle(c.sim);
+      expect(c.t.xsp > 5, `bumper ${p2}`).toBe(p2);
+    }
+  });
+
+  it('le spine e i nemici lo sbalzano via e poi resta protetto: gli anelli e le vite dell\'eroe non si toccano', () => {
+    for (const p2 of [true, false]) {
+      for (const danger of ['spine', 'nemico', 'colpo', 'fiamma'] as const) {
+        const { sim, t, objects, feet } = apart(p2);
+        sim.state.rings = 7;
+        if (danger === 'spine') {
+          t.y -= 40;
+          t.grounded = false;
+          t.standingOnObject = false;
+          objects.spikes.push({ x: t.x, y: feet });
+        } else if (danger === 'nemico') {
+          objects.enemies.push({ x: t.x + 6, y: t.y, startX: t.x, startY: t.y, vx: 0, patrolRange: 20, kind: 'motobug', alive: true, phase: 0 });
+        } else if (danger === 'colpo') {
+          objects.projectiles.push({ x: t.x + 4, y: t.y, vx: 0, vy: 0, life: 60 });
+        } else {
+          objects.addFlameJet(t.x, feet, 100000, 100000, 80, 99000);
+        }
+        let hurt = false;
+        for (let f = 0; f < 40 && !hurt; f++) {
+          idle(sim);
+          hurt = t.hurt;
+        }
+        expect(hurt, `${danger} ${p2}`).toBe(p2);
+        expect(sim.state.rings, danger).toBe(7);
+        expect(sim.player.hurt || sim.player.dead).toBe(false);
+        if (!p2) continue;
+        expect(sim.cues.some((c) => c.kind === 'sfx' && c.name === 'hurt')).toBe(true);
+        expect(objects.rings).toHaveLength(0);
+        objects.flameJets.length = objects.spikes.length = 0;
+        for (let f = 0; f < 90 && t.hurt; f++) idle(sim);
+        expect(t.hurt).toBe(false);
+        expect(t.invulnTimer).toBeGreaterThan(60);
+        expect(t.dead).toBe(false);
+      }
+    }
+  });
+
+  it('in salto abbatte i nemici e rimbalza; i massi lo fermano; il monitor lo rompe lui ma il premio è dell\'eroe', () => {
+    let c = apart();
+    c.t.y -= 30;
+    c.t.grounded = false;
+    c.t.jumping = c.t.rolling = true;
+    c.t.ysp = 3;
+    c.objects.enemies.push({ x: c.t.x, y: c.t.y + 12, startX: c.t.x, startY: c.t.y, vx: 0, patrolRange: 20, kind: 'chopper', alive: true, phase: 0 });
+    idle(c.sim);
+    expect(c.objects.enemies[0].alive).toBe(false);
+    expect(c.t.ysp).toBeLessThan(0);
+    expect(c.sim.state.score).toBe(100);
+
+    c = apart();
+    c.objects.rocks.push({ x: c.t.x + 60, y: c.feet });
+    for (let f = 0; f < 60; f++) c.sim.step(NO_INPUT, false, RIGHT);
+    expect(c.t.x).toBeCloseTo(900 - 20 - c.t.widthRadius, 0);
+
+    for (const kind of ['ring', 'flame'] as const) {
+      c = apart();
+      const rings = c.sim.state.rings;
+      c.objects.monitors.push({ x: c.t.x, y: c.feet, kind, broken: false });
+      c.t.y -= 50;
+      c.t.grounded = false;
+      c.t.jumping = c.t.rolling = true;
+      for (let f = 0; f < 30 && !c.objects.monitors[0].broken; f++) idle(c.sim);
+      expect(c.objects.monitors[0].broken).toBe(true);
+      if (kind === 'ring') expect(c.sim.state.rings).toBe(rings + 10);
+      else expect([c.sim.player.shield, c.t.shield]).toEqual(['flame', 'none']);
+    }
+  });
+
+  it('spinge i blocchi come l\'eroe', () => {
+    const { sim, t, objects, feet } = apart();
+    objects.addPushBlock(t.x + 40, feet);
+    const x0 = objects.pushBlocks[0].x;
+    for (let f = 0; f < 60; f++) sim.step(NO_INPUT, false, RIGHT);
+    expect(objects.pushBlocks[0].x).toBeGreaterThan(x0 + 15);
+    expect(t.pushing).toBe(true);
+  });
+
+  it('sott\'acqua respira le bolle e, se resta senza aria, annega e torna in volo; quello del computer non annega', () => {
+    for (const p2 of [true, false]) {
+      const { sim, t, objects } = apart(p2);
+      sim.level.waterLevelY = 0;
+      sim.player.shield = 'bubble';
+      const hold = p2 ? { ...NO_INPUT, down: true } : undefined;
+      sim.step(NO_INPUT, false, hold);
+      t.airTimer = 200;
+      objects.waterBubbles.push({ x: t.x, y: t.y, baseX: t.x, vy: 0, phase: 0, big: true, life: 100 });
+      sim.step(NO_INPUT, false, hold);
+      expect(t.airTimer, String(p2)).toBe(1080);
+      expect(objects.waterBubbles).toHaveLength(p2 ? 0 : 1);
+      t.airTimer = 3;
+      let drowned = -1;
+      let back = -1;
+      for (let f = 0; f < 400; f++) {
+        sim.step(NO_INPUT, false, hold);
+        if (t.dead && drowned < 0) drowned = f;
+        if (drowned >= 0 && t.returning && back < 0) back = f;
+      }
+      expect(drowned >= 0, String(p2)).toBe(p2);
+      if (!p2) continue;
+      expect(back - drowned).toBe(P2_DOWN_FRAMES);
+      expect(t.dead || t.drowned || t.returning).toBe(false);
+      expect(Math.abs(t.x - sim.player.x)).toBeLessThan(60);
+      expect([sim.player.dead, sim.state.rings]).toEqual([false, 10]);
+    }
+  });
+
+  it('mentre torna in volo gli oggetti non lo toccano, e appena arrivato è protetto', () => {
+    const { sim, t, objects } = apart();
+    t.rescueRequested = true;
+    idle(sim);
+    expect(t.returning).toBe(true);
+    let landed = false;
+    for (let f = 0; f < 200 && !landed; f++) {
+      objects.projectiles.push({ x: t.x, y: t.y, vx: 0, vy: 0, life: 2 });
+      idle(sim);
+      landed = !t.returning;
+      if (!landed) expect(t.hurt).toBe(false);
+    }
+    expect(landed).toBe(true);
+    expect(t.hurt).toBe(false);
+    expect(t.invulnTimer).toBeGreaterThan(100);
+  });
+
+  it('colpito mentre porta l\'eroe, lo lascia', () => {
+    const { sim, tails } = duo(1000);
+    const t = tails.player;
+    sim.step(NO_INPUT, false, UP);
+    t.x = 1000;
+    t.y = FLOOR_Y - 160;
+    t.grounded = false;
+    t.flying = true;
+    t.flyTimer = 480;
+    sim.player.y = t.y + 40;
+    sim.player.grounded = false;
+    sim.step(NO_INPUT, false, UP);
+    expect(tails.carryingLeader).toBe(true);
+    sim.level.objects.projectiles.push({ x: t.x, y: t.y - 8, vx: 0, vy: 0, life: 9 });
+    t.flying = true;
+    // Un colpo da sotto o di lato: quello da sopra lo devia l'elica
+    sim.level.objects.projectiles[0].x = t.x + 12;
+    idle(sim);
+    expect(t.hurt).toBe(true);
+    idle(sim);
+    expect(tails.carryingLeader).toBe(false);
+    expect(sim.player.carriedByTails).toBe(false);
+    expect(sim.player.hurt).toBe(false);
+  });
+
+  it('ogni boss: in attacco gli toglie un colpo, fermo viene colpito; l\'eroe non perde niente', () => {
+    const kinds: BossObj['kind'][] = ['giganorbi', 'eggmobile', 'eggmobile_laser', 'eggmobile_flame', 'eggmobile_hammer', ...ZONE_BOSS_KINDS];
+    for (const kind of kinds) {
+      for (const attack of [true, false]) {
+        const { sim, t, objects } = apart();
+        const boss = {
+          name: 'prova', kind, x: 900, y: 0, homeX: 900, homeY: FLOOR_Y - 112, arenaMinX: 700, arenaMaxX: 1100, triggerX: 700,
+          hp: 8, maxHp: 8, spikeCount: 4, spikeOrbitAngle: 0,
+        } as unknown as BossObj;
+        resetBoss(boss);
+        boss.state = 'active';
+        boss.y = boss.homeY;
+        objects.boss = boss;
+        idle(sim);
+        t.hurt = false;
+        t.invulnTimer = 0;
+        t.x = boss.x;
+        t.y = boss.y - 10;
+        t.grounded = false;
+        t.xsp = t.ysp = 0;
+        t.jumping = t.rolling = attack;
+        const hp = boss.hp;
+        idle(sim);
+        expect(boss.hp, `${kind} ${attack}`).toBe(attack ? hp - 1 : hp);
+        expect(t.hurt, `${kind} ${attack}`).toBe(!attack);
+        expect([sim.state.rings, sim.player.hurt]).toEqual([10, false]);
+      }
+    }
+  });
+
+  it('nell\'arena del boss resta dentro come l\'eroe; rimasto molto più indietro non ci viene trascinato', () => {
+    const { sim, t, objects } = apart();
+    const boss = { name: 'prova', kind: 'eggmobile', homeX: 1000, homeY: FLOOR_Y - 112, arenaMinX: 830, arenaMaxX: 1200, triggerX: 830, hp: 8, maxHp: 8, spikeCount: 4 } as unknown as BossObj;
+    resetBoss(boss);
+    objects.boss = boss;
+    for (let f = 0; f < 60; f++) sim.step(NO_INPUT, false, LEFT);
+    expect(t.x).toBe(842);
+    t.x = 700;
+    for (let f = 0; f < 5; f++) sim.step(NO_INPUT, false, LEFT);
+    expect(t.x).toBeLessThan(701);
+  });
+
+  it('il salto premuto durante il fermo di un colpo forte vale appena il gioco riparte', () => {
+    const { sim, t } = apart();
+    sim.hitstopFrames = 2;
+    sim.step(NO_INPUT, false, JUMP);
+    sim.step(NO_INPUT, false, { ...NO_INPUT, jumpHeld: true });
+    expect(t.grounded).toBe(true);
+    sim.step(NO_INPUT, false, { ...NO_INPUT, jumpHeld: true });
+    expect(t.jumping).toBe(true);
+    expect(sim.cues.some((c) => c.kind === 'sfx' && c.name === 'jump')).toBe(true);
   });
 });
 

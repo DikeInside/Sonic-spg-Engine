@@ -184,6 +184,8 @@ export function resetBoss(b: BossObj): void {
 }
 
 const COMBO_SCORES = [100, 200, 500, 1000];
+/** Il secondo giocatore uscito dall'arena del boss di non più di tanto ci viene riportato; più in là resta dov'è. */
+const ARENA_PULL_IN = 48;
 
 /** Tenuto da un gimmick che lo ripara (il tubo di vetro): nemici, colpi e pericoli non lo feriscono. */
 function shieldedByHolder(player: Player): boolean {
@@ -1001,6 +1003,10 @@ export class LevelObjects {
   ): void {
     this.events.length = 0;
     this.pluginSounds.length = 0;
+    // Chi tocca gli oggetti: l'eroe e, quando lo guida il secondo giocatore, anche Tails (non mentre torna in volo). Il
+    // Tails del computer sta solo sulle piattaforme, raccoglie anelli e abbatte nemici, come prima
+    const second = sidekick?.secondPlayer && !sidekick.returning ? sidekick : undefined;
+    const actors: readonly Player[] = second ? [player, second] : [player];
 
     // 0. Physical Sagging Log Bridges
     this.updateBridges(player, sidekick);
@@ -1015,22 +1021,22 @@ export class LevelObjects {
     this.updateSwingingPlatforms(player, sidekick);
 
     // 0e. High-Speed S-Tubes (force rolling tunnel momentum!)
-    this.updateSpeedTubes(player);
+    this.updateSpeedTubes(actors);
 
     // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider with wall check)
     this.updateConveyors(player, terrain, sidekick);
 
     // 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column)
-    this.updateFlameJets(player, state);
+    this.updateFlameJets(player, actors, state);
 
     // 0e3b. Zone 4–8 gimmicks: ice, vines, quicksand, neon platforms, anti-gravity
     this.updateZoneGimmicks(player, sidekick);
 
     // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
-    this.updateLava(player, state, sidekick);
+    this.updateLava(player, state, sidekick, second);
 
     // 0f. Underwater Air Bubblers & Rising Breathable Bubbles!
-    this.updateAirBubbles(player, waterLevelY);
+    this.updateAirBubbles(actors, waterLevelY);
 
     // 1. Rings (with Lightning Shield magnet, scattered bounce, and 100-ring 1UP!)
     this.updateRings(player, terrain, state, sidekick);
@@ -1039,58 +1045,58 @@ export class LevelObjects {
     this.updateGiantRings(player);
 
     // 2. Springs
-    this.updateSprings(player);
+    this.updateSprings(actors);
 
     // 2b. Speed Dash Pads (16-bit Booster Pad with speed sparks + dash_pad SFX!)
-    this.updateDashPads(player);
+    this.updateDashPads(actors);
 
     // 2c. Pinball Bumpers (radial 7.0 px/f bounce, +10 score while hitsLeft > 0!)
-    this.updateBumpers(player, state);
+    this.updateBumpers(actors, state);
 
     // 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!)
-    this.updatePushBlocks(player, terrain, sidekick, pushInputDir);
+    this.updatePushBlocks(actors, terrain, sidekick, pushInputDir);
 
     // 3. Monitors (smooth solid-top standing without micro-bounce!)
-    this.updateMonitors(player, state);
+    this.updateMonitors(player, actors, state);
 
     // 3b. Solid Rocks (FIXED: butter-smooth standing on top with zero 2-frame bounce!)
-    this.updateRocks(player);
+    this.updateRocks(actors);
 
     // 3c. Breakable Checkered Walls (shatter on fast roll / spindash / Knuckles / Super / Flame Dash!)
-    this.updateBreakableWalls(player);
+    this.updateBreakableWalls(actors);
 
     // 4. Authentic 1:1 Mega Drive Vertical Spikes!
-    this.updateSpikes(player, terrain, state);
+    this.updateSpikes(actors, terrain, state);
 
     // 5. Checkpoints (Starpost + S3&K 25-Ring Bonus Stage Portal!)
     this.updateCheckpoints(player, state);
 
     // 6. Smarter Badniks (Moto Bug, Buzz Bomber, Chopper, AND Crabmeat!)
-    this.updateEnemies(player, terrain, state, waterLevelY, sidekick);
+    this.updateEnemies(player, actors, terrain, state, waterLevelY, sidekick);
 
     // 6a. Badnik e gimmick dei plugin
     this.pluginTick++;
     this.updatePluginGimmicks(player, terrain, sidekick);
-    this.updatePluginBadniks(player, terrain, state, sidekick);
+    this.updatePluginBadniks(player, actors, terrain, state, sidekick);
     this.publishSignals();
 
     // 6b. Enemy & Boss Projectiles
-    this.updateProjectiles(player, terrain, state);
+    this.updateProjectiles(player, actors, terrain, state);
 
     // 6c. Rescued Critters
     this.updateCritters(terrain);
 
     // 6d. Mini-Boss Arena & AI (Giganorbi / Eggmobile Wrecking-Ball / Eggmobile Poseidon Laser!)
-    this.updateBoss(player, state);
+    this.updateBoss(player, actors, state);
 
     // 6e. End-of-Act-2 Animal Capsule
-    this.updateCapsule(player, state);
+    this.updateCapsule(player, actors, state);
 
     // 7. Goal Signpost
-    this.updateSignpost(player, state);
+    this.updateSignpost(player, actors, state);
 
     // 8. Deterministic Skid Dust (every 5 frames instead of jittery Math.random!)
-    this.updateSkidDust(player);
+    this.updateSkidDust(actors);
 
     // 9. Update particles
     this.updateParticles();
@@ -1306,8 +1312,8 @@ export class LevelObjects {
   }
 
   /** 0e. High-Speed S-Tubes (force rolling tunnel momentum!) */
-  private updateSpeedTubes(player: Player): void {
-    for (const tb of this.speedTubes) {
+  private updateSpeedTubes(actors: readonly Player[]): void {
+    for (const tb of this.speedTubes) for (const player of actors) {
       if (
         !player.dead &&
         Math.abs(player.x - tb.x) < tb.w / 2 &&
@@ -1353,30 +1359,33 @@ export class LevelObjects {
   }
 
   /** 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column) */
-  private updateFlameJets(player: Player, state: ObjectUpdateState): void {
+  private updateFlameJets(hero: Player, actors: readonly Player[], state: ObjectUpdateState): void {
     for (const fj of this.flameJets) {
       const prevPhase = flameJetPhase(fj);
       fj.timer = (fj.timer + 1) % Math.max(1, fj.period);
       const ph = flameJetPhase(fj);
-      if (ph === 'active' && prevPhase !== 'active' && Math.abs(player.x - fj.x) < 260) {
+      if (ph === 'active' && prevPhase !== 'active' && Math.abs(hero.x - fj.x) < 260) {
         this.events.push(fj.laser ? 'laser_beam' : 'flame_jet');
       }
-      if (ph !== 'active' || player.dead) continue;
+      if (ph !== 'active') continue;
       const colH = flameJetHeight(fj);
-      if (
-        Math.abs(player.x - fj.x) < player.widthRadius + 9 &&
-        player.y + player.heightRadius > fj.y - colH &&
-        player.y - player.heightRadius < fj.y &&
-        (fj.laser || !this.isFireproof(player)) &&
-        player.instaShieldTimer === 0
-      ) {
-        this.damagePlayer(player, fj.x, state, false);
+      for (const player of actors) {
+        if (
+          !player.dead &&
+          Math.abs(player.x - fj.x) < player.widthRadius + 9 &&
+          player.y + player.heightRadius > fj.y - colH &&
+          player.y - player.heightRadius < fj.y &&
+          (fj.laser || !this.isFireproof(player)) &&
+          player.instaShieldTimer === 0
+        ) {
+          this.damagePlayer(player, fj.x, state, false);
+        }
       }
     }
   }
 
   /** 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it) */
-  private updateLava(player: Player, state: ObjectUpdateState, sidekick: Player | undefined): void {
+  private updateLava(player: Player, state: ObjectUpdateState, sidekick: Player | undefined, second: Player | undefined): void {
     this.updateLavaRise(player);
     if (this.lavaLevelY !== null) {
       const lavaY = this.lavaLevelY;
@@ -1415,12 +1424,12 @@ export class LevelObjects {
         }
       };
       touchLava(player, true);
-      if (sidekick) touchLava(sidekick, false);
+      if (sidekick) touchLava(sidekick, sidekick === second);
     }
   }
 
   /** 0f. Underwater Air Bubblers & Rising Breathable Bubbles! */
-  private updateAirBubbles(player: Player, waterLevelY: number | undefined): void {
+  private updateAirBubbles(actors: readonly Player[], waterLevelY: number | undefined): void {
     if (waterLevelY !== undefined) {
       for (const ab of this.airBubblers) {
         ab.timer++;
@@ -1458,13 +1467,11 @@ export class LevelObjects {
           this.waterBubbles.splice(i, 1);
           continue;
         }
-        if (
-          wb.big &&
-          player.underwater &&
-          !player.dead &&
-          Math.hypot(player.x - wb.x, player.y - wb.y) < 18
-        ) {
-          player.breatheAirBubble();
+        const breather = wb.big
+          ? actors.find((a) => a.underwater && !a.dead && Math.hypot(a.x - wb.x, a.y - wb.y) < 18)
+          : undefined;
+        if (breather) {
+          breather.breatheAirBubble();
           this.particles.push({
             x: wb.x,
             y: wb.y,
@@ -1558,9 +1565,9 @@ export class LevelObjects {
   }
 
   /** 2. Springs */
-  private updateSprings(player: Player): void {
-    for (const s of this.springs) {
-      if (s.animTimer > 0) s.animTimer--;
+  private updateSprings(actors: readonly Player[]): void {
+    for (const s of this.springs) if (s.animTimer > 0) s.animTimer--;
+    for (const s of this.springs) for (const player of actors) {
       if (player.dead) continue;
       const dx = Math.abs(player.x - s.x);
       const dy = player.y - s.y;
@@ -1588,29 +1595,33 @@ export class LevelObjects {
   }
 
   /** 2b. Speed Dash Pads (16-bit Booster Pad with speed sparks + dash_pad SFX!) */
-  private updateDashPads(player: Player): void {
+  private updateDashPads(actors: readonly Player[]): void {
     for (const dp of this.dashPads) {
       if (dp.cooldown > 0) dp.cooldown--;
-      if (player.dead || dp.cooldown > 0) continue;
-      if (
-        player.grounded &&
-        Math.abs(player.x - dp.x) < 24 &&
-        Math.abs(player.y + player.heightRadius - dp.y) < 14
-      ) {
-        player.gsp = 13.5 * dp.dir;
-        player.facing = dp.dir;
-        player.controlLock = 14;
-        dp.cooldown = 16;
-        this.spawnRingSparkle(dp.x, dp.y - 10);
-        this.events.push('dash_pad');
+      if (dp.cooldown > 0) continue;
+      // Pronta: lancia tutti quelli che ci passano in questo fotogramma
+      for (const player of actors) {
+        if (
+          !player.dead &&
+          player.grounded &&
+          Math.abs(player.x - dp.x) < 24 &&
+          Math.abs(player.y + player.heightRadius - dp.y) < 14
+        ) {
+          player.gsp = 13.5 * dp.dir;
+          player.facing = dp.dir;
+          player.controlLock = 14;
+          dp.cooldown = 16;
+          this.spawnRingSparkle(dp.x, dp.y - 10);
+          this.events.push('dash_pad');
+        }
       }
     }
   }
 
   /** 2c. Pinball Bumpers (radial 7.0 px/f bounce, +10 score while hitsLeft > 0!) */
-  private updateBumpers(player: Player, state: ObjectUpdateState): void {
-    for (const bp of this.bumpers) {
-      if (bp.hitTimer > 0) bp.hitTimer--;
+  private updateBumpers(actors: readonly Player[], state: ObjectUpdateState): void {
+    for (const bp of this.bumpers) if (bp.hitTimer > 0) bp.hitTimer--;
+    for (const bp of this.bumpers) for (const player of actors) {
       if (player.dead || bp.hitTimer > 10) continue;
       const dx = player.x - bp.x;
       const dy = player.y - bp.y;
@@ -1639,7 +1650,7 @@ export class LevelObjects {
   }
 
   /** 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!) */
-  private updatePushBlocks(player: Player, terrain: TerrainMap, sidekick: Player | undefined, pushInputDir: -1 | 0 | 1): void {
+  private updatePushBlocks(actors: readonly Player[], terrain: TerrainMap, sidekick: Player | undefined, heroPushDir: -1 | 0 | 1): void {
     for (let i = 0; i < this.pushBlocks.length; i++) {
       const pb = this.pushBlocks[i];
       // Gravity & floor snapping
@@ -1658,74 +1669,82 @@ export class LevelObjects {
         pb.y += pb.vy;
       }
 
-      if (player.dead) continue;
+      if (actors[0].dead) continue;
       const halfW = 16;
       const halfH = 16;
-      const topY = pb.y - 32;
-      const cy = pb.y - 16;
-      const dx = player.x - pb.x;
-      const dy = player.y - cy;
+      for (const player of actors) {
+        if (player.dead) continue;
+        const pushInputDir = player === actors[0] ? heroPushDir : player.inputDir;
+        // Un attore può averlo appena spinto: si riparte da dove sta ora
+        const topY = pb.y - 32;
+        const cy = pb.y - 16;
+        const dx = player.x - pb.x;
+        const dy = player.y - cy;
 
-      if (this.isStandingOnSolidTop(player, pb.x, topY, halfW, Math.max(0, pb.vy))) {
-        player.landOnSolidObject(topY);
-      } else {
-        const overlapX = player.widthRadius + halfW - Math.abs(dx);
-        const overlapY = player.heightRadius + halfH - Math.abs(dy);
-        if (overlapX >= -0.5 && overlapY > 0) {
-          if (overlapX > 0 && overlapY <= overlapX && dy > 0 && player.ysp < 0) {
-            player.y = cy + halfH + player.heightRadius;
-            player.ysp = 0;
-          } else if (player.y + player.heightRadius > topY + 6) {
-            const pushDir: 1 | -1 = dx < 0 ? 1 : -1;
-            const wallHit = terrain.castSensor(
-              pb.x + pushDir * 16,
-              cy,
-              pushDir === 1 ? SensorDir.RIGHT : SensorDir.LEFT,
-              0,
-              false
-            );
-            const blockedByWall = wallHit.found && wallHit.distance <= 1;
-            const blockedByOther = this.pushBlocks.some(
-              (other, oi) =>
-                oi !== i &&
-                Math.abs(other.y - pb.y) < 28 &&
-                (pushDir === 1
-                  ? other.x > pb.x && other.x - pb.x <= 33
-                  : other.x < pb.x && pb.x - other.x <= 33)
-            );
-            const tryingToPush = player.grounded && pushInputDir === pushDir;
+        if (this.isStandingOnSolidTop(player, pb.x, topY, halfW, Math.max(0, pb.vy))) {
+          player.landOnSolidObject(topY);
+        } else {
+          const overlapX = player.widthRadius + halfW - Math.abs(dx);
+          const overlapY = player.heightRadius + halfH - Math.abs(dy);
+          if (overlapX >= -0.5 && overlapY > 0) {
+            if (overlapX > 0 && overlapY <= overlapX && dy > 0 && player.ysp < 0) {
+              player.y = cy + halfH + player.heightRadius;
+              player.ysp = 0;
+            } else if (player.y + player.heightRadius > topY + 6) {
+              const pushDir: 1 | -1 = dx < 0 ? 1 : -1;
+              const wallHit = terrain.castSensor(
+                pb.x + pushDir * 16,
+                cy,
+                pushDir === 1 ? SensorDir.RIGHT : SensorDir.LEFT,
+                0,
+                false
+              );
+              const blockedByWall = wallHit.found && wallHit.distance <= 1;
+              const blockedByOther = this.pushBlocks.some(
+                (other, oi) =>
+                  oi !== i &&
+                  Math.abs(other.y - pb.y) < 28 &&
+                  (pushDir === 1
+                    ? other.x > pb.x && other.x - pb.x <= 33
+                    : other.x < pb.x && pb.x - other.x <= 33)
+              );
+              const tryingToPush = player.grounded && pushInputDir === pushDir;
 
-            if (tryingToPush && !blockedByWall && !blockedByOther) {
-              pb.x += pushDir * 0.9;
-              player.x = pb.x - pushDir * (halfW + player.widthRadius);
-              player.gsp = pushDir * 0.9;
-              player.xsp = player.gsp;
-              player.pushing = true;
-              pb.pushSfxTick = (pb.pushSfxTick ?? 0) + 1;
-              if (pb.pushSfxTick % 18 === 1) {
-                this.events.push('push');
-              }
-            } else {
-              player.x = pb.x - pushDir * (halfW + player.widthRadius);
-              if (pushDir === 1 ? player.gsp > 0 : player.gsp < 0) {
-                player.gsp = 0;
-              }
-              player.pushing = tryingToPush && (blockedByWall || blockedByOther);
-              if (pushDir === 1 ? player.xsp > 0 : player.xsp < 0) {
-                player.xsp = 0;
+              if (tryingToPush && !blockedByWall && !blockedByOther) {
+                pb.x += pushDir * 0.9;
+                player.x = pb.x - pushDir * (halfW + player.widthRadius);
+                player.gsp = pushDir * 0.9;
+                player.xsp = player.gsp;
+                player.pushing = true;
+                pb.pushSfxTick = (pb.pushSfxTick ?? 0) + 1;
+                if (pb.pushSfxTick % 18 === 1) {
+                  this.events.push('push');
+                }
+              } else {
+                player.x = pb.x - pushDir * (halfW + player.widthRadius);
+                if (pushDir === 1 ? player.gsp > 0 : player.gsp < 0) {
+                  player.gsp = 0;
+                }
+                player.pushing = tryingToPush && (blockedByWall || blockedByOther);
+                if (pushDir === 1 ? player.xsp > 0 : player.xsp < 0) {
+                  player.xsp = 0;
+                }
               }
             }
           }
         }
       }
-      if (sidekick && this.isStandingOnSolidTop(sidekick, pb.x, topY, halfW, Math.max(0, pb.vy))) {
-        sidekick.landOnSolidObject(topY);
+      if (sidekick && !actors.includes(sidekick) && this.isStandingOnSolidTop(sidekick, pb.x, pb.y - 32, halfW, Math.max(0, pb.vy))) {
+        sidekick.landOnSolidObject(pb.y - 32);
       }
     }
   }
 
-  /** 3. Monitors (smooth solid-top standing without micro-bounce!) */
-  private updateMonitors(player: Player, state: ObjectUpdateState): void {
+  /**
+   * 3. Monitors (smooth solid-top standing without micro-bounce!). Li rompe anche il secondo giocatore: quello che c'è
+   * dentro va sempre all'eroe, così Tails può andarlo a prendere dove l'eroe non arriva.
+   */
+  private updateMonitors(hero: Player, actors: readonly Player[], state: ObjectUpdateState): void {
     const cardFrames: Record<MonitorKind, number> = {
       ring: 2,
       shoes: 3,
@@ -1734,7 +1753,7 @@ export class LevelObjects {
       lightning: 7,
       invincibility: 8,
     };
-    for (const m of this.monitors) {
+    for (const m of this.monitors) for (const player of actors) {
       if (m.broken || player.dead) continue;
       const mx = m.x;
       const my = m.y - 15;
@@ -1767,7 +1786,7 @@ export class LevelObjects {
         } else if (hitFromBelow) {
           player.ysp = Math.abs(player.ysp) * 0.5;
         }
-        this.applyMonitorReward(m.kind, player, state);
+        this.applyMonitorReward(m.kind, hero, state);
         this.spawnExplosion(mx, my);
         this.particles.push({
           x: mx,
@@ -1806,8 +1825,8 @@ export class LevelObjects {
   }
 
   /** 3b. Solid Rocks (FIXED: butter-smooth standing on top with zero 2-frame bounce!) */
-  private updateRocks(player: Player): void {
-    for (const rk of this.rocks) {
+  private updateRocks(actors: readonly Player[]): void {
+    for (const rk of this.rocks) for (const player of actors) {
       if (player.dead) continue;
       const rx = rk.x;
       const halfW = 20;
@@ -1849,8 +1868,8 @@ export class LevelObjects {
   }
 
   /** 3c. Breakable Checkered Walls (shatter on fast roll / spindash / Knuckles / Super / Flame Dash!) */
-  private updateBreakableWalls(player: Player): void {
-    for (const bw of this.breakableWalls) {
+  private updateBreakableWalls(actors: readonly Player[]): void {
+    for (const bw of this.breakableWalls) for (const player of actors) {
       if (bw.broken || player.dead) continue;
       const wx = bw.x;
       const halfW = 16;
@@ -1905,8 +1924,8 @@ export class LevelObjects {
    * SOLID BLOCK ON LEFT/RIGHT SIDES (NO DAMAGE when walking into side — stops & pushes!),
    * LETHAL ONLY ON THE SHARP TOP TIPS when landing/falling from above!
    */
-  private updateSpikes(player: Player, terrain: TerrainMap, state: ObjectUpdateState): void {
-    for (const sp of this.spikes) {
+  private updateSpikes(actors: readonly Player[], terrain: TerrainMap, state: ObjectUpdateState): void {
+    for (const sp of this.spikes) for (const player of actors) {
       if (player.dead) continue;
       const sx = sp.x;
       const halfW = 14;
@@ -2019,7 +2038,14 @@ export class LevelObjects {
   }
 
   /** 6. Smarter Badniks (Moto Bug, Buzz Bomber, Chopper, AND Crabmeat!) */
-  private updateEnemies(player: Player, terrain: TerrainMap, state: ObjectUpdateState, waterLevelY: number | undefined, sidekick: Player | undefined): void {
+  private updateEnemies(
+    player: Player,
+    actors: readonly Player[],
+    terrain: TerrainMap,
+    state: ObjectUpdateState,
+    waterLevelY: number | undefined,
+    sidekick: Player | undefined
+  ): void {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       e.phase += 0.08;
@@ -2250,14 +2276,17 @@ export class LevelObjects {
           e.vx *= -1;
         }
         e.facing = e.vx >= 0 ? 1 : -1;
-        if (
-          !player.dead &&
-          player.shield !== 'flame' &&
-          player.instaShieldTimer === 0 &&
-          player.invulnTimer === 0 &&
-          player.invincibilityTimer === 0 &&
-          !player.isSuper
-        ) {
+        for (const player of actors) {
+          if (
+            player.dead ||
+            player.shield === 'flame' ||
+            player.instaShieldTimer > 0 ||
+            player.invulnTimer > 0 ||
+            player.invincibilityTimer > 0 ||
+            player.isSuper
+          ) {
+            continue;
+          }
           for (let fi = 0; fi < 4; fi++) {
             const ang = e.phase * 1.15 + fi * (Math.PI / 2);
             const fx = e.x + Math.cos(ang) * 26;
@@ -2287,8 +2316,8 @@ export class LevelObjects {
 
       if (player.dead) continue;
 
-      // Sidekick Tails can also bash badniks safely!
-      if (sidekick && sidekick.isAttacking) {
+      // Sidekick Tails can also bash badniks safely! (guidato dal secondo giocatore vale la regola dell'eroe, qui sotto)
+      if (sidekick && !actors.includes(sidekick) && sidekick.isAttacking) {
         if (Math.abs(sidekick.x - e.x) < 22 && Math.abs(sidekick.y - e.y) < 22) {
           e.alive = false;
           state.score += 100;
@@ -2300,30 +2329,32 @@ export class LevelObjects {
       }
 
       const bodyCenterY = e.kind === 'coconuts' ? e.y + 8 : e.y;
-      const dx = Math.abs(player.x - e.x);
-      const dy = Math.abs(player.y - bodyCenterY);
-      if (dx < player.widthRadius + 15 + player.attackReachX && dy < player.heightRadius + 13 + player.attackReachY) {
-        const tailsPropellerHit = player.hitsFromFlight(e.x, bodyCenterY);
-        if (player.isAttacking || tailsPropellerHit) {
+      for (const a of actors) {
+        if (a.dead) continue;
+        const dx = Math.abs(a.x - e.x);
+        const dy = Math.abs(a.y - bodyCenterY);
+        if (dx >= a.widthRadius + 15 + a.attackReachX || dy >= a.heightRadius + 13 + a.attackReachY) continue;
+        const tailsPropellerHit = a.hitsFromFlight(e.x, bodyCenterY);
+        if (a.isAttacking || tailsPropellerHit) {
           e.alive = false;
-          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
-          player.comboCount++;
+          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, a.comboCount)];
+          a.comboCount++;
           state.score += pts;
-          if (!player.grounded && !player.gliding && !player.flying && player.ysp > 0) {
-            player.ysp = -Math.max(4.5, Math.abs(player.ysp));
+          if (!a.grounded && !a.gliding && !a.flying && a.ysp > 0) {
+            a.ysp = -Math.max(4.5, Math.abs(a.ysp));
           }
           this.spawnExplosion(e.x, e.y, pts.toString());
           this.spawnCritter(e.x, e.y);
           this.events.push('explosion');
-        } else {
-          this.damagePlayer(player, e.x, state, false);
+          break;
         }
+        this.damagePlayer(a, e.x, state, false);
       }
     }
   }
 
   /** 6b. Enemy & Boss Projectiles */
-  private updateProjectiles(player: Player, terrain: TerrainMap, state: ObjectUpdateState): void {
+  private updateProjectiles(player: Player, actors: readonly Player[], terrain: TerrainMap, state: ObjectUpdateState): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const pr = this.projectiles[i];
       if (pr.deflected) {
@@ -2401,23 +2432,25 @@ export class LevelObjects {
       }
       // L'Insta-Shield ferma il proiettile nella sua scatola più grande; Tails in volo quello che arriva da sopra (SPG);
       // il vetro del tubo quello che lo tocca. Il colpo fermato rimbalza via, quello che ferisce sparisce
-      if (
-        !player.dead &&
-        Math.abs(player.x - pr.x) < player.widthRadius + pr_r + player.attackReachX &&
-        Math.abs(player.y - pr.y) < player.heightRadius + pr_r + player.attackReachY
-      ) {
+      const hit = actors.find(
+        (a) =>
+          !a.dead &&
+          Math.abs(a.x - pr.x) < a.widthRadius + pr_r + a.attackReachX &&
+          Math.abs(a.y - pr.y) < a.heightRadius + pr_r + a.attackReachY
+      );
+      if (hit) {
         const isFireProj = Boolean(pr.fireball || pr.magmaBomb);
         if (
-          player.isSuper ||
-          player.instaShieldTimer > 0 ||
-          player.invincibilityTimer > 0 ||
-          (player.shield === 'flame' && isFireProj) ||
-          player.hitsFromFlight(pr.x, pr.y) ||
-          shieldedByHolder(player)
+          hit.isSuper ||
+          hit.instaShieldTimer > 0 ||
+          hit.invincibilityTimer > 0 ||
+          (hit.shield === 'flame' && isFireProj) ||
+          hit.hitsFromFlight(pr.x, pr.y) ||
+          shieldedByHolder(hit)
         ) {
-          deflectProjectile(pr, player);
+          deflectProjectile(pr, hit);
         } else {
-          this.damagePlayer(player, pr.x, state, false);
+          this.damagePlayer(hit, pr.x, state, false);
           this.projectiles.splice(i, 1);
         }
       }
@@ -2447,7 +2480,7 @@ export class LevelObjects {
   }
 
   /** 6d. Mini-Boss Arena & AI (Giganorbi / Eggmobile Wrecking-Ball / Eggmobile Poseidon Laser!) */
-  private updateBoss(player: Player, state: ObjectUpdateState): void {
+  private updateBoss(player: Player, actors: readonly Player[], state: ObjectUpdateState): void {
     if (this.boss && this.boss.state !== 'defeated') {
       const b = this.boss;
       if (b.hurtTimer > 0) b.hurtTimer--;
@@ -2488,16 +2521,7 @@ export class LevelObjects {
           this.events.push('boss_start');
         }
       } else if (b.state === 'intro') {
-        if (player.x < b.arenaMinX + 12) {
-          player.x = b.arenaMinX + 12;
-          if (player.xsp < 0) player.xsp = 0;
-          if (player.gsp < 0) player.gsp = 0;
-        }
-        if (player.x > b.arenaMaxX - 12) {
-          player.x = b.arenaMaxX - 12;
-          if (player.xsp > 0) player.xsp = 0;
-          if (player.gsp > 0) player.gsp = 0;
-        }
+        this.keepInArena(b, actors);
         b.y += (b.homeY - b.y) * 0.08;
         b.spikeOrbitAngle += 0.05;
         if (isEggmobile) {
@@ -2514,21 +2538,12 @@ export class LevelObjects {
           b.state = 'active';
         }
       } else if (b.state === 'active') {
-        if (player.x < b.arenaMinX + 12) {
-          player.x = b.arenaMinX + 12;
-          if (player.xsp < 0) player.xsp = 0;
-          if (player.gsp < 0) player.gsp = 0;
-        }
-        if (player.x > b.arenaMaxX - 12) {
-          player.x = b.arenaMaxX - 12;
-          if (player.xsp > 0) player.xsp = 0;
-          if (player.gsp > 0) player.gsp = 0;
-        }
+        this.keepInArena(b, actors);
 
         if (isZoneBossKind(b.kind)) {
-          updateZoneBoss(this, b, player, state);
+          updateZoneBoss(this, b, player, state, actors);
         } else if (isVulcan) {
-          this.updateVulcan(b, player, state);
+          this.updateVulcan(b, player, actors, state);
         } else if (isInferno) {
           // EGGMOBILE INFERNO: Volcano Foundry magma-bomber with a low-sweeping flamethrower!
           const enraged = b.hp <= Math.ceil(b.maxHp / 2);
@@ -2580,7 +2595,8 @@ export class LevelObjects {
             const dir = b.facing ?? -1;
             b.x = Math.max(b.arenaMinX + 40, Math.min(b.arenaMaxX - 40, b.x + dir * (enraged ? 0.9 : 0.6)));
             b.y += (floorY - 58 - b.y) * 0.12;
-            if (!player.dead && !this.isFireproof(player) && player.instaShieldTimer === 0) {
+            for (const player of actors) {
+              if (player.dead || this.isFireproof(player) || player.instaShieldTimer > 0) continue;
               const nearX = b.x + dir * 34;
               const farX = nearX + dir * INFERNO_FLAME_REACH;
               const flameY = b.y + INFERNO_FLAME_OFFSET_Y;
@@ -2600,33 +2616,7 @@ export class LevelObjects {
             }
           }
 
-          if (!player.dead) {
-            const dx = player.x - b.x;
-            const dy = player.y - b.y;
-            if (reachDistance(player, dx, dy) < 32 + player.widthRadius) {
-              if (player.isAttacking && b.hurtTimer === 0) {
-                b.hp--;
-                b.hurtTimer = 34;
-                player.gliding = false;
-                player.glideSliding = false;
-                player.xsp = (dx < 0 ? -1 : 1) * 3.8;
-                player.ysp = dy < 10 ? -5.8 : 4.2;
-                player.grounded = false;
-                this.events.push('boss_hit');
-
-                if (b.hp <= 0) {
-                  b.state = 'dying';
-                  b.flameState = 'patrol';
-                  b.defeatTimer = 96;
-                  state.score += 1000;
-                  this.spawnExplosion(b.x, b.y, '1000');
-                  this.events.push('boss_explode');
-                }
-              } else if (!player.isAttacking && b.hurtTimer === 0) {
-                this.damagePlayer(player, b.x, state, false);
-              }
-            }
-          }
+          for (const a of actors) this.touchHull(b, a, 32, state);
         } else if (isPoseidon) {
           // EGGMOBILE POSEIDON: Hydro Ruins Act 2 Laser-Beam Final Boss!
           const enraged = b.hp <= Math.ceil(b.maxHp / 2);
@@ -2687,17 +2677,19 @@ export class LevelObjects {
               b.x = Math.max(b.arenaMinX + 44, Math.min(b.arenaMaxX - 44, b.x + step));
             }
             b.laserX = b.x;
-            if (
-              !player.dead &&
-              Math.abs(player.x - b.laserX) < 12 + player.widthRadius &&
-              player.y >= b.y + 16 &&
-              player.y <= b.homeY + 124 &&
-              player.instaShieldTimer === 0 &&
-              player.invulnTimer === 0 &&
-              player.invincibilityTimer === 0 &&
-              !player.isSuper
-            ) {
-              this.damagePlayer(player, b.laserX, state, false);
+            for (const a of actors) {
+              if (
+                !a.dead &&
+                Math.abs(a.x - b.laserX) < 12 + a.widthRadius &&
+                a.y >= b.y + 16 &&
+                a.y <= b.homeY + 124 &&
+                a.instaShieldTimer === 0 &&
+                a.invulnTimer === 0 &&
+                a.invincibilityTimer === 0 &&
+                !a.isSuper
+              ) {
+                this.damagePlayer(a, b.laserX, state, false);
+              }
             }
             if (b.laserTimer <= 0) {
               b.laserState = 'sweep';
@@ -2709,33 +2701,7 @@ export class LevelObjects {
             b.facing = b.x > prevBx ? 1 : -1;
           }
 
-          if (!player.dead) {
-            const dx = player.x - b.x;
-            const dy = player.y - b.y;
-            if (reachDistance(player, dx, dy) < 32 + player.widthRadius) {
-              if (player.isAttacking && b.hurtTimer === 0) {
-                b.hp--;
-                b.hurtTimer = 34;
-                player.gliding = false;
-                player.glideSliding = false;
-                player.xsp = (dx < 0 ? -1 : 1) * 3.8;
-                player.ysp = dy < 10 ? -5.8 : 4.2;
-                player.grounded = false;
-                this.events.push('boss_hit');
-
-                if (b.hp <= 0) {
-                  b.state = 'dying';
-                  b.laserState = 'sweep';
-                  b.defeatTimer = 96;
-                  state.score += 1000;
-                  this.spawnExplosion(b.x, b.y, '1000');
-                  this.events.push('boss_explode');
-                }
-              } else if (!player.isAttacking && b.hurtTimer === 0) {
-                this.damagePlayer(player, b.x, state, false);
-              }
-            }
-          }
+          for (const a of actors) this.touchHull(b, a, 32, state);
         } else if (isEggmobile) {
           const enraged = b.hp <= Math.ceil(b.maxHp / 2);
           b.enraged = enraged;
@@ -2786,7 +2752,8 @@ export class LevelObjects {
           b.ballX = b.x + Math.sin(b.ballAngle) * chainLen;
           b.ballY = b.y + 20 + Math.cos(b.ballAngle) * chainLen;
 
-          if (!player.dead) {
+          for (const player of actors) {
+            if (player.dead) continue;
             // Wrecking ball collision (lethal solid hazard!)
             const bdist = Math.hypot(player.x - b.ballX, player.y - b.ballY);
             if (
@@ -2800,30 +2767,7 @@ export class LevelObjects {
             }
 
             // Eggmobile hull collision (jump-attack target!)
-            const dx = player.x - b.x;
-            const dy = player.y - b.y;
-            if (reachDistance(player, dx, dy) < 32 + player.widthRadius) {
-              if (player.isAttacking && b.hurtTimer === 0) {
-                b.hp--;
-                b.hurtTimer = 34;
-                player.gliding = false;
-                player.glideSliding = false;
-                player.xsp = (dx < 0 ? -1 : 1) * 3.8;
-                player.ysp = dy < 10 ? -5.8 : 4.2;
-                player.grounded = false;
-                this.events.push('boss_hit');
-
-                if (b.hp <= 0) {
-                  b.state = 'dying';
-                  b.defeatTimer = 96;
-                  state.score += 1000;
-                  this.spawnExplosion(b.x, b.y, '1000');
-                  this.events.push('boss_explode');
-                }
-              } else if (!player.isAttacking && b.hurtTimer === 0) {
-                this.damagePlayer(player, b.x, state, false);
-              }
-            }
+            this.touchHull(b, player, 32, state);
           }
         } else {
           // GIGANORBI MK.II (Emerald Coast Act 2) — now with true Phase 2 Overdrive!
@@ -2880,7 +2824,8 @@ export class LevelObjects {
           b.y += (targetY - b.y) * 0.08;
 
           const orbitR = enraged ? 46 + Math.sin(b.phase * 4) * 8 : 46;
-          if (!player.dead) {
+          for (const player of actors) {
+            if (player.dead) continue;
             for (let i = 0; i < b.spikeCount; i++) {
               const ang = b.spikeOrbitAngle + (i * Math.PI * 2) / b.spikeCount;
               const depth = Math.sin(ang);
@@ -2897,43 +2842,11 @@ export class LevelObjects {
               }
             }
 
-            const dx = player.x - b.x;
-            const dy = player.y - b.y;
-            if (reachDistance(player, dx, dy) < 30 + player.widthRadius) {
-              if (player.isAttacking && b.hurtTimer === 0) {
-                b.hp--;
-                b.hurtTimer = 34;
-                player.gliding = false;
-                player.glideSliding = false;
-                player.xsp = (dx < 0 ? -1 : 1) * 3.6;
-                player.ysp = dy < 10 ? -5.6 : 4.2;
-                player.grounded = false;
-                this.events.push('boss_hit');
-
-                if (b.hp <= 0) {
-                  b.state = 'dying';
-                  b.defeatTimer = 96;
-                  state.score += 1000;
-                  this.spawnExplosion(b.x, b.y, '1000');
-                  this.events.push('boss_explode');
-                }
-              } else if (!player.isAttacking && b.hurtTimer === 0) {
-                this.damagePlayer(player, b.x, state, false);
-              }
-            }
+            this.touchHull(b, player, 30, state, 3.6, 5.6);
           }
         }
       } else if (b.state === 'dying') {
-        if (player.x < b.arenaMinX + 12) {
-          player.x = b.arenaMinX + 12;
-          if (player.xsp < 0) player.xsp = 0;
-          if (player.gsp < 0) player.gsp = 0;
-        }
-        if (player.x > b.arenaMaxX - 12) {
-          player.x = b.arenaMaxX - 12;
-          if (player.xsp > 0) player.xsp = 0;
-          if (player.gsp > 0) player.gsp = 0;
-        }
+        this.keepInArena(b, actors);
         b.defeatTimer--;
         b.y += 0.35;
         if (b.defeatTimer % 10 === 0) {
@@ -2968,7 +2881,7 @@ export class LevelObjects {
   }
 
   /** 6e. End-of-Act-2 Animal Capsule */
-  private updateCapsule(player: Player, state: ObjectUpdateState): void {
+  private updateCapsule(player: Player, actors: readonly Player[], state: ObjectUpdateState): void {
     if (this.capsule) {
       const cap = this.capsule;
       if (cap.opened) {
@@ -2996,7 +2909,6 @@ export class LevelObjects {
         const capTopY = cap.y - 64;
         const btnTopY = capTopY - 12;
         const dx = player.x - cx;
-        const dy = player.y - (cap.y - 32);
         // The capsule button stays locked while the boss fight is in progress (editor levels may place it inside the arena;
         // the arena trigger line always comes before it, so the boss is awake by the time the player reaches it).
         const bossPending =
@@ -3020,39 +2932,52 @@ export class LevelObjects {
           state.actClear = true;
           this.events.push('explosion');
           this.events.push('act_clear');
-        } else if (this.isStandingOnSolidTop(player, cx, capTopY, 32)) {
-          player.landOnSolidObject(capTopY);
-        } else if (Math.abs(dx) < 32 + player.widthRadius && Math.abs(dy) < 32 + player.heightRadius) {
-          if (dx < 0) {
-            player.x = cx - 32 - player.widthRadius;
-            if (player.gsp > 0) player.gsp = 0;
-            if (player.xsp > 0) player.xsp = 0;
-          } else {
-            player.x = cx + 32 + player.widthRadius;
-            if (player.gsp < 0) player.gsp = 0;
-            if (player.xsp < 0) player.xsp = 0;
-          }
+        } else {
+          this.standByCapsule(player, cx, cap.y);
         }
+        // Il pulsante lo preme solo l'eroe: per Tails la capsula è un solido
+        for (const a of actors) if (a !== player) this.standByCapsule(a, cx, cap.y);
       }
     }
   }
 
-  /** 7. Goal Signpost */
-  private updateSignpost(player: Player, state: ObjectUpdateState): void {
+  /** La capsula chiusa è piena: sopra ci si sta, ai lati ci si ferma. */
+  private standByCapsule(a: Player, cx: number, bottomY: number): void {
+    const topY = bottomY - 64;
+    if (this.isStandingOnSolidTop(a, cx, topY, 32)) {
+      a.landOnSolidObject(topY);
+    } else if (!a.dead && Math.abs(a.x - cx) < 32 + a.widthRadius && Math.abs(a.y - (bottomY - 32)) < 32 + a.heightRadius) {
+      if (a.x < cx) {
+        a.x = cx - 32 - a.widthRadius;
+        if (a.gsp > 0) a.gsp = 0;
+        if (a.xsp > 0) a.xsp = 0;
+      } else {
+        a.x = cx + 32 + a.widthRadius;
+        if (a.gsp < 0) a.gsp = 0;
+        if (a.xsp < 0) a.xsp = 0;
+      }
+    }
+  }
+
+  /** 7. Goal Signpost (il traguardo lo passa solo l'eroe; mentre cade lo può colpire anche Tails) */
+  private updateSignpost(player: Player, actors: readonly Player[], state: ObjectUpdateState): void {
     if (this.signpost && !this.signpost.hidden) {
       const sg = this.signpost;
       if (sg.falling) {
         // Chi lo colpisce in volo lo fa saltare: in alto e verso il lato opposto a dove lo si prende
         if (sg.hitCooldown) sg.hitCooldown--;
-        if (
-          !player.dead &&
-          !player.grounded &&
-          !sg.hitCooldown &&
-          Math.abs(player.x - sg.x) < 18 + player.widthRadius &&
-          Math.abs(player.y - (sg.y - SIGNPOST_PANEL_RISE)) < 18 + player.heightRadius
-        ) {
+        const hitter = sg.hitCooldown
+          ? undefined
+          : actors.find(
+              (a) =>
+                !a.dead &&
+                !a.grounded &&
+                Math.abs(a.x - sg.x) < 18 + a.widthRadius &&
+                Math.abs(a.y - (sg.y - SIGNPOST_PANEL_RISE)) < 18 + a.heightRadius
+            );
+        if (hitter) {
           sg.vy = SIGNPOST_HIT_BOUNCE;
-          const push = (sg.x - player.x) * 0.12 + player.xsp * 0.35;
+          const push = (sg.x - hitter.x) * 0.12 + hitter.xsp * 0.35;
           sg.vx = Math.max(-SIGNPOST_MAX_VX, Math.min(SIGNPOST_MAX_VX, push));
           sg.hitCooldown = SIGNPOST_HIT_COOLDOWN;
           sg.hits = (sg.hits ?? 0) + 1;
@@ -3113,10 +3038,11 @@ export class LevelObjects {
   }
 
   /** 8. Deterministic Skid Dust (every 5 frames instead of jittery Math.random!) */
-  private updateSkidDust(player: Player): void {
-    if (player.skidding) {
+  private updateSkidDust(actors: readonly Player[]): void {
+    const skidders = actors.filter((a) => a.skidding);
+    if (skidders.length > 0) {
       this.skidDustTick++;
-      if (this.skidDustTick % 5 === 1) {
+      for (const player of this.skidDustTick % 5 === 1 ? skidders : []) {
         this.particles.push({
           x: player.x,
           y: player.y + player.heightRadius - 4,
@@ -3186,7 +3112,7 @@ export class LevelObjects {
    * along the ground, then stays wedged low for a moment: the best time to hit the hull.
    * Phase 2 (≤ 50% HP): shorter aim, faster waves and two ceiling rocks shaken loose by each slam.
    */
-  private updateVulcan(b: BossObj, player: Player, state: { rings: number; score: number }): void {
+  private updateVulcan(b: BossObj, player: Player, actors: readonly Player[], state: { rings: number; score: number }): void {
     const enraged = b.hp <= Math.ceil(b.maxHp / 2);
     b.enraged = enraged;
     const floorY = b.homeY + 112;
@@ -3224,15 +3150,17 @@ export class LevelObjects {
       b.hammerTimer = (b.hammerTimer ?? 0) + 1;
       b.y = Math.min(slamY, b.y + Math.min(10, 2 + b.hammerTimer * 1.1));
       // The falling hammer head crushes whoever is under it
-      if (!player.dead && player.instaShieldTimer === 0) {
-        const headTop = b.y + VULCAN_HEAD_TOP;
-        const headBottom = b.y + VULCAN_HEAD_BOTTOM;
+      const headTop = b.y + VULCAN_HEAD_TOP;
+      const headBottom = b.y + VULCAN_HEAD_BOTTOM;
+      for (const a of actors) {
         if (
-          Math.abs(player.x - b.x) < VULCAN_HEAD_W / 2 + player.widthRadius - 2 &&
-          player.y + player.heightRadius > headTop &&
-          player.y - player.heightRadius < headBottom
+          !a.dead &&
+          a.instaShieldTimer === 0 &&
+          Math.abs(a.x - b.x) < VULCAN_HEAD_W / 2 + a.widthRadius - 2 &&
+          a.y + a.heightRadius > headTop &&
+          a.y - a.heightRadius < headBottom
         ) {
-          this.damagePlayer(player, b.x, state, true);
+          this.damagePlayer(a, b.x, state, true);
         }
       }
       if (b.y >= slamY) {
@@ -3312,33 +3240,67 @@ export class LevelObjects {
 
     if (Math.abs(b.x - prevBx) > 0.15) b.facing = b.x > prevBx ? 1 : -1;
 
-    if (player.dead) return;
-    const dx = player.x - b.x;
-    const dy = player.y - b.y;
-    if (
-      Math.abs(dx) < VULCAN_HULL_HALF_W + player.widthRadius + player.attackReachX &&
-      Math.abs(dy) < VULCAN_HULL_HALF_H + player.heightRadius + player.attackReachY
-    ) {
-      if (player.isAttacking && b.hurtTimer === 0) {
-        b.hp--;
-        b.hurtTimer = 34;
-        player.gliding = false;
-        player.glideSliding = false;
-        player.xsp = (dx < 0 ? -1 : 1) * 3.8;
-        player.ysp = dy < 10 ? -5.8 : 4.2;
-        player.grounded = false;
-        this.events.push('boss_hit');
-        if (b.hp <= 0) {
-          b.state = 'dying';
-          b.defeatTimer = 96;
-          state.score += 1000;
-          this.spawnExplosion(b.x, b.y, '1000');
-          this.events.push('boss_explode');
-        }
-      } else if (!player.isAttacking && b.hurtTimer === 0) {
-        this.damagePlayer(player, b.x, state, false);
+    for (const a of actors) {
+      if (
+        !a.dead &&
+        Math.abs(a.x - b.x) < VULCAN_HULL_HALF_W + a.widthRadius + a.attackReachX &&
+        Math.abs(a.y - b.y) < VULCAN_HULL_HALF_H + a.heightRadius + a.attackReachY
+      ) {
+        this.hitHull(b, a, state);
       }
     }
+  }
+
+  /** Durante la lotta nessuno esce dall'arena; il secondo giocatore rimasto più indietro non ci viene trascinato dentro. */
+  private keepInArena(b: BossObj, actors: readonly Player[]): void {
+    const min = b.arenaMinX + 12;
+    const max = b.arenaMaxX - 12;
+    actors.forEach((a, i) => {
+      if (i > 0 && (a.x < min - ARENA_PULL_IN || a.x > max + ARENA_PULL_IN)) return;
+      if (a.x < min) {
+        a.x = min;
+        if (a.xsp < 0) a.xsp = 0;
+        if (a.gsp < 0) a.gsp = 0;
+      }
+      if (a.x > max) {
+        a.x = max;
+        if (a.xsp > 0) a.xsp = 0;
+        if (a.gsp > 0) a.gsp = 0;
+      }
+    });
+  }
+
+  /** Contatto con lo scafo rotondo di un boss (vedi `hitHull`). */
+  private touchHull(b: BossObj, a: Player, radius: number, state: { rings: number; score: number }, pushX = 3.8, pushY = 5.8): void {
+    if (a.dead || reachDistance(a, a.x - b.x, a.y - b.y) >= radius + a.widthRadius) return;
+    this.hitHull(b, a, state, pushX, pushY);
+  }
+
+  /** Chi tocca lo scafo in attacco toglie un colpo al boss e rimbalza via; gli altri si fanno male. */
+  hitHull(b: BossObj, a: Player, state: { rings: number; score: number }, pushX = 3.8, pushY = 5.8): void {
+    if (b.hurtTimer !== 0) return;
+    if (!a.isAttacking) {
+      this.damagePlayer(a, b.x, state, false);
+      return;
+    }
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    b.hp--;
+    b.hurtTimer = 34;
+    a.gliding = false;
+    a.glideSliding = false;
+    a.xsp = (dx < 0 ? -1 : 1) * pushX;
+    a.ysp = dy < 10 ? -pushY : 4.2;
+    a.grounded = false;
+    this.events.push('boss_hit');
+    if (b.hp > 0) return;
+    b.state = 'dying';
+    if (b.kind === 'eggmobile_flame') b.flameState = 'patrol';
+    else if (b.kind === 'eggmobile_laser') b.laserState = 'sweep';
+    b.defeatTimer = 96;
+    state.score += 1000;
+    this.spawnExplosion(b.x, b.y, '1000');
+    this.events.push('boss_explode');
   }
 
   private updatePluginGimmicks(player: Player, terrain: TerrainMap, sidekick?: Player): void {
@@ -3490,6 +3452,7 @@ export class LevelObjects {
 
   private updatePluginBadniks(
     player: Player,
+    actors: readonly Player[],
     terrain: TerrainMap,
     state: { score: number; rings: number },
     sidekick?: Player
@@ -3523,28 +3486,31 @@ export class LevelObjects {
       // Un badnik corazzato (punte fuori, metallo rovente) ferisce anche chi attacca, salvo invincibilità e Super.
       const r = Math.max(4, plugin.hitboxRadius);
       const armored = e.armored === true;
-      if (!armored && sidekick && sidekick.isAttacking && Math.abs(sidekick.x - e.x) < r + 7 && Math.abs(sidekick.y - e.y) < r + 7) {
+      if (!armored && sidekick && !actors.includes(sidekick) && sidekick.isAttacking && Math.abs(sidekick.x - e.x) < r + 7 && Math.abs(sidekick.y - e.y) < r + 7) {
         this.defeatPluginBadnik(e, state, 100);
         continue;
       }
-      const dx = Math.abs(player.x - e.x);
-      const dy = Math.abs(player.y - e.y);
-      // Il raggio in più dell'insta-shield allunga solo l'attacco: ci si fa male solo a contatto.
-      const touching = dx < player.widthRadius + r && dy < player.heightRadius + r;
-      if (dx < player.widthRadius + r + player.attackReachX && dy < player.heightRadius + r + player.attackReachY) {
-        const tailsPropellerHit = player.hitsFromFlight(e.x, e.y);
-        const unstoppable = player.isSuper || player.invincibilityTimer > 0;
+      for (const a of actors) {
+        if (a.dead) continue;
+        const dx = Math.abs(a.x - e.x);
+        const dy = Math.abs(a.y - e.y);
+        // Il raggio in più dell'insta-shield allunga solo l'attacco: ci si fa male solo a contatto.
+        const touching = dx < a.widthRadius + r && dy < a.heightRadius + r;
+        if (dx >= a.widthRadius + r + a.attackReachX || dy >= a.heightRadius + r + a.attackReachY) continue;
+        const tailsPropellerHit = a.hitsFromFlight(e.x, e.y);
+        const unstoppable = a.isSuper || a.invincibilityTimer > 0;
         if (armored && !unstoppable) {
-          if (touching) this.damagePlayer(player, e.x, state, false);
-        } else if (player.isAttacking || tailsPropellerHit || (armored && unstoppable)) {
-          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, player.comboCount)];
-          player.comboCount++;
-          if (!player.grounded && !player.gliding && !player.flying && player.ysp > 0) {
-            player.ysp = -Math.max(4.5, Math.abs(player.ysp));
+          if (touching) this.damagePlayer(a, e.x, state, false);
+        } else if (a.isAttacking || tailsPropellerHit || (armored && unstoppable)) {
+          const pts = COMBO_SCORES[Math.min(COMBO_SCORES.length - 1, a.comboCount)];
+          a.comboCount++;
+          if (!a.grounded && !a.gliding && !a.flying && a.ysp > 0) {
+            a.ysp = -Math.max(4.5, Math.abs(a.ysp));
           }
           this.defeatPluginBadnik(e, state, pts);
+          break;
         } else if (touching) {
-          this.damagePlayer(player, e.x, state, false);
+          this.damagePlayer(a, e.x, state, false);
         }
       }
     }
@@ -3619,6 +3585,13 @@ export class LevelObjects {
       player.hurt ||
       shieldedByHolder(player)
     ) {
+      return;
+    }
+
+    // Tails del secondo giocatore: sbalzato via e protetto per un po', ma gli anelli dell'eroe restano dove sono e non
+    // muore mai per un colpo
+    if (player.secondPlayer) {
+      if (player.applyHurt(sourceX) && isSpike) this.events.push('hurt_spikes');
       return;
     }
 

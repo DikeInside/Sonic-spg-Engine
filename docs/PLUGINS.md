@@ -45,7 +45,8 @@ registerBadnikPlugin({
 Regole di contatto, uguali a quelle dei badnik classici:
 
 - l'eroe che arriva in attacco (salto, rotolata, spindash) lo distrugge, con i punti della combo e il rimbalzo;
-  anche Tails in volo (da sotto) e la spalla in attacco lo abbattono;
+  anche Tails in volo (da sotto) e la spalla in attacco lo abbattono; il Tails del secondo giocatore lo tocca con le
+  stesse regole dell'eroe, ma `ctx.damagePlayer` ferisce sempre e solo l'eroe;
 - l'eroe che lo tocca senza attaccare viene ferito;
 - `inst.intangible = true` (sepolto, nascosto, in ricrescita): non tocca e non si fa toccare;
 - `inst.armored = true` (punte fuori, metallo rovente): ferisce anche chi attacca; invincibilità e Super lo battono;

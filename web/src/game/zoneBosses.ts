@@ -123,6 +123,8 @@ export interface ZoneBossHost {
   particles: Particle[];
   events: ObjectEvent[];
   damagePlayer(player: Player, sourceX: number, state: { rings: number }, isSpike: boolean): void;
+  /** Contatto con lo scafo: in attacco toglie un colpo al boss, altrimenti ferisce. */
+  hitHull(b: BossObj, a: Player, state: { rings: number; score: number }): void;
   spawnExplosion(x: number, y: number, scoreText?: string): void;
 }
 
@@ -180,6 +182,8 @@ interface Ctx {
   host: ZoneBossHost;
   b: BossObj;
   player: Player;
+  /** Chi può colpirlo e farsi male: l'eroe e il Tails del secondo giocatore. Il boss mira sempre all'eroe. */
+  actors: readonly Player[];
   state: { rings: number; score: number };
   enr: boolean;
   floor: number;
@@ -210,10 +214,11 @@ const tick = (b: BossObj): number => {
 
 /** Vertical beam / geyser hazard at x. */
 function columnHazard(c: Ctx, x: number, topY: number): void {
-  const p = c.player;
-  if (p.dead || p.instaShieldTimer > 0) return;
-  if (Math.abs(p.x - x) < 12 + p.widthRadius && p.y + p.heightRadius > topY && p.y - p.heightRadius < c.floor) {
-    c.host.damagePlayer(p, x, c.state, false);
+  for (const p of c.actors) {
+    if (p.dead || p.instaShieldTimer > 0) continue;
+    if (Math.abs(p.x - x) < 12 + p.widthRadius && p.y + p.heightRadius > topY && p.y - p.heightRadius < c.floor) {
+      c.host.damagePlayer(p, x, c.state, false);
+    }
   }
 }
 
@@ -519,13 +524,13 @@ function updateDrill(c: Ctx): boolean {
 }
 
 function updatePharaoh(c: Ctx): void {
-  const { b, player, host, enr } = c;
+  const { b, player, actors, host, enr } = c;
   const st = b.zState;
   if (enr) {
     // Phase 2 sandstorm: the wind pushes the hero along the floor, flipping every 200 frames
     b.diveTimer++;
     const wind = pharaohWind(b);
-    if (wind !== 0 && player.grounded && !player.dead) player.x += wind * 0.45;
+    for (const a of actors) if (wind !== 0 && a.grounded && !a.dead) a.x += wind * 0.45;
   }
   if (st === 'float') {
     b.phase += 0.018 * (enr ? 1.3 : 1);
@@ -881,13 +886,14 @@ export function updateZoneBoss(
   host: ZoneBossHost,
   b: BossObj,
   player: Player,
-  state: { rings: number; score: number }
+  state: { rings: number; score: number },
+  actors: readonly Player[] = [player]
 ): void {
   const kind = b.kind as ZoneBossKind;
   if (!b.zState) resetZoneBoss(b);
   const enr = b.hp <= Math.ceil(b.maxHp / 2);
   b.enraged = enr;
-  const c: Ctx = { host, b, player, state, enr, floor: zoneBossFloorY(b) };
+  const c: Ctx = { host, b, player, actors, state, enr, floor: zoneBossFloorY(b) };
   const prevX = b.x;
   let vulnerable = true;
 
@@ -929,31 +935,15 @@ export function updateZoneBoss(
   }
 
   // Contact: strike it while attacking, otherwise it hurts
-  if (player.dead || !vulnerable) return;
+  if (!vulnerable) return;
   const hull = HULL[kind] ?? { w: 30, h: 22 };
-  const dx = player.x - b.x;
-  const dy = player.y - b.y;
-  if (Math.abs(dx) >= hull.w + player.widthRadius + player.attackReachX || Math.abs(dy) >= hull.h + player.heightRadius + player.attackReachY) {
-    return;
-  }
-  if (b.hurtTimer > 0) return;
-  if (player.isAttacking) {
-    b.hp--;
-    b.hurtTimer = 34;
-    player.gliding = false;
-    player.glideSliding = false;
-    player.xsp = (dx < 0 ? -1 : 1) * 3.8;
-    player.ysp = dy < 10 ? -5.8 : 4.2;
-    player.grounded = false;
-    host.events.push('boss_hit');
-    if (b.hp <= 0) {
-      b.state = 'dying';
-      b.defeatTimer = 96;
-      state.score += 1000;
-      host.spawnExplosion(b.x, b.y, '1000');
-      host.events.push('boss_explode');
+  for (const a of actors) {
+    if (
+      !a.dead &&
+      Math.abs(a.x - b.x) < hull.w + a.widthRadius + a.attackReachX &&
+      Math.abs(a.y - b.y) < hull.h + a.heightRadius + a.attackReachY
+    ) {
+      host.hitHull(b, a, state);
     }
-  } else {
-    host.damagePlayer(player, b.x, state, false);
   }
 }
