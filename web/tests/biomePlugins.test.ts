@@ -285,6 +285,48 @@ describe('Immagini e cielo dei plugin di bioma (Milestone 9, blocco 3)', () => {
     }
   });
 
+  it('ricaricare un plugin con lo stesso id e un\'altra roccia ridisegna il terreno; ridisegnare lo stesso no', () => {
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    let made = 0;
+    doc.document = {
+      createElement: () => {
+        made++;
+        return sink();
+      },
+    };
+    try {
+      const sprites = new Map<string, { img: unknown; width: number; height: number }>();
+      const atlas = sink() as SpriteAtlas & Record<string, unknown>;
+      atlas.get = (name: string) => sprites.get(name) as ReturnType<SpriteAtlas['get']>;
+      atlas.registerCanvas = (name: string, img: unknown) => void sprites.set(name, { img, width: 128, height: 128 });
+      atlas.loadImage = () => {};
+      const level = createBlankCustomLevel();
+      level.biome = 'painted-moon';
+      const renderer = new PixelRenderer(atlas);
+      const draw = () => {
+        made = 0;
+        renderer.renderWorldLayers(sink(), level, 0, 200, 0, 'sonic');
+        return made;
+      };
+      registerPainted();
+      const first = draw();
+      expect(first).toBeGreaterThan(0);
+      expect(draw()).toBe(0);
+      // stesso stile, un'altra tela per la roccia
+      const stone = { width: 128, height: 128 } as unknown as HTMLCanvasElement;
+      registerPainted({ images: { ...getBiomePlugin('painted-moon')!.images, stone: { canvas: stone } } });
+      expect(draw()).toBe(first);
+      expect(draw()).toBe(0);
+      // la stessa roccia, altri colori dello stile
+      registerPainted({ style: { ...BIOME_STYLE.neon, stoneTex: 'stone', movingPlatform: 'deck' } });
+      expect(draw()).toBeGreaterThan(0);
+      expect(draw()).toBe(0);
+    } finally {
+      doc.document = keep;
+    }
+  });
+
   it('un file arriva nell\'atlante quando è caricato, con la misura del fotogramma; indirizzi del sito e completi', () => {
     const made: { src: string; width: number; height: number; onload: (() => void) | null }[] = [];
     const g = globalThis as { Image?: unknown };

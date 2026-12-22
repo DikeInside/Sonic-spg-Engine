@@ -144,8 +144,11 @@ export function newtronPose(e: Pick<EnemyObj, 'aiState' | 'aiTimer' | 'cloakAlph
 export class PixelRenderer {
   /** Cache per oggetto TileDef (WeakMap): due livelli con tile custom diverse allo stesso id non si sovrappongono mai. */
   private tileCache = new WeakMap<TileDef, Map<string, HTMLCanvasElement>>();
-  /** Raw RGBA pixels of each biome's 128x128 ground texture, read once when the texture is ready. */
-  private texPixels = new Map<string, Uint8ClampedArray>();
+  /** Raw RGBA pixels of each biome's 128x128 ground texture, read once per image (`img`) when it is ready. */
+  private texPixels = new Map<string, { img: CanvasImageSource; data: Uint8ClampedArray }>();
+  /** Un numero per ogni stile disegnato: un plugin di bioma ricaricato con lo stesso id ha uno stile nuovo. */
+  private styleIds = new WeakMap<BiomeStyle, number>();
+  private nextStyleId = 0;
 
   /** Schermate dei menu, disegnate a parte (vedi `MenuRenderer`). */
   readonly menus: MenuRenderer;
@@ -156,8 +159,9 @@ export class PixelRenderer {
 
   private ensureTexPixels(spriteName: string): Uint8ClampedArray | null {
     const cached = this.texPixels.get(spriteName);
-    if (cached) return cached;
     const spr = this.atlas.get(spriteName);
+    // Un'immagine cambiata sotto lo stesso nome (un plugin di bioma ricaricato) si rilegge
+    if (cached && (!spr || spr.img === cached.img)) return cached.data;
     if (!spr) return null;
     const tmp = document.createElement('canvas');
     tmp.width = 128;
@@ -165,7 +169,7 @@ export class PixelRenderer {
     const tctx = tmp.getContext('2d')!;
     tctx.drawImage(spr.img, 0, 0);
     const data = tctx.getImageData(0, 0, 128, 128).data;
-    this.texPixels.set(spriteName, data);
+    this.texPixels.set(spriteName, { img: spr.img, data });
     this.tileCache = new WeakMap();
     return data;
   }
@@ -182,7 +186,9 @@ export class PixelRenderer {
     const hasTex = src !== null;
     const ox = tx & 7;
     const oy = ty & 7;
-    const key = `${biome}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
+    let styleId = this.styleIds.get(style);
+    if (styleId === undefined) this.styleIds.set(style, (styleId = this.nextStyleId++));
+    const key = `${styleId}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
     let perDef = this.tileCache.get(def);
     const existing = perDef?.get(key);
     if (existing) return existing;
