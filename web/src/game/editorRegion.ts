@@ -692,6 +692,21 @@ export function pasteAnchor(
   };
 }
 
+/**
+ * Dove cade un blocco posato con un clic: centrato sulla tile sotto il puntatore e fermato ai bordi, così resta intero.
+ * Un blocco più grande del livello parte dall'angolo in alto a sinistra.
+ */
+export function stampAnchor(
+  clip: { w: number; h: number },
+  tx: number,
+  ty: number,
+  width: number,
+  height: number,
+): { tx: number; ty: number } {
+  const fit = (at: number, size: number, max: number) => Math.max(0, Math.min(Math.max(0, max - size), at - Math.floor(size / 2)));
+  return { tx: fit(tx, clip.w, width), ty: fit(ty, clip.h, height) };
+}
+
 /** Riepilogo della zona per il messaggio dell'Editor, es. "ZONA 12×6: 40 TILE, 5 OGGETTI, 1 LOOP". */
 export function regionSummary(r: TileRect, counts: { tiles: number; objects: number; loops: number }): string {
   const parts = [`${counts.tiles} TILE`, `${counts.objects} ${counts.objects === 1 ? 'OGGETTO' : 'OGGETTI'}`];

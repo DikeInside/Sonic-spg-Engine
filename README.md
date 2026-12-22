@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1259 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1261 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1259 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1261 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -169,6 +169,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **Boss dall'Editor**: arena bloccata esatta di 1 schermata, linea di trigger, finale a scelta tra **cartello nascosto** e **Animal Capsule**, avviso se lo spawn cade nell'arena.
 - **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma e tipo fiamma/laser, parametri di ghiaccio, liane, sabbie mobili, piattaforme neon e campi anti-gravità); senza selezione mostra **nome del livello**, zona, **altezza della lava** e, se il livello ha la lava che sale, **tetto e velocità della salita**.
 - **Trascina, seleziona, copia e incolla**: con `↖ SELEZIONA` si trascina qualunque oggetto (Ring, spine, Badnik, spawn, cartello, boss, capsule, loop, colonne anti-gravità); un riquadro seleziona una zona di tile da spostare, copiare (`Ctrl+C`), tagliare (`Ctrl+X`), incollare (`Ctrl+V`) o svuotare (`Canc`). La copia incollata resta sospesa sopra il livello finché non la si posa, e ogni modifica si annulla con un solo Undo.
+- **Libreria di blocchi** (`🧱 BLOCCHI`): pezzi di terreno riusabili, di serie o salvati da una zona scelta. Si preme `POSA` e ogni clic sulla mappa ne mette una copia, con l'anteprima sotto il cursore (`H` e `J` lo specchiano, `Esc` o il tasto destro per smettere).
 - **Caricato solo quando serve**: l'editor è un file a parte che si scarica alla prima apertura (`F2`), così il gioco parte più leggero.
 - **Guardia anti-interramento e smart floor-snap** con anteprima ghost sprite sotto il cursore.
 - **Template di partenza** per tutti e 16 gli Act ufficiali, da un menu a tendina (dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress).
@@ -336,7 +337,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità, solidità lrb_only, aggancio al suolo, portata dei sensori, scivolata di Knuckles oltre un bordo, spinta del volo e trasporto di Tails, scatola dell'Insta-Shield e attacco di Tails in volo compresi (178 test)
 │       ├── collisionSweep.test.ts # Collisione in aria fino a 16 px per frame: muri, pavimenti e soffitti sottili mai attraversati, tile lrb_only aperte solo sopra (7 test)
 │       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (25 test)
-│       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON (13 test)
+│       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic (15 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
 │       ├── capsule.test.ts        # La capsula degli animali: tremito, rottura, pezzi che volano via, tre ondate di animali, sempre uguale (4 test)
 │       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico (5 test)

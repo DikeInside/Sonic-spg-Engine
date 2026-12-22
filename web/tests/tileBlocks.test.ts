@@ -34,7 +34,7 @@ import {
   regionClipToTileBlock,
   saveBlockToLibrary,
 } from '../src/game/blockLibrary';
-import { copyRegion, pasteRegion, rectFromCorners } from '../src/game/editorRegion';
+import { copyRegion, pasteRegion, placeFloating, rectFromCorners, stampAnchor } from '../src/game/editorRegion';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import type { StorageLike } from '../src/game/levelSlots';
 import { NO_INPUT, frame } from './kit';
@@ -457,6 +457,42 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     const sw = rebuilt.terrain.getManualSwitchers();
     expect(sw.length).toBe(1);
     expect(sw[0]).toMatchObject({ x: 35 * TILE_SIZE, y: 23 * TILE_SIZE, targetLayerRight: 0, targetLayerLeft: 1 });
+  });
+
+  it('posa con un clic: il blocco è centrato sotto il puntatore e ai bordi resta intero', () => {
+    const size = { w: 6, h: 3 };
+    expect(stampAnchor(size, 50, 20, 200, 44)).toEqual({ tx: 47, ty: 19 });
+    expect(stampAnchor({ w: 1, h: 1 }, 50, 20, 200, 44)).toEqual({ tx: 50, ty: 20 });
+    expect(stampAnchor(size, 0, 0, 200, 44)).toEqual({ tx: 0, ty: 0 });
+    expect(stampAnchor(size, 199, 43, 200, 44)).toEqual({ tx: 194, ty: 41 });
+    // più grande del livello: dall'angolo, il resto si taglia
+    expect(stampAnchor({ w: 64, h: 64 }, 100, 20, 200, 44)).toEqual({ tx: 68, ty: 0 });
+  });
+
+  it('posa con un clic: ogni blocco base si posa intero più volte e un passo di Annulla toglie solo l\'ultima copia', () => {
+    const base = serializeLevel(createBlankCustomLevel());
+    for (const block of getBuiltinTileBlocks()) {
+      const clip = blockToRegionClip(block);
+      const stamp = (json: typeof base, tx: number, ty: number) => {
+        const at = stampAnchor(clip, tx, ty, base.width, base.height);
+        const out = placeFloating(json, clip, at.tx, at.ty);
+        expect(out.placed, block.name).toEqual({ ...at, w: clip.w, h: clip.h });
+        return out.json;
+      };
+      const before = JSON.stringify(base);
+      const one = stamp(base, 40, 10);
+      expect(JSON.stringify(base), block.name).toBe(before);
+      const oneText = JSON.stringify(one);
+      const two = stamp(one, 120, 10);
+      expect(JSON.stringify(one), block.name).toBe(oneText);
+      // le due copie hanno le stesse tile, le celle vuote del blocco non cancellano nulla
+      const copy = (json: typeof base, tx: number) => {
+        const at = stampAnchor(clip, tx, 10, base.width, base.height);
+        return copyRegion(json, { ...at, w: clip.w, h: clip.h }).solid;
+      };
+      expect(copy(two, 40), block.name).toEqual(copy(one, 40));
+      expect(copy(two, 120), block.name).toEqual(copy(one, 40));
+    }
   });
 
   it('regressioni revisione: import non sovrascrive id esistenti, normalizza vuoti capovolti, niente flipV su top_only, limite dimensione JSON', () => {

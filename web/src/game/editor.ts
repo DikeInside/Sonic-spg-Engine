@@ -55,6 +55,7 @@ import {
   placeFloating,
   rectFromCorners,
   regionSummary,
+  stampAnchor,
   snapObjectDelta,
   tileInRect,
 } from './editorRegion';
@@ -461,6 +462,8 @@ export class LevelEditor {
   private blocksOpen = false;
   private blockFlipH = false;
   private blockFlipV = false;
+  /** Blocco della libreria pronto da posare: ogni clic sulla mappa ne mette una copia, finché non si cambia strumento. */
+  private stamp: { block: TileBlock; clip: RegionClip } | null = null;
   private saveCampaignBtn: HTMLButtonElement | null = null;
   /** Slot the current level was loaded from / last saved to (💾 SALVA overwrites it). */
   activeSlotId: string | null = null;
@@ -602,6 +605,7 @@ export class LevelEditor {
     this.scrubbingMinimap = false;
     this.boxDragging = false;
     this.drag = null;
+    this.disarmStamp();
     this.keys.clear();
     this.canvas.style.touchAction = '';
     if (this.toolbarEl) this.toolbarEl.hidden = true;
@@ -1042,7 +1046,7 @@ export class LevelEditor {
     rowTabs.className = 'ed-row';
 
     this.selectBtn = makeBtn('↖ SELEZIONA', 'ed-tool', () => {
-      this.tool = 'select';
+      this.setTool('select');
       this.syncToolbarUI();
       this.callbacks.onPlaySfx('menu_move');
     }, 'Seleziona un oggetto e modificane le proprietà nell\'Inspector (tasto V)');
@@ -1053,9 +1057,7 @@ export class LevelEditor {
         this.activeTab = tab.id;
         // Select first tool in tab if current tool isn't in this tab
         const tools = toolsOfTab(tab);
-        if (!tools.some((x) => x.id === this.tool)) {
-          this.tool = tools[0].id;
-        }
+        this.setTool(tools.some((x) => x.id === this.tool) ? this.tool : tools[0].id);
         this.renderPaletteTools();
         this.syncToolbarUI();
         this.callbacks.onPlaySfx('menu_move');
@@ -1327,10 +1329,9 @@ export class LevelEditor {
     row.appendChild(
       mk(
         '⇄ SPECCHIA H',
-        'Posa il blocco specchiato in orizzontale',
+        'Posa il blocco specchiato in orizzontale (tasto H mentre lo posi)',
         () => {
-          this.blockFlipH = !this.blockFlipH;
-          this.renderBlocksPanel();
+          this.flipBlocks('h');
           this.callbacks.onPlaySfx('menu_move');
         },
         'ed-tpl',
@@ -1340,10 +1341,9 @@ export class LevelEditor {
     row.appendChild(
       mk(
         '⇅ SPECCHIA V',
-        'Posa il blocco specchiato in verticale',
+        'Posa il blocco specchiato in verticale (tasto J mentre lo posi)',
         () => {
-          this.blockFlipV = !this.blockFlipV;
-          this.renderBlocksPanel();
+          this.flipBlocks('v');
           this.callbacks.onPlaySfx('menu_move');
         },
         'ed-tpl',
@@ -1381,6 +1381,8 @@ export class LevelEditor {
     const addCard = (block: TileBlock, isBuiltin: boolean) => {
       const card = document.createElement('div');
       card.className = 'ed-slot ed-block';
+      const armed = this.stamp?.block.id === block.id;
+      card.classList.toggle('active', armed);
       const thumb = renderBlockThumbnail(block);
       if (thumb) {
         const img = document.createElement('img');
@@ -1413,9 +1415,14 @@ export class LevelEditor {
       card.appendChild(
         mk(
           'POSA',
-          `Posa "${block.name}" al centro della vista (poi trascinalo o usa Ctrl+V)`,
-          () => this.stampLibraryBlock(block),
-          'ed-act'
+          `Scegli "${block.name}": ogni clic sulla mappa ne posa una copia (Esc, tasto destro o di nuovo POSA per smettere)`,
+          () => {
+            if (armed) this.disarmStamp();
+            else this.armStamp(block);
+            this.callbacks.onPlaySfx('menu_move');
+          },
+          'ed-act',
+          armed
         )
       );
 
@@ -1427,6 +1434,7 @@ export class LevelEditor {
             () => {
               if (!window.confirm(`Eliminare il blocco "${block.name}" dalla libreria?`)) return;
               deleteSavedBlock(block.id);
+              if (this.stamp?.block.id === block.id) this.disarmStamp();
               this.callbacks.onPlaySfx('wall_break');
               this.showToast('BLOCCO ELIMINATO');
               this.renderBlocksPanel();
@@ -1442,18 +1450,58 @@ export class LevelEditor {
     for (const block of builtins) addCard(block, true);
   }
 
-  private stampLibraryBlock(block: TileBlock): void {
-    const clip = blockToRegionClip(block, { flipH: this.blockFlipH, flipV: this.blockFlipV });
-    this.clipboard = clip;
-    const flipTag =
-      this.blockFlipH && this.blockFlipV
-        ? ' [H+V]'
-        : this.blockFlipH
-          ? ' [H]'
-          : this.blockFlipV
-            ? ' [V]'
-            : '';
-    this.pasteClip(clip, false, `BLOCCO "${block.name}"${flipTag}`);
+  /** Prepara un blocco della libreria: da qui ogni clic sulla mappa ne posa una copia. */
+  private armStamp(block: TileBlock): void {
+    this.stamp = { block, clip: blockToRegionClip(block, { flipH: this.blockFlipH, flipV: this.blockFlipV }) };
+    this.drag = null;
+    this.setRegion(null);
+    this.picked = null;
+    this.select(null);
+    this.syncToolbarUI();
+    this.renderBlocksPanel();
+    this.showToast(`${this.stampText()}: CLICCA SULLA MAPPA PER POSARLO • ESC PER SMETTERE`);
+  }
+
+  private disarmStamp(): void {
+    if (!this.stamp) return;
+    this.stamp = null;
+    this.syncToolbarUI();
+    this.renderBlocksPanel();
+  }
+
+  /** Cambia strumento; un blocco pronto da posare si lascia. */
+  private setTool(tool: EditorToolId): void {
+    this.tool = tool;
+    this.disarmStamp();
+  }
+
+  /** Specchia i blocchi della libreria (pulsanti del pannello, o H e J con un blocco pronto da posare). */
+  private flipBlocks(axis: 'h' | 'v'): void {
+    if (axis === 'h') this.blockFlipH = !this.blockFlipH;
+    else this.blockFlipV = !this.blockFlipV;
+    if (this.stamp) this.armStamp(this.stamp.block);
+    else this.renderBlocksPanel();
+  }
+
+  private stampText(): string {
+    if (!this.stamp) return '';
+    const flips = `${this.blockFlipH ? 'H' : ''}${this.blockFlipV ? 'V' : ''}`;
+    return `BLOCCO "${this.stamp.block.name}" ${this.stamp.clip.w}×${this.stamp.clip.h}${flips ? ` [${flips}]` : ''}`;
+  }
+
+  /** Posa il blocco pronto con il centro sulla tile indicata; una voce di Annulla per ogni posa. */
+  private placeStamp(tx: number, ty: number): void {
+    const t = this.level.terrain;
+    if (!this.stamp || !t.inBounds(tx, ty)) return;
+    const at = stampAnchor(this.stamp.clip, tx, ty, t.width, t.height);
+    const report: PasteReport = { dropped: 0 };
+    const { json, placed } = placeFloating(serializeLevel(this.level), this.stamp.clip, at.tx, at.ty, report);
+    if (!placed) return;
+    this.pushUndo();
+    this.applyLevelJSON(json, null, null);
+    this.callbacks.onPlaySfx('menu_confirm');
+    const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
+    this.showToast(`${this.stampText()} POSATO${full} • CTRL+Z ANNULLA`);
   }
 
   private saveSelectedRegionAsBlock(): void {
@@ -1610,7 +1658,7 @@ export class LevelEditor {
           const nextIdx = (MONITOR_CYCLE.indexOf(this.monitorKind) + 1) % MONITOR_CYCLE.length;
           this.monitorKind = MONITOR_CYCLE[nextIdx];
         }
-        this.tool = t.id;
+        this.setTool(t.id);
         this.syncToolbarUI();
         this.callbacks.onPlaySfx('menu_move');
       });
@@ -1623,10 +1671,10 @@ export class LevelEditor {
     for (const [id, btn] of this.tabButtons.entries()) {
       btn.classList.toggle('active', id === this.activeTab);
     }
-    this.selectBtn?.classList.toggle('active', this.tool === 'select');
+    this.selectBtn?.classList.toggle('active', this.tool === 'select' && !this.stamp);
     if (this.zoomBtn) this.zoomBtn.textContent = `🔍 ${Math.round(this.zoom * 100)}%`;
     for (const [id, btn] of this.toolButtons.entries()) {
-      btn.classList.toggle('active', id === this.tool);
+      btn.classList.toggle('active', id === this.tool && !this.stamp);
       if (id === 'monitor') {
         btn.textContent = `TV:${this.monitorKind.slice(0, 4).toUpperCase()}`;
       }
@@ -1784,7 +1832,7 @@ export class LevelEditor {
     this.pasteClip(clip, atPointer);
   }
 
-  private pasteClip(clip: RegionClip, atPointer: boolean, label?: string): void {
+  private pasteClip(clip: RegionClip, atPointer: boolean): void {
     const t = this.level.terrain;
     const pointer = atPointer && this.pointerOverCanvas && t.inBounds(this.hoverTx, this.hoverTy) ? { tx: this.hoverTx, ty: this.hoverTy } : null;
     const view = {
@@ -1802,15 +1850,14 @@ export class LevelEditor {
       return;
     }
     this.pushUndo();
-    this.tool = 'select';
+    this.setTool('select');
     this.applyLevelJSON(json, placed, null);
     this.floating = { before, clip, tx: at.tx, ty: at.ty, serial: this.editSerial, level: this.level };
     this.syncRegionUI();
     this.callbacks.onPlaySfx('menu_confirm');
     const cut = placed.w < clip.w || placed.h < clip.h ? ' TAGLIATA AL BORDO' : '';
     const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
-    const prefix = label ? `${label} POSATO` : 'INCOLLATO';
-    this.showToast(`${prefix} ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
+    this.showToast(`INCOLLATO ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
   }
 
   private clearSelectedRegion(objectsOnly: boolean): void {
@@ -2066,6 +2113,12 @@ export class LevelEditor {
         }
         return;
       }
+      if (e.code === 'Escape' && this.stamp) {
+        e.preventDefault();
+        this.disarmStamp();
+        this.showToast('POSA DEL BLOCCO FINITA');
+        return;
+      }
       if (e.code === 'Escape' && (this.liveRegion() || this.liveSelection() || this.livePicked() || this.drag)) {
         e.preventDefault();
         this.deselectAll();
@@ -2077,7 +2130,7 @@ export class LevelEditor {
         return;
       }
       if (e.code === 'KeyV') {
-        this.tool = 'select';
+        this.setTool('select');
         this.syncToolbarUI();
         return;
       }
@@ -2207,6 +2260,14 @@ export class LevelEditor {
         this.panStartY = e.clientY;
         this.panCamStartX = this.camX;
         this.panCamStartY = this.camY;
+        return;
+      }
+
+      if (this.stamp) {
+        // Un clic, una copia: niente gesto da seguire. Il tasto destro lascia il blocco invece di cancellare.
+        this.activePointer = null;
+        if (e.button === 0) this.placeStamp(pos.tx, pos.ty);
+        else this.disarmStamp();
         return;
       }
 
@@ -2356,10 +2417,18 @@ export class LevelEditor {
   private handleDesignKey(code: DesignKey): boolean {
     switch (code) {
       case 'KeyH':
+        if (this.stamp) {
+          this.flipBlocks('h');
+          return true;
+        }
         this.brush.flipH = !this.brush.flipH;
         this.showToast(`PENNELLO: ${this.brushText()}`);
         return true;
       case 'KeyJ':
+        if (this.stamp) {
+          this.flipBlocks('v');
+          return true;
+        }
         this.brush.flipV = !this.brush.flipV;
         this.showToast(`PENNELLO: ${this.brushText()}${this.brush.flipV ? ' (PENDENZE → SOFFITTI)' : ''}`);
         return true;
@@ -2451,6 +2520,7 @@ export class LevelEditor {
   }
 
   private hudPillText(): string {
+    if (this.stamp) return `EDITOR · ${this.stampText()} TX:${this.hoverTx} TY:${this.hoverTy}`;
     const spec = editorTool(this.tool);
     const size = spec?.sizes ? ` ${spec.sizes.label(this.sizeOf(this.tool))}` : '';
     const brush = spec?.brush ? ` · ${this.brushText()}` : '';
@@ -2978,7 +3048,12 @@ export class LevelEditor {
       ctx.font = 'bold 8px "Courier New", monospace';
       ctx.fillText(`${maxX - minX + 1}x${maxY - minY + 1}`, rx + 3, ry + 10);
       ctx.restore();
-    } else if (this.tool !== 'select' && this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
+    } else if (this.stamp && this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
+      const { clip } = this.stamp;
+      const t = this.level.terrain;
+      const at = stampAnchor(clip, this.hoverTx, this.hoverTy, t.width, t.height);
+      drawClipGhost(ctx, clip, at.tx, at.ty, camX, camY, REGION_META, t.pixelHeight);
+    } else if (!this.stamp && this.tool !== 'select' && this.level.terrain.inBounds(this.hoverTx, this.hoverTy)) {
       const check = validateEditorPlacement(this.level, this.tool, this.hoverTx, this.hoverTy);
       this.renderGhostSprite(ctx, atlas, check, camX, camY, tick);
     }
