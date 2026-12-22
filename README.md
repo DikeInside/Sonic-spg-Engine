@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1285 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1286 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1285 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1286 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -175,7 +175,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **Template di partenza** per tutti e 16 gli Act ufficiali, da un menu a tendina (dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress).
 - **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma** tra gli 8 biomi (`EMERALD`, `RUINS`, `FOUNDRY`, `GLACIER`, `JUNGLE`, `DESERT`, `NEON`, `FORTRESS`), **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Lava ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**; dal cursore (`F6`) o da un segnapunti (`F7`) si parte e si rinasce con 10 anelli e 2 secondi di protezione, per provare anche un punto accanto a un nemico.
 - **Fino a 8 slot di salvataggio** in `localStorage` con miniatura del livello.
-- **Mappa intera dell'Act** (`map.html`, per il level design): tutto un Act della campagna, o un livello di prova come il nuovo pilota, in un'immagine (100%, 50% o 25%), con la griglia delle schermate, i conti per schermata (anelli, nemici, monitor, gimmick, strade sovrapposte, altezza usata), il percorso del giocatore automatico colorato per velocità e una striscia con le strade una sopra l'altra; sopra, le misure dell'Act (`actMetrics.ts`) e un pulsante per scaricare il PNG.
+- **Mappa intera dell'Act** (`map.html`, per il level design): tutto un Act della campagna, un livello di prova come il nuovo pilota o un livello salvato negli slot dell'editor (pulsante `🗺 MAPPA` dello slot), in un'immagine (100%, 50% o 25%), con la griglia delle schermate, i conti per schermata (anelli, nemici, monitor, gimmick, strade sovrapposte, altezza usata), il percorso del giocatore automatico colorato per velocità e una striscia con le strade una sopra l'altra; sopra, le misure dell'Act (`actMetrics.ts`) e un pulsante per scaricare il PNG.
 - **Condivisione & Persistenza**: salvataggio locale, Export/Import `.sonic.json` (con compressione RLE del terreno) e pulsante **`🔗 LINK`** che comprime il livello in `#level=...` (`deflate-raw` + base64url) caricabile direttamente aprendo l'URL!
 
 ### Menu, Boss Rush, Salvataggi & Audio 16-bit
@@ -285,6 +285,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── editorTools.ts            # Strumenti dell'editor in una tabella: posa, appoggio, anteprima; pennello (strato, capovolgimenti) e forme
 │   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto (con molle e oggetti) e percorso automatico dell'editor (senza DOM)
 │   │   │   ├── autoRunner.ts             # Giocatore automatico comune a test ed editor (runBot)
+│   │   │   ├── mapLevels.ts              # Elenco dei livelli della mappa intera: campagna, livelli di prova e slot dell'editor
 │   │   │   ├── actMetrics.ts             # Misure di un Act per il level design: strade sovrapposte, altezza usata, oggetti per schermata, gruppi di anelli, percorso
 │   │   │   ├── editorOps.ts              # Boss/Capsule, selezione e Inspector (logica pura, testata)
 │   │   │   ├── editorRegion.ts           # Trascinamento, selezione a riquadro, copia/taglia/incolla (anche customTiles, A/B e switcher)
@@ -340,7 +341,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic (16 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
 │       ├── capsule.test.ts        # La capsula degli animali: tremito, rottura, pezzi che volano via, tre ondate di animali, sempre uguale (4 test)
-│       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico (5 test)
+│       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico, slot dell'editor (6 test)
 │       ├── campaignJson.test.ts   # Campagna in file JSON (16 Act), phase/cloakAlpha dei nemici, resize libero W×H, validazione salvataggio dev, id dei tile in SONIC_LEVEL_JSON.md (10 test)
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi e strade vicine, terreno vario, tratti piani, roccia sostenuta, crolli, ponti di assi senza nemici, pesci e cascate, strada alta più veloce, salto tra le scogliere, aquiloni, anello gigante, uscite dal mare senza colpi, Gabbiadroni, nemici per tempo e tre segnapunti, attraversamento dalla partenza e da ogni segnapunti con tre eroi (18 test)

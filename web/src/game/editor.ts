@@ -29,6 +29,7 @@ import {
   resizeLevel,
 } from './levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
+import { slotMapId } from './mapLevels';
 import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
@@ -1285,6 +1286,11 @@ export class LevelEditor {
           this.renderSlotsPanel();
           this.callbacks.onPlaySfx('menu_confirm');
           this.showToast(`CARICATO: ${lvl.name}`);
+        })
+      );
+      card.appendChild(
+        mk('🗺 MAPPA', 'Apri in un\'altra scheda la mappa intera del livello salvato in questo slot, con le sue misure', () => {
+          window.open(`./map.html?act=${encodeURIComponent(slotMapId(slot.id))}`, '_blank', 'noopener');
         })
       );
       card.appendChild(mk('SOVRASCRIVI', 'Salva il livello attuale al posto di questo slot', () => this.saveToSlot(slot.id)));

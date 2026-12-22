@@ -4,6 +4,8 @@ import { TILE } from '../src/engine/tiles';
 import { columnFloors, measureAct, measureRoute, ringGroupSizes, ROUTE_SAMPLE_EVERY } from '../src/game/actMetrics';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { createBlankCustomLevel } from '../src/game/levelSerializer';
+import { buildMapLevel, mapLevelGroups, slotMapId } from '../src/game/mapLevels';
+import { saveLevelSlot } from '../src/game/levelSlots';
 import { STAGES, buildStage } from '../src/game/stages';
 import { runBot } from './kit';
 
@@ -89,4 +91,30 @@ describe('misure di un Act (mappa intera)', () => {
       expect(p.y).toBeLessThanOrEqual(Math.ceil(r.bottomY));
     }
   }, 60000);
+
+  it('la mappa elenca campagna, livelli di prova e slot dell\'editor, e di uno slot dà misure e percorso', () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    expect(mapLevelGroups(storage)).toHaveLength(2);
+    const level = testLevel();
+    level.name = 'IL MIO LIVELLO';
+    const saved = saveLevelSlot(level, '', null, storage);
+    if (!saved.ok) throw new Error(saved.reason);
+    const groups = mapLevelGroups(storage);
+    expect(groups[0].levels.map((l) => l.id)).toEqual(STAGES.map((s) => s.id));
+    expect(groups[2].levels).toEqual([{ id: slotMapId(saved.slot.id), label: 'IL MIO LIVELLO' }]);
+    // ogni voce ha un id suo, e quelle dei livelli di prova si costruiscono
+    const ids = groups.flatMap((g) => g.levels.map((l) => l.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(buildMapLevel(groups[1].levels[0].id, storage)).not.toBeNull();
+
+    const built = buildMapLevel(slotMapId(saved.slot.id), storage)!;
+    expect(measureAct(built)).toEqual(measureAct(level));
+    const r = measureRoute(built);
+    expect(r.reached).toBe(true);
+    expect(r.deaths).toBe(0);
+    // uno slot cancellato o un id sconosciuto (un indirizzo vecchio) non dà errori
+    expect(buildMapLevel(slotMapId('sparito'), storage)).toBeNull();
+    expect(buildMapLevel('boh', storage)).toBeNull();
+  });
 });
