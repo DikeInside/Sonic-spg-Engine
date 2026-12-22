@@ -16,10 +16,14 @@ import {
   shapeBox,
 } from '../src/game/editorTools';
 import { createBlankCustomLevel, serializeLevel } from '../src/game/levelSerializer';
+import { type RunStart, runStart, StageSim } from '../src/game/stageSim';
+import { NO_INPUT } from './kit';
 
 const T = TILE_SIZE;
 /** Il pavimento del livello vuoto: la tile 26 è la superficie. */
 const FLOOR_TY = 26;
+/** Fotogrammi in cui il cartello del titolo blocca i comandi (main.ts: da 130 a 95). */
+const TITLE_LOCK_FRAMES = 35;
 const OPTS = { monitorKind: 'ring', zoneProp: 'cactus' } as const;
 
 /** Posa uno strumento come fa l'editor: prima il controllo (che fa scendere sul pavimento), poi la tabella. */
@@ -279,5 +283,30 @@ describe('Editor: gomma e playtest da un punto', () => {
     const out = playtestStartLevel(level, 80, 20, true);
     if ('error' in out) throw new Error(out.error);
     expect([out.level.spawnX, out.level.spawnY]).toEqual([70 * T, FLOOR_TY * T - 22]);
+  });
+
+  it.each([0, 1, 2, 4])('partendo a %i tile da un nemico non si muore e si ha il tempo di muoversi', (dist) => {
+    /** Fermi dove si parte, con i comandi bloccati dal cartello come nel gioco: quando arriva il primo colpo. */
+    const firstHit = (start: RunStart) => {
+      const level = createBlankCustomLevel();
+      applyEditorTool('motobug', level, 80 + dist, FLOOR_TY - 1, OPTS);
+      const out = playtestStartLevel(level, 80, FLOOR_TY - 1, false);
+      if ('error' in out) throw new Error(out.error);
+      const sim = StageSim.start(out.level, { character: 'sonic' });
+      sim.respawn(start.rings, start.invulnFrames);
+      for (let f = 0; f < 400; f++) {
+        sim.step(NO_INPUT, f < TITLE_LOCK_FRAMES);
+        if (sim.player.dead || sim.player.hurt) return { frame: f, dead: sim.player.dead };
+      }
+      throw new Error('il nemico non ha mai toccato l\'eroe');
+    };
+    // Come una partita vera: il primo contatto uccide, e da vicino prima ancora che i comandi si sblocchino
+    const plain = firstHit(runStart({}));
+    expect(plain.dead).toBe(true);
+    if (dist <= 2) expect(plain.frame).toBeLessThan(TITLE_LOCK_FRAMES);
+    // Dal cursore: almeno un secondo di comandi liberi prima del primo colpo, e il colpo costa gli anelli
+    const fromPoint = firstHit(runStart({ fromPoint: true }));
+    expect(fromPoint.dead).toBe(false);
+    expect(fromPoint.frame).toBeGreaterThanOrEqual(TITLE_LOCK_FRAMES + 60);
   });
 });

@@ -336,7 +336,8 @@ export interface EditorOpenOptions {
 }
 
 export interface EditorCallbacks {
-  onPlaytest: (level: LevelData) => void;
+  /** `fromPoint`: si parte dal cursore o da un segnapunti, con qualche anello e una breve protezione (`runStart`). */
+  onPlaytest: (level: LevelData, fromPoint: boolean) => void;
   onExitToMenu: () => void;
   onPlaySfx: (name: 'menu_move' | 'menu_confirm' | 'ring' | 'wall_break') => void;
 }
@@ -726,7 +727,7 @@ export class LevelEditor {
         'ed-play',
         () => {
           this.callbacks.onPlaySfx('menu_confirm');
-          this.callbacks.onPlaytest(cloneLevelData(this.level));
+          this.callbacks.onPlaytest(cloneLevelData(this.level), false);
         },
         'Prova subito questo livello!'
       )
@@ -739,7 +740,7 @@ export class LevelEditor {
           this.pickingPlaytestStart = true;
           this.showToast('CLICCA DOVE PARTIRE (ESC ANNULLA)');
         },
-        'Playtest da un punto: clicca il pulsante e poi il punto (o premi F6 col cursore lì; F7: dall\'ultimo segnapunti prima del cursore)'
+        'Playtest da un punto: clicca il pulsante e poi il punto (o premi F6 col cursore lì; F7: dall\'ultimo segnapunti prima del cursore). Si parte con 10 anelli e 2 secondi di protezione'
       )
     );
     this.zoomBtn = makeBtn('🔍 100%', 'ed-tpl', () => this.cycleZoom(), 'Zoom della vista: 100%, 50%, 25% (tasti - e +)');
@@ -2109,7 +2110,7 @@ export class LevelEditor {
       if (e.code === 'F5') {
         e.preventDefault();
         this.callbacks.onPlaySfx('menu_confirm');
-        this.callbacks.onPlaytest(cloneLevelData(this.level));
+        this.callbacks.onPlaytest(cloneLevelData(this.level), false);
         return;
       }
       if (e.code === 'KeyG') {
@@ -2429,7 +2430,7 @@ export class LevelEditor {
     }
     this.playtestSpawnRestore = { x: this.level.spawnX, y: this.level.spawnY };
     this.callbacks.onPlaySfx('menu_confirm');
-    this.callbacks.onPlaytest(out.level);
+    this.callbacks.onPlaytest(out.level, true);
   }
 
   /** Attraversamento automatico con il giocatore dei test, disegnato sopra il livello; P di nuovo lo nasconde. */

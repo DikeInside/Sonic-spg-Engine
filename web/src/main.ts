@@ -49,7 +49,7 @@ import {
   tickControls,
 } from './game/controlsScreen';
 import { SpecialStage } from './game/specialStage';
-import { StageSim, StageState } from './game/stageSim';
+import { type RunStart, runStart, StageSim, StageState } from './game/stageSim';
 import {
   SOUND_CHECK_UNLOCK_TRACK,
   buildMusicEntries,
@@ -381,6 +381,8 @@ let currentStartAtBoss = false;
 let isCustomStage = false;
 let customSourceTemplate: LevelData | null = null;
 let returnToEditorAfterTest = false;
+/** Il livello in prova è partito dal cursore o da un segnapunti dell'editor, non dal suo inizio (vedi `runStart`). */
+let playtestFromPoint = false;
 
 function stageTrackFor(lvl: LevelData): MusicTrack {
   return musicForBiome(lvl.biome, lvl.actNumber, lvl.theme);
@@ -453,10 +455,10 @@ let editor: LevelEditor | null = null;
 const editorLoader = new LazyLoader<LevelEditor>(() =>
   import('./game/editor').then(({ LevelEditor: Editor }) => {
     const created: LevelEditor = new Editor(canvas, {
-      onPlaytest: (editedLevel) => {
+      onPlaytest: (editedLevel, fromPoint) => {
         created.close();
         returnToEditorAfterTest = true;
-        startCustomStage(editedLevel);
+        startCustomStage(editedLevel, fromPoint);
       },
       onExitToMenu: () => {
         created.close();
@@ -476,14 +478,16 @@ function startStage(stageId: BuiltInStageId, keepProgress = false, atBoss = fals
   isCustomStage = false;
   customSourceTemplate = null;
   returnToEditorAfterTest = false;
+  playtestFromPoint = false;
   currentStageId = stageId;
   level = buildStage(stageId);
   currentStartAtBoss = atBoss && moveSpawnToBoss(level);
   beginStageCommon(keepProgress);
 }
 
-function startCustomStage(customLevel: LevelData): void {
+function startCustomStage(customLevel: LevelData, fromPoint = false): void {
   editor?.close();
+  playtestFromPoint = fromPoint;
   superTestRun = false;
   bossRushActive = false;
   currentStartAtBoss = false;
@@ -502,12 +506,18 @@ function startBossRush(): void {
   gameState.rings = Math.max(gameState.rings, 10);
 }
 
+/** Anelli e protezione della partita in corso, uguali alla partenza e a ogni rinascita. */
+function currentRunStart(): RunStart {
+  return runStart({ superTest: superTestRun, bossRush: bossRushActive, fromPoint: playtestFromPoint });
+}
+
 function beginStageCommon(keepProgress: boolean): void {
+  const start = currentRunStart();
   if (!keepProgress) {
     gameState.score = 0;
     gameState.lives = 3;
   }
-  gameState.rings = superTestRun ? 50 : bossRushActive ? 10 : 0;
+  gameState.rings = start.rings;
   gameState.nextLifeRings = 100;
   gameState.timeFrames = 0;
   gameState.respawnX = level.spawnX;
@@ -526,6 +536,7 @@ function beginStageCommon(keepProgress: boolean): void {
   player.character = charId;
   applyHeroOptions();
   player.reset(level.spawnX, level.spawnY, !keepProgress);
+  player.invulnTimer = start.invulnFrames;
   animator.reset();
 
   if (selectState.heroChoice === 'sonic_tails') {
@@ -639,7 +650,7 @@ function respawnPlayer(fullReset = false): void {
     if (bossRushActive) {
       startBossRush();
     } else if (isCustomStage && customSourceTemplate) {
-      startCustomStage(customSourceTemplate);
+      startCustomStage(customSourceTemplate, playtestFromPoint);
     } else {
       startStage(currentStageId, false, currentStartAtBoss);
     }
@@ -647,7 +658,8 @@ function respawnPlayer(fullReset = false): void {
   }
   pauseState.active = false;
   applyHeroOptions();
-  sim.respawn(superTestRun ? 50 : bossRushActive ? 10 : 0);
+  const start = currentRunStart();
+  sim.respawn(start.rings, start.invulnFrames);
   animator.reset();
   audio.setSpeedShoesRate(false);
   audio.playMusic(stageTrackFor(level));

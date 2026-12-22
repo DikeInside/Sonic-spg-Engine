@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { PHYS } from '../src/engine/constants';
 import { Player, type InputState } from '../src/engine/player';
 import { SeededRandom } from '../src/engine/rng';
-import { StageSim } from '../src/game/stageSim';
+import { runStart, StageSim } from '../src/game/stageSim';
 import { buildStage, moveSpawnToBoss } from '../src/game/stages';
 import { NO_INPUT } from './kit';
 
@@ -119,6 +120,19 @@ describe('StageSim — il passo di gioco senza grafica', () => {
     // Nel Super test e nella Boss Rush si rinasce con qualche anello
     sim.respawn(50);
     expect(state.rings).toBe(50);
+    expect(player.invulnTimer).toBe(0);
+    // Nel playtest da un punto anche con la protezione, che la rinascita dopo non eredita
+    sim.respawn(10, 120);
+    expect([state.rings, player.invulnTimer]).toEqual([10, 120]);
+    sim.respawn();
+    expect([state.rings, player.invulnTimer]).toEqual([0, 0]);
+  });
+
+  it('anelli e protezione di partenza: solo il playtest da un punto cambia rispetto a una partita vera', () => {
+    expect(runStart({})).toEqual({ rings: 0, invulnFrames: 0 });
+    expect(runStart({ superTest: true })).toEqual({ rings: 50, invulnFrames: 0 });
+    expect(runStart({ bossRush: true })).toEqual({ rings: 10, invulnFrames: 0 });
+    expect(runStart({ fromPoint: true })).toEqual({ rings: 10, invulnFrames: PHYS.HURT_INVULN_FRAMES });
   });
 
   it('da morti gli eventi dell\'ultimo aggiornamento degli oggetti non si ripetono', () => {
