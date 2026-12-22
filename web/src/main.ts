@@ -1742,7 +1742,7 @@ function stepFixed(): void {
   } else if (screen === 'controls') {
     stepControls();
   } else if (screen === 'editor') {
-    editor?.step();
+    editor?.step(input.touchPad);
   } else if (screen === 'special') {
     stepSpecialStage();
   } else if (screen === 'bonus') {

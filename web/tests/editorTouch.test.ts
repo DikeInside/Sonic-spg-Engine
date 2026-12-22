@@ -12,6 +12,8 @@ interface EditorInside {
   hoverTy: number;
   armStamp(block: TileBlock): void;
   undo(): void;
+  camX: number;
+  step(pad?: { left: boolean; right: boolean; up: boolean; down: boolean }): void;
   isBusy(): boolean;
 }
 type Listener = (e: unknown) => void;
@@ -74,6 +76,24 @@ describe('Editor: posare un blocco col dito', () => {
     // Lo stesso posto col mouse, con un clic, dà lo stesso livello
     send('pointerdown', 100 + 4 * TILE_SIZE, 60 + 2 * TILE_SIZE, 'mouse');
     expect(map()).toBe(placed);
+  });
+
+  it('la croce sullo schermo sposta la vista, e il blocco resta sotto il dito fermo', () => {
+    const pad = { left: false, right: true, up: false, down: false };
+    const from = ed.camX;
+    ed.step();
+    expect(ed.camX).toBe(from);
+    send('pointerdown', 100, 60);
+    const start = ed.hoverTx;
+    for (let f = 0; f < 16; f++) ed.step(pad);
+    expect(ed.camX).toBe(from + 80);
+    expect(ed.hoverTx).toBe(start + 5);
+    const before = map();
+    send('pointerup', 100, 60);
+    expect(map()).not.toBe(before);
+    for (let f = 0; f < 16; f++) ed.step({ ...pad, left: true, right: false });
+    expect(ed.camX).toBe(from);
+    expect(ed.hoverTx).toBe(-1);
   });
 
   it('alzato fuori dalla mappa, sulla minimappa, o col gesto interrotto dal telefono, non posa niente', () => {

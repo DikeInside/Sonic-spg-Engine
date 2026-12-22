@@ -40,7 +40,11 @@
       flex-direction: column;
       gap: 4px;
       z-index: 10;
+      /* Alla mappa resta sempre il suo posto: se gli strumenti sono tanti, scorrono */
+      max-block-size: 60dvh;
+      overflow-y: auto;
     }
+    .ed-row { flex: 0 0 auto; }
     #editor-bar[hidden] { display: none; }
     .ed-row {
       display: flex;
@@ -437,6 +441,35 @@
     .touch-pause.pressed {
       background: rgba(255, 216, 32, 0.75);
       color: #081228;
+    }
+
+    /* Nell'editor la croce sposta la vista; salto e pausa non servono, e il salto coprirebbe la minimappa */
+    #editor-bar:not([hidden]) ~ #stage-wrap :is(.touch-jump, .touch-pause) { display: none; }
+
+    /* Editor su uno schermo basso (telefono in orizzontale): strumenti di lato, mappa accanto e comandi sotto la mappa */
+    @supports selector(:has(*)) {
+      @media (max-height: 520px) and (orientation: landscape) {
+        body:has(#editor-bar:not([hidden])) { flex-direction: row; }
+        #editor-bar {
+          inline-size: 42%;
+          max-block-size: none;
+          block-size: 100%;
+          border-block-end: 0;
+          border-inline-end: 2px solid #2850a8;
+        }
+        #editor-bar:not([hidden]) ~ #controls-bar { display: none; }
+        #editor-bar:not([hidden]) ~ #stage-wrap { align-items: flex-start; }
+        #editor-bar:not([hidden]) ~ #stage-wrap .touch-dpad {
+          inline-size: 104px;
+          block-size: 104px;
+          inset-inline-start: 8px;
+          inset-block-end: max(6px, env(safe-area-inset-bottom, 0px));
+          font-size: 16px;
+        }
+        #editor-bar:not([hidden]) ~ #stage-wrap .touch-top {
+          inset-block: auto max(12px, env(safe-area-inset-bottom, 0px));
+        }
+      }
     }
   </style>
 </head>

@@ -212,6 +212,11 @@ export class InputManager {
     return this.keyboardShared && this.keys.has(this.player2Keys.keys[action]);
   }
 
+  /** Croce sullo schermo, senza i tasti: nell'editor sposta la vista (la tastiera la legge l'editor da sé). */
+  get touchPad(): Readonly<{ left: boolean; right: boolean; up: boolean; down: boolean }> {
+    return this.touchState;
+  }
+
   private clearTouchState(): void {
     this.touchState.left = false;
     this.touchState.right = false;

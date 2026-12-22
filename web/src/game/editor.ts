@@ -438,6 +438,8 @@ export class LevelEditor {
   private boxDragging = false;
   /** Un dito sta scegliendo dove posare il blocco: l'anteprima lo segue, il blocco si posa quando si alza. */
   private stampDragging = false;
+  /** Dove sta quel dito, in pixel della pagina. */
+  private finger = { x: 0, y: 0 };
   private boxEraseMode = false;
   private boxStartTx = -1;
   private boxStartTy = -1;
@@ -682,17 +684,20 @@ export class LevelEditor {
     return true;
   }
 
-  step(): void {
+  /** `pad`: la croce sullo schermo dei telefoni, che sposta la vista come le frecce. */
+  step(pad?: Readonly<{ left: boolean; right: boolean; up: boolean; down: boolean }>): void {
     if (!this.active) return;
     if (this.toastTimer > 0) this.toastTimer--;
 
     const speed = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 10 : 5) / this.zoom;
-    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) this.camX -= speed;
-    if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) this.camX += speed;
-    if (this.keys.has('ArrowUp') || this.keys.has('KeyW')) this.camY -= speed;
-    if (this.keys.has('ArrowDown') || this.keys.has('KeyS')) this.camY += speed;
+    if (this.keys.has('ArrowLeft') || this.keys.has('KeyA') || pad?.left) this.camX -= speed;
+    if (this.keys.has('ArrowRight') || this.keys.has('KeyD') || pad?.right) this.camX += speed;
+    if (this.keys.has('ArrowUp') || this.keys.has('KeyW') || pad?.up) this.camY -= speed;
+    if (this.keys.has('ArrowDown') || this.keys.has('KeyS') || pad?.down) this.camY += speed;
 
     this.clampCamera();
+    // La vista si sposta sotto un dito fermo: il blocco pronto resta sotto il dito
+    if (this.stampDragging) this.followFinger(this.finger.x, this.finger.y);
   }
 
   /** Menu TEMPLATE: sostituisce il livello (si può annullare) e porta la vista sul punto di partenza. */
@@ -1537,6 +1542,15 @@ export class LevelEditor {
     return `BLOCCO "${this.stamp.block.name}" ${this.stamp.clip.w}×${this.stamp.clip.h}${flips ? ` [${flips}]` : ''}${bare}`;
   }
 
+  /** L'anteprima sotto il dito. Via dalla mappa, o sulla minimappa che la copre, non c'è: lì non si posa. */
+  private followFinger(x: number, y: number): void {
+    this.finger = { x, y };
+    const pos = this.canvasToWorld(x, y);
+    const off = !this.isOnScreen(pos.sx, pos.sy) || this.isInsideMinimap(pos.sx, pos.sy);
+    this.hoverTx = off ? -1 : pos.tx;
+    this.hoverTy = off ? -1 : pos.ty;
+  }
+
   /** Posa il blocco pronto con il centro sulla tile indicata; una voce di Annulla per ogni posa. */
   private placeStamp(tx: number, ty: number): void {
     const t = this.level.terrain;
@@ -2343,6 +2357,7 @@ export class LevelEditor {
         if (e.pointerType !== 'mouse' && e.button === 0) {
           // Col dito non c'è un cursore da seguire: l'anteprima si vede tenendolo giù, si posa alzandolo.
           this.stampDragging = true;
+          this.followFinger(e.clientX, e.clientY);
           return;
         }
         // Un clic, una copia: niente gesto da seguire. Il tasto destro lascia il blocco invece di cancellare.
@@ -2395,8 +2410,7 @@ export class LevelEditor {
       this.hoverTx = pos.tx;
       this.hoverTy = pos.ty;
 
-      // Via dalla mappa, o sulla minimappa che la copre: lì non si posa
-      if (this.stampDragging && (!this.isOnScreen(pos.sx, pos.sy) || this.isInsideMinimap(pos.sx, pos.sy))) this.hoverTx = this.hoverTy = -1;
+      if (this.stampDragging) this.followFinger(e.clientX, e.clientY);
       if (this.boxDragging || this.stampDragging) return;
       if (this.drag) {
         this.selectPointerMove(pos.tx, pos.ty, pos.wx, pos.wy, e.shiftKey);
