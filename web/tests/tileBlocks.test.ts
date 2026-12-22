@@ -25,6 +25,7 @@ import {
 import {
   MAX_BLOCK_IMPORT_CHARS,
   MAX_SAVED_BLOCKS,
+  blockObjectCount,
   blockToRegionClip,
   deleteSavedBlock,
   exportBlockLibraryJSON,
@@ -39,6 +40,8 @@ import {
 import { copyRegion, pasteRegion, placeFloating, rectFromCorners, stampAnchor } from '../src/game/editorRegion';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import type { StorageLike } from '../src/game/levelSlots';
+import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
+import { LevelObjects } from '../src/game/objects';
 import { maskRects } from '../src/gfx/editorRegionArt';
 import { NO_INPUT, frame } from './kit';
 
@@ -496,6 +499,76 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
       expect(copy(two, 40), block.name).toEqual(copy(one, 40));
       expect(copy(two, 120), block.name).toEqual(copy(one, 40));
     }
+  });
+
+  it('un blocco tiene oggetti e loop: salvato, riletto e posato altrove li rimette allo stesso posto; specchiato o «solo terreno» no (Milestone 9, blocco 5)', () => {
+    const level = createBlankCustomLevel();
+    level.objects = new LevelObjects();
+    for (let x = 30; x < 34; x++) level.terrain.setTile(x, 20, TILE.GRASS_FLAT, 'solid');
+    level.objects.addRing(31 * TILE_SIZE + 8, 18 * TILE_SIZE);
+    level.objects.addPluginGimmick('path-tube', 32 * TILE_SIZE, 19 * TILE_SIZE, { dx1: 5, speed: 6 });
+    level.objects.addRing(60 * TILE_SIZE, 18 * TILE_SIZE); // fuori dalla zona
+    const json = serializeLevel(level);
+    json.loops.push({ centerTx: 36, bottomFloorTy: 26, radiusTiles: 5 });
+    const zone = { tx: 26, ty: 13, w: 20, h: 14 };
+    const block = regionClipToTileBlock(copyRegion(json, zone), 'pezzo', 'PEZZO')!;
+    expect(blockObjectCount(block)).toBe(3);
+
+    const storage = memoryStorage();
+    expect(saveBlockToLibrary(block, storage)).toMatchObject({ ok: true });
+    const saved = listSavedBlocks(storage)[0].block;
+    expect(saved).toEqual(block);
+    expect(importBlockLibraryJSON(exportBlockLibraryJSON([saved]))).toEqual([block]);
+
+    const target = serializeLevel(createBlankCustomLevel());
+    target.rings = [];
+    const { json: placed } = placeFloating(target, blockToRegionClip(saved), 100, 10);
+    const back = deserializeLevel(sanitizeLevelJSON(placed)!);
+    expect(back.objects.rings.map((r) => [r.x, r.y])).toEqual([[105 * TILE_SIZE + 8, 15 * TILE_SIZE]]);
+    expect(back.objects.pluginGimmicks[0]).toMatchObject({ kind: 'path-tube', startX: 106 * TILE_SIZE, startY: 16 * TILE_SIZE });
+    expect(back.objects.pluginGimmicks[0].config).toMatchObject({ dx1: 5, speed: 6 });
+    expect(back.loops!.map((l) => [l.centerTx, l.bottomFloorTy, l.radiusTiles])).toEqual([[110, 23, 5]]);
+    // posarlo non cambia il blocco in libreria
+    expect(listSavedBlocks(storage)[0].block).toEqual(block);
+
+    for (const opts of [{ flipH: true }, { flipV: true }, { terrainOnly: true }]) {
+      const clip = blockToRegionClip(saved, opts);
+      expect(clip.objects, JSON.stringify(opts)).toEqual({});
+      expect(clip.loops, JSON.stringify(opts)).toEqual([]);
+      expect(clip.solid.some((id) => id !== TILE.EMPTY)).toBe(true);
+    }
+  });
+
+  it('anche soli oggetti fanno un blocco; quelli rovinati o fuori dal blocco si tolgono, il terreno resta', () => {
+    const only = createBlankCustomLevel();
+    only.objects = new LevelObjects();
+    only.objects.addRing(33 * TILE_SIZE, 5 * TILE_SIZE);
+    const rings = regionClipToTileBlock(copyRegion(serializeLevel(only), { tx: 30, ty: 2, w: 6, h: 6 }), 'anelli', 'ANELLI')!;
+    expect(rings.objects).toEqual({ rings: [{ x: 48, y: 48 }] });
+    expect(saveBlockToLibrary(rings, memoryStorage())).toMatchObject({ ok: true });
+
+    const raw = {
+      ...rings,
+      solid: rings.solid.map((_, i) => (i === 0 ? TILE.DIRT_FULL : 0)),
+      objects: {
+        rings: [{ x: 8, y: 8 }, { x: 'x', y: 8 }, { x: 5000, y: 8 }, { x: -4, y: 8 }, null],
+        enemies: [{ startX: 20, startY: 20, vx: 1, patrolRange: 10, kind: 'constructor' }],
+        monitors: 'boh',
+        __proto__: [{ x: 1, y: 1 }],
+        inventati: [{ x: 1, y: 1 }],
+      },
+      loops: [{ centerTx: 2, bottomFloorTy: 5, radiusTiles: 9999 }, { centerTx: 50, bottomFloorTy: 5, radiusTiles: 4 }, 3],
+    };
+    const [clean] = importBlockLibraryJSON(JSON.stringify(raw))!;
+    expect(clean.objects).toEqual({ rings: [{ x: 8, y: 8 }] });
+    expect(clean.loops).toEqual([{ centerTx: 2, bottomFloorTy: 5, radiusTiles: LEVEL_LIMITS.loopRadius[1] }]);
+    expect(clean.solid[0]).toBe(TILE.DIRT_FULL);
+    // numeri assurdi: niente oggetti, ma il blocco si apre
+    const [broken] = importBlockLibraryJSON(JSON.stringify({ ...raw, objects: { rings: [{ x: 1e300, y: 0 }] }, loops: [] }))!;
+    expect(broken.objects).toBeUndefined();
+    // un blocco salvato prima (senza oggetti) resta com'era
+    const { objects: _o, loops: _l, ...old } = clean;
+    expect(importBlockLibraryJSON(JSON.stringify(old))).toEqual([old]);
   });
 
   it('anteprima: ogni tile si vede con la sua forma, e una tile piena è un solo rettangolo', () => {

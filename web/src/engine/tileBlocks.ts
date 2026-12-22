@@ -73,8 +73,21 @@ export interface TileBlock {
   fg?: number[];
   /** Definizioni delle tile custom (`id >= 32`) riferite dalle griglie del blocco. */
   customTiles?: TileBlockCustomTile[];
+  /**
+   * Oggetti (gli elenchi del formato dei livelli, posizioni in pixel dall'angolo del blocco) e loop. Il motore non li
+   * guarda: li controlla e li posa l'editor (`blockLibrary.ts`).
+   */
+  objects?: Record<string, Array<Record<string, unknown>>>;
+  loops?: TileBlockLoop[];
   /** Cambi di strato A/B relativi all'angolo in alto a sinistra del blocco. */
   switchers?: TileBlockSwitcher[];
+}
+
+/** Loop di un blocco, in tile dall'angolo in alto a sinistra. */
+export interface TileBlockLoop {
+  centerTx: number;
+  bottomFloorTy: number;
+  radiusTiles: number;
 }
 
 export interface TileBlockLibraryJSON {
@@ -417,6 +430,9 @@ export function transformTileBlock(
           ),
         }
       : {}),
+    // Specchiato resta il solo terreno: molle, versi e percorsi degli oggetti non si capovolgono da soli
+    ...(block.objects && !flipH && !flipV ? { objects: structuredClone(block.objects) } : {}),
+    ...(block.loops && !flipH && !flipV ? { loops: block.loops.map((l) => ({ ...l })) } : {}),
   };
 }
 

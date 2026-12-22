@@ -73,6 +73,7 @@ import {
 import { TILE_BLOCK_MAX_DIM, TileBlock } from '../engine/tileBlocks';
 import {
   MAX_SAVED_BLOCKS,
+  blockObjectCount,
   blockToRegionClip,
   deleteSavedBlock,
   exportBlockLibraryJSON,
@@ -465,6 +466,8 @@ export class LevelEditor {
   private blocksOpen = false;
   private blockFlipH = false;
   private blockFlipV = false;
+  /** Posa i blocchi della libreria senza i loro oggetti e loop. */
+  private blockTerrainOnly = false;
   /** Blocco della libreria pronto da posare: ogni clic sulla mappa ne mette una copia, finché non si cambia strumento. */
   private stamp: { block: TileBlock; clip: RegionClip } | null = null;
   private saveCampaignBtn: HTMLButtonElement | null = null;
@@ -1098,7 +1101,7 @@ export class LevelEditor {
       copy: makeBtn('📋 COPIA', 'ed-act', () => this.copyRegionToClipboard(false), 'Copia terreno e oggetti della zona (Ctrl+C)'),
       cut: makeBtn('✂ TAGLIA', 'ed-act', () => this.copyRegionToClipboard(true), 'Copia la zona e poi svuotala (Ctrl+X)'),
       paste: makeBtn('📌 INCOLLA', 'ed-act', () => this.pasteClipboard(false), 'Incolla la copia al centro della vista; con Ctrl+V sotto il puntatore'),
-      saveBlock: makeBtn('🧱 SALVA BLOCCO', 'ed-act', () => this.saveSelectedRegionAsBlock(), 'Salva il terreno della zona come blocco riusabile nella libreria'),
+      saveBlock: makeBtn('🧱 SALVA BLOCCO', 'ed-act', () => this.saveSelectedRegionAsBlock(), 'Salva terreno, oggetti e loop della zona come blocco riusabile nella libreria'),
       clear: makeBtn(
         '🧹 SVUOTA',
         'ed-exit',
@@ -1364,6 +1367,20 @@ export class LevelEditor {
         this.blockFlipV
       )
     );
+    row.appendChild(
+      mk(
+        this.blockTerrainOnly ? '◌ SOLO TERRENO' : '● CON OGGETTI',
+        'Posa i blocchi con i loro oggetti e loop, o solo il terreno. Specchiati si posano sempre senza oggetti',
+        () => {
+          this.blockTerrainOnly = !this.blockTerrainOnly;
+          if (this.stamp) this.armStamp(this.stamp.block);
+          else this.renderBlocksPanel();
+          this.callbacks.onPlaySfx('menu_move');
+        },
+        'ed-tpl',
+        this.blockTerrainOnly
+      )
+    );
     const expBtn = mk(
       '⬇ ESPORTA',
       'Esporta i blocchi salvati in un file JSON',
@@ -1414,6 +1431,8 @@ export class LevelEditor {
       const layers: string[] = [];
       if (block.planeA || block.planeB) layers.push('A/B');
       if (block.customTiles && block.customTiles.length > 0) layers.push('CURVE');
+      const objects = blockObjectCount(block);
+      if (objects > 0) layers.push(`${objects} OGG.`);
       const suffix = layers.length > 0 ? ` • ${layers.join('+')}` : '';
       meta.textContent = `${block.width}×${block.height}${suffix}`;
       info.appendChild(nm);
@@ -1466,7 +1485,7 @@ export class LevelEditor {
 
   /** Prepara un blocco della libreria: da qui ogni clic sulla mappa ne posa una copia. */
   private armStamp(block: TileBlock): void {
-    this.stamp = { block, clip: blockToRegionClip(block, { flipH: this.blockFlipH, flipV: this.blockFlipV }) };
+    this.stamp = { block, clip: blockToRegionClip(block, { flipH: this.blockFlipH, flipV: this.blockFlipV, terrainOnly: this.blockTerrainOnly }) };
     this.drag = null;
     this.setRegion(null);
     this.picked = null;
@@ -1500,7 +1519,8 @@ export class LevelEditor {
   private stampText(): string {
     if (!this.stamp) return '';
     const flips = `${this.blockFlipH ? 'H' : ''}${this.blockFlipV ? 'V' : ''}`;
-    return `BLOCCO "${this.stamp.block.name}" ${this.stamp.clip.w}×${this.stamp.clip.h}${flips ? ` [${flips}]` : ''}`;
+    const bare = blockObjectCount(this.stamp.block) > 0 && !clipHasObjects(this.stamp.clip) && this.stamp.clip.loops.length === 0;
+    return `BLOCCO "${this.stamp.block.name}" ${this.stamp.clip.w}×${this.stamp.clip.h}${flips ? ` [${flips}]` : ''}${bare ? ' SOLO TERRENO' : ''}`;
   }
 
   /** Posa il blocco pronto con il centro sulla tile indicata; una voce di Annulla per ogni posa. */
@@ -1540,7 +1560,7 @@ export class LevelEditor {
     const block = regionClipToTileBlock(clip, id, name);
     if (!block) {
       this.callbacks.onPlaySfx('wall_break');
-      this.showToast('LA ZONA NON CONTIENE TILE DA SALVARE');
+      this.showToast('LA ZONA È VUOTA: NIENTE DA SALVARE');
       return;
     }
     const res = saveBlockToLibrary(block);

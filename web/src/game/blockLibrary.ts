@@ -20,6 +20,7 @@ import {
 } from '../engine/tileBlocks';
 import type { RegionClip } from './editorRegion';
 import type { StorageLike } from './levelSlots';
+import { LEVEL_LIMITS, OBJECT_LISTS, sanitizeLevelJSON } from './levelValidation';
 
 /**
  * Libreria persistente di blocchi riusabili per l'Editor (`localStorage` + export/import JSON + blocchi base).
@@ -47,6 +48,59 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+type BlockContents = Pick<TileBlock, 'objects' | 'loops'>;
+
+/**
+ * Oggetti e loop di un blocco che arriva da fuori, controllati con le stesse regole di un livello: si mettono in un
+ * livello vuoto, si passa dal suo controllo e si tiene ciò che sta nel blocco. Se non si leggono resta il solo terreno.
+ */
+function cleanContents(raw: unknown, width: number, height: number): BlockContents {
+  const r = raw as { objects?: unknown; loops?: unknown };
+  const lists = r.objects && typeof r.objects === 'object' && !Array.isArray(r.objects) ? (r.objects as Record<string, unknown>) : {};
+  const own = (key: string) => (Object.prototype.hasOwnProperty.call(lists, key) && Array.isArray(lists[key]) ? lists[key] : []);
+  const w = Math.max(width, LEVEL_LIMITS.levelWidth[0]);
+  const h = Math.max(height, LEVEL_LIMITS.levelHeight[0]);
+  const level = sanitizeLevelJSON({
+    version: 1,
+    width: w,
+    height: h,
+    spawnX: 0,
+    spawnY: 0,
+    solidRuns: [[0, w * h]],
+    loops: Array.isArray(r.loops) ? r.loops : [],
+    ...Object.fromEntries(Object.keys(OBJECT_LISTS).map((key) => [key, own(key)])),
+  }) as unknown as Record<string, Array<Record<string, unknown>>> | null;
+  if (!level) return {};
+  const objects: NonNullable<TileBlock['objects']> = {};
+  for (const [key, [fx, fy]] of Object.entries(OBJECT_LISTS)) {
+    const kept = (level[key] ?? []).filter((o) => {
+      const x = o[fx] as number;
+      const y = fy === undefined ? 0 : (o[fy] as number);
+      return x >= 0 && x < width * TILE_SIZE && y >= 0 && y < height * TILE_SIZE;
+    });
+    if (kept.length > 0) objects[key] = kept;
+  }
+  const loops = (level.loops as unknown as NonNullable<TileBlock['loops']>)
+    .filter((l) => l.centerTx < width && l.bottomFloorTy < height)
+    .map((l) => ({ centerTx: l.centerTx, bottomFloorTy: l.bottomFloorTy, radiusTiles: l.radiusTiles }));
+  return { ...(Object.keys(objects).length > 0 ? { objects } : {}), ...(loops.length > 0 ? { loops } : {}) };
+}
+
+/** Un blocco da un file o dal browser: terreno, strati, oggetti e loop controllati; `null` se il terreno non è valido. */
+export function cleanBlock(raw: unknown): TileBlock | null {
+  const block = sanitizeTileBlock(raw);
+  return block ? { ...block, ...cleanContents(raw, block.width, block.height) } : null;
+}
+
+/** Quanti oggetti (loop compresi) porta un blocco. */
+export function blockObjectCount(block: TileBlock): number {
+  return Object.values(block.objects ?? {}).reduce((n, list) => n + list.length, 0) + (block.loops?.length ?? 0);
+}
+
+function isBlockEmpty(block: TileBlock): boolean {
+  return isTileBlockEmpty(block) && blockObjectCount(block) === 0;
+}
+
 /** Genera un id deterministico e univoco per un blocco utente. */
 export function makeUniqueBlockId(
   name: string,
@@ -67,7 +121,7 @@ export function makeUniqueBlockId(
   return `blk_${Math.max(0, Math.floor(now)).toString(36)}_${existingIds.size}`;
 }
 
-/** Converte un `RegionClip` (zona selezionata nell'Editor) in un `TileBlock` autonomo, ignorando oggetti e loop. */
+/** Converte un `RegionClip` (zona selezionata nell'Editor) in un `TileBlock` autonomo, con oggetti e loop. */
 export function regionClipToTileBlock(
   clip: RegionClip,
   id: string,
@@ -140,7 +194,7 @@ export function regionClipToTileBlock(
     }
   }
 
-  const clean = sanitizeTileBlock({
+  const clean = cleanBlock({
     version: 1,
     id,
     name,
@@ -152,15 +206,20 @@ export function regionClipToTileBlock(
     ...(fg ? { fg } : {}),
     ...(customTiles.length > 0 ? { customTiles } : {}),
     ...(clip.switchers && clip.switchers.length > 0 ? { switchers: clip.switchers.map((s) => ({ ...s })) } : {}),
+    objects: clip.objects,
+    loops: clip.loops,
   });
-  if (!clean || isTileBlockEmpty(clean)) return null;
+  if (!clean || isBlockEmpty(clean)) return null;
   return clean;
 }
 
-/** Converte un `TileBlock` (eventualmente specchiato H/V) in un `RegionClip` pronto da posare nell'Editor. */
+/**
+ * Converte un `TileBlock` in un `RegionClip` pronto da posare nell'Editor. Specchiato (H/V), o con `terrainOnly`, porta
+ * solo il terreno.
+ */
 export function blockToRegionClip(
   block: TileBlock,
-  opts: { flipH?: boolean; flipV?: boolean } = {}
+  opts: { flipH?: boolean; flipV?: boolean; terrainOnly?: boolean } = {}
 ): RegionClip {
   const active = opts.flipH || opts.flipV ? transformTileBlock(block, opts) : transformTileBlock(block);
   return {
@@ -172,8 +231,8 @@ export function blockToRegionClip(
     ...(active.fg ? { fg: active.fg } : {}),
     ...(active.customTiles ? { customTiles: active.customTiles } : {}),
     ...(active.switchers ? { switchers: active.switchers } : {}),
-    objects: {},
-    loops: [],
+    objects: (!opts.terrainOnly && active.objects) || {},
+    loops: (!opts.terrainOnly && active.loops) || [],
   };
 }
 
@@ -190,8 +249,8 @@ export function listSavedBlocks(storage: StorageLike | null = defaultStorage()):
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
       const rec = item as Partial<SavedTileBlock>;
-      const block = sanitizeTileBlock(rec.block);
-      if (!block || isTileBlockEmpty(block) || seen.has(block.id)) continue;
+      const block = cleanBlock(rec.block);
+      if (!block || isBlockEmpty(block) || seen.has(block.id)) continue;
       seen.add(block.id);
       out.push({
         block,
@@ -223,9 +282,9 @@ export function saveBlockToLibrary(
   if (block.width > TILE_BLOCK_MAX_DIM || block.height > TILE_BLOCK_MAX_DIM) {
     return { ok: false, reason: 'too_large' };
   }
-  const clean = sanitizeTileBlock(block);
+  const clean = cleanBlock(block);
   if (!clean) return { ok: false, reason: 'invalid' };
-  if (isTileBlockEmpty(clean)) return { ok: false, reason: 'empty' };
+  if (isBlockEmpty(clean)) return { ok: false, reason: 'empty' };
 
   const current = listSavedBlocks(storage);
   const existing = current.find((e) => e.block.id === clean.id);
@@ -252,8 +311,8 @@ export function deleteSavedBlock(id: string, storage: StorageLike | null = defau
 /** Serializza un elenco di blocchi in JSON portabile (`{ version: 1, blocks }`). */
 export function exportBlockLibraryJSON(blocks: readonly TileBlock[]): string {
   const clean = blocks
-    .map((b) => sanitizeTileBlock(b))
-    .filter((b): b is TileBlock => b !== null && !isTileBlockEmpty(b));
+    .map((b) => cleanBlock(b))
+    .filter((b): b is TileBlock => b !== null && !isBlockEmpty(b));
   return JSON.stringify({ version: 1, blocks: clean }, null, 2);
 }
 
@@ -274,15 +333,15 @@ export function importBlockLibraryJSON(raw: string): TileBlock[] | null {
       const seen = new Set<string>();
       for (const item of obj.blocks) {
         if (out.length >= MAX_SAVED_BLOCKS) break;
-        const b = sanitizeTileBlock(item);
-        if (!b || isTileBlockEmpty(b) || seen.has(b.id)) continue;
+        const b = cleanBlock(item);
+        if (!b || isBlockEmpty(b) || seen.has(b.id)) continue;
         seen.add(b.id);
         out.push(b);
       }
       return out.length > 0 ? out : null;
     }
-    const single = sanitizeTileBlock(obj);
-    if (single && !isTileBlockEmpty(single)) return [single];
+    const single = cleanBlock(obj);
+    if (single && !isBlockEmpty(single)) return [single];
     return null;
   } catch {
     return null;
@@ -498,6 +557,22 @@ export function renderBlockThumbnail(block: TileBlock, maxW = 64, maxH = 36): st
         const swH = Math.max(2, (sw.h / TILE_SIZE) * scale);
         ctx.strokeRect(Math.floor(sx) + 0.5, Math.floor(sy) + 0.5, Math.round(swW), Math.round(swH));
       }
+    }
+
+    // Oggetti: un punto giallo dove stanno; loop: il loro cerchio
+    ctx.fillStyle = '#ffe040';
+    for (const [key, list] of Object.entries(block.objects ?? {})) {
+      const [fx, fy] = OBJECT_LISTS[key] ?? [];
+      if (!fx || !fy) continue;
+      for (const o of list) {
+        ctx.fillRect(Math.floor(ox + ((o[fx] as number) / TILE_SIZE) * scale), Math.floor(oy + ((o[fy] as number) / TILE_SIZE) * scale) - 1, 2, 2);
+      }
+    }
+    ctx.strokeStyle = '#ffb040';
+    for (const l of block.loops ?? []) {
+      ctx.beginPath();
+      ctx.arc(ox + (l.centerTx + 0.5) * scale, oy + (l.bottomFloorTy - l.radiusTiles) * scale, l.radiusTiles * scale, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     return cv.toDataURL('image/png');
