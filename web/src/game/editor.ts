@@ -32,7 +32,7 @@ import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
-import { drawClipGhost, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
+import { drawClipGhost, drawFlaggedMarks, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
 import {
   PasteReport,
   REGION_LISTS,
@@ -44,6 +44,8 @@ import {
   clipHasObjects,
   clipTerrainOnly,
   deleteListObject,
+  flaggedTilesInRegion,
+  toggleRegionFlag,
   copyRegion,
   countRegion,
   deleteObjectsInRegion,
@@ -493,7 +495,7 @@ export class LevelEditor {
   private pointerOverCanvas = false;
   private regionRowEl: HTMLElement | null = null;
   private regionInfoEl: HTMLSpanElement | null = null;
-  private regionButtons: { copy: HTMLButtonElement; cut: HTMLButtonElement; paste: HTMLButtonElement; saveBlock: HTMLButtonElement; clear: HTMLButtonElement; objects: HTMLButtonElement; none: HTMLButtonElement } | null = null;
+  private regionButtons: { copy: HTMLButtonElement; cut: HTMLButtonElement; paste: HTMLButtonElement; saveBlock: HTMLButtonElement; clear: HTMLButtonElement; objects: HTMLButtonElement; angle: HTMLButtonElement; none: HTMLButtonElement } | null = null;
 
   private setRegion(r: TileRect | null): void {
     this.region = r;
@@ -1107,6 +1109,12 @@ export class LevelEditor {
         'Togli terreno e oggetti dalla zona, o l\'oggetto scelto (Canc)',
       ),
       objects: makeBtn('🗑 SOLO OGGETTI', 'ed-exit', () => this.clearSelectedRegion(true), 'Togli solo gli oggetti, il terreno resta (Maiusc+Canc)'),
+      angle: makeBtn(
+        '∟ ANGOLO DRITTO',
+        'ed-act',
+        () => this.toggleSelectedRegionFlag(),
+        'Segna le pendenze e le curve della zona come bordi di rampa: chi le tocca le sente piane o verticali, non inclinate. Premi di nuovo per togliere il segno (squadretta rosa)',
+      ),
       none: makeBtn('✕ DESELEZIONA', 'ed-tpl', () => this.deselectAll(), 'Togli la selezione (Esc)'),
     };
     for (const b of Object.values(this.regionButtons)) rowRegion.appendChild(b);
@@ -1749,6 +1757,7 @@ export class LevelEditor {
     btn.saveBlock.disabled = !r;
     btn.clear.disabled = !r && !this.livePicked();
     btn.objects.disabled = !r;
+    btn.angle.disabled = !r;
     btn.paste.disabled = !this.clipboard;
     btn.none.disabled = !r && !this.liveSelection() && !this.livePicked();
     if (this.regionInfoEl) {
@@ -1858,6 +1867,22 @@ export class LevelEditor {
     const cut = placed.w < clip.w || placed.h < clip.h ? ' TAGLIATA AL BORDO' : '';
     const full = report.dropped > 0 ? ` • ${report.dropped} OLTRE I LIMITI` : '';
     this.showToast(`INCOLLATO ${clip.w}×${clip.h}${cut}${full} • TRASCINALO`);
+  }
+
+  /** Segna (o toglie) l'angolo dritto sulle tile sagomate della zona. */
+  private toggleSelectedRegionFlag(): void {
+    const r = this.liveRegion();
+    if (!r) return;
+    const before = this.snapshot();
+    const done = toggleRegionFlag(this.level.terrain, r);
+    if (done.tiles === 0) {
+      this.showToast('LA ZONA NON HA PENDENZE O CURVE: I BLOCCHI PIENI SONO GIÀ DRITTI');
+      return;
+    }
+    this.recordUndo(before);
+    this.syncRegionUI();
+    this.callbacks.onPlaySfx('menu_confirm');
+    this.showToast(`ANGOLO DRITTO ${done.flagged ? 'SU' : 'TOLTO DA'} ${done.tiles} TILE • CTRL+Z ANNULLA`);
   }
 
   private clearSelectedRegion(objectsOnly: boolean): void {
@@ -2047,6 +2072,15 @@ export class LevelEditor {
       if (rect) drawMarquee(ctx, rect, camX, camY);
       return;
     }
+    // Le tile con l'angolo segnalato, in tutta la vista
+    const shown = viewSize(this.zoom);
+    const inView: TileRect = {
+      tx: Math.floor(camX / TILE_SIZE),
+      ty: Math.floor(camY / TILE_SIZE),
+      w: Math.ceil(shown.w / TILE_SIZE) + 1,
+      h: Math.ceil(shown.h / TILE_SIZE) + 1,
+    };
+    drawFlaggedMarks(ctx, flaggedTilesInRegion(this.level.terrain, inView), camX, camY);
     if (r) drawRegionFrame(ctx, r, camX, camY, tick, d?.kind === 'moveRegion' ? '' : 'CTRL+C');
     if (d?.kind === 'moveRegion' && r && (d.dtx !== 0 || d.dty !== 0)) {
       drawClipGhost(ctx, d.clip, d.from.tx + d.dtx, d.from.ty + d.dty, camX, camY, REGION_META, this.level.terrain.pixelHeight);

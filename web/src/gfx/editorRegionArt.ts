@@ -35,6 +35,20 @@ export function drawMarquee(ctx: CanvasRenderingContext2D, r: TileRect, camX: nu
   label(ctx, `${r.w}×${r.h}`, x + 2, y + 11, '#40c8ff');
 }
 
+/** Segno sulle tile con l'angolo segnalato: una squadretta rosa nell'angolo in basso a sinistra. */
+export function drawFlaggedMarks(ctx: CanvasRenderingContext2D, tiles: ReadonlyArray<{ tx: number; ty: number }>, camX: number, camY: number): void {
+  for (const t of tiles) {
+    const x = t.tx * TILE_SIZE - camX;
+    const y = (t.ty + 1) * TILE_SIZE - camY;
+    ctx.fillStyle = '#200818';
+    ctx.fillRect(x + 1, y - 9, 4, 8);
+    ctx.fillRect(x + 1, y - 5, 8, 4);
+    ctx.fillStyle = '#ff60c0';
+    ctx.fillRect(x + 2, y - 8, 2, 6);
+    ctx.fillRect(x + 2, y - 4, 6, 2);
+  }
+}
+
 /** Zona scelta: bordo tratteggiato che scorre ("formiche in marcia") e misura. */
 export function drawRegionFrame(
   ctx: CanvasRenderingContext2D,

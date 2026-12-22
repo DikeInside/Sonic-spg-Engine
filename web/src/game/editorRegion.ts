@@ -7,7 +7,8 @@
  * boss) viene ricalcolato da zero. Logica pura, senza DOM: è testata a parte.
  */
 import { TILE_SIZE } from '../engine/constants';
-import { TILE, TILE_BASE_MASK, TILE_FLIP_H, TILE_FLIP_V } from '../engine/tiles';
+import type { TerrainMap } from '../engine/terrain';
+import { TILE, TILE_BASE_MASK, TILE_FLIP_H, TILE_FLIP_V, type TileDef } from '../engine/tiles';
 import { tileBlockCustomKey } from '../engine/tileBlocks';
 import type { LoopPlacement } from './levelEmeraldCoast';
 import {
@@ -58,6 +59,53 @@ export interface RegionClip {
 export const REGION_LISTS: ReadonlyArray<{ list: string; xKey: string; yKey: string | null }> = Object.entries(
   OBJECT_LISTS,
 ).map(([list, keys]) => ({ list, xKey: keys[0], yKey: keys[1] ?? null }));
+
+const COLLISION_LAYERS = ['solid', 'planeA', 'planeB'] as const;
+
+/**
+ * Tile su cui l'angolo segnalato si può mettere e togliere: quelle con una sagoma propria. I blocchi pieni lo portano
+ * già, alle piattaforme attraversabili (piane, solo da sopra) non serve, e i loop si ristampano da soli.
+ */
+function canFlagTile(terrain: TerrainMap, tx: number, ty: number, layer: (typeof COLLISION_LAYERS)[number]): TileDef | null {
+  if (!terrain.inBounds(tx, ty) || (layer !== 'solid' && terrain.isLoopOwned(tx, ty, layer))) return null;
+  const def = terrain.registry.get(terrain[layer][ty * terrain.width + tx]);
+  return def.kind === 'empty' || def.kind === 'top_only' || def.mask.every((v) => v !== 0) ? null : def;
+}
+
+/** Le tile della zona con una sagoma propria e l'angolo segnalato (per disegnare il segno nell'editor). */
+export function flaggedTilesInRegion(terrain: TerrainMap, r: TileRect): Array<{ tx: number; ty: number }> {
+  const out: Array<{ tx: number; ty: number }> = [];
+  for (let ty = r.ty; ty < r.ty + r.h; ty++) {
+    for (let tx = r.tx; tx < r.tx + r.w; tx++) {
+      if (COLLISION_LAYERS.some((layer) => canFlagTile(terrain, tx, ty, layer)?.flagged)) out.push({ tx, ty });
+    }
+  }
+  return out;
+}
+
+/**
+ * Segna l'angolo delle tile della zona come «dritto» (SPG: angolo segnalato, chi le tocca usa il proprio angolo
+ * arrotondato a 90°): serve ai bordi delle rampe. Se sono già tutte segnate toglie il segno. Restituisce che cosa ha
+ * fatto e su quante tile; con 0 tile non cambia niente.
+ */
+export function toggleRegionFlag(terrain: TerrainMap, r: TileRect): { flagged: boolean; tiles: number } {
+  const found: Array<{ tx: number; ty: number; layer: (typeof COLLISION_LAYERS)[number]; flagged: boolean }> = [];
+  for (const layer of COLLISION_LAYERS) {
+    for (let ty = r.ty; ty < r.ty + r.h; ty++) {
+      for (let tx = r.tx; tx < r.tx + r.w; tx++) {
+        const def = canFlagTile(terrain, tx, ty, layer);
+        if (def) found.push({ tx, ty, layer, flagged: def.flagged });
+      }
+    }
+  }
+  const flagged = found.some((f) => !f.flagged);
+  const change = found.filter((f) => f.flagged !== flagged);
+  for (const f of change) {
+    const id = terrain[f.layer][f.ty * terrain.width + f.tx];
+    terrain.setTile(f.tx, f.ty, terrain.registry.withFlag(id, flagged), f.layer);
+  }
+  return { flagged, tiles: change.length };
+}
 
 /** Rettangolo normalizzato fra due angoli qualsiasi. */
 export function rectFromCorners(tx0: number, ty0: number, tx1: number, ty1: number): TileRect {

@@ -55,7 +55,7 @@ Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata com
 - `mask`: 64 cifre esadecimali (16 righe da 4 cifre, bit 15 = colonna `x=0`, bit 0 = `x=15`).
 - `angle`: angolo byte SPG `0..255`.
 - `kind` *(opzionale, default `'solid'`)*: `'solid'` (piena per tutti i sensori), `'top_only'` (solo dall'alto) oppure **`'lrb_only'`** (terzo tipo di solidità SPG: piena per sinistra, destra e soffitto, ignorata dai sensori verso il basso).
-- `visual` *(opzionale, default `'loop_curve'`)*, `flagged` *(opzionale)*, `hasGrassTop` *(opzionale)*.
+- `visual` *(opzionale, default `'loop_curve'`)*, `flagged` *(opzionale: angolo segnalato, chi tocca la tile usa il proprio angolo arrotondato a 90°; nell'editor è `∟ ANGOLO DRITTO` dello strumento Selezione)*, `hasGrassTop` *(opzionale)*.
 
 **Tile capovolte.** I due bit alti dell'id capovolgono la tile: `0x4000` in orizzontale, `0x8000` in verticale, tutti e due
 insieme in entrambi i versi; i 14 bit bassi sono la tile di base (`flipTileId` in `web/src/engine/tiles.ts`). La sagoma si
