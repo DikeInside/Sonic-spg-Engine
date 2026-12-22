@@ -1708,6 +1708,7 @@ function stepPlaying(): void {
       sprite: currentAnim.sprite,
       frame: currentAnim.frame,
       angle: ang,
+      roll: isBall ? 0 : player.rollAngle,
     };
     player.afterimages.push(ghost);
     frameInterp.bornAt(ghost, player);

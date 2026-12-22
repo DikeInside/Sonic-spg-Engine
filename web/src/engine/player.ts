@@ -180,7 +180,7 @@ export class Player {
   s3kAngleSnap = false;
 
   // Speed Shoes / Flame Dash afterimage ghost trail
-  afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number }> = [];
+  afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number; roll?: number }> = [];
 
   // Sonic 3 & K shield / special states
   shield: ShieldType = 'none';
@@ -269,8 +269,8 @@ export class Player {
   visualAngle = 0;
   /**
    * Giro attorno all'asse orizzontale dello schermo, in radianti, dato da un gimmick per il passo in corso (il
-   * cavatappi): 0 in piedi, π capovolto. Il disegno schiaccia lo sprite in verticale di cos e lo capovolge oltre
-   * mezzo giro, senza girarlo nel piano come in un giro della morte. Si azzera a ogni passo.
+   * cavatappi): 0 in piedi, π capovolto. Chi corre si disegna visto da sopra o da sotto (`gfx/heroRollArt.ts`),
+   * senza girare nel piano come in un giro della morte. Si azzera a ogni passo.
    */
   rollAngle = 0;
 

@@ -101,8 +101,9 @@ registerGimmickPlugin({
   per la parte dietro e `drawFront(ctx, inst, sx, sy, tick)` per quella davanti, disegnata dopo l'eroe (il cavatappi
   di serie disegna così i tratti di rotaia che gli passano davanti).
 - **Giro dell'eroe.** `player.rollAngle` (radianti) fa girare il disegno dell'eroe attorno all'asse orizzontale dello
-  schermo per il passo in corso: schiacciato in verticale e capovolto oltre mezzo giro, con la faccia sempre dalla
-  stessa parte. Si azzera a ogni passo, quindi va scritto a ogni `step`; la palla non cambia.
+  schermo per il passo in corso: 0 in piedi, a un quarto di giro visto da sopra, a mezzo giro capovolto, a tre quarti
+  visto da sotto. Chi cammina o corre ha i suoi disegni ([heroRollArt.ts](../web/src/gfx/heroRollArt.ts)); le altre
+  pose si schiacciano in verticale e si capovolgono. Si azzera a ogni passo, quindi va scritto a ogni `step`; la palla non cambia.
 - **Rinascita.** `onRespawn(inst, ctx)` è chiamata quando l'eroe rinasce a un segnapunti, per rimettere il gimmick
   com'era (una porta richiusa, una piattaforma al punto di partenza). `ctx` ha `tick` e `setSignal`; i canali
   cambiati qui valgono subito. Anche i badnik hanno `onRespawn`, chiamata pure per quelli già battuti

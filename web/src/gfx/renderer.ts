@@ -42,6 +42,7 @@ import { isZoneBossKind } from '../game/zoneBosses';
 import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
+import { type RollView, rollSprite, rollView } from './heroRollArt';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
 import { drawZoneBoss } from './zoneBossArt';
 import {
@@ -2576,6 +2577,90 @@ export class PixelRenderer {
     }
   }
 
+  /** Il disegno di chi gira sul cavatappi, o null (non gira, o non è una posa di corsa). */
+  private rollViewOf(rollAngle: number, sprite: string, frame: number): RollView | null {
+    return rollView(rollAngle, sprite, frame, this.atlas.get(sprite)?.frameCount ?? 1);
+  }
+
+  /** L'eroe che corre visto da sopra o da sotto: Super Sonic con i suoi ori, come gli altri sprite. */
+  private drawRolled(ctx: CanvasRenderingContext2D, player: Player, view: RollView, facing: 1 | -1, x: number, y: number, phase: 0 | 1 | 2 | 3): void {
+    const name = rollSprite(this.atlas, player.character, view.step);
+    if (player.isSuper && player.character === 'sonic') this.atlas.drawSuper(ctx, name, view.leg, x, y, phase, facing);
+    else this.atlas.draw(ctx, name, view.leg, x, y, facing);
+  }
+
+  /** Schiaccia e capovolge in verticale attorno a `y`; true se serve un `ctx.restore()` dopo il disegno. */
+  private pushRollScale(ctx: CanvasRenderingContext2D, y: number, scale: number): boolean {
+    if (scale >= 0.999) return false;
+    ctx.save();
+    ctx.translate(0, y);
+    ctx.scale(1, Math.sign(scale || 1) * Math.max(0.25, Math.abs(scale)));
+    ctx.translate(0, -y);
+    return true;
+  }
+
+  /** L'eroe di profilo con il suo sprite, e le code di Tails. */
+  private drawHeroProfile(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    anim: { sprite: SonicAnimName; frame: number },
+    sx: number,
+    sy: number,
+    rotRad: number,
+    tick: number
+  ): void {
+    let drawY = sy - 1;
+    if (player.character === 'tails') {
+      if (player.flying || player.hurt || player.dead || player.rolling || player.jumping) {
+        drawY = sy;
+      } else {
+        drawY = sy - 1;
+      }
+    }
+
+    // Tails separate animated Twin Fox Tails / Official 16-bit Helicopter Rotor (`spr_tails_tail_fly`)!
+    if (player.character === 'tails' && !player.dead && !player.hurt) {
+      if (player.flying) {
+        const flyFrame = Math.floor(tick / (player.flyTired ? 4 : 2)) % 2; // non è un lampo: la coda gira
+        this.atlas.draw(ctx, 'spr_tails_tail_fly', flyFrame, sx, drawY, player.facing);
+      } else if (player.spindashing || player.rolling || player.jumping) {
+        this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing);
+      } else if (Math.abs(player.gsp) < 0.25 && !player.pushing) {
+        this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, sx, drawY, player.facing, rotRad);
+      } else {
+        this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing, rotRad);
+      }
+    }
+
+    // Super Sonic: Pixel-Exact Mega Drive CRAM Golden Palette Swap (skin/shoes/gloves intact, ruby eyes!)
+    if (player.isSuper && !player.dead && player.character === 'sonic') {
+      // During transform: frames 0..3 stay classic blue, frame 4 pure white burst, frames 5+ golden CRAM!
+      if (player.superTransformTimer > 0 && anim.sprite === 'spr_sonic_transform') {
+        if (anim.frame <= 3) {
+          this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
+        } else if (anim.frame === 4) {
+          this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, 'flash', player.facing, rotRad);
+        } else {
+          const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
+          this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, superPhase, player.facing, rotRad);
+        }
+      } else {
+        const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
+        const drawn = this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, superPhase, player.facing, rotRad);
+        if (!drawn) {
+          ctx.fillStyle = '#ffdb24';
+          ctx.fillRect(sx - 10, sy - 16, 20, 32);
+        }
+      }
+    } else {
+      const drawn = this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
+      if (!drawn) {
+        ctx.fillStyle = player.character === 'tails' ? '#ff9800' : player.character === 'knuckles' ? '#e01828' : '#1850e8';
+        ctx.fillRect(sx - 10, sy - 16, 20, 32);
+      }
+    }
+  }
+
   private renderPlayerSprite(
     ctx: CanvasRenderingContext2D,
     player: Player,
@@ -2591,11 +2676,20 @@ export class PixelRenderer {
       for (let i = 0; i < player.afterimages.length; i++) {
         const g = player.afterimages[i];
         ctx.globalAlpha = 0.14 + (i / player.afterimages.length) * 0.28;
-        if (player.isSuper && player.character === 'sonic') {
-          this.atlas.drawSuper(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, ghostPhase, g.facing, g.angle);
-        } else {
-          this.atlas.draw(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, g.facing, g.angle);
+        const gx = Math.floor(g.x - camX);
+        const gy = Math.floor(g.y - camY);
+        const view = this.rollViewOf(g.roll ?? 0, g.sprite, g.frame);
+        if (view) {
+          this.drawRolled(ctx, player, view, g.facing, gx, gy, ghostPhase);
+          continue;
         }
+        const flipped = this.pushRollScale(ctx, gy, Math.cos(g.roll ?? 0));
+        if (player.isSuper && player.character === 'sonic') {
+          this.atlas.drawSuper(ctx, g.sprite, g.frame, gx, gy - 1, ghostPhase, g.facing, g.angle);
+        } else {
+          this.atlas.draw(ctx, g.sprite, g.frame, gx, gy - 1, g.facing, g.angle);
+        }
+        if (flipped) ctx.restore();
       }
       ctx.restore();
     }
@@ -2639,79 +2733,30 @@ export class PixelRenderer {
       );
     }
 
-    // Sul cavatappi l'eroe gira attorno all'asse orizzontale: schiacciato in verticale e capovolto oltre mezzo giro
-    // (la palla no: da ogni lato è la stessa)
-    const roll = player.dead || isBall ? 1 : Math.cos(player.rollAngle);
-    if (roll < 0.999) {
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.scale(1, Math.sign(roll || 1) * Math.max(0.25, Math.abs(roll)));
-      ctx.translate(-sx, -sy);
-    }
-
-    let drawY = sy - 1;
-    if (player.character === 'tails') {
-      if (player.flying || player.hurt || player.dead || player.rolling || player.jumping) {
-        drawY = sy;
-      } else {
-        drawY = sy - 1;
+    // Crisp pixel-snapped golden aura sparks during Super Flight / Super Dash!
+    if (player.isSuper && !player.dead && player.character === 'sonic' && (player.superFlying || player.superDashTimer > 0)) {
+      const auraR = player.superDashTimer > 0 ? 22 + (tick % 3) * 2 : 18 + (tick % 4 < 2 ? 1 : 0);
+      const count = player.superDashTimer > 0 ? 12 : 8;
+      for (let k = 0; k < count; k++) {
+        const a = tick * 0.22 + (k * Math.PI * 2) / count;
+        const ax = Math.round(sx + Math.cos(a) * auraR);
+        const ay = Math.round(sy + Math.sin(a) * auraR);
+        ctx.fillStyle = (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
+        ctx.fillRect(ax - 1, ay - 1, player.superDashTimer > 0 ? 3 : 2, player.superDashTimer > 0 ? 3 : 2);
       }
     }
 
-    // Tails separate animated Twin Fox Tails / Official 16-bit Helicopter Rotor (`spr_tails_tail_fly`)!
-    if (player.character === 'tails' && !player.dead && !player.hurt) {
-      if (player.flying) {
-        const flyFrame = Math.floor(tick / (player.flyTired ? 4 : 2)) % 2; // non è un lampo: la coda gira
-        this.atlas.draw(ctx, 'spr_tails_tail_fly', flyFrame, sx, drawY, player.facing);
-      } else if (player.spindashing || player.rolling || player.jumping) {
-        this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing);
-      } else if (Math.abs(player.gsp) < 0.25 && !player.pushing) {
-        this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, sx, drawY, player.facing, rotRad);
-      } else {
-        this.atlas.draw(ctx, 'spr_tails_tail', Math.floor(tick / 3) % 4, sx, drawY, player.facing, rotRad);
-      }
-    }
-
-    // Super Sonic: Pixel-Exact Mega Drive CRAM Golden Palette Swap (skin/shoes/gloves intact, ruby eyes!)
-    if (player.isSuper && !player.dead && player.character === 'sonic') {
-      // Crisp pixel-snapped golden aura sparks during Super Flight / Super Dash!
-      if (player.superFlying || player.superDashTimer > 0) {
-        const auraR = player.superDashTimer > 0 ? 22 + (tick % 3) * 2 : 18 + (tick % 4 < 2 ? 1 : 0);
-        const count = player.superDashTimer > 0 ? 12 : 8;
-        for (let k = 0; k < count; k++) {
-          const a = tick * 0.22 + (k * Math.PI * 2) / count;
-          const ax = Math.round(sx + Math.cos(a) * auraR);
-          const ay = Math.round(sy + Math.sin(a) * auraR);
-          ctx.fillStyle = (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
-          ctx.fillRect(ax - 1, ay - 1, player.superDashTimer > 0 ? 3 : 2, player.superDashTimer > 0 ? 3 : 2);
-        }
-      }
-      // During transform: frames 0..3 stay classic blue, frame 4 pure white burst, frames 5+ golden CRAM!
-      if (player.superTransformTimer > 0 && anim.sprite === 'spr_sonic_transform') {
-        if (anim.frame <= 3) {
-          this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
-        } else if (anim.frame === 4) {
-          this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, 'flash', player.facing, rotRad);
-        } else {
-          const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
-          this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, superPhase, player.facing, rotRad);
-        }
-      } else {
-        const superPhase = ((tick >> 2) % 4) as 0 | 1 | 2 | 3;
-        const drawn = this.atlas.drawSuper(ctx, anim.sprite, anim.frame, sx, drawY, superPhase, player.facing, rotRad);
-        if (!drawn) {
-          ctx.fillStyle = '#ffdb24';
-          ctx.fillRect(sx - 10, sy - 16, 20, 32);
-        }
-      }
+    // Sul cavatappi l'eroe gira attorno all'asse orizzontale: chi corre si vede da sopra salendo e da sotto scendendo;
+    // le altre pose si schiacciano in verticale e si capovolgono oltre mezzo giro (la palla no: da ogni lato è la stessa)
+    const upright = player.dead || isBall;
+    const view = upright ? null : this.rollViewOf(player.rollAngle, anim.sprite, anim.frame);
+    if (view) {
+      this.drawRolled(ctx, player, view, player.facing, sx, sy, ((tick >> 2) % 4) as 0 | 1 | 2 | 3);
     } else {
-      const drawn = this.atlas.draw(ctx, anim.sprite, anim.frame, sx, drawY, player.facing, rotRad);
-      if (!drawn) {
-        ctx.fillStyle = player.character === 'tails' ? '#ff9800' : player.character === 'knuckles' ? '#e01828' : '#1850e8';
-        ctx.fillRect(sx - 10, sy - 16, 20, 32);
-      }
+      const flipped = this.pushRollScale(ctx, sy, upright ? 1 : Math.cos(player.rollAngle));
+      this.drawHeroProfile(ctx, player, anim, sx, sy, rotRad, tick);
+      if (flipped) ctx.restore();
     }
-    if (roll < 0.999) ctx.restore();
 
     if (player.dead) return;
 
