@@ -1221,11 +1221,12 @@ function activateControls(): void {
     activatePlayer2Controls();
     return;
   }
-  const res = activateControlsRow(controlsState);
+  const res = activateControlsRow(controlsState, player2Keys);
   if (res.kind === 'back') {
     leaveControls();
   } else if (res.kind === 'reset') {
     if (res.bindings) setKeyBindings(res.bindings);
+    if (res.player2) setPlayer2Keys(res.player2);
     audio.play('menu_confirm');
   } else {
     audio.play('menu_move');

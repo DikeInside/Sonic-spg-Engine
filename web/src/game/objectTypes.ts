@@ -31,6 +31,8 @@ export interface DashPadObj {
   y: number;
   dir: 1 | -1;
   cooldown: number;
+  /** La stessa pausa per Tails del secondo giocatore: uno non toglie la spinta all'altro. */
+  cooldown2?: number;
 }
 
 export interface SpikeObj {

@@ -165,10 +165,15 @@ export function heroBindingsBeside(hero: Readonly<KeyBindings>, p2: Readonly<Pla
   return Object.fromEntries(BINDABLE_ACTIONS.map((a) => [a, hero[a].filter((c) => !taken.has(c))])) as KeyBindings;
 }
 
+/** Le azioni dell'eroe che resterebbero senza tasti accanto a quelli di Tails. */
+function heroActionsWithoutKeys(hero: Readonly<KeyBindings>, p2: Readonly<Player2Keys>): BindableAction[] {
+  const left = heroBindingsBeside(hero, p2);
+  return BINDABLE_ACTIONS.filter((a) => left[a].length === 0);
+}
+
 /** La prima azione dell'eroe che resterebbe senza tasti accanto a quelli di Tails, o null. */
 export function heroActionWithoutKeys(hero: Readonly<KeyBindings>, p2: Readonly<Player2Keys>): BindableAction | null {
-  const left = heroBindingsBeside(hero, p2);
-  return BINDABLE_ACTIONS.find((a) => left[a].length === 0) ?? null;
+  return heroActionsWithoutKeys(hero, p2)[0] ?? null;
 }
 
 /** Tasti di Tails salvati: codici validi e tutti diversi, altrimenti quelli di serie. */
@@ -201,7 +206,9 @@ export function rebindPlayer2(
   const other = PLAYER2_ACTIONS.find((a) => a !== action && next.keys[a] === code) ?? null;
   if (other) next.keys[other] = next.keys[action];
   next.keys[action] = code;
-  const blocked = heroActionWithoutKeys(hero, next);
+  // A tastiera in due spenta possono urtarsi già più tasti: si sistemano uno per volta, basta non toglierne altri
+  const before = heroActionsWithoutKeys(hero, current);
+  const blocked = heroActionsWithoutKeys(hero, next).find((a) => !before.includes(a));
   if (blocked) return { ok: false, reason: 'hero-last-key', action: blocked };
   return { ok: true, player2: next, swappedWith: other };
 }

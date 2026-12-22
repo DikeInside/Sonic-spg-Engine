@@ -92,12 +92,21 @@ export function moveControls(state: ControlsState, dir: 1 | -1): void {
 export type ControlsActivation = 'capture' | 'reset' | 'back';
 
 /** Invio (o tocco sulla riga già scelta) sulla riga scelta. */
-export function activateControlsRow(state: ControlsState): { kind: ControlsActivation; bindings?: KeyBindings } {
+export function activateControlsRow(
+  state: ControlsState,
+  player2: Readonly<Player2Keys> = DEFAULT_PLAYER2_KEYS
+): { kind: ControlsActivation; bindings?: KeyBindings; player2?: Player2Keys } {
   const row = CONTROLS_ROWS[state.selectedIndex];
   if (row === 'back') return { kind: 'back' };
   if (row === 'reset') {
+    const bindings = cloneBindings(DEFAULT_BINDINGS);
+    // I tasti di Tails scelti accanto ad altri dell'eroe possono urtare quelli di serie: allora tornano di serie anche loro
+    if (player2.enabled && heroActionWithoutKeys(bindings, player2)) {
+      say(state, 'TASTI DI SERIE, ANCHE QUELLI DI TAILS', 'ok');
+      return { kind: 'reset', bindings, player2: { enabled: true, keys: { ...DEFAULT_PLAYER2_KEYS.keys } } };
+    }
     say(state, 'TASTI PREDEFINITI RIPRISTINATI', 'ok');
-    return { kind: 'reset', bindings: cloneBindings(DEFAULT_BINDINGS) };
+    return { kind: 'reset', bindings };
   }
   state.capturing = row;
   state.message = '';

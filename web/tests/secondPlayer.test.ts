@@ -3,10 +3,12 @@ import { CAMERA_PARTNER_X, CAMERA_PARTNER_Y } from '../src/engine/camera';
 import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
 import { P2_DOWN_FRAMES, P2_IDLE_FRAMES, P2_OFFSCREEN_FRAMES, TailsSidekick } from '../src/engine/sidekick';
+import { TILE } from '../src/engine/tiles';
 import {
   DEFAULT_BINDINGS,
   DEFAULT_PLAYER2_KEYS,
   Player2Keys,
+  cloneBindings,
   clonePlayer2Keys,
   heroActionWithoutKeys,
   loadPlayer2Keys,
@@ -17,7 +19,9 @@ import {
 } from '../src/game/accessibility';
 import {
   CONTROLS_LAYOUT,
+  CONTROLS_ROWS,
   PLAYER2_ROWS,
+  activateControlsRow,
   activatePlayer2Row,
   capturePlayer2Key,
   controlsRows,
@@ -25,6 +29,7 @@ import {
   createControlsState,
   showControlsPage,
 } from '../src/game/controlsScreen';
+import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { InputManager } from '../src/game/input';
 import { createBlankCustomLevel } from '../src/game/levelSerializer';
 import type { BossObj } from '../src/game/objectTypes';
@@ -32,6 +37,8 @@ import { LevelObjects, resetBoss } from '../src/game/objects';
 import { StageSim } from '../src/game/stageSim';
 import { ZONE_BOSS_KINDS } from '../src/game/zoneBosses';
 import { NO_INPUT, freshState } from './kit';
+
+registerBuiltinPlugins();
 
 const T = TILE_SIZE;
 const FLOOR_Y = 26 * T;
@@ -309,6 +316,93 @@ describe('Gli oggetti e il Tails del secondo giocatore', () => {
     expect(t.invulnTimer).toBeGreaterThan(100);
   });
 
+  it('una pedana spinge tutti e due anche a pochi fotogrammi l\'uno dall\'altro', () => {
+    for (const ahead of [-14, 14]) {
+      const { sim, tails } = duo(1000);
+      const [p, t] = [sim.player, tails.player];
+      sim.level.objects.dashPads.push({ x: 1100, y: FLOOR_Y, dir: 1, cooldown: 0 });
+      t.x = p.x + ahead;
+      p.gsp = t.gsp = 6;
+      let [hero, second] = [0, 0];
+      for (let f = 0; f < 40; f++) {
+        sim.step(RIGHT, false, RIGHT);
+        hero = Math.max(hero, p.gsp);
+        second = Math.max(second, t.gsp);
+      }
+      expect([hero > 13, second > 13], `${ahead}`).toEqual([true, true]);
+    }
+  });
+
+  it('tubo, aquilone e porta non lo trattengono mentre torna in volo; se lo tenevano, lo lasciano', () => {
+    const gimmicks: Array<[string, Record<string, number>]> = [
+      ['path-tube', { dx1: 0, dy1: -12, dx2: -20 }],
+      ['sea-kite', {}],
+      ['door', { height: 12, channel: 1 }],
+    ];
+    for (const [kind, config] of gimmicks) {
+      const { sim, tails } = duo(1000);
+      const t = tails.player;
+      sim.level.objects.addPluginGimmick(kind, 880, FLOOR_Y - (kind === 'path-tube' ? 30 : 16), config);
+      t.x = 760;
+      t.rescueRequested = true;
+      let frames = 0;
+      do sim.step(NO_INPUT, false, UP);
+      while (t.returning && ++frames < 200);
+      expect(frames, kind).toBeGreaterThan(20);
+      expect(frames, kind).toBeLessThan(120);
+      expect(Math.abs(t.x - sim.player.x), kind).toBeLessThan(60);
+    }
+    // Preso dal tubo e poi richiamato: il tubo lo lascia, e tornato si comanda di nuovo
+    const { sim, tails } = duo(1000);
+    const t = tails.player;
+    sim.level.objects.addPluginGimmick('path-tube', 900, FLOOR_Y - 20, { dx1: 0, dy1: -20, speed: 4 });
+    t.x = 900;
+    sim.step(NO_INPUT, false, UP);
+    expect(t.objectControl).toBe(true);
+    t.rescueRequested = true;
+    for (let f = 0; f < 100; f++) sim.step(NO_INPUT, false, UP);
+    expect([t.returning, t.objectControl]).toEqual([false, false]);
+    const x = t.x;
+    for (let f = 0; f < 30; f++) sim.step(NO_INPUT, false, RIGHT);
+    expect(t.x).toBeGreaterThan(x + 10);
+  });
+
+  it('spingendo un blocco non schiaccia l\'eroe contro un muro; se ha posto, lo sposta', () => {
+    for (const wall of [true, false]) {
+      const { sim, tails } = duo(1000);
+      const [p, t] = [sim.player, tails.player];
+      if (wall) for (let ty = 20; ty < 26; ty++) sim.level.terrain.setTile(64, ty, TILE.DIRT_FULL, 'solid');
+      const face = 64 * T;
+      p.x = face - p.widthRadius - 1;
+      sim.level.objects.addPushBlock(p.x - p.widthRadius - 17, FLOOR_Y);
+      const block = sim.level.objects.pushBlocks[0];
+      const from = block.x;
+      t.x = block.x - 40;
+      for (let f = 0; f < 120; f++) {
+        sim.step(NO_INPUT, false, RIGHT);
+        if (wall) expect(p.x + p.widthRadius, `f${f}`).toBeLessThanOrEqual(face + 1);
+      }
+      if (wall) expect(block.x - from).toBeLessThan(3);
+      else expect(block.x - from).toBeGreaterThan(40);
+    }
+  });
+
+  it('sott\'acqua un monitor di fuoco rotto da Tails non toglie la bolla all\'eroe', () => {
+    for (const [kind, shield] of [['flame', 'bubble'], ['lightning', 'bubble'], ['bubble', 'bubble']] as const) {
+      const { sim, tails } = duo(1000);
+      sim.level.waterLevelY = 0;
+      sim.player.shield = 'bubble';
+      const t = tails.player;
+      sim.level.objects.monitors.push({ x: 1200, y: FLOOR_Y, kind, broken: false });
+      t.x = 1160;
+      t.gsp = 6;
+      t.rolling = true;
+      for (let f = 0; f < 30; f++) sim.step(NO_INPUT, false, UP);
+      expect(sim.level.objects.monitors.at(-1)!.broken, kind).toBe(true);
+      expect(sim.player.shield, kind).toBe(shield);
+    }
+  });
+
   it('colpito mentre porta l\'eroe, lo lascia', () => {
     const { sim, tails } = duo(1000);
     const t = tails.player;
@@ -541,6 +635,50 @@ describe('Il secondo giocatore sulla stessa tastiera', () => {
     press('KeyS');
     expect(input.poll().down).toBe(true);
     expect(input.pollPlayer2().down).toBe(false);
+  });
+
+  it('aperta la pausa, i tasti che Tails teneva giù non scelgono nel menu finché non si alzano', () => {
+    const input = keyboard(ON);
+    input.playingDuo = true;
+    press('KeyS');
+    press('KeyG');
+    press('ArrowUp');
+    input.poll();
+    input.playingDuo = false; // pausa
+    for (let f = 0; f < 60; f++) {
+      const p = input.poll();
+      expect([p.down, p.downRepeat, p.startPressed]).toEqual([false, false, false]);
+      expect(p.up).toBe(true); // i tasti dell'eroe continuano a valere
+      press('KeyS'); // ripetizione automatica del tasto
+    }
+    press('KeyS', false);
+    press('KeyS');
+    expect(input.poll().downPressed).toBe(true);
+    // Tornati a giocare, Tails li ha di nuovo
+    input.playingDuo = true;
+    input.poll();
+    expect(input.pollPlayer2().down).toBe(true);
+  });
+
+  it('ripristinando i tasti dell\'eroe tornano di serie anche quelli di Tails, se li urtano', () => {
+    const state = createControlsState();
+    state.selectedIndex = CONTROLS_ROWS.indexOf('reset');
+    const clash: Player2Keys = { enabled: true, keys: { left: 'ArrowLeft', right: 'KeyA', up: 'KeyW', down: 'KeyS', jump: 'KeyG' } };
+    expect(heroActionWithoutKeys(DEFAULT_BINDINGS, clash)).toBe('left');
+    expect(activateControlsRow(state, clash).player2).toEqual(ON);
+    // Se non si urtano, o a tastiera in due spenta, quelli di Tails restano i suoi
+    expect(activateControlsRow(state, ON).player2).toBeUndefined();
+    expect(activateControlsRow(state, { ...clash, enabled: false }).player2).toBeUndefined();
+  });
+
+  it('con l\'eroe solo su A e D i tasti di Tails si cambiano uno per volta', () => {
+    const hero = { ...cloneBindings(DEFAULT_BINDINGS), left: ['KeyA'], right: ['KeyD'] };
+    const first = rebindPlayer2(DEFAULT_PLAYER2_KEYS, hero, 'left', 'KeyJ');
+    expect(first.ok).toBe(true);
+    const second = rebindPlayer2((first as { player2: Player2Keys }).player2, hero, 'right', 'KeyL');
+    expect(second.ok || (second as { reason: string }).reason === 'reserved').toBe(true);
+    // Ma non se ne tolgono altri
+    expect(rebindPlayer2((first as { player2: Player2Keys }).player2, { ...hero, up: ['ArrowUp'] }, 'jump', 'ArrowUp')).toMatchObject({ ok: false, reason: 'hero-last-key', action: 'up' });
   });
 
   it('i tasti di Tails si cambiano, si scambiano fra loro e non tolgono all\'eroe l\'ultimo tasto di un\'azione', () => {

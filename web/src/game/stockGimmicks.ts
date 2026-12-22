@@ -328,6 +328,8 @@ export const pathTubePlugin: GimmickPlugin = {
     const d = g.data as unknown as PathTubeData;
     d.live = true;
     const len = pathLength(d.points);
+    // Tails tornato in volo dall'eroe: il viaggio è finito
+    if (!ctx.sidekick) d.ride[1] = -1;
     actorsOf(ctx).forEach((a, i) => {
       if (d.cool[i] > 0) d.cool[i]--;
       if (a.dead) {

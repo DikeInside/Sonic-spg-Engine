@@ -85,6 +85,8 @@ export class TailsSidekick {
   /** Comincia il volo che lo riporta dall'eroe; con `fromTop` riparte sopra di lui, in cima allo schermo. */
   private startReturn(leader: Player, fromTop: boolean): void {
     const t = this.player;
+    // Un oggetto che lo tiene (un tubo, un aquilone) lo lascia andare
+    if (t.objectControl) t.releaseFromObject(0, 0, false);
     t.returning = true;
     this.stuckTimer = 0;
     this.p2OffscreenTimer = 0;

@@ -70,6 +70,9 @@ export class InputManager {
    * passo (`main.ts`); nei menu e in pausa è falso, così ogni tasto serve a scegliere.
    */
   playingDuo = false;
+  /** Tasti che Tails teneva giù quando la tastiera è tornata tutta all'eroe: finché non si alzano non scelgono nel menu. */
+  private heldByTails = new Set<string>();
+  private wasShared = false;
   /** Se impostato, il prossimo tasto premuto va qui (schermata TASTI) e non al gioco. */
   private captureNext?: (code: string) => void;
   /** Tasti appena catturati: finché restano premuti (ripetizione automatica) non vanno al gioco. */
@@ -141,11 +144,13 @@ export class InputManager {
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       this.heldSinceCapture.delete(e.code);
+      this.heldByTails.delete(e.code);
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.heldSinceCapture.clear();
+      this.heldByTails.clear();
       this.clearTouchState();
     });
 
@@ -192,7 +197,15 @@ export class InputManager {
   }
 
   private held(action: BindableAction): boolean {
-    return (this.keyboardShared ? this.heroBeside : this.bindings)[action].some((code) => this.keys.has(code));
+    return (this.keyboardShared ? this.heroBeside : this.bindings)[action].some((code) => this.keys.has(code) && !this.heldByTails.has(code));
+  }
+
+  /** Quando si apre la pausa (o la partita finisce) i tasti ancora giù di Tails non passano al menu. */
+  private trackShared(): void {
+    const shared = this.keyboardShared;
+    if (shared) this.heldByTails.clear();
+    else if (this.wasShared) for (const c of Object.values(this.player2Keys.keys)) if (this.keys.has(c)) this.heldByTails.add(c);
+    this.wasShared = shared;
   }
 
   private held2(action: Player2Action): boolean {
@@ -331,6 +344,7 @@ export class InputManager {
   }
 
   poll(): FullInputState {
+    this.trackShared();
     let left = this.held('left') || this.touchState.left;
     let right = this.held('right') || this.touchState.right;
     let up = this.held('up') || this.touchState.up;

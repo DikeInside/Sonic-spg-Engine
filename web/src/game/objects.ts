@@ -1005,32 +1005,34 @@ export class LevelObjects {
     this.pluginSounds.length = 0;
     // Chi tocca gli oggetti: l'eroe e, quando lo guida il secondo giocatore, anche Tails (non mentre torna in volo). Il
     // Tails del computer sta solo sulle piattaforme, raccoglie anelli e abbatte nemici, come prima
-    const second = sidekick?.secondPlayer && !sidekick.returning ? sidekick : undefined;
+    // Mentre torna in volo niente lo ferma: né piani, né gimmick (una porta, un tubo o un aquilone lo terrebbero lontano)
+    const tails = sidekick?.returning ? undefined : sidekick;
+    const second = tails?.secondPlayer ? tails : undefined;
     const actors: readonly Player[] = second ? [player, second] : [player];
 
     // 0. Physical Sagging Log Bridges
-    this.updateBridges(player, sidekick);
+    this.updateBridges(player, tails);
 
     // 0b. Moving Floating EHZ Platforms
-    this.updateMovingPlatforms(player, sidekick);
+    this.updateMovingPlatforms(player, tails);
 
     // 0c. Collapsing Ledges (crumble cleanly 26 frames after stepping on them!)
-    this.updateCollapsingLedges(player, sidekick);
+    this.updateCollapsingLedges(player, tails);
 
     // 0d. Swinging Pendulum Platforms (chain + arc momentum!)
-    this.updateSwingingPlatforms(player, sidekick);
+    this.updateSwingingPlatforms(player, tails);
 
     // 0e. High-Speed S-Tubes (force rolling tunnel momentum!)
     this.updateSpeedTubes(actors);
 
     // 0e2. Volcano Foundry Conveyor Belts (one-way solid top that carries the rider with wall check)
-    this.updateConveyors(player, terrain, sidekick);
+    this.updateConveyors(player, terrain, tails);
 
     // 0e3. Volcano Foundry Flame Jets (idle -> smoking warning -> lethal fire column)
     this.updateFlameJets(player, actors, state);
 
     // 0e3b. Zone 4–8 gimmicks: ice, vines, quicksand, neon platforms, anti-gravity
-    this.updateZoneGimmicks(player, sidekick);
+    this.updateZoneGimmicks(player, tails);
 
     // 0e4. Volcano Foundry Lava: a solid surface that burns (Flame Shield / Super / Invincible walk on it)
     this.updateLava(player, state, sidekick, second);
@@ -1054,7 +1056,7 @@ export class LevelObjects {
     this.updateBumpers(actors, state);
 
     // 2d. Pushable Temple / Emerald Blocks (32x32 solid block with gravity & side pushing!)
-    this.updatePushBlocks(actors, terrain, sidekick, pushInputDir);
+    this.updatePushBlocks(actors, terrain, tails, pushInputDir);
 
     // 3. Monitors (smooth solid-top standing without micro-bounce!)
     this.updateMonitors(player, actors, state);
@@ -1076,7 +1078,7 @@ export class LevelObjects {
 
     // 6a. Badnik e gimmick dei plugin
     this.pluginTick++;
-    this.updatePluginGimmicks(player, terrain, sidekick);
+    this.updatePluginGimmicks(player, terrain, tails);
     this.updatePluginBadniks(player, actors, terrain, state, sidekick);
     this.publishSignals();
 
@@ -1598,10 +1600,11 @@ export class LevelObjects {
   private updateDashPads(actors: readonly Player[]): void {
     for (const dp of this.dashPads) {
       if (dp.cooldown > 0) dp.cooldown--;
-      if (dp.cooldown > 0) continue;
-      // Pronta: lancia tutti quelli che ci passano in questo fotogramma
+      if (dp.cooldown2) dp.cooldown2--;
       for (const player of actors) {
+        const hero = player === actors[0];
         if (
+          !(hero ? dp.cooldown : dp.cooldown2) &&
           !player.dead &&
           player.grounded &&
           Math.abs(player.x - dp.x) < 24 &&
@@ -1610,7 +1613,8 @@ export class LevelObjects {
           player.gsp = 13.5 * dp.dir;
           player.facing = dp.dir;
           player.controlLock = 14;
-          dp.cooldown = 16;
+          if (hero) dp.cooldown = 16;
+          else dp.cooldown2 = 16;
           this.spawnRingSparkle(dp.x, dp.y - 10);
           this.events.push('dash_pad');
         }
@@ -1708,9 +1712,19 @@ export class LevelObjects {
                     ? other.x > pb.x && other.x - pb.x <= 33
                     : other.x < pb.x && pb.x - other.x <= 33)
               );
+              // In due: chi sta dall'altra parte con un muro alle spalle non viene schiacciato
+              const pinned = actors.some(
+                (o) =>
+                  o !== player &&
+                  !o.dead &&
+                  Math.abs(o.y - cy) < halfH + o.heightRadius &&
+                  (o.x - pb.x) * pushDir > 0 &&
+                  (o.x - pb.x) * pushDir <= halfW + o.widthRadius + 1 &&
+                  terrain.castSensor(o.x + pushDir * o.widthRadius, o.y, pushDir === 1 ? SensorDir.RIGHT : SensorDir.LEFT, o.layer, false).distance <= 1
+              );
               const tryingToPush = player.grounded && pushInputDir === pushDir;
 
-              if (tryingToPush && !blockedByWall && !blockedByOther) {
+              if (tryingToPush && !blockedByWall && !blockedByOther && !pinned) {
                 pb.x += pushDir * 0.9;
                 player.x = pb.x - pushDir * (halfW + player.widthRadius);
                 player.gsp = pushDir * 0.9;
@@ -1725,7 +1739,7 @@ export class LevelObjects {
                 if (pushDir === 1 ? player.gsp > 0 : player.gsp < 0) {
                   player.gsp = 0;
                 }
-                player.pushing = tryingToPush && (blockedByWall || blockedByOther);
+                player.pushing = tryingToPush && (blockedByWall || blockedByOther || pinned);
                 if (pushDir === 1 ? player.xsp > 0 : player.xsp < 0) {
                   player.xsp = 0;
                 }
@@ -1786,7 +1800,9 @@ export class LevelObjects {
         } else if (hitFromBelow) {
           player.ysp = Math.abs(player.ysp) * 0.5;
         }
-        this.applyMonitorReward(m.kind, hero, state);
+        // Sott'acqua fuoco e fulmine si spengono subito: rotti da Tails non tolgono all'eroe lo scudo che ha
+        const fizzles = player !== hero && hero.underwater && hero.shield !== 'none' && (m.kind === 'flame' || m.kind === 'lightning');
+        if (!fizzles) this.applyMonitorReward(m.kind, hero, state);
         this.spawnExplosion(mx, my);
         this.particles.push({
           x: mx,
