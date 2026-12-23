@@ -57,7 +57,7 @@ interface Strip {
 const STRIPS = new Map<string, Strip>();
 const FACINGS: readonly SpringFacing[] = ['v', 'd', 'h'];
 const COLORS: readonly SpringColor[] = ['red', 'yellow'];
-const NEW_BIOMES = BIOME_IDS.filter((b) => b !== 'emerald');
+const NEW_BIOMES = BIOME_IDS;
 
 beforeAll(() => {
   (globalThis as { document?: unknown }).document = { createElement: () => new FakeCanvas() };
@@ -114,13 +114,11 @@ describe('Molle per bioma (Milestone 9, punto 2.5)', () => {
     unregisterGimmickPlugin('test-biome-probe');
   });
 
-  it('ogni bioma ha la sua molla, Emerald la classica; misura, origine e 10 fotogrammi come le classiche', () => {
+  it('ogni bioma ha la sua molla, anche Emerald; misura, origine e 10 fotogrammi come le classiche', () => {
     expect(STRIPS.size).toBe(NEW_BIOMES.length * FACINGS.length * COLORS.length);
     for (const f of FACINGS) {
       for (const c of COLORS) {
         const classic = MANIFEST[`spr_spring_${f}_${c}`];
-        expect(springSpriteName('emerald', f, c)).toBe(`spr_spring_${f}_${c}`);
-        expect(STRIPS.has(`spr_spring_${f}_${c}`)).toBe(false);
         for (const b of NEW_BIOMES) {
           const name = springSpriteName(b, f, c);
           expect(name).toBe(`spr_spring_${f}_${c}_${b}`);
@@ -272,7 +270,7 @@ describe('Molle per bioma (Milestone 9, punto 2.5)', () => {
     expect(springLookId('test-base')).toBe('desert');
     expect(springLookId('test-none')).toBe('emerald');
     expect(springSpriteName('test-springs', 'd', 'yellow')).toBe('spr_spring_d_yellow_neon');
-    expect(springSpriteName('test-none', 'v', 'red')).toBe('spr_spring_v_red');
+    expect(springSpriteName('test-none', 'v', 'red')).toBe('spr_spring_v_red_emerald');
   });
 
   it('il gioco e l\'editor disegnano la molla del bioma del livello e passano il bioma ai gimmick dei plugin', () => {
@@ -306,7 +304,7 @@ describe('Molle per bioma (Milestone 9, punto 2.5)', () => {
       seen.length = 0;
       renderer.renderWorldLayers(sink(), level, 100, y - 160, 0, 'sonic');
       const springs = drawn.filter((n) => n.startsWith('spr_spring_'));
-      const suffix = biome === 'emerald' ? '' : `_${biome}`;
+      const suffix = `_${biome}`;
       expect(springs).toEqual([`spr_spring_v_red${suffix}`, `spr_spring_d_yellow${suffix}`, `spr_spring_h_red${suffix}`]);
       expect(seen).toEqual([biome]);
       // L'editor: l'anteprima delle molle sotto il cursore.
@@ -319,7 +317,7 @@ describe('Molle per bioma (Milestone 9, punto 2.5)', () => {
     doc.document = keep;
   });
 
-  it('la molla in 8 direzioni prende corpo e spirale del bioma, il cuscinetto resta rosso o giallo; in Emerald è com\'era', () => {
+  it('la molla in 8 direzioni prende corpo e spirale del bioma, il cuscinetto resta rosso o giallo; senza bioma è quella di Emerald', () => {
     const fills = (biome: string | undefined, dir: number, power: number, anim = 0) => {
       const out: string[] = [];
       let cur = '';
@@ -334,14 +332,11 @@ describe('Molle per bioma (Milestone 9, punto 2.5)', () => {
       spring8Plugin.draw!(ctx as never, g, 100, 100, 0, biome);
       return out;
     };
-    // I colori di prima (metallo scuro, cuscinetto rosso o giallo, spirale chiara).
-    const OLD = new Set(['#1a1620', '#4a4c5c', '#6a6e82', '#e8343c', '#ff9aa0', '#f8c830', '#fff0a0', '#c8ccd8']);
     for (const dir of [0, 45, 90, 135, 180, 270]) {
       for (const power of [10, 14]) {
         for (const anim of [0, 4, 8]) {
           const emerald = fills('emerald', dir, power, anim);
           expect(fills(undefined, dir, power, anim)).toEqual(emerald);
-          for (const c of emerald) expect(OLD.has(c), c).toBe(true);
           for (const b of NEW_BIOMES) {
             const L = SPRING_LOOKS[b];
             const used = fills(b, dir, power, anim);

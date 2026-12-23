@@ -18,10 +18,13 @@ export interface RingObj {
   pickupDelay: number;
 }
 
+/** Dove spinge una molla. */
+export type SpringDir = 'up' | 'right' | 'up_right' | 'left' | 'up_left';
+
 export interface SpringObj {
   x: number;
   y: number;
-  dir: 'up' | 'right' | 'up_right';
+  dir: SpringDir;
   color: 'red' | 'yellow';
   animTimer: number;
 }
@@ -31,6 +34,8 @@ export interface DashPadObj {
   y: number;
   dir: 1 | -1;
   cooldown: number;
+  /** La stessa pausa per Tails del secondo giocatore: uno non toglie la spinta all'altro. */
+  cooldown2?: number;
 }
 
 export interface SpikeObj {
@@ -147,6 +152,9 @@ export interface CollapsingLedgeObj {
   planks: LedgePlank[];
 }
 
+/** Quanto scende il disegno sotto il piano, per aspetto: l'editor lo prende e lo cancella su tutta l'altezza. */
+export const LEDGE_ART_DEPTH: Readonly<Record<LedgeStyle, number>> = { floor: 31, cliff: 34, planks: 6 };
+
 /** Lo stile letto da un file: quello che non si conosce è la piastrella di serie. */
 export function ledgeStyle(v: unknown): LedgeStyle {
   return typeof v === 'string' && (LEDGE_STYLES as readonly string[]).includes(v) ? (v as LedgeStyle) : 'floor';
@@ -237,6 +245,10 @@ export function newtronAlpha(e: { cloakAlpha?: number }): number {
   return Number.isFinite(a) ? Math.min(1, Math.max(NEWTRON_CLOAK_MIN, a)) : 1;
 }
 
+/** I nemici classici del gioco (quelli dei plugin sono `PluginBadnikObj`). */
+export const BADNIK_KINDS = ['motobug', 'buzzbomber', 'chopper', 'crabmeat', 'coconuts', 'newtron', 'sol', 'masher'] as const;
+export type BadnikKind = (typeof BADNIK_KINDS)[number];
+
 export interface EnemyObj {
   x: number;
   y: number;
@@ -245,7 +257,7 @@ export interface EnemyObj {
   vx: number;
   vy?: number;
   patrolRange: number;
-  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
+  kind: BadnikKind;
   alive: boolean;
   phase: number;
   facing?: 1 | -1;
@@ -306,7 +318,13 @@ export interface ProjectileObj {
   radius?: number;
   /** Plugin shots: pop in a small puff when they land on the floor. */
   popOnFloor?: boolean;
+  /** Fermato dall'eroe e rimbalzato via: va dritto, attraversa il terreno e non ferisce più. */
+  deflected?: boolean;
 }
+
+/** Velocità di un colpo fermato che rimbalza via dall'eroe (8 px per frame, come in S3K), e quanto dura. */
+export const DEFLECT_SPEED = 8;
+export const DEFLECT_FRAMES = 60;
 
 export type ProjectileSkin =
   | 'icicle'
@@ -618,11 +636,20 @@ export const SIGNPOST_MAX_VX = 2.5;
 export interface SceneryProp {
   x: number;
   y: number;
-  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack' | ZoneSceneryKind;
+  kind: SceneryKind;
 }
 
 /** Zone 4–8 background props (drawn behind the terrain edge like the others). */
-export type ZoneSceneryKind = 'ice_crystal' | 'pine_snow' | 'jungle_fern' | 'jungle_totem' | 'cactus' | 'obelisk' | 'neon_sign' | 'neon_lamp' | 'fortress_pylon' | 'fortress_antenna';
+export const ZONE_SCENERY_KINDS = [
+  'ice_crystal', 'pine_snow', 'jungle_fern', 'jungle_totem', 'cactus', 'obelisk', 'neon_sign', 'neon_lamp', 'fortress_pylon', 'fortress_antenna',
+] as const;
+export type ZoneSceneryKind = (typeof ZONE_SCENERY_KINDS)[number];
+
+/** Tutte le scenografie del gioco. */
+export const SCENERY_KINDS = [
+  'sunflower_ghz', 'purple_flower', 'palm', 'waterfall', 'ruins_pillar', 'lavafall', 'foundry_stack', ...ZONE_SCENERY_KINDS,
+] as const;
+export type SceneryKind = (typeof SCENERY_KINDS)[number];
 
 export interface Particle {
   x: number;

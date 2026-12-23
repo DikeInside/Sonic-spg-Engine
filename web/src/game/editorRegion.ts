@@ -7,7 +7,8 @@
  * boss) viene ricalcolato da zero. Logica pura, senza DOM: è testata a parte.
  */
 import { TILE_SIZE } from '../engine/constants';
-import { TILE, TILE_BASE_MASK, TILE_FLIP_H, TILE_FLIP_V } from '../engine/tiles';
+import type { TerrainMap } from '../engine/terrain';
+import { TILE, TILE_BASE_MASK, TILE_FLIP_H, TILE_FLIP_V, type TileDef } from '../engine/tiles';
 import { tileBlockCustomKey } from '../engine/tileBlocks';
 import type { LoopPlacement } from './levelEmeraldCoast';
 import {
@@ -58,6 +59,83 @@ export interface RegionClip {
 export const REGION_LISTS: ReadonlyArray<{ list: string; xKey: string; yKey: string | null }> = Object.entries(
   OBJECT_LISTS,
 ).map(([list, keys]) => ({ list, xKey: keys[0], yKey: keys[1] ?? null }));
+
+const COLLISION_LAYERS = ['solid', 'planeA', 'planeB'] as const;
+
+/** Sagome piene, per tile: l'editor lo chiede a ogni fotogramma per tutto quello che si vede. */
+const fullMasks = new WeakMap<Uint8Array, boolean>();
+function isFullMask(mask: Uint8Array): boolean {
+  let full = fullMasks.get(mask);
+  if (full === undefined) fullMasks.set(mask, (full = mask.every((v) => v !== 0)));
+  return full;
+}
+
+/**
+ * Tile su cui l'angolo segnalato si può mettere e togliere: quelle con una sagoma propria. I blocchi pieni lo portano
+ * già, alle piattaforme attraversabili (piane, solo da sopra) non serve, e i loop si ristampano da soli.
+ */
+function canFlagTile(terrain: TerrainMap, tx: number, ty: number, layer: (typeof COLLISION_LAYERS)[number]): TileDef | null {
+  if (!terrain.inBounds(tx, ty) || (layer !== 'solid' && terrain.isLoopOwned(tx, ty, layer))) return null;
+  const def = terrain.registry.get(terrain[layer][ty * terrain.width + tx]);
+  return def.kind === 'empty' || def.kind === 'top_only' || isFullMask(def.mask) ? null : def;
+}
+
+/** Le tile della zona con una sagoma propria e l'angolo segnalato (per disegnare il segno nell'editor). */
+export function flaggedTilesInRegion(terrain: TerrainMap, r: TileRect): Array<{ tx: number; ty: number }> {
+  const out: Array<{ tx: number; ty: number }> = [];
+  for (let ty = r.ty; ty < r.ty + r.h; ty++) {
+    for (let tx = r.tx; tx < r.tx + r.w; tx++) {
+      if (COLLISION_LAYERS.some((layer) => canFlagTile(terrain, tx, ty, layer)?.flagged)) out.push({ tx, ty });
+    }
+  }
+  return out;
+}
+
+type LayerTile = { tx: number; ty: number; layer: (typeof COLLISION_LAYERS)[number] };
+
+/** Quante tile su misura può avere al massimo il livello se queste cambiano e ogni loro id ne chiede una nuova. */
+function customTilesAfter(terrain: TerrainMap, change: readonly LayerTile[]): number {
+  const kept = new Set<number>();
+  const renewed = new Set<number>();
+  const layers = { solid: terrain.solid.slice(), planeA: terrain.planeA.slice(), planeB: terrain.planeB.slice(), fg: terrain.fgOverlay };
+  for (const f of change) {
+    const idx = f.ty * terrain.width + f.tx;
+    renewed.add(layers[f.layer][idx]);
+    layers[f.layer][idx] = TILE.EMPTY;
+  }
+  for (const grid of Object.values(layers)) {
+    for (const id of grid) {
+      if ((id & TILE_BASE_MASK) >= TILE.DYNAMIC_START) kept.add(id & TILE_BASE_MASK);
+    }
+  }
+  return kept.size + renewed.size;
+}
+
+/**
+ * Segna l'angolo delle tile della zona come «dritto» (SPG: angolo segnalato, chi le tocca usa il proprio angolo
+ * arrotondato a 90°): serve ai bordi delle rampe. Se sono già tutte segnate toglie il segno. Restituisce che cosa ha
+ * fatto e su quante tile; con 0 tile non cambia niente. `full`: il livello avrebbe troppe tile su misura per salvarsi
+ * intero, quindi non si è toccato niente.
+ */
+export function toggleRegionFlag(terrain: TerrainMap, r: TileRect): { flagged: boolean; tiles: number; full?: true } {
+  const found: Array<LayerTile & { flagged: boolean }> = [];
+  for (const layer of COLLISION_LAYERS) {
+    for (let ty = r.ty; ty < r.ty + r.h; ty++) {
+      for (let tx = r.tx; tx < r.tx + r.w; tx++) {
+        const def = canFlagTile(terrain, tx, ty, layer);
+        if (def) found.push({ tx, ty, layer, flagged: def.flagged });
+      }
+    }
+  }
+  const flagged = found.some((f) => !f.flagged);
+  const change = found.filter((f) => f.flagged !== flagged);
+  if (customTilesAfter(terrain, change) > LEVEL_LIMITS.maxCustomTiles) return { flagged, tiles: 0, full: true };
+  for (const f of change) {
+    const id = terrain[f.layer][f.ty * terrain.width + f.tx];
+    terrain.setTile(f.tx, f.ty, terrain.registry.withFlag(id, flagged), f.layer);
+  }
+  return { flagged, tiles: change.length };
+}
 
 /** Rettangolo normalizzato fra due angoli qualsiasi. */
 export function rectFromCorners(tx0: number, ty0: number, tx1: number, ty1: number): TileRect {
@@ -336,9 +414,12 @@ export function clearRegion(json: SonicLevelJSON, r: TileRect): void {
   json.loops = (json.loops ?? []).filter((l) => !loopInRect(r, l));
 }
 
-/** Quanti oggetti, loop, tile custom o switcher un incolla ha dovuto lasciare fuori (oltre i limiti del formato). */
+/** Quello che un incolla ha dovuto lasciare fuori. */
 export interface PasteReport {
+  /** Oggetti, loop, tile custom o switcher oltre i limiti del formato. */
   dropped: number;
+  /** Oggetti, loop o switcher che cadevano oltre i bordi del livello. */
+  outside: number;
 }
 
 /**
@@ -480,7 +561,10 @@ export function pasteRegion(
       const ny = Math.round(sw.y + oy);
       const cx = nx + sw.w * 0.5;
       const cy = ny + sw.h * 0.5;
-      if (cx < 0 || cx >= maxX || cy < 0 || cy >= maxY) continue;
+      if (cx < 0 || cx >= maxX || cy < 0 || cy >= maxY) {
+        if (report) report.outside++;
+        continue;
+      }
       if (swList.length >= LEVEL_LIMITS.maxSwitchers) {
         if (report) report.dropped++;
         continue;
@@ -498,7 +582,10 @@ export function pasteRegion(
       const o = structuredClone(item);
       const x = (o[meta.xKey] as number) + ox;
       const y = meta.yKey ? (o[meta.yKey] as number) + oy : 0;
-      if (x < 0 || x >= maxX || y < 0 || y >= maxY) continue;
+      if (x < 0 || x >= maxX || y < 0 || y >= maxY) {
+        if (report) report.outside++;
+        continue;
+      }
       if (target.length >= LEVEL_LIMITS.maxObjectsPerList) {
         if (report) report.dropped++;
         continue;
@@ -513,8 +600,11 @@ export function pasteRegion(
   for (const l of clip.loops) {
     const placed = { centerTx: l.centerTx + tx, bottomFloorTy: l.bottomFloorTy + ty, radiusTiles: l.radiusTiles };
     const rad = placed.radiusTiles;
-    if (placed.centerTx - rad - 2 < 0 || placed.centerTx + rad + 2 >= json.width) continue;
-    if (placed.bottomFloorTy - rad * 2 - 2 < 0 || placed.bottomFloorTy >= json.height) continue;
+    const wide = placed.centerTx - rad - 2 < 0 || placed.centerTx + rad + 2 >= json.width;
+    if (wide || placed.bottomFloorTy - rad * 2 - 2 < 0 || placed.bottomFloorTy >= json.height) {
+      if (report) report.outside++;
+      continue;
+    }
     if (loops.length >= LEVEL_LIMITS.maxLoops) {
       if (report) report.dropped++;
       continue;
@@ -690,6 +780,21 @@ export function pasteAnchor(
     tx: view.tx + Math.floor((view.w - clip.w) / 2),
     ty: view.ty + Math.floor((view.h - clip.h) / 2),
   };
+}
+
+/**
+ * Dove cade un blocco posato con un clic: centrato sulla tile sotto il puntatore e fermato ai bordi, così resta intero.
+ * Un blocco più grande del livello parte dall'angolo in alto a sinistra.
+ */
+export function stampAnchor(
+  clip: { w: number; h: number },
+  tx: number,
+  ty: number,
+  width: number,
+  height: number,
+): { tx: number; ty: number } {
+  const fit = (at: number, size: number, max: number) => Math.max(0, Math.min(Math.max(0, max - size), at - Math.floor(size / 2)));
+  return { tx: fit(tx, clip.w, width), ty: fit(ty, clip.h, height) };
 }
 
 /** Riepilogo della zona per il messaggio dell'Editor, es. "ZONA 12×6: 40 TILE, 5 OGGETTI, 1 LOOP". */

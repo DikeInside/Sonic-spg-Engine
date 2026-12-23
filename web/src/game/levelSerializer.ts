@@ -21,6 +21,7 @@ import {
 } from './objects';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { loadObjectLists, saveObjectLists } from './objectRegistry';
+import type { SpringDir } from './objectTypes';
 
 export const CUSTOM_LEVEL_STORAGE_KEY = 'sonic3_custom_level_v1';
 
@@ -77,7 +78,7 @@ export interface SonicLevelJSON {
   switchers?: PlaneSwitcherJSON[];
   loops: LoopPlacement[];
   rings: Array<{ x: number; y: number }>;
-  springs: Array<{ x: number; y: number; dir: 'up' | 'right' | 'up_right'; color: 'red' | 'yellow' }>;
+  springs: Array<{ x: number; y: number; dir: SpringDir; color: 'red' | 'yellow' }>;
   dashPads: Array<{ x: number; y: number; dir: 1 | -1 }>;
   spikes: Array<{ x: number; y: number }>;
   monitors: Array<{ x: number; y: number; kind: MonitorKind }>;

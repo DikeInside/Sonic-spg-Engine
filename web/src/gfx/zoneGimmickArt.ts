@@ -243,10 +243,12 @@ export function drawBoostHoop(ctx: CanvasRenderingContext2D, g: GimmickInstance,
   }
 
   // Punti sul bordo esterno: le direzioni in cui la freccia può puntare (acceso quello attuale).
-  const turns = Math.round((Number(d.sweep) || 0) / 45);
+  const sweep = Number(d.sweep) || 0;
+  const turns = Math.round(Math.abs(sweep) / 45);
   for (let k = 0; k <= turns; k++) {
-    const da = ((d.angle + k * 45) * Math.PI) / 180;
-    const on = (d.angle + k * 45) % 360 === aim % 360;
+    const dir = d.angle + Math.sign(sweep) * k * 45;
+    const da = (dir * Math.PI) / 180;
+    const on = (dir + 360) % 360 === aim % 360;
     const dx = sx + Math.cos(da) * (r + 4);
     const dy = sy - Math.sin(da) * (r + 4);
     px(ctx, '#14102a', dx - 2, dy - 2, 4, 4);

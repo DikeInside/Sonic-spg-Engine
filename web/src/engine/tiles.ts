@@ -434,6 +434,32 @@ export class TileRegistry {
     return def;
   }
 
+  /** Le tile di serie, dritte e capovolte, per contenuto. */
+  private stockByContent: Map<string, number> | null = null;
+
+  /**
+   * Id della stessa tile con l'angolo segnalato (`flagged`) o senza. Togliendo il segno a una copia di una tile di serie
+   * si torna alla tile di serie con quella sagoma e quell'angolo, invece di lasciare nel livello una copia inutile.
+   */
+  withFlag(id: number, flagged: boolean): number {
+    const def = this.get(id);
+    if (def.kind === 'empty' || def.flagged === flagged) return id;
+    if (!this.stockByContent) {
+      this.stockByContent = new Map();
+      for (const flip of [0, TILE_FLIP_H, TILE_FLIP_V, TILE_FLIP_H | TILE_FLIP_V]) {
+        for (let base = 1; base < TILE.DYNAMIC_START; base++) {
+          if (!this.tiles.has(base)) continue;
+          const d = this.get(base | flip);
+          if (d.kind === 'empty') continue;
+          const key = this.customContentKey(d.kind, d.angle, d.visual, d.hasGrassTop, d.flagged, encodeTileMask(d.mask));
+          if (!this.stockByContent.has(key)) this.stockByContent.set(key, base | flip);
+        }
+      }
+    }
+    const key = this.customContentKey(def.kind, def.angle, def.visual, def.hasGrassTop, flagged, encodeTileMask(def.mask));
+    return this.stockByContent.get(key) ?? this.registerCustomTile(def.mask, def.angle, def.visual, def.hasGrassTop, flagged, def.kind);
+  }
+
   /** Tutte le tile custom registrate (`id >= TILE.DYNAMIC_START`), ordinate per id. */
   getCustomTiles(): TileDef[] {
     const out: TileDef[] = [];

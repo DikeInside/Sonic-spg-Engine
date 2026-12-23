@@ -10,7 +10,8 @@
  */
 import type { Player, TerrainMap } from '../engine';
 import type { BiomeStyle } from '../gfx/biomeStyle';
-import type { BiomeId } from './biome';
+import { type BiomeId, isBuiltinBiome } from './biome';
+import { BADNIK_KINDS, type BadnikKind, SCENERY_KINDS, type SceneryKind } from './objectTypes';
 
 /** Dove l'editor mette l'oggetto: 'ground' lo appoggia sul pavimento, 'air' resta dove si clicca. */
 export type PluginPlacement = 'ground' | 'air';
@@ -109,13 +110,103 @@ export interface BiomeSky extends BiomeSkyLook {
   night?: BiomeSkyLook;
 }
 
+/**
+ * Una fascia di particelle del meteo: fiocchi, gocce, braci, foglie, bolle. Ognuna va a un passo un po' diverso (fra tre
+ * quarti e cinque quarti di quello scritto qui) e ricompare dal lato opposto quando esce dallo schermo.
+ */
+export interface BiomeWeatherLayer {
+  /** Quante sullo schermo, da 1 a 120. */
+  count: number;
+  /** Colori, uno per particella a turno, anche trasparenti (di serie bianco). Non servono con `image`. */
+  colors?: string[];
+  /** Larghezza e altezza in px (di serie 1×1): `[1, 6]` è una goccia, `[8, 1]` una raffica di sabbia. */
+  size?: [number, number];
+  /** Nome di un'immagine del plugin, al posto del rettangolo di colore; i suoi fotogrammi scorrono. */
+  image?: string;
+  /** Per quanti tick resta ogni fotogramma di `image` (di serie 8). */
+  frameTicks?: number;
+  /** Px per tick verso il basso (negativo: salgono; di serie 0). */
+  fall?: number;
+  /** Px per tick verso destra (negativo: verso sinistra; di serie 0). */
+  wind?: number;
+  /** Quanto ondeggiano a destra e a sinistra, in px (di serie 0). */
+  sway?: number;
+  /** Quanto scorrono con la camera: 0 ferme sullo schermo, 1 come il terreno (di serie 0.35). */
+  speed?: number;
+  /** Dove si vedono nei livelli con l'acqua: sopra (`air`, di serie), sotto (`water`) o dappertutto. */
+  where?: 'air' | 'water' | 'everywhere';
+}
+
+/** Particelle, velo di colore e lampi di un meteo. Tutto facoltativo: `{}` è il sereno. */
+export interface BiomeWeatherLook {
+  layers?: BiomeWeatherLayer[];
+  /** Velo di colore su tutto il mondo, dall'alto in basso: colori trasparenti, per esempio `rgba(255, 80, 16, 0.06)`. */
+  tint?: string[];
+  /**
+   * Un lampo su tutto lo schermo ogni `every` tick circa (almeno 120, due secondi), lungo `ticks` (di serie 4, al
+   * massimo 12). Con «riduci lampi» non si vede.
+   */
+  flash?: { color: string; every: number; ticks?: number };
+}
+
+/** Il meteo di un bioma: quello del giorno (Act 1) e, se c'è, quello dell'Act 2 (`night`). */
+export interface BiomeWeather extends BiomeWeatherLook {
+  night?: BiomeWeatherLook;
+}
+
+/** Colori e cresta dell'acqua di un bioma. Cambia solo il disegno: nuoto, aria e correnti restano quelli del gioco. */
+export interface BiomeWaterLook {
+  /** Il velo d'acqua davanti al mondo: un colore trasparente, per esempio `rgba(60, 110, 20, 0.45)`. */
+  color: string;
+  /** Colore dei fasci di luce che scendono dalla superficie, molto trasparente; senza, niente fasci. */
+  rays?: string;
+  /** Tinta `#rrggbb` della schiuma: cresta, schizzi e scia di chi corre sull'acqua (di serie bianca). */
+  foam?: string;
+  /**
+   * Cresta propria: nome di un'immagine del plugin, ripetuta in orizzontale sulla superficie, col punto d'appoggio
+   * (`yorigin`) al pelo dell'acqua. `foam` non la tinge.
+   */
+  surface?: string;
+  /** Per quanti tick resta ogni fotogramma della cresta (di serie 6). */
+  surfaceTicks?: number;
+}
+
+/** L'acqua di un bioma: quella del giorno (Act 1) e, se c'è, quella dell'Act 2 (`night`). */
+export interface BiomeWater extends BiomeWaterLook {
+  night?: BiomeWaterLook;
+}
+
+/** Come si vede una scenografia del gioco in un bioma dei plugin. Al suo posto si può scrivere solo il nome dell'immagine. */
+export interface BiomeSceneryLook {
+  /** Nome di un'immagine del plugin; il punto d'appoggio è dove la scenografia tocca terra. */
+  image: string;
+  /** Per quanti tick resta ogni fotogramma (di serie 8). */
+  frameTicks?: number;
+  /** Nome nell'editor al posto di quello di serie («Palma», «Cactus»). */
+  label?: string;
+}
+
+/**
+ * Come si vede un nemico del gioco in un bioma dei plugin: immagini rivolte a sinistra, col punto d'appoggio al centro
+ * del nemico. Movimento, colpi e contatto restano quelli del gioco. Un'immagine non ancora arrivata lascia quella di
+ * serie: mai un nemico invisibile.
+ */
+export interface BiomeBadnikLook extends BiomeSceneryLook {
+  /** Mentre si ferma e prende la mira (Crabmeat, Buzz Bomber, Coconuts, Newtron); senza, `image`. */
+  aim?: string;
+  /** Mentre spara; senza, `image`. */
+  fire?: string;
+  /** Il suo colpo, o le sfere che girano intorno a Sol; senza, quello di serie. */
+  shot?: string;
+}
+
 /** Molle proprie: per direzione e colore, il nome di un'immagine del plugin (vedi `BiomePlugin.springImages`). */
 export type BiomeSpringImages = Partial<Record<'v' | 'd' | 'h', Partial<Record<'red' | 'yellow', string>>>>;
 
 /**
  * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
- * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`, il cielo e le immagini anche
- * da sé (`sky`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
+ * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base` se non li
+ * porta da sé (`sky`, `weather`, `scenery`, `water`), e così l'aspetto dei nemici (`badniks`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
  * un livello che lo usa si apre anche dove il plugin non c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
  */
 export interface BiomePlugin {
@@ -135,6 +226,20 @@ export interface BiomePlugin {
   images?: Record<string, BiomeImage>;
   /** Cielo proprio, con colori e fasce; senza, cielo e parallasse del bioma `base`. */
   sky?: BiomeSky;
+  /**
+   * Meteo: quello di un bioma di serie (per esempio `'ice'`) o uno proprio (`{}` è il sereno). Senza, quello del bioma
+   * `base`. Con `weather` lo sfondo del `base` perde le sue particelle lontane, così i due meteo non si mescolano.
+   */
+  weather?: BiomeId | BiomeWeather;
+  /** Acqua: quella di un bioma di serie (per esempio `'ruins'`) o una propria. Senza, quella del bioma `base`. */
+  water?: BiomeId | BiomeWater;
+  /**
+   * Scenografie del gioco ridisegnate: per tipo (`palm`, `cactus`, `waterfall`…), un'immagine di `images`. Il livello
+   * resta fatto di palme e cactus: senza il plugin si vedono quelli. Le altre restano di serie.
+   */
+  scenery?: Partial<Record<SceneryKind, string | BiomeSceneryLook>>;
+  /** Nemici del gioco ridisegnati: per tipo (`motobug`, `crabmeat`…), un'immagine di `images` o più d'una. */
+  badniks?: Partial<Record<BadnikKind, string | BiomeBadnikLook>>;
   /**
    * Molle proprie, per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore: un'immagine di `images` con
    * i 10 fotogrammi e il punto d'appoggio delle molle classiche. Quelle che mancano prendono il disegno di `springs`.
@@ -189,6 +294,25 @@ export interface PluginRespawnContext {
   setSignal: (channel: number, on: boolean) => void;
 }
 
+/** Asse di una specchiatura: `'h'` scambia destra e sinistra, `'v'` sopra e sotto. */
+export type MirrorAxis = 'h' | 'v';
+
+/**
+ * Come cambia un oggetto di un plugin quando l'editor specchia un blocco: i parametri nuovi (quelli che mancano restano
+ * com'erano) e di quanto spostarlo, in px, dal punto specchiato (per chi non è centrato sul suo punto d'appoggio).
+ */
+export interface PluginMirror {
+  config?: Record<string, number>;
+  dx?: number;
+  dy?: number;
+}
+
+/**
+ * Riceve i parametri dell'oggetto, completi dei valori di serie. `null`: così girato non funziona, e il blocco si posa
+ * senza. Se la funzione manca l'oggetto si sposta soltanto; sottosopra restano solo quelli `placement: 'air'`.
+ */
+export type PluginMirrorFn = (config: Readonly<Record<string, number>>, axis: MirrorAxis) => PluginMirror | null;
+
 export interface BadnikInstance {
   x: number;
   y: number;
@@ -220,6 +344,8 @@ export interface BadnikPlugin {
   placement?: PluginPlacement;
   /** Parametri regolabili nell'Inspector, passati a `create` dentro `config`. */
   config?: PluginConfigField[];
+  /** Come si specchia in un blocco dell'editor (vedi `PluginMirrorFn`). */
+  mirror?: PluginMirrorFn;
   draw?: PluginDraw<BadnikInstance>;
   /** Chiamata quando l'eroe rinasce a un segnapunti (anche per i badnik già battuti: può rimetterli in vita). */
   onRespawn?: (inst: BadnikInstance, ctx: PluginRespawnContext) => void;
@@ -316,8 +442,8 @@ export interface GimmickInstance {
   carrying?: number;
   /**
    * Se true, chi il gimmick tiene (`objectControl` preso nel suo `step`) non si fa male finché lo tiene: nemici, colpi e
-   * pericoli non lo feriscono (un tubo di vetro). I colpi che lo toccano spariscono come sempre; i nemici che tocca in
-   * palla si abbattono come sempre.
+   * pericoli non lo feriscono (un tubo di vetro). I colpi che lo toccano rimbalzano via; i nemici che tocca in palla si
+   * abbattono come sempre.
    */
   shieldsHeld?: boolean;
   /**
@@ -345,6 +471,8 @@ export interface GimmickPlugin {
    */
   editorBox?: (config: Record<string, number>) => PluginEditorBox;
   config?: PluginConfigField[];
+  /** Come si specchia in un blocco dell'editor (vedi `PluginMirrorFn`). */
+  mirror?: PluginMirrorFn;
   draw?: PluginDraw<GimmickInstance>;
   /** Livello di disegno: 'behind' (di serie, dietro l'eroe) o 'front' (davanti, come l'arco dei loop). */
   layer?: PluginDrawLayer;
@@ -397,12 +525,20 @@ function assertValidId(id: string, kind: string): void {
 
 export function registerBiomePlugin(plugin: BiomePlugin): void {
   assertValidId(plugin.id, 'biome');
-  checkBiomeImages(plugin);
+  checkBiome(plugin);
   biomeRegistry.set(plugin.id, plugin);
 }
 
-/** Immagini, cielo e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato da cielo e molle c'è. */
-function checkBiomeImages(plugin: BiomePlugin): void {
+/** Numeri di una fascia del meteo: `[nome, minimo, massimo]`. */
+const WEATHER_NUMBERS = [
+  ['fall', -32, 32],
+  ['wind', -32, 32],
+  ['sway', -64, 64],
+  ['speed', 0, 2],
+] as const;
+
+/** Immagini, cielo, meteo, acqua, scenografie, nemici e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
+function checkBiome(plugin: BiomePlugin): void {
   const fail = (what: string) => {
     throw new Error(`Biome plugin "${plugin.id}": ${what}.`);
   };
@@ -423,6 +559,68 @@ function checkBiomeImages(plugin: BiomePlugin): void {
     for (const layer of look.layers ?? []) {
       if (!has(layer.image)) fail(`sky layer image "${String(layer.image)}" is not in images`);
       if (![layer.y, layer.speed, layer.speedY ?? 0, layer.drift ?? 0].every(Number.isFinite)) fail('sky layer numbers must be finite');
+    }
+  }
+  const isLook = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const colorList = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((c) => typeof c === 'string');
+  const within = (v: unknown, min: number, max: number) => typeof v === 'number' && v >= min && v <= max;
+  if (typeof plugin.weather === 'string') {
+    if (!isBuiltinBiome(plugin.weather)) fail(`weather "${plugin.weather}" is not a built-in biome`);
+  } else if (plugin.weather !== undefined) {
+    if (!isLook(plugin.weather)) fail('weather must be a built-in biome or an object');
+    if (plugin.weather.night !== undefined && !isLook(plugin.weather.night)) fail('weather night must be an object');
+    for (const look of [plugin.weather, plugin.weather.night ?? {}]) {
+      if (look.layers !== undefined && !Array.isArray(look.layers)) fail('weather layers must be a list');
+      if ((look.layers?.length ?? 0) > 8) fail('weather can have at most 8 layers');
+      for (const layer of look.layers ?? []) {
+        if (!Number.isInteger(layer.count) || !within(layer.count, 1, 120)) fail('weather count must be a whole number from 1 to 120');
+        if (layer.image !== undefined && !has(layer.image)) fail(`weather image "${String(layer.image)}" is not in images`);
+        if (layer.colors !== undefined && !colorList(layer.colors)) fail('weather colors must be a list of colours');
+        if (layer.size !== undefined && !(Array.isArray(layer.size) && layer.size.length === 2 && layer.size.every((n) => Number.isInteger(n) && within(n, 1, 64)))) {
+          fail('weather size must be two whole numbers from 1 to 64');
+        }
+        if (layer.frameTicks !== undefined && !within(layer.frameTicks, 1, 600)) fail('weather frameTicks must be from 1 to 600');
+        for (const [key, min, max] of WEATHER_NUMBERS) {
+          if (layer[key] !== undefined && !within(layer[key], min, max)) fail(`weather ${key} must be a number from ${min} to ${max}`);
+        }
+        if (layer.where !== undefined && !['air', 'water', 'everywhere'].includes(layer.where)) fail('weather where must be air, water or everywhere');
+      }
+      if (look.tint !== undefined && !colorList(look.tint)) fail('weather tint must be a list of colours');
+      if (look.flash !== undefined) {
+        const { color, every, ticks = 4 } = look.flash;
+        if (typeof color !== 'string') fail('weather flash needs a color');
+        if (!within(every, 120, 36000)) fail('weather flash every must be from 120 to 36000 ticks');
+        if (!within(ticks, 1, 12)) fail('weather flash ticks must be from 1 to 12');
+      }
+    }
+  }
+  if (typeof plugin.water === 'string') {
+    if (!isBuiltinBiome(plugin.water)) fail(`water "${plugin.water}" is not a built-in biome`);
+  } else if (plugin.water !== undefined) {
+    for (const look of [plugin.water, ...(plugin.water?.night === undefined ? [] : [plugin.water.night])]) {
+      if (!isLook(look)) fail('water must be a built-in biome or an object');
+      if (typeof look.color !== 'string' || look.color.length === 0) fail('water needs a color');
+      if (look.rays !== undefined && typeof look.rays !== 'string') fail('water rays must be a colour');
+      if (look.foam !== undefined && !(typeof look.foam === 'string' && /^#[0-9a-f]{6}$/i.test(look.foam))) fail('water foam must be a #rrggbb colour');
+      if (look.surface !== undefined && !has(look.surface)) fail(`water surface "${String(look.surface)}" is not in images`);
+      if (look.surfaceTicks !== undefined && !within(look.surfaceTicks, 1, 600)) fail('water surfaceTicks must be from 1 to 600');
+    }
+  }
+  for (const [field, kinds] of [['scenery', SCENERY_KINDS], ['badniks', BADNIK_KINDS]] as const) {
+    const table: unknown = plugin[field];
+    if (table === undefined) continue;
+    if (!isLook(table)) fail(`${field} must be an object`);
+    for (const [kind, value] of Object.entries(table as object)) {
+      if (!(kinds as readonly string[]).includes(kind)) fail(`${field} "${kind}" is not one of ${kinds.join(', ')}`);
+      if (value === undefined) continue;
+      const look = typeof value === 'string' ? { image: value } : value;
+      if (!isLook(look)) fail(`${field} "${kind}" must be an image name or an object`);
+      if (!has(look.image)) fail(`${field} "${kind}" image "${String(look.image)}" is not in images`);
+      for (const key of field === 'badniks' ? ['aim', 'fire', 'shot'] : []) {
+        if (look[key] !== undefined && !has(look[key])) fail(`${field} "${kind}" ${key} "${String(look[key])}" is not in images`);
+      }
+      if (look.frameTicks !== undefined && !within(look.frameTicks, 1, 600)) fail(`${field} "${kind}" frameTicks must be from 1 to 600`);
+      if (look.label !== undefined && typeof look.label !== 'string') fail(`${field} "${kind}" label must be a text`);
     }
   }
   for (const byColor of Object.values(plugin.springImages ?? {})) {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../src/engine/constants';
 import { MUSIC_LOOPS, ONE_SHOT_TRACKS, loopRegion, musicTrackLoop, musicTrackUrl, pluginMusicTrack } from '../src/game/audio';
 import type { BuiltinMusicTrack } from '../src/game/audio';
 import { BIOME_IDS, allBiomes, baseBiome, biomeLabel, biomeZoneName, nextBiome, parseBiome } from '../src/game/biome';
@@ -6,6 +7,8 @@ import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
 import {
   type BiomePlugin,
+  type BiomeWater,
+  type BiomeWeather,
   getBiomePlugin,
   getMusicPlugin,
   listPlugins,
@@ -14,7 +17,10 @@ import {
   unregisterBiomePlugin,
   unregisterMusicPlugin,
 } from '../src/game/plugins';
+import { StageSim } from '../src/game/stageSim';
 import { musicForBiome } from '../src/game/stages';
+import { accessibility } from '../src/game/accessibility';
+import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, ownWater, waterLookOf, weatherOf } from '../src/gfx/biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages } from '../src/gfx/biomeImages';
 import { BIOME_STYLE, biomeStyle } from '../src/gfx/biomeStyle';
 import { SpriteAtlas } from '../src/gfx/pixelAtlas';
@@ -285,6 +291,48 @@ describe('Immagini e cielo dei plugin di bioma (Milestone 9, blocco 3)', () => {
     }
   });
 
+  it('ricaricare un plugin con lo stesso id e un\'altra roccia ridisegna il terreno; ridisegnare lo stesso no', () => {
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    let made = 0;
+    doc.document = {
+      createElement: () => {
+        made++;
+        return sink();
+      },
+    };
+    try {
+      const sprites = new Map<string, { img: unknown; width: number; height: number }>();
+      const atlas = sink() as SpriteAtlas & Record<string, unknown>;
+      atlas.get = (name: string) => sprites.get(name) as ReturnType<SpriteAtlas['get']>;
+      atlas.registerCanvas = (name: string, img: unknown) => void sprites.set(name, { img, width: 128, height: 128 });
+      atlas.loadImage = () => {};
+      const level = createBlankCustomLevel();
+      level.biome = 'painted-moon';
+      const renderer = new PixelRenderer(atlas);
+      const draw = () => {
+        made = 0;
+        renderer.renderWorldLayers(sink(), level, 0, 200, 0, 'sonic');
+        return made;
+      };
+      registerPainted();
+      const first = draw();
+      expect(first).toBeGreaterThan(0);
+      expect(draw()).toBe(0);
+      // stesso stile, un'altra tela per la roccia
+      const stone = { width: 128, height: 128 } as unknown as HTMLCanvasElement;
+      registerPainted({ images: { ...getBiomePlugin('painted-moon')!.images, stone: { canvas: stone } } });
+      expect(draw()).toBe(first);
+      expect(draw()).toBe(0);
+      // la stessa roccia, altri colori dello stile
+      registerPainted({ style: { ...BIOME_STYLE.neon, stoneTex: 'stone', movingPlatform: 'deck' } });
+      expect(draw()).toBeGreaterThan(0);
+      expect(draw()).toBe(0);
+    } finally {
+      doc.document = keep;
+    }
+  });
+
   it('un file arriva nell\'atlante quando è caricato, con la misura del fotogramma; indirizzi del sito e completi', () => {
     const made: { src: string; width: number; height: number; onload: (() => void) | null }[] = [];
     const g = globalThis as { Image?: unknown };
@@ -421,5 +469,407 @@ describe('Immagini e cielo dei plugin di bioma (Milestone 9, blocco 3)', () => {
     }
     registerPainted();
     expect(getBiomePlugin('painted-moon')).toBeDefined();
+  });
+});
+
+/** Disegna il meteo di un plugin e racconta che cosa ha disegnato: rettangoli, immagini e riempimenti a tutto schermo. */
+function weatherShot(id: string, opt: { night?: boolean; camX?: number; camY?: number; tick?: number; waterY?: number } = {}) {
+  const plugin = getBiomePlugin(id)!;
+  const rects: { x: number; y: number; w: number; h: number; color: string }[] = [];
+  const images: { name: string; frame: number; x: number; y: number }[] = [];
+  const full: string[] = [];
+  const stops: string[] = [];
+  let fill: unknown = '';
+  const ctx = {
+    set fillStyle(v: unknown) {
+      fill = v;
+    },
+    createLinearGradient: () => ({ addColorStop: (_o: number, c: string) => void stops.push(c) }),
+    fillRect: (x: number, y: number, w: number, h: number) => {
+      if (w === SCREEN_WIDTH && h === SCREEN_HEIGHT) full.push(typeof fill === 'string' ? fill : 'sfumatura');
+      else rects.push({ x, y, w, h, color: String(fill) });
+    },
+  };
+  const atlas = {
+    get: (name: string) => (name.endsWith('/leaf') ? { img: CANVAS, width: 8, height: 8, xorigin: 0, yorigin: 0, frameCount: 2 } : undefined),
+    registerCanvas: () => {},
+    draw: (_c: unknown, name: string, frame: number, x: number, y: number) => {
+      images.push({ name, frame, x, y });
+      return true;
+    },
+  };
+  drawBiomeWeather(ctx as never, atlas, plugin, plugin.weather as BiomeWeather, opt.night ?? false, opt.camX ?? 0, opt.camY ?? 0, opt.tick ?? 0, opt.waterY);
+  return { rects, images, full, stops };
+}
+
+function registerRainy(weather: BiomePlugin['weather'], extra: Partial<BiomePlugin> = {}): void {
+  registerBiomePlugin({ id: 'rainy', label: 'Pioggia', base: 'ice', style: MOON_STYLE, images: { leaf: { canvas: CANVAS }, late: { url: 'late.png' } }, weather, ...extra });
+}
+
+describe('Meteo proprio dei plugin di bioma (Milestone 9, punto 3.3)', () => {
+  afterEach(() => {
+    unregisterBiomePlugin('rainy');
+    accessibility.reduceFlashes = false;
+  });
+
+  it('senza `weather` quello del bioma base; con un bioma di serie il suo; col proprio lo sfondo perde le particelle del base', () => {
+    registerRainy(undefined);
+    expect(weatherOf('rainy')).toBe('ice');
+    expect(backdropHasWeather('rainy')).toBe(true);
+    registerRainy('jungle');
+    expect(weatherOf('rainy')).toBe('jungle');
+    expect(backdropHasWeather('rainy')).toBe(false);
+    registerRainy({});
+    expect(weatherOf('rainy')).toEqual({});
+    expect(weatherOf('neon')).toBe('neon');
+    expect(weatherOf('plugin-mancante')).toBe('emerald');
+    expect(backdropHasWeather('neon')).toBe(true);
+  });
+
+  it('una fascia: il numero giusto di particelle sparse su tutto lo schermo, coi colori a turno, uguali a ogni disegno', () => {
+    registerRainy({ layers: [{ count: 60, colors: ['#a0c0ff', '#6080c0', '#ffffff'], size: [1, 6], fall: 5, wind: -1 }] });
+    const shot = weatherShot('rainy', { tick: 500, camX: 1234, camY: 321 });
+    expect(shot.rects).toHaveLength(60);
+    for (const c of ['#a0c0ff', '#6080c0', '#ffffff']) expect(shot.rects.filter((r) => r.color === c)).toHaveLength(20);
+    // ogni ottavo dello schermo ha le sue gocce: né mucchi né vuoti
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 2; j++) {
+        const inside = shot.rects.filter((r) => Math.floor((r.x + 1) / 107) === i && Math.floor((r.y + 6) / 123) === j).length;
+        expect(inside, `riquadro ${i},${j}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+    expect(shot.rects.every((r) => Number.isInteger(r.x) && Number.isInteger(r.y) && r.w === 1 && r.h === 6)).toBe(true);
+    expect(weatherShot('rainy', { tick: 500, camX: 1234, camY: 321 })).toEqual(shot);
+  });
+
+  it('cadono, vanno col vento e scorrono con la camera; entrano ed escono dai bordi senza comparire in mezzo', () => {
+    registerRainy({ layers: [{ count: 40, size: [6, 6], fall: 2, wind: 1, speed: 0.5 }] });
+    let before = weatherShot('rainy', { tick: 0 }).rects;
+    for (let tick = 1; tick < 400; tick++) {
+      const now = weatherShot('rainy', { tick }).rects;
+      now.forEach((r, i) => {
+        const dx = r.x - before[i].x;
+        const dy = r.y - before[i].y;
+        // un passo avanti (il vento 0,75–1,25, la caduta 1,5–2,5, coi pixel interi), oppure il giro dal bordo opposto
+        if (dx < 0) expect([before[i].x >= SCREEN_WIDTH - 2, r.x <= -4]).toEqual([true, true]);
+        else expect(dx).toBeLessThanOrEqual(2);
+        if (dy < 0) expect([before[i].y >= SCREEN_HEIGHT - 3, r.y <= -3]).toEqual([true, true]);
+        else expect(dy).toBeGreaterThanOrEqual(1);
+      });
+      before = now;
+    }
+    // la camera va a destra di 20: le particelle a sinistra di 10
+    const a = weatherShot('rainy', { camX: 100 }).rects;
+    const b = weatherShot('rainy', { camX: 120 }).rects;
+    const shifts = a.map((r, i) => (((r.x - b[i].x) % (SCREEN_WIDTH + 6)) + SCREEN_WIDTH + 6) % (SCREEN_WIDTH + 6));
+    expect(new Set(shifts)).toEqual(new Set([10]));
+  });
+
+  it('la pioggia si ferma all\'acqua, le bolle restano sotto, il resto dappertutto', () => {
+    const count = (where: 'air' | 'water' | 'everywhere' | undefined, waterY?: number) => {
+      registerRainy({ layers: [{ count: 50, where }] });
+      return weatherShot('rainy', { waterY }).rects;
+    };
+    const air = count(undefined, 120);
+    const water = count('water', 120);
+    expect(air.every((r) => r.y < 120)).toBe(true);
+    expect(water.every((r) => r.y >= 119)).toBe(true);
+    expect(air.length + water.length).toBe(50);
+    expect(Math.min(air.length, water.length)).toBeGreaterThan(10);
+    expect(count('everywhere', 120)).toHaveLength(50);
+    // un livello senza acqua: niente bolle, pioggia intera; tutto sott'acqua: il contrario
+    expect(count('water')).toHaveLength(0);
+    expect(count('air')).toHaveLength(50);
+    expect(count('air', -500)).toHaveLength(0);
+  });
+
+  it('con un\'immagine del plugin al posto del colore, coi suoi fotogrammi; se il file non è arrivato la fascia si salta', () => {
+    registerRainy({ layers: [{ count: 5, image: 'leaf', frameTicks: 10, fall: 1 }, { count: 9, image: 'late' }] });
+    const shot = weatherShot('rainy', { tick: 25 });
+    expect(shot.images.map((m) => [m.name, m.frame])).toEqual([0, 1, 2, 3, 4].map((i) => ['biome:rainy/leaf', 2 + i]));
+    expect(shot.rects).toHaveLength(0);
+  });
+
+  it('velo di colore e aspetto dell\'Act 2', () => {
+    registerRainy({ tint: ['rgba(0, 0, 40, 0.1)'], night: { tint: ['rgba(0, 0, 0, 0)', 'rgba(255, 0, 0, 0.1)'], layers: [{ count: 3 }] } });
+    expect(weatherShot('rainy')).toMatchObject({ full: ['rgba(0, 0, 40, 0.1)'], rects: [], stops: [] });
+    const night = weatherShot('rainy', { night: true });
+    expect(night.full).toEqual(['sfumatura']);
+    expect(night.stops).toEqual(['rgba(0, 0, 0, 0)', 'rgba(255, 0, 0, 0.1)']);
+    expect(night.rects).toHaveLength(3);
+    // senza aspetto di notte l'Act 2 è come il primo; il sereno non disegna niente
+    registerRainy({ tint: ['#112233'] });
+    expect(weatherShot('rainy', { night: true }).full).toEqual(['#112233']);
+    registerRainy({});
+    expect(weatherShot('rainy')).toEqual({ rects: [], images: [], full: [], stops: [] });
+  });
+
+  it('i lampi: uno per periodo, mai a meno di un secondo l\'uno dall\'altro, nessuno con «riduci lampi»', () => {
+    registerRainy({ flash: { color: '#ffffff', every: 120, ticks: 5 } });
+    const starts: number[] = [];
+    let lit = 0;
+    for (let tick = 0; tick < 120 * 50; tick++) {
+      const on = weatherShot('rainy', { tick }).full.length > 0;
+      if (!on) continue;
+      lit++;
+      if (tick === 0 || weatherShot('rainy', { tick: tick - 1 }).full.length === 0) starts.push(tick);
+    }
+    expect(starts).toHaveLength(50);
+    expect(lit).toBe(250);
+    const gaps = starts.slice(1).map((t, i) => t - starts[i]);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(60);
+    // non a ritmo fisso
+    expect(new Set(gaps).size).toBeGreaterThan(20);
+    accessibility.reduceFlashes = true;
+    for (const t of starts) expect(weatherShot('rainy', { tick: t }).full).toEqual([]);
+  });
+
+  it('nel gioco: il meteo del plugin al posto di quello del base', () => {
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    doc.document = { createElement: () => sink() };
+    try {
+      const colorsOf = (biome: string) => {
+        const colors: string[] = [];
+        const ctx = new Proxy({} as Record<string, unknown>, {
+          get: (t, k) => (k in t ? t[k as string] : sink()),
+          set: (t, k, v) => {
+            if (k === 'fillStyle' && typeof v === 'string') colors.push(v);
+            t[k as string] = v;
+            return true;
+          },
+        });
+        const level = createBlankCustomLevel();
+        level.biome = biome;
+        const sim = StageSim.start(level, { character: 'sonic' });
+        new PixelRenderer(sink()).render(
+          ctx as never, level.terrain, sim.player, { sprite: 'spr_sonic_idle', frame: 0 }, level.objects, sim.camera,
+          10, 0, 0, 3, 0, 1, '', 'morning', biome, undefined, null, null, 0, 0, null, 0, { active: false, selectedIndex: 0 }, false, 0, false
+        );
+        return colors;
+      };
+      // la neve del ghiaccio: davanti (#b8f0ff) e nello sfondo (#c0f4ff)
+      registerRainy(undefined);
+      const base = colorsOf('rainy');
+      const near = (colors: string[]) => colors.filter((c) => c === '#b8f0ff').length;
+      expect(base).toContain('#c0f4ff');
+      registerRainy({ layers: [{ count: 4, colors: ['#123456'] }] });
+      const own = colorsOf('rainy');
+      expect(own.filter((c) => c === '#123456')).toHaveLength(1);
+      // 14 dei 22 fiocchi vicini hanno questo colore, che è anche nel cielo del ghiaccio
+      expect(near(base) - near(own)).toBe(14);
+      expect(own).not.toContain('#c0f4ff');
+      registerRainy('neon');
+      const neon = colorsOf('rainy');
+      expect(neon).toContain('rgba(60, 240, 255, 0.45)');
+      expect(neon).not.toContain('#c0f4ff');
+    } finally {
+      doc.document = keep;
+    }
+  });
+
+  it('un meteo sbagliato non si registra', () => {
+    const layer = (extra: object) => ({ layers: [{ count: 5, ...extra }] });
+    const bad: unknown[] = [
+      'lava-moon', null, [], { night: 3 }, { layers: {} }, { layers: Array.from({ length: 9 }, () => ({ count: 1 })) },
+      layer({ count: 0 }), layer({ count: 121 }), layer({ count: 2.5 }), layer({ image: 'missing' }), layer({ colors: [] }),
+      layer({ size: [1] }), layer({ size: [0, 4] }), layer({ fall: Number.NaN }), layer({ wind: 99 }), layer({ speed: -1 }), layer({ where: 'sky' }),
+      layer({ frameTicks: 0 }), { tint: [] }, { flash: { color: '#fff', every: 30 } }, { flash: { color: '#fff', every: 200, ticks: 60 } },
+      { flash: { every: 200 } }, { night: layer({ count: 0 }) },
+    ];
+    for (const weather of bad) {
+      expect(() => registerRainy(weather as BiomeWeather), JSON.stringify(weather)).toThrow();
+      expect(getBiomePlugin('rainy')).toBeUndefined();
+    }
+  });
+});
+
+/** Un atlante finto con la cresta (4 fotogrammi 64×16), gli schizzi e una cresta di un plugin (2 fotogrammi 32×8). */
+function waterAtlas() {
+  const sprite = (width: number, height: number, yorigin: number, frameCount: number) => ({ img: CANVAS as CanvasImageSource, width, height, xorigin: 0, yorigin, frameCount });
+  const sprites = new Map([
+    ['spr_water', sprite(64, 16, 8, 4)],
+    ['spr_water_splash', sprite(32, 32, 32, 7)],
+    ['biome:swamp/crest', sprite(32, 8, 4, 2)],
+  ]);
+  const drawn: { name: string; frame: number; x: number; y: number }[] = [];
+  return {
+    drawn,
+    get: (name: string) => sprites.get(name),
+    registerCanvas: (name: string, _c: unknown, xorigin: number, yorigin: number, frameCount = 1) =>
+      void sprites.set(name, { ...sprite(0, 0, yorigin, frameCount), xorigin, width: (_c as HTMLCanvasElement).width / frameCount, height: (_c as HTMLCanvasElement).height }),
+    draw: (_c: unknown, name: string, frame: number, x: number, y: number) => {
+      drawn.push({ name, frame, x, y });
+      return true;
+    },
+  };
+}
+
+function waterShot(biome: string, night: boolean, waterY: number, camX = 0, tick = 0) {
+  const atlas = waterAtlas();
+  const fills: { color: string; y?: number; h?: number }[] = [];
+  let color = '';
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    set fillStyle(v: string) {
+      color = v;
+    },
+    fillRect: (_x: number, y: number, _w: number, h: number) => void fills.push({ color, y, h }),
+    fill: () => void fills.push({ color }),
+  };
+  drawBiomeWater(ctx as never, atlas, biome, night, waterY, camX, 0, tick);
+  return { fills, drawn: atlas.drawn };
+}
+
+function registerSwamp(water: BiomePlugin['water'], base: BiomePlugin['base'] = 'ruins'): void {
+  registerBiomePlugin({ id: 'swamp', label: 'Palude', base, style: MOON_STYLE, images: { crest: { canvas: CANVAS, frames: 2, yorigin: 4 } }, water });
+}
+
+describe('Acqua propria dei plugin di bioma (Milestone 9, punto 3.4)', () => {
+  afterEach(() => unregisterBiomePlugin('swamp'));
+
+  /** Un documento finto con le tele: `getImageData` dà i quattro toni di grigio degli sprite dell'acqua, uno trasparente. */
+  function withCanvas(run: (put: number[][]) => void): void {
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    const put: number[][] = [];
+    doc.document = {
+      createElement: () => {
+        const ctx = sink() as Record<string, unknown>;
+        ctx.getImageData = () => ({ data: [255, 255, 255, 255, 146, 146, 146, 255, 0, 0, 0, 0] });
+        ctx.putImageData = (d: { data: number[] }) => void put.push(d.data);
+        return { width: 0, height: 0, getContext: () => ctx };
+      },
+    };
+    try {
+      run(put);
+    } finally {
+      doc.document = keep;
+    }
+  }
+
+  it('senza `water` quella del bioma base; con un bioma di serie la sua; con la propria i suoi colori, anche nell\'Act 2', () => {
+    const ruins = waterLookOf('ruins', false);
+    const blue = waterLookOf('emerald', false);
+    expect(ruins.color).not.toBe(blue.color);
+    expect(waterLookOf('emerald', true).color).not.toBe(blue.color);
+    registerSwamp(undefined);
+    expect(waterLookOf('swamp', false)).toEqual(ruins);
+    registerSwamp('neon');
+    expect(waterLookOf('swamp', false)).toEqual(blue);
+    expect(ownWater('swamp', false)).toBeNull();
+    registerSwamp({ color: 'rgba(60, 110, 20, 0.5)', night: { color: 'rgba(20, 40, 10, 0.6)' } });
+    expect(waterLookOf('swamp', false).color).toBe('rgba(60, 110, 20, 0.5)');
+    expect(ownWater('swamp', true)!.color).toBe('rgba(20, 40, 10, 0.6)');
+    registerSwamp({ color: '#123456' });
+    expect(waterLookOf('swamp', true).color).toBe('#123456');
+    expect(waterLookOf('plugin-mancante', false)).toEqual(blue);
+  });
+
+  it('il velo va dalla superficie al fondo dello schermo; i fasci di luce solo se il plugin li chiede', () => {
+    registerSwamp({ color: 'verde' });
+    expect(waterShot('swamp', false, 100).fills).toEqual([{ color: 'verde', y: 100, h: 140 }]);
+    // la superficie è sopra lo schermo: tutto sott'acqua, senza cresta
+    expect(waterShot('swamp', false, -300)).toEqual({ fills: [{ color: 'verde', y: 0, h: 240 }], drawn: [] });
+    // l'acqua è sotto lo schermo: niente
+    expect(waterShot('swamp', false, 400)).toEqual({ fills: [], drawn: [] });
+    registerSwamp({ color: 'verde', rays: 'luce' });
+    const lit = waterShot('swamp', false, 100).fills;
+    expect(lit.filter((f) => f.color === 'luce')).toHaveLength(11);
+    // come l'acqua di serie, che ha i suoi
+    expect(waterShot('emerald', false, 100).fills).toHaveLength(12);
+  });
+
+  it('cresta propria: ripetuta su tutta la larghezza, coi suoi fotogrammi, ferma rispetto al mondo', () => {
+    registerSwamp({ color: 'verde', surface: 'crest', surfaceTicks: 10 });
+    const { drawn } = waterShot('swamp', false, 100, 40, 25);
+    expect(new Set(drawn.map((d) => `${d.name} ${d.frame} ${d.y}`))).toEqual(new Set(['biome:swamp/crest 2 100']));
+    expect(drawn[0].x).toBe(-8);
+    drawn.slice(1).forEach((d, i) => expect(d.x - drawn[i].x).toBe(32));
+    expect(drawn[drawn.length - 1].x + 32).toBeGreaterThanOrEqual(SCREEN_WIDTH);
+    // senza, quella del gioco
+    registerSwamp({ color: 'verde' });
+    expect(waterShot('swamp', false, 100, 0, 25).drawn.slice(0, 2)).toMatchObject([{ name: 'spr_water', frame: 4 }, { x: 64 }]);
+  });
+
+  it('schiuma: cresta e schizzi tinti del suo colore, preparati una volta sola; le immagini del gioco restano com\'erano', () => {
+    withCanvas((put) => {
+      const atlas = waterAtlas();
+      const name = foamSprite(atlas, 'spr_water_splash', '#C08040');
+      expect(name).toBe('foam:#c08040/spr_water_splash');
+      expect(atlas.get(name)).toMatchObject({ width: 32, height: 32, yorigin: 32, frameCount: 7 });
+      expect(put).toEqual([[192, 128, 64, 255, 110, 73, 37, 255, 0, 0, 0, 0]]);
+      expect(foamSprite(atlas, 'spr_water_splash', '#c08040')).toBe(name);
+      expect(put).toHaveLength(1);
+      expect(foamSprite(atlas, 'spr_water_splash', undefined)).toBe('spr_water_splash');
+      // non ancora caricata: resta il nome di serie, e si riprova al disegno dopo
+      expect(foamSprite(atlas, 'spr_water_trail', '#c08040')).toBe('spr_water_trail');
+      registerSwamp({ color: 'verde', foam: '#c08040' });
+      expect(waterShot('swamp', false, 100).drawn[0].name).toBe('foam:#c08040/spr_water');
+    });
+  });
+
+  it('nel gioco, nell\'editor e sulla mappa: colore del plugin, schizzi e scia tinti', () => {
+    withCanvas(() => {
+      registerSwamp({ color: 'verde', foam: '#c08040' });
+      const level = createBlankCustomLevel();
+      level.biome = 'swamp';
+      level.waterLevelY = 200;
+      const names: string[] = [];
+      const known = waterAtlas();
+      const grey = known.get('spr_water')!;
+      const atlas = new Proxy(sink() as Record<string, unknown>, {
+        get: (t, k) => {
+          if (k === 'get') return (n: string) => known.get(n) ?? (n === 'spr_water_trail' ? grey : undefined);
+          if (k === 'registerCanvas') return known.registerCanvas;
+          if (k === 'draw') return (_c: unknown, n: string) => (names.push(n), true);
+          return t[k as string];
+        },
+      }) as unknown as SpriteAtlas;
+      const colors: string[] = [];
+      const ctx = () =>
+        new Proxy({} as Record<string, unknown>, {
+          get: (t, k) => (k in t ? t[k as string] : sink()),
+          set: (t, k, v) => {
+            if (k === 'fillStyle') colors.push(String(v));
+            t[k as string] = v;
+            return true;
+          },
+        }) as never;
+      const renderer = new PixelRenderer(atlas);
+      const seen = (draw: () => void) => {
+        colors.length = 0;
+        draw();
+        return colors.includes('verde');
+      };
+      expect(seen(() => renderer.renderEditorWorld(ctx(), level, 0, 0, 0, 'sonic'))).toBe(true);
+      expect(seen(() => renderer.renderWorldLayers(ctx(), level, 0, 0, 0, 'sonic'))).toBe(true);
+      const sim = StageSim.start(level, { character: 'sonic' });
+      sim.player.skimmingWater = true;
+      level.objects.spawnWaterSplash(sim.camera.x + 50, 200);
+      names.length = 0;
+      expect(
+        seen(() =>
+          renderer.render(
+            ctx(), level.terrain, sim.player, { sprite: 'spr_sonic_idle', frame: 0 }, level.objects, sim.camera,
+            10, 0, 0, 3, 0, 1, '', 'morning', 'swamp', 200, null, null, 0, 0, null, 0, { active: false, selectedIndex: 0 }, false, 0, false
+          )
+        )
+      ).toBe(true);
+      expect(names).toEqual(expect.arrayContaining(['foam:#c08040/spr_water_splash', 'foam:#c08040/spr_water_trail']));
+      expect(names).not.toContain('spr_water_splash');
+      expect(names).not.toContain('spr_water_trail');
+    });
+  });
+
+  it('un\'acqua sbagliata non si registra', () => {
+    const bad: unknown[] = [
+      'lava-moon', null, [], {}, { color: '' }, { color: 3 }, { color: 'a', foam: 'white' }, { color: 'a', foam: '#fff' }, { color: 'a', rays: 1 },
+      { color: 'a', surface: 'missing' }, { color: 'a', surfaceTicks: 0 }, { color: 'a', night: {} }, { color: 'a', night: null },
+    ];
+    for (const water of bad) {
+      expect(() => registerSwamp(water as BiomeWater), JSON.stringify(water)).toThrow();
+      expect(getBiomePlugin('swamp')).toBeUndefined();
+    }
   });
 });

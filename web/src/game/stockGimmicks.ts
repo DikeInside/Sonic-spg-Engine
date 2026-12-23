@@ -9,7 +9,7 @@ import {
   drawSwitch,
   drawWaterCurrent,
 } from '../gfx/stockGimmickArt';
-import type { GimmickInstance, GimmickPlugin, GimmickPluginContext, PluginConfigField } from './plugins';
+import type { GimmickInstance, GimmickPlugin, GimmickPluginContext, MirrorAxis, PluginConfigField } from './plugins';
 
 /**
  * Gimmick di serie del motore (Milestone 8, punto 11), scritti come plugin con la sola Plugin API pubblica: molla in
@@ -90,6 +90,17 @@ export function pointAlong(pts: readonly PathPoint[], s: number, closed = false)
     rest -= len;
   }
   return { x: pts[0].x, y: pts[0].y, ux: 0, uy: 0 };
+}
+
+/** Un angolo in gradi (0 destra, 90 su) visto allo specchio. */
+export function mirrorAngle(deg: number, axis: MirrorAxis): number {
+  return (((axis === 'h' ? 180 - deg : -deg) % 360) + 360) % 360;
+}
+
+/** I tratti di un percorso (`dx1`, `dy1`, `dx2`…) visti allo specchio. */
+export function mirrorSegments(config: Readonly<Record<string, number>>, axis: MirrorAxis): Record<string, number> {
+  const key = axis === 'h' ? /^dx\d+$/ : /^dy\d+$/;
+  return Object.fromEntries(Object.entries(config).filter(([k]) => key.test(k)).map(([k, v]) => [k, 0 - v]));
 }
 
 function segmentFields(n: number): PluginConfigField[] {
@@ -196,6 +207,7 @@ export const spring8Plugin: GimmickPlugin = {
     });
     g.solidBox = { halfW: d.halfW, halfH: d.halfH };
   },
+  mirror: (c, axis) => ({ config: { dir: mirrorAngle(c.dir, axis) } }),
   draw: drawSpring8,
 };
 
@@ -284,6 +296,7 @@ export const pathPlatformPlugin: GimmickPlugin = {
     g.x = d.points[0].x;
     g.y = d.points[0].y;
   },
+  mirror: (c, axis) => ({ config: mirrorSegments(c, axis) }),
   draw: drawPathPlatform,
 };
 
@@ -328,6 +341,8 @@ export const pathTubePlugin: GimmickPlugin = {
     const d = g.data as unknown as PathTubeData;
     d.live = true;
     const len = pathLength(d.points);
+    // Tails tornato in volo dall'eroe: il viaggio è finito
+    if (!ctx.sidekick) d.ride[1] = -1;
     actorsOf(ctx).forEach((a, i) => {
       if (d.cool[i] > 0) d.cool[i]--;
       if (a.dead) {
@@ -381,6 +396,7 @@ export const pathTubePlugin: GimmickPlugin = {
     d.ride = [-1, -1];
     d.cool = [0, 0];
   },
+  mirror: (c, axis) => ({ config: mirrorSegments(c, axis) }),
   draw: drawPathTube,
 };
 
@@ -514,6 +530,8 @@ export const corkscrewPlugin: GimmickPlugin = {
   onRespawn: (g) => {
     (g.data as unknown as CorkscrewData).riding = [false, false];
   },
+  // Parte dal punto posato verso destra: allo specchio il punto è l'altra estremità
+  mirror: (c, axis) => (axis === 'h' ? { dx: -c.turns * c.span * 16 } : null),
   draw: drawCorkscrew,
   drawFront: drawCorkscrewFront,
 };
@@ -657,6 +675,8 @@ export const doorPlugin: GimmickPlugin = {
     const rest = d.height - d.open;
     g.solidBox = rest > 0 ? { halfW: DOOR_HALF_W, halfH: rest / 2, cx: g.x, cy: top + rest / 2 } : null;
   },
+  // Capovolta chiude lo stesso passaggio e si apre ancora verso l'alto
+  mirror: (c, axis) => (axis === 'h' ? {} : { dy: c.height * 16 - 32 }),
   draw: drawDoor,
 };
 
@@ -735,6 +755,7 @@ export const waterCurrentPlugin: GimmickPlugin = {
       }
     }
   },
+  mirror: (c, axis) => ({ config: { dir: mirrorAngle(c.dir, axis) } }),
   draw: drawWaterCurrent,
 };
 

@@ -3,7 +3,8 @@
  * fra un passo e l'altro lo schermo a 120 o 144 Hz mostrerebbe due o tre volte la stessa immagine, e lo scorrimento
  * sembrerebbe a scatti. Si disegnano invece camera, eroi e oggetti mobili a metà strada fra il passo prima e quello dopo, secondo
  * quanto tempo è passato (`alpha`, da 0 a 1). Sui 60 Hz non cambia niente. Dalla Milestone 9 (blocco 3) anche le
- * particelle, i tronchi dei ponti e la superficie della lava che sale.
+ * particelle, i tronchi dei ponti e la superficie della lava che sale; poi anche i menu, gli stage speciali, le dissolvenze
+ * e il cartello del titolo.
  */
 
 /** Sopra questa frequenza (Hz) si interpola. */
@@ -32,9 +33,9 @@ export class RefreshMeter {
   }
 }
 
-/** Punto fra `prev` e `cur` (alpha 0 = prev, 1 = cur); se il passo è un salto, `cur`. */
-export function lerpPoint(prev: number, cur: number, alpha: number): number {
-  if (!Number.isFinite(prev) || Math.abs(cur - prev) > INTERP_MAX_JUMP) return cur;
+/** Punto fra `prev` e `cur` (alpha 0 = prev, 1 = cur); se il passo è un salto, più lungo di `maxJump`, `cur`. */
+export function lerpPoint(prev: number, cur: number, alpha: number, maxJump = INTERP_MAX_JUMP): number {
+  if (!Number.isFinite(prev) || Math.abs(cur - prev) > maxJump) return cur;
   const a = Math.max(0, Math.min(1, alpha));
   return prev + (cur - prev) * a;
 }
@@ -43,6 +44,8 @@ export function lerpPoint(prev: number, cur: number, alpha: number): number {
 export interface Positioned {
   x: number;
   y: number;
+  /** Uno spostamento più lungo di questo in un passo è un salto; se manca vale `INTERP_MAX_JUMP`. */
+  readonly maxJump?: number;
 }
 
 /**
@@ -57,6 +60,16 @@ export class FrameInterpolator {
     for (const it of items) if (it) this.prev.set(it, { x: it.x, y: it.y });
   }
 
+  /**
+   * `it` è nato in questo passo nel punto in cui sta `from` (un'immagine della scia sull'eroe): si disegna sopra di lui
+   * anche a metà strada, invece di sporgergli davanti di mezzo passo. Dal passo dopo sta fermo dov'è nato. Chi c'era già
+   * resta com'è.
+   */
+  bornAt(it: Positioned, from: Positioned): void {
+    const p = this.prev.get(from);
+    if (p && !this.prev.has(it)) this.prev.set(it, { x: p.x, y: p.y });
+  }
+
   apply(items: readonly (Positioned | null | undefined)[], alpha: number): () => void {
     const saved: Array<[Positioned, number, number]> = [];
     for (const it of items) {
@@ -64,8 +77,8 @@ export class FrameInterpolator {
       const p = this.prev.get(it);
       if (!p) continue;
       saved.push([it, it.x, it.y]);
-      it.x = lerpPoint(p.x, it.x, alpha);
-      it.y = lerpPoint(p.y, it.y, alpha);
+      it.x = lerpPoint(p.x, it.x, alpha, it.maxJump);
+      it.y = lerpPoint(p.y, it.y, alpha, it.maxJump);
     }
     return () => {
       for (const [it, x, y] of saved) {
@@ -101,29 +114,41 @@ export interface MovingObjectLists {
   lavaLevelY: number | null;
 }
 
-/** La palla del boss (`ballX`/`ballY`) vista come un punto: sempre lo stesso oggetto per lo stesso boss. */
-const ballViews = new WeakMap<object, Positioned>();
-function ballView(b: { ballX?: number; ballY?: number }): Positioned | null {
-  if (b.ballX === undefined || b.ballY === undefined) return null;
-  let v = ballViews.get(b);
+/**
+ * Campi numerici di un oggetto visti come un punto (`x` può mancare): sempre lo stesso punto per lo stesso oggetto e gli
+ * stessi campi. `maxJump` è lo spostamento oltre il quale il passo è un salto: per un contatore, poco più di 1.
+ */
+const views = new WeakMap<object, Map<string, Positioned>>();
+export function pointView<T extends object>(o: T, xKey: keyof T | null, yKey: keyof T, maxJump?: number): Positioned {
+  let byKey = views.get(o);
+  if (!byKey) views.set(o, (byKey = new Map()));
+  const key = `${String(xKey)},${String(yKey)}`;
+  let v = byKey.get(key);
   if (!v) {
+    const rec = o as Record<PropertyKey, unknown>;
     v = {
+      maxJump,
       get x() {
-        return b.ballX ?? 0;
+        return xKey === null ? 0 : ((rec[xKey] as number | undefined) ?? 0);
       },
       set x(n: number) {
-        b.ballX = n;
+        if (xKey !== null) rec[xKey] = n;
       },
       get y() {
-        return b.ballY ?? 0;
+        return (rec[yKey] as number | undefined) ?? 0;
       },
       set y(n: number) {
-        b.ballY = n;
+        rec[yKey] = n;
       },
     };
-    ballViews.set(b, v);
+    byKey.set(key, v);
   }
   return v;
+}
+
+/** La palla del boss (`ballX`/`ballY`), se ne ha una. */
+function ballView(b: { ballX?: number; ballY?: number }): Positioned | null {
+  return b.ballX === undefined || b.ballY === undefined ? null : pointView(b, 'ballX', 'ballY');
 }
 
 /** Un numero visto come un punto che si sposta solo in verticale (x resta 0). */
@@ -204,4 +229,48 @@ export function movingObjectTargets(o: MovingObjectLists): Positioned[] {
   const lava = lavaView(o);
   if (lava) out.push(lava);
   return out;
+}
+
+/** Spostamento massimo in un passo di un contatore di fotogrammi: se cambia di più è ripartito. */
+const COUNTER_JUMP = 1.5;
+
+/** Un contatore di fotogrammi (un orologio dei menu, un cartello che scivola) come un punto. */
+export function counterView<T extends object>(o: T, key: keyof T): Positioned {
+  return pointView(o, null, key, COUNTER_JUMP);
+}
+
+/** Lo Special Stage: strada, eroe, oggetti che arrivano dall'orizzonte e scritte che salgono. */
+export interface SpecialStageMotion {
+  scroll: number;
+  playerLane: number;
+  playerJumpY: number;
+  finishTimer: number;
+  entities: readonly { z: number }[];
+  popups: readonly Positioned[];
+}
+export function specialStageTargets(s: SpecialStageMotion): Positioned[] {
+  return [
+    pointView(s, null, 'scroll', 0.5),
+    pointView(s, null, 'playerLane', 0.5),
+    pointView(s, null, 'playerJumpY'),
+    counterView(s, 'finishTimer'),
+    ...s.entities.map((e) => pointView(e, null, 'z', 0.5)),
+    ...s.popups,
+  ];
+}
+
+/** Il Bonus Stage: eroe, scia, scintille e scritte, e l'orologio che muove sfondo e capsule. */
+export interface BonusStageMotion {
+  px: number;
+  py: number;
+  tick: number;
+  trail: readonly Positioned[];
+  sparks: readonly Positioned[];
+  popups: readonly Positioned[];
+}
+export function bonusHero(s: BonusStageMotion): Positioned {
+  return pointView(s, 'px', 'py');
+}
+export function bonusStageTargets(s: BonusStageMotion): Positioned[] {
+  return [bonusHero(s), counterView(s, 'tick'), ...s.trail, ...s.sparks, ...s.popups];
 }

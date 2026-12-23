@@ -1,5 +1,6 @@
 /**
- * Mappa intera di un Act della campagna o di un livello di prova (`map.html`, Milestone 7). Disegna tutto il livello
+ * Mappa intera di un Act della campagna, di un livello di prova o di uno slot dell'editor (`map.html`, Milestone 7).
+ * Disegna tutto il livello
  * in un'immagine con il renderer del gioco: terreno, pareti di fondo, scenario, oggetti, acqua; senza cielo né eroe.
  * Sopra la mappa mette
  * la griglia delle schermate (424×240), i conti per schermata, il percorso del giocatore automatico colorato per
@@ -17,9 +18,8 @@ import {
   type RouteMetrics,
 } from './game/actMetrics';
 import { registerBuiltinPlugins } from './game/builtinPlugins';
-import { DEMO_LEVELS } from './game/demoLevels';
 import type { LevelData } from './game/levelEmeraldCoast';
-import { STAGES, buildStage, type BuiltInStageId } from './game/stages';
+import { buildMapLevel, mapLevelGroups } from './game/mapLevels';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
 import { PixelRenderer } from './gfx/renderer';
 
@@ -158,7 +158,7 @@ function showMetrics(m: ActMetrics): void {
   if (route && routeFor === actSel.value) {
     const r = route;
     rows.push(
-      `<div><b>Percorso di Sonic</b> (giocatore automatico) ${r.reached ? 'arriva al boss' : 'non arriva al boss'} in ${num(r.seconds)} s · velocità media ${num(r.meanSpeed)} px/f · lanciato ${pct(r.fastShare)} · quasi fermo ${pct(r.slowShare)} · morti ${r.deaths} · salti avanti ${r.warps} · quota da ${Math.round(r.topY / TILE_SIZE)} a ${Math.round(r.bottomY / TILE_SIZE)} (righe)</div>`
+      `<div><b>Percorso di Sonic</b> (giocatore automatico) ${r.reached ? 'arriva' : 'non arriva'} ${level?.objects.boss ? 'al boss' : 'in fondo'} in ${num(r.seconds)} s · velocità media ${num(r.meanSpeed)} px/f · lanciato ${pct(r.fastShare)} · quasi fermo ${pct(r.slowShare)} · morti ${r.deaths} · salti avanti ${r.warps} · quota da ${Math.round(r.topY / TILE_SIZE)} a ${Math.round(r.bottomY / TILE_SIZE)} (righe)</div>`
     );
   }
   $('metrics').innerHTML = rows.join('');
@@ -192,14 +192,14 @@ function redraw(): void {
   showMetrics(metrics);
 }
 
-/** Un Act della campagna o un livello di prova dell'editor (come il nuovo pilota, rifatto un pezzo alla volta). */
-function buildAny(id: string): LevelData {
-  const demo = DEMO_LEVELS.find((d) => d.id === id);
-  return demo ? demo.build() : buildStage(id as BuiltInStageId);
-}
-
 function loadAct(id: string): void {
-  level = buildAny(id);
+  const built = buildMapLevel(id);
+  if (!built) {
+    routeJob++;
+    status.textContent = 'questo slot non c\'è più o non si legge';
+    return;
+  }
+  level = built;
   metrics = measureAct(level);
   const url = new URL(location.href);
   url.searchParams.set('act', id);
@@ -212,28 +212,30 @@ function loadAct(id: string): void {
   // Il giro del giocatore automatico dura qualche secondo: prima si mostra la mappa.
   setTimeout(() => {
     if (job !== routeJob) return;
-    route = measureRoute(buildAny(id));
+    // Una copia nuova, perché il giro consuma il livello
+    const copy = buildMapLevel(id);
+    if (!copy) return;
+    route = measureRoute(copy);
     routeFor = id;
     status.textContent = '';
     redraw();
   }, 30);
 }
 
-for (const s of STAGES) {
-  const o = document.createElement('option');
-  o.value = s.id;
-  o.textContent = `${s.zone} ${s.act}`;
-  actSel.appendChild(o);
+for (const g of mapLevelGroups()) {
+  let parent: HTMLElement = actSel;
+  if (g.label) {
+    parent = document.createElement('optgroup');
+    (parent as HTMLOptGroupElement).label = g.label;
+    actSel.appendChild(parent);
+  }
+  for (const l of g.levels) {
+    const o = document.createElement('option');
+    o.value = l.id;
+    o.textContent = l.label;
+    parent.appendChild(o);
+  }
 }
-const demos = document.createElement('optgroup');
-demos.label = 'Livelli di prova';
-for (const d of DEMO_LEVELS) {
-  const o = document.createElement('option');
-  o.value = d.id;
-  o.textContent = d.label;
-  demos.appendChild(o);
-}
-actSel.appendChild(demos);
 const wanted = new URL(location.href).searchParams.get('act');
 if (wanted && [...actSel.options].some((o) => o.value === wanted)) actSel.value = wanted;
 
@@ -245,7 +247,7 @@ $('png').addEventListener('click', () => {
     if (!blob) return;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `mappa-${actSel.value}.png`;
+    a.download = `mappa-${actSel.value.replace(':', '-')}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });

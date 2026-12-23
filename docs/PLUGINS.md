@@ -30,7 +30,7 @@ registerBadnikPlugin({
   create(x, y, config) { return { x, y, vx: 0, vy: 0, alive: true, data: {} }; },
   step(inst, ctx) { /* muove inst.x, inst.y; può ferire, dare punti, sparare */ },
   draw(ctx, inst, screenX, screenY, tick) { /* origine al centro dell'oggetto */ },
-  // facoltativi: description, biome, placement, config, onRespawn
+  // facoltativi: description, biome, placement, config, mirror, onRespawn
 });
 ```
 
@@ -45,7 +45,8 @@ registerBadnikPlugin({
 Regole di contatto, uguali a quelle dei badnik classici:
 
 - l'eroe che arriva in attacco (salto, rotolata, spindash) lo distrugge, con i punti della combo e il rimbalzo;
-  anche Tails in volo (da sotto) e la spalla in attacco lo abbattono;
+  anche Tails in volo (da sotto) e la spalla in attacco lo abbattono; il Tails del secondo giocatore lo tocca con le
+  stesse regole dell'eroe, ma `ctx.damagePlayer` ferisce sempre e solo l'eroe;
 - l'eroe che lo tocca senza attaccare viene ferito;
 - `inst.intangible = true` (sepolto, nascosto, in ricrescita): non tocca e non si fa toccare;
 - `inst.armored = true` (punte fuori, metallo rovente): ferisce anche chi attacca; invincibilità e Super lo battono;
@@ -69,7 +70,7 @@ registerGimmickPlugin({
   create(x, y, config) { return { x, y, data: {} }; },
   step(inst, ctx) { /* ctx: player, terrain, tick, sidekick, playSound, signal, setSignal */ },
   draw(ctx, inst, screenX, screenY, tick, biome) {},
-  // facoltativi: description, biome, placement, size, editorBox, config, layer, onRespawn
+  // facoltativi: description, biome, placement, size, editorBox, config, layer, mirror, onRespawn
 });
 ```
 
@@ -78,7 +79,7 @@ registerGimmickPlugin({
   corpo e spirale delle molle del bioma (`springLook(biome)` in `gfx/springArt.ts`).
 
 - **Tails.** `ctx.sidekick` è Tails, se c'è nel livello. Di solito lo guida il computer, che lo fa seguire l'eroe; se
-  `ctx.sidekick.secondPlayer` è vero lo guida il secondo giocatore (secondo gamepad), e un gimmick che di solito lascia
+  `ctx.sidekick.secondPlayer` è vero lo guida il secondo giocatore (secondo gamepad o tastiera in due), e un gimmick che di solito lascia
   stare Tails può trattarlo come l'eroe, come fa l'Aquilone.
 
 - **Piano solido.** Se in `step` si imposta `inst.solid = { halfW, topY, dx?, dy? }`, il gimmick è una piattaforma
@@ -100,8 +101,9 @@ registerGimmickPlugin({
   per la parte dietro e `drawFront(ctx, inst, sx, sy, tick)` per quella davanti, disegnata dopo l'eroe (il cavatappi
   di serie disegna così i tratti di rotaia che gli passano davanti).
 - **Giro dell'eroe.** `player.rollAngle` (radianti) fa girare il disegno dell'eroe attorno all'asse orizzontale dello
-  schermo per il passo in corso: schiacciato in verticale e capovolto oltre mezzo giro, con la faccia sempre dalla
-  stessa parte. Si azzera a ogni passo, quindi va scritto a ogni `step`; la palla non cambia.
+  schermo per il passo in corso: 0 in piedi, a un quarto di giro visto da sopra, a mezzo giro capovolto, a tre quarti
+  visto da sotto. Chi cammina o corre ha i suoi disegni ([heroRollArt.ts](../web/src/gfx/heroRollArt.ts)); le altre
+  pose si schiacciano in verticale e si capovolgono. Si azzera a ogni passo, quindi va scritto a ogni `step`; la palla non cambia.
 - **Rinascita.** `onRespawn(inst, ctx)` è chiamata quando l'eroe rinasce a un segnapunti, per rimettere il gimmick
   com'era (una porta richiusa, una piattaforma al punto di partenza). `ctx` ha `tick` e `setSignal`; i canali
   cambiati qui valgono subito. Anche i badnik hanno `onRespawn`, chiamata pure per quelli già battuti
@@ -116,13 +118,19 @@ registerGimmickPlugin({
   (`objectHolder`).
 - **Chi è tenuto non si fa male.** Con `inst.shieldsHeld = true` chi il gimmick tiene (preso con `objectControl` o
   `hangFromObject` nel suo `step`) non viene ferito da nemici, colpi e pericoli finché resta tenuto; i colpi che lo
-  toccano spariscono e i nemici che tocca in palla si abbattono come sempre. Lo usa il tubo di vetro.
+  toccano rimbalzano via e i nemici che tocca in palla si abbattono come sempre. Lo usa il tubo di vetro.
 - **Disegno largo.** Un gimmick che si allontana dal suo punto (un aquilone in volo) scrive in `inst.drawSpan`
   `{ minX, maxX }`, la fascia in x che il disegno copre: il gioco lo salta solo quando tutta la fascia è fuori schermo.
 - **Riquadro nell'editor.** `size` è la mezza misura del riquadro di selezione (predefinita 16).
   Per oggetti larghi o alti si usa `editorBox(config)`, che restituisce `{ left, top, right, bottom }`
   in px rispetto al punto d'appoggio (ogni bordo al massimo 256).
 - `placement` vale come per i badnik: `'ground'` mette la base dell'oggetto sul pavimento.
+- **Specchiatura nell'editor.** Quando si posa un blocco specchiato, `mirror(config, axis)` (gimmick e badnik) dice come
+  cambia l'oggetto: riceve i parametri completi e l'asse, `'h'` (destra e sinistra) o `'v'` (sopra e sotto), e
+  restituisce `{ config?, dx?, dy? }`: i soli parametri che cambiano, e di quanto spostarlo in px dal punto specchiato
+  se non è centrato lì. `null` = così girato non funziona, e il blocco si posa senza. Esempio, un ventilatore con un verso:
+  `mirror: (c, axis) => axis === 'h' ? { config: { dir: 1 - c.dir } } : null`. Senza `mirror` l'oggetto si sposta e basta;
+  sottosopra restano solo quelli con `placement: 'air'`.
 
 ## Suoni
 
@@ -206,10 +214,14 @@ registerBiomePlugin({
 | Campo | Effetto |
 | --- | --- |
 | `style` | Terreno, ponti, piattaforme, catene, muri da rompere, blocchi: nel gioco e nelle anteprime dell'editor. I nomi sono quelli delle immagini del gioco (si possono riusare quelle degli altri biomi). |
-| `base` | Bioma di serie da cui vengono cielo, parallasse, meteo, scenografie, acqua, polvere dei passi e l'aspetto dei nemici (di serie `emerald`). |
+| `base` | Bioma di serie da cui vengono la polvere dei passi, i respingenti e quello che il plugin non porta: cielo, meteo, acqua, scenografie, nemici (di serie `emerald`). |
 | `springs` | Le molle (classiche e in 8 direzioni): il disegno di un bioma di serie; senza, quello del `base`. |
 | `images` | Immagini proprie, per nome (vedi sotto): un nome di `style`, del cielo o delle molle che è una chiave di `images` usa quella. |
 | `sky` | Cielo proprio, con colori e fasce (vedi sotto); senza, cielo e parallasse del `base`. |
+| `weather` | Meteo proprio, o quello di un altro bioma di serie (vedi sotto); senza, quello del `base`. |
+| `water` | Acqua propria, o quella di un altro bioma di serie (vedi sotto); senza, quella del `base`. |
+| `scenery` | Scenografie del gioco ridisegnate, per tipo (vedi sotto); le altre restano di serie. |
+| `badniks` | Nemici del gioco ridisegnati, per tipo, coi loro colpi (vedi sotto); gli altri restano di serie. |
 | `springImages` | Molle proprie, per direzione e colore (vedi sotto); quelle che mancano col disegno di `springs`. |
 | `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
 | `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
@@ -228,7 +240,7 @@ Un bioma può portare le sue immagini invece di riusare quelle del gioco, e un c
 registerBiomePlugin({
   id: 'lava-moon',
   label: 'Luna di lava',
-  base: 'foundry', // meteo, scenografie e acqua restano di Volcano Foundry
+  base: 'foundry', // meteo, acqua e scenografie restano di Volcano Foundry
   style: { ...BIOME_STYLE.fortress, stoneTex: 'rock', movingPlatform: 'raft' },
   images: {
     rock: { url: 'moon/rock.png' }, // la roccia del terreno: un quadrato di 128×128 che si ripete
@@ -258,7 +270,98 @@ registerBiomePlugin({
   di un'immagine con 10 fotogrammi: 0 a riposo, 1, 2 e 9 schiacciata, da 3 a 8 distesa. Il riquadro è quello delle molle
   di [springArt.ts](../web/src/gfx/springArt.ts) (`SPRING_FRAME`).
 - `registerBiomePlugin` rifiuta un'immagine senza file né tela, un `frames` che non è un numero intero da 1, un cielo
-  senza colori e un nome di cielo o di molla che non è in `images`.
+  senza colori e un nome di cielo, di meteo, di acqua, di scenografia, di nemico o di molla che non è in `images`.
+
+### Meteo proprio
+
+`weather` è il nome di un bioma di serie (`weather: 'ice'` è la neve di Frost Glacier) oppure un meteo descritto con dei
+numeri, che il gioco disegna davanti al mondo e sotto l'HUD:
+
+```ts
+weather: {
+  layers: [
+    { count: 70, colors: ['rgba(190, 215, 255, 0.55)'], size: [1, 7], fall: 6, wind: -1.4 }, // pioggia
+    { count: 14, colors: ['rgba(255, 255, 255, 0.6)'], size: [2, 2], fall: -0.7, sway: 5, where: 'water' }, // bolle
+  ],
+  tint: ['rgba(10, 16, 50, 0.34)', 'rgba(10, 20, 50, 0.16)'], // aria scura, dall'alto in basso
+  flash: { color: 'rgba(230, 240, 255, 0.35)', every: 400 }, // un lampo, in media ogni 6–7 secondi
+  night: { layers: [{ count: 20, image: 'leaf', fall: 0.9, wind: -0.8, sway: 14 }] }, // l'Act 2
+},
+```
+
+- **`layers`** (al massimo 8): fasce di particelle, da 1 a 120 ciascuna. `fall` e `wind` sono px per fotogramma verso il
+  basso e verso destra (negativi: in su e a sinistra), `sway` l'ondeggiare a destra e a sinistra, `speed` quanto scorrono
+  con la camera (0 ferme sullo schermo, 1 come il terreno; di serie 0.35). Ogni particella va a un passo un po' suo.
+  Sono rettangoli di `size` px coi `colors` a turno, oppure un'`image` di `images`, un fotogramma ogni `frameTicks`.
+- **`where`**: nei livelli con l'acqua le particelle stanno sopra la superficie (`air`, di serie), sotto (`water`) o
+  dappertutto (`everywhere`).
+- **`tint`**: un velo di colore trasparente su tutto il mondo. **`flash`**: un lampo ogni `every` fotogrammi circa
+  (almeno 120), lungo `ticks` (di serie 4, al massimo 12); con «riduci lampi» non si vede.
+- `night` è il meteo dell'Act 2; senza, vale quello del giorno. `weather: {}` è il sereno.
+- Con `weather` spariscono il meteo del `base` e le sue particelle lontane nello sfondo. L'editor non disegna il meteo,
+  come per i biomi di serie.
+
+### Acqua propria
+
+`water` è il nome di un bioma di serie (`water: 'ruins'` è l'acqua di Hydro Ruins) oppure i colori dell'acqua:
+
+```ts
+water: {
+  color: 'rgba(60, 110, 20, 0.45)', // il velo davanti al mondo: sempre trasparente, se no copre l'eroe
+  rays: 'rgba(220, 255, 120, 0.07)', // i fasci di luce; senza, niente fasci
+  foam: '#c8f060', // tinta di cresta, schizzi e scia di chi corre sull'acqua (di serie bianchi)
+  night: { color: 'rgba(20, 40, 10, 0.6)', foam: '#80a040' }, // l'Act 2
+},
+```
+
+- **`surface`**: al posto della cresta del gioco un'immagine di `images`, ripetuta in orizzontale, col punto d'appoggio
+  `yorigin` al pelo dell'acqua e un fotogramma ogni `surfaceTicks` (di serie 6). `foam` non la tinge.
+- `foam` è un colore `#rrggbb`: il bianco degli sprite diventa quel colore, i grigi le sue ombre. Tinge anche le cascate.
+- Cambia solo il disegno: nuoto, aria, bolle e correnti restano quelli del gioco, e l'altezza dell'acqua la dà il
+  livello. L'acqua si vede anche nell'editor, nella mappa e nella miniatura del livello.
+
+### Scenografie e nemici ridisegnati
+
+Un plugin può dare un altro aspetto alle scenografie e ai nemici del gioco. Il livello resta fatto di palme e di Moto
+Bug: nel suo bioma si vedono come funghi e rospi, e chi lo apre senza il plugin vede quelli di serie.
+
+```ts
+scenery: {
+  palm: 'mushroom', // basta il nome di un'immagine di `images`
+  cactus: { image: 'reeds', frameTicks: 10, label: 'Canne' }, // più fotogrammi e il nome nell'editor
+},
+badniks: {
+  motobug: { image: 'toad', label: 'Rospo' },
+  crabmeat: { image: 'crab', aim: 'crab-aim', fire: 'crab-fire', shot: 'pea' },
+},
+```
+
+- **`scenery`**: i tipi sono `palm`, `sunflower_ghz`, `purple_flower`, `waterfall`, `ruins_pillar`, `lavafall`,
+  `foundry_stack`, `ice_crystal`, `pine_snow`, `jungle_fern`, `jungle_totem`, `cactus`, `obelisk`, `neon_sign`,
+  `neon_lamp`, `fortress_pylon` e `fortress_antenna`. Il punto d'appoggio dell'immagine è dove la scenografia tocca terra.
+  Per `waterfall` e `lavafall` l'immagine è il getto: centrato, ripetuto in verticale fino in fondo.
+- Lo strumento «Decoro» dell'editor propone, fra i dieci decori delle Zone 4–8 (da `ice_crystal` in poi), quelli che il
+  plugin ridisegna; se non ne ridisegna, quelli del `base`.
+- **`badniks`**: `image` è il nemico che si muove, `aim` mentre prende la mira, `fire` mentre spara (senza, `image`),
+  `shot` il suo colpo o le sfere di Sol. Le immagini guardano a sinistra e il gioco le gira; il punto d'appoggio è il
+  centro del nemico. Movimento, colpi e contatto restano quelli del gioco, quindi conviene stare vicino alle sue misure:
+
+  | Tipo | Misura di serie | Centro |
+  | --- | --- | --- |
+  | `motobug` | 40×29 | 14 px sopra il pavimento |
+  | `crabmeat` (mira, spara) | 44×31 | 15 px sopra il pavimento |
+  | `newtron` (mira, spara) | 39×39 | 19 px sopra il pavimento |
+  | `buzzbomber` (mira, spara) | 46×25 | in volo |
+  | `coconuts` (mira, spara) | 26×45 | sull'albero, 14 px sotto la testa |
+  | `chopper`, `masher` | 30×32, 27×32 | saltano, e non si girano |
+  | `sol` | 16×16, sfere a 26 px | in volo |
+
+- Newtron resta mimetizzato come quello di serie. Il colpo di `buzzbomber` vale anche per i nemici dei plugin che
+  sparano senza una `skin`; i colpi dei boss non cambiano.
+- `frameTicks` è quanto resta un fotogramma (di serie 8, i colpi 4). Finché un'immagine non è arrivata si vede quella di
+  serie: mai un nemico invisibile.
+- Per un nemico col suo comportamento c'è `registerBadnikPlugin`; per una scenografia in più, non al posto di una del
+  gioco, un gimmick che si disegna e non fa niente.
 
 `registerMusicPlugin({ id, url, loopStart?, loopEnd? })` aggiunge una musica: si suona da capo, poi si ripete il
 tratto da `loopStart` a `loopEnd` (in secondi; di serie tutto il file), così un'introduzione si sente una volta
@@ -311,7 +414,8 @@ entro 160 px, altrimenti è un moncone corto.
 | `door` | Porta | — | terra | `channel` 1 (0–255) · `height` 4 (2–12 tile) · `invert` 0 (0–1) · `speed` 2 (1–8) |
 | `water-current` | Corrente | — | aria | `width` 8 (2–32 tile) · `height` 3 (1–32 tile) · `dir` 0 (0–270, 90) · `speed` 6 (2–12) |
 
-Del Pistone sono solidi il piano in cima e, quando è alzato, lo stelo: di lato ci si ferma.
+Del Pistone sono solidi il piano in cima e, quando è alzato, lo stelo: di lato ci si ferma. Lo fa partire l'eroe, o
+Tails guidato dal secondo giocatore; il Tails che segue da solo viene solo portato.
 
 L'**Aquilone** tiene la maniglia 20 px sopra il punto d'appoggio, all'altezza delle mani. L'eroe che la tocca (e Tails
 guidato dal secondo giocatore, se non porta l'eroe; il Tails che segue da solo no), di corsa o in salto, resta appeso 16 px sotto e segue la rotta (come il tubo, ogni tratto conta dal
@@ -333,7 +437,7 @@ senza bioma, e usano la Plugin API estesa:
   terreno, con `objectControl` dell'eroe (niente fisica né comandi), poi lo lancia dall'uscita nella direzione
   dell'ultimo tratto; è disegnato davanti all'eroe (`layer: 'front'`). Chi entra lascia Tails, che non lo riprende
   finché è nel tubo; se il gioco lo sposta altrove (ritorno da uno Special Stage) il tubo lo lascia. Dentro il vetro
-  nessuno si fa male (`shieldsHeld`): i colpi si fermano, i nemici sul percorso si abbattono, quelli corazzati restano.
+  nessuno si fa male (`shieldsHeld`): i colpi rimbalzano, i nemici sul percorso si abbattono, quelli corazzati restano.
 - **Cavatappi**: doppia rotaia a spirale attorno a un asse orizzontale, alta l'altezza più 32 px, che in basso tocca
   il suolo (va messo il suolo alle due estremità). Chi corre almeno alla velocità minima la percorre con i piedi sulla
   rotaia, capovolto in cima a ogni giro (`player.rollAngle`), e ci resta a ogni velocità; chi è lento resta sul suolo

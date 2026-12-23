@@ -10,7 +10,18 @@ import { SeededRandom } from './rng';
  * - Look up (CAMERA_LOOK_UP) / Crouch (CAMERA_LOOK_DOWN) after 2s, 2 px/frame
  * - Confini per zona: un rettangolo del livello che contiene l'eroe limita l'inquadratura (i bordi si spostano piano)
  * - Spindash / Flame Dash lag + tactile screen-shake support
+ * - Secondo giocatore: l'inquadratura si sposta verso Tails, metà della distanza e non oltre CAMERA_PARTNER_X/Y, finché
+ *   ci stanno tutti e due. Se l'eroe corre e Tails resta indietro torna sull'eroe, che deve vedere davanti a sé
  */
+/** Di quanto al massimo la camera lascia l'eroe per tenere nell'inquadratura il secondo giocatore. */
+export const CAMERA_PARTNER_X = 64;
+export const CAMERA_PARTNER_Y = 40;
+/** Più lontano di così non ci starebbero tutti e due: la camera resta sull'eroe. */
+export const CAMERA_PARTNER_REACH_X = 272;
+export const CAMERA_PARTNER_REACH_Y = 150;
+/** Velocità dell'eroe da cui la camera guarda solo avanti (la stessa dello sguardo in corsa). */
+const LOOK_AHEAD_SPEED = 5.2;
+
 /** Confine della camera per una zona del livello, in pixel del mondo. */
 export interface CameraZone {
   x: number;
@@ -69,6 +80,10 @@ export class Camera {
   boundTop = 0;
   boundBottom = Infinity;
 
+  /** Spostamento attuale verso il secondo giocatore. */
+  partnerX = 0;
+  partnerY = 0;
+
   private historyX: number[] = [];
   private historyY: number[] = [];
 
@@ -102,6 +117,8 @@ export class Camera {
     this.y = player.y - CAMERA_FOCAL_Y;
     this.lookOffset = 0;
     this.lookAhead = 0;
+    this.partnerX = 0;
+    this.partnerY = 0;
     this.shakeTimer = 0;
     this.shakeX = 0;
     this.shakeY = 0;
@@ -135,7 +152,40 @@ export class Camera {
     this.boundBottom = narrowDown(this.boundBottom, b.bottom, this.y + SCREEN_HEIGHT);
   }
 
-  update(player: Player, levelW: number, levelH: number): void {
+  /** Porta `partnerX/Y` verso lo spostamento che vale adesso, piano: la camera non salta mai. */
+  private followPartner(player: Player, partner: Player | undefined): void {
+    let wantX = 0;
+    let wantY = 0;
+    if (partner) {
+      const dx = partner.x - player.x;
+      const dy = partner.y - player.y;
+      if (Math.abs(dx) <= CAMERA_PARTNER_REACH_X && Math.abs(dy) <= CAMERA_PARTNER_REACH_Y) {
+        wantX = Math.max(-CAMERA_PARTNER_X, Math.min(CAMERA_PARTNER_X, dx / 2));
+        wantY = Math.max(-CAMERA_PARTNER_Y, Math.min(CAMERA_PARTNER_Y, dy / 2));
+        // Più l'eroe corre, meno conta chi gli resta indietro
+        const speed = player.grounded ? player.gsp : player.xsp;
+        if (Math.sign(dx) !== Math.sign(speed)) wantX *= 1 - Math.min(1, Math.abs(speed) / LOOK_AHEAD_SPEED);
+        // Chi guarda in alto o in basso ha già la sua inquadratura
+        if (player.lookTimer >= PHYS.LOOK_DELAY_FRAMES) wantY = 0;
+      }
+    }
+    this.partnerX += Math.max(-1.5, Math.min(1.5, wantX - this.partnerX));
+    this.partnerY += Math.max(-1, Math.min(1, wantY - this.partnerY));
+  }
+
+  /** L'attore è del tutto fuori dall'inquadratura. */
+  outOfView(a: Player): boolean {
+    return (
+      a.x < this.x - a.widthRadius ||
+      a.x > this.x + SCREEN_WIDTH + a.widthRadius ||
+      a.y < this.y - a.heightRadius ||
+      a.y > this.y + SCREEN_HEIGHT + a.heightRadius
+    );
+  }
+
+  /** `partner`: Tails quando lo guida il secondo giocatore; la camera cerca di tenerli dentro tutti e due. */
+  update(player: Player, levelW: number, levelH: number, partner?: Player): void {
+    this.followPartner(player, partner);
     this.updateBounds(player, levelW, levelH);
     this.historyX.push(player.x);
     this.historyY.push(player.y);
@@ -156,7 +206,7 @@ export class Camera {
 
       let desiredX = minCamX;
       if (maxCamX > minCamX) {
-        desiredX = Math.max(minCamX, Math.min(maxCamX, player.x - SCREEN_WIDTH / 2));
+        desiredX = Math.max(minCamX, Math.min(maxCamX, player.x + this.partnerX - SCREEN_WIDTH / 2));
       }
       const dx = desiredX - this.x;
       if (Math.abs(dx) <= 4) this.x = desiredX;
@@ -193,7 +243,7 @@ export class Camera {
     // Extended Camera Look-Ahead (Sonic 3 A.I.R. / Sonic Mania signature polish!)
     const speed = player.grounded ? Math.abs(player.gsp) : Math.abs(player.xsp);
     let desiredAhead = 0;
-    if (speed >= 5.2 || player.spindashing || player.flameDashTimer > 0 || player.superFlying) {
+    if (speed >= LOOK_AHEAD_SPEED || player.spindashing || player.flameDashTimer > 0 || player.superFlying) {
       desiredAhead = player.facing * (player.superFlying ? 36 : 44);
     }
     if (this.lookAhead < desiredAhead) {
@@ -203,7 +253,7 @@ export class Camera {
     }
 
     // Horizontal camera box (16px wide deadzone shifted by lookAhead)
-    const shiftedTargetX = targetX + this.lookAhead;
+    const shiftedTargetX = targetX + this.lookAhead + this.partnerX;
     const leftBound = this.x + SCREEN_WIDTH / 2 - 16;
     const rightBound = this.x + SCREEN_WIDTH / 2;
     if (shiftedTargetX < leftBound) {
@@ -228,7 +278,7 @@ export class Camera {
     }
 
     // Vertical camera tracking
-    const focalY = this.y + CAMERA_FOCAL_Y - this.lookOffset;
+    const focalY = this.y + CAMERA_FOCAL_Y - this.lookOffset - this.partnerY;
     if (player.grounded) {
       const diff = targetY - focalY;
       const maxScroll = Math.abs(player.gsp) >= 8 ? 16 : 6;

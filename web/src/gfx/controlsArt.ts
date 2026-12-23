@@ -1,6 +1,6 @@
 import { SCREEN_WIDTH } from '../engine/constants';
-import { ACTION_LABELS, KeyBindings, bindingSummary } from '../game/accessibility';
-import { CONTROLS_LAYOUT as L, CONTROLS_ROWS, ControlsState } from '../game/controlsScreen';
+import { ACTION_LABELS, KeyBindings, Player2Keys, bindingSummary } from '../game/accessibility';
+import { CONTROLS_LAYOUT as L, ControlsPage, ControlsState, controlsRows } from '../game/controlsScreen';
 import { SpriteAtlas } from './pixelAtlas';
 
 const YELLOW = '#ffd820';
@@ -25,25 +25,38 @@ function fitSummary(codes: readonly string[]): string {
   return smallTextWidth(two) <= VALUE_MAX_W ? two : bindingSummary(codes, 1);
 }
 
-/** Schermata TASTI: un'azione per riga, con i primi tasti assegnati. */
+const TAB_LABELS: Record<ControlsPage, string> = { hero: '< EROE', tails: 'TAILS IN DUE >' };
+
+/** Schermata TASTI: un'azione per riga, con i primi tasti assegnati; in cima le linguette delle due pagine. */
 export function drawControls(
   ctx: CanvasRenderingContext2D,
   atlas: SpriteAtlas,
   tick: number,
   state: ControlsState,
-  bindings: KeyBindings
+  bindings: KeyBindings,
+  player2: Player2Keys
 ): void {
   const cx = Math.floor(SCREEN_WIDTH / 2);
   const panelTop = L.top - 16;
-  const panelH = CONTROLS_ROWS.length * L.step + 22;
+  const rows = controlsRows(state.page);
+  const panelH = rows.length * L.step + 22;
   ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
   ctx.fillRect(L.left, panelTop, L.right - L.left, panelH);
   ctx.strokeStyle = YELLOW;
   ctx.lineWidth = 2;
   ctx.strokeRect(L.left, panelTop, L.right - L.left, panelH);
 
+  const half = (L.right - L.left) / 2;
+  (['hero', 'tails'] as const).forEach((page, i) => {
+    const open = state.page === page;
+    const x = L.left + i * half;
+    ctx.fillStyle = open ? '#2850b8' : 'rgba(6, 14, 42, 0.92)';
+    ctx.fillRect(x + 1, L.tabTop, half - 2, L.tabH);
+    atlas.drawSmallText(ctx, TAB_LABELS[page], x + half / 2, L.tabTop + 3, open ? YELLOW : DIM, 'center');
+  });
+
   const ringFrame = Math.floor(tick / 6) % 4;
-  CONTROLS_ROWS.forEach((row, i) => {
+  rows.forEach((row, i) => {
     const y = L.top + i * L.step;
     const active = i === state.selectedIndex;
     if (active) {
@@ -60,11 +73,18 @@ export function drawControls(
       atlas.drawSmallText(ctx, 'TORNA ALLE OPZIONI', L.left + 34, y - 6, labelColor, 'left');
       return;
     }
+    if (row === 'enabled') {
+      atlas.drawSmallText(ctx, 'TASTIERA IN DUE', L.left + 34, y - 6, labelColor, 'left');
+      atlas.drawSmallText(ctx, player2.enabled ? '< ON >' : '< OFF >', L.right - 12, y - 6, active ? GREEN : '#a8c8f8', 'right');
+      return;
+    }
     atlas.drawSmallText(ctx, ACTION_LABELS[row], L.left + 34, y - 6, labelColor, 'left');
     const waiting = state.capturing === row;
     // Nessun lampeggio: mentre aspetta il tasto la riga resta arancione fissa.
-    const value = waiting ? 'PREMI UN TASTO DELLA TASTIERA' : fitSummary(bindings[row]);
-    atlas.drawSmallText(ctx, value, L.right - 12, y - 6, waiting ? ORANGE : active ? GREEN : '#a8c8f8', 'right');
+    const codes = state.page === 'hero' ? bindings[row] : row === 'pause' ? [] : [player2.keys[row]];
+    const value = waiting ? 'PREMI UN TASTO DELLA TASTIERA' : fitSummary(codes);
+    const idle = state.page === 'tails' && !player2.enabled;
+    atlas.drawSmallText(ctx, value, L.right - 12, y - 6, waiting ? ORANGE : active ? GREEN : idle ? DIM : '#a8c8f8', 'right');
   });
 
   const msgY = panelTop + panelH + 8;
@@ -73,6 +93,7 @@ export function drawControls(
   } else if (state.capturing) {
     atlas.drawSmallText(ctx, 'ESC O START DEL GAMEPAD ANNULLA', cx, msgY, DIM, 'center');
   }
-  atlas.drawSmallText(ctx, 'SU/GIU SCEGLI * INVIO CAMBIA TASTO * ESC TORNA', cx, 222, '#a8c8f8', 'center');
-  atlas.drawSmallText(ctx, 'INVIO ED ESC FUNZIONANO SEMPRE NEI MENU', cx, 231, DIM, 'center');
+  atlas.drawSmallText(ctx, 'SU/GIU SCEGLI * < > PAGINA * INVIO CAMBIA * ESC TORNA', cx, 222, '#a8c8f8', 'center');
+  const note = state.page === 'hero' ? 'INVIO ED ESC FUNZIONANO SEMPRE NEI MENU' : 'VALE CON SONIC E TAILS: L EROE TIENE GLI ALTRI TASTI';
+  atlas.drawSmallText(ctx, note, cx, 231, DIM, 'center');
 }

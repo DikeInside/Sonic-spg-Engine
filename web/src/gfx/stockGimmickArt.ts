@@ -50,7 +50,7 @@ function toScreen(g: GimmickInstance, sx: number, sy: number, p: PathPoint): Pat
 
 /**
  * Con i colori delle molle del bioma (springArt.ts): corpo e spirale del bioma, cuscinetto rosso o giallo come le molle
- * classiche; fuori da Emerald anche una riga del segno del bioma sotto il bordo chiaro.
+ * classiche, e una riga del segno del bioma sotto il bordo chiaro.
  */
 export function drawSpring8(ctx: CanvasRenderingContext2D, g: GimmickInstance, sx: number, sy: number, _tick = 0, biome?: string): void {
   const d = g.data as unknown as Spring8Data;
@@ -63,7 +63,7 @@ export function drawSpring8(ctx: CanvasRenderingContext2D, g: GimmickInstance, s
   px(ctx, OUTLINE, sx - halfW, sy - halfH, halfW * 2, halfH * 2);
   px(ctx, look.base[1], sx - halfW + 1, sy - halfH + 1, halfW * 2 - 2, halfH * 2 - 2);
   px(ctx, look.base[2], sx - halfW + 1, sy - halfH + 1, halfW * 2 - 2, 2);
-  if (look.motif !== 'classic') px(ctx, look.motifColors[0], sx - halfW + 1, sy - halfH + 3, halfW * 2 - 2, 1);
+  px(ctx, look.motifColors[0], sx - halfW + 1, sy - halfH + 3, halfW * 2 - 2, 1);
   if (fx === 0 || fy === 0) {
     // Molla dritta: il cuscinetto colorato sulla faccia che spinge, staccato dalla spirale quando scatta.
     const thick = 5;

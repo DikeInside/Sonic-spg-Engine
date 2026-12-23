@@ -167,7 +167,7 @@ describe('Gimmick di serie: piattaforma e tubo su un percorso', () => {
     expect(sim.player.rolling).toBe(true);
   });
 
-  it('nel tubo di vetro nessuno si fa male: i colpi si fermano, i nemici sul percorso si abbattono (Milestone 9, punto 2.2)', () => {
+  it('nel tubo di vetro nessuno si fa male: i colpi rimbalzano, i nemici sul percorso si abbattono (Milestone 9, punto 2.2)', () => {
     registerBadnikPlugin({
       kind: 'prova_corazzato',
       label: 'Prova',
@@ -199,7 +199,9 @@ describe('Gimmick di serie: piattaforma e tubo su un percorso', () => {
       expect(shotAt).toBeGreaterThan(0);
       expect(hurt).toBe(false);
       expect(sim.state.rings).toBe(10);
-      expect(objs.projectiles).toHaveLength(0);
+      // il colpo è rimbalzato sul vetro
+      expect(objs.projectiles.every((pr) => pr.deflected)).toBe(true);
+      expect(objs.projectiles).toHaveLength(1);
       expect(objs.enemies[0].alive).toBe(false);
       expect(objs.pluginBadniks[0].inst!.alive).toBe(true);
       // Fuori dal tubo il vetro non ripara più

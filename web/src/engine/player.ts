@@ -180,7 +180,7 @@ export class Player {
   s3kAngleSnap = false;
 
   // Speed Shoes / Flame Dash afterimage ghost trail
-  afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number }> = [];
+  afterimages: Array<{ x: number; y: number; facing: 1 | -1; sprite: string; frame: number; angle: number; roll?: number }> = [];
 
   // Sonic 3 & K shield / special states
   shield: ShieldType = 'none';
@@ -212,10 +212,14 @@ export class Player {
   /** Set on the CPU sidekick when it lands in a hazard it cannot climb out of (e.g. lava): fly back to the leader. */
   rescueRequested = false;
   /**
-   * Tails guidato dal secondo giocatore (secondo gamepad) e non dal computer. Lo scrive `TailsSidekick` a ogni passo;
-   * i gimmick che lasciano stare il Tails che segue da solo (l'aquilone) lo trattano come l'eroe.
+   * Tails guidato dal secondo giocatore e non dal computer. Lo scrive `TailsSidekick` a ogni passo; gli oggetti e i
+   * gimmick che lasciano stare il Tails che segue da solo (molle, spine, l'aquilone) lo trattano come l'eroe.
    */
   secondPlayer = false;
+  /** Tails sta tornando in volo accanto all'eroe: passa davanti a tutto e gli oggetti non lo toccano. */
+  returning = false;
+  /** Direzione premuta nell'ultimo passo (0 se nessuna o tutte e due). */
+  inputDir: -1 | 0 | 1 = 0;
 
   // Super Sonic state (+ Free 8-Way Flight & Super Dash)
   isSuper = false;
@@ -265,8 +269,8 @@ export class Player {
   visualAngle = 0;
   /**
    * Giro attorno all'asse orizzontale dello schermo, in radianti, dato da un gimmick per il passo in corso (il
-   * cavatappi): 0 in piedi, π capovolto. Il disegno schiaccia lo sprite in verticale di cos e lo capovolge oltre
-   * mezzo giro, senza girarlo nel piano come in un giro della morte. Si azzera a ogni passo.
+   * cavatappi): 0 in piedi, π capovolto. Chi corre si disegna visto da sopra o da sotto (`gfx/heroRollArt.ts`),
+   * senza girare nel piano come in un giro della morte. Si azzera a ogni passo.
    */
   rollAngle = 0;
 
@@ -344,6 +348,8 @@ export class Player {
     this.climbLedgeTargetY = 0;
     this.rescueRequested = false;
     this.secondPlayer = false;
+    this.returning = false;
+    this.inputDir = 0;
     this.events = [];
     this.debugSensors = [];
     this.coyoteTimer = 0;
@@ -693,6 +699,8 @@ export class Player {
     if (!v) return;
     this.vineHold = null;
     this.vineCooldown = 24;
+    // È un salto: insta-shield, drop dash e mossa dello scudo tornano disponibili, come da un aquilone
+    this.shieldUsed = false;
     this.xsp = v.vx * 1.4;
     this.ysp = Math.min(-5.2, v.vy * 1.2 - 4.6);
     this.grounded = false;
@@ -917,6 +925,7 @@ export class Player {
 
   step(input: InputState, terrain: TerrainMap): void {
     this.events.length = 0;
+    this.inputDir = input.right && !input.left ? 1 : input.left && !input.right ? -1 : 0;
     this.debugSensors.length = 0;
     this.rollAngle = 0;
     // La spinta del volo vale solo in volo: atterrando, o finito il volo in altro modo, non resta accesa

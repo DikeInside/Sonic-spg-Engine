@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PHYS } from '../src/engine/constants';
 import { Player, type InputState } from '../src/engine/player';
 import { SeededRandom } from '../src/engine/rng';
-import { runStart, StageSim } from '../src/game/stageSim';
+import { freshStageState, runStart, StageSim } from '../src/game/stageSim';
 import { buildStage, moveSpawnToBoss } from '../src/game/stages';
 import { NO_INPUT } from './kit';
 
@@ -199,5 +199,76 @@ describe('StageSim — il passo di gioco senza grafica', () => {
     expect(sim.player.x - sim.level.spawnX).toBeGreaterThan(300);
     expect(Math.abs(tails.x - sim.player.x)).toBeLessThan(160);
     expect(tails.x).toBeGreaterThan(sim.level.spawnX + 100);
+  });
+
+  describe('un Act dopo l\'altro (nextAct): il gioco non tiene copie di livello, eroe, Tails, camera e punteggio', () => {
+    const played = (sidekick = true) => {
+      const sim = StageSim.start(buildStage('act1'), { character: 'sonic', sidekick, emeralds: 7 });
+      for (let i = 0; i < 120; i++) sim.step({ ...NO_INPUT, right: true });
+      Object.assign(sim.state, { score: 4200, lives: 5, rings: 37, nextLifeRings: 200, timeFrames: 900, actClear: true });
+      sim.player.shield = 'flame';
+      sim.player.speedShoesTimer = 300;
+      sim.camera.lockArena(10, 20, 30);
+      sim.bossActive = true;
+      return sim;
+    };
+
+    it('partita nuova: punteggio, vite, anelli e potenziamenti da capo, stesso eroe e stessa camera sul livello nuovo', () => {
+      const old = played();
+      const level = buildStage('ruins');
+      const next = old.nextAct(level, { character: 'tails', sidekick: false, start: { rings: 10, invulnFrames: 120 } });
+      expect(next.level).toBe(level);
+      expect(next.player).toBe(old.player);
+      expect(next.camera).toBe(old.camera);
+      expect(next.sidekick).toBeNull();
+      expect(next.state).toEqual({ ...freshStageState(level, 10) });
+      expect(next.player.character).toBe('tails');
+      expect(next.player).toMatchObject({ x: level.spawnX, y: level.spawnY, shield: 'none', speedShoesTimer: 0, invulnTimer: 120, gsp: 0 });
+      expect(next.camera.arenaLocked).toBe(false);
+      expect(next.camera.zones).toBe(level.objects.cameraZones);
+      expect(next.bossActive).toBe(false);
+    });
+
+    it('la partita continua: restano punteggio, vite e potenziamenti; anelli, tempo e punto di rinascita no', () => {
+      const old = played();
+      const level = buildStage('ruins');
+      const next = old.nextAct(level, { character: 'sonic', sidekick: true, progress: old.state, keepPowers: true });
+      expect(next.state).toEqual({ ...freshStageState(level), score: 4200, lives: 5 });
+      expect(next.player).toMatchObject({ shield: 'flame', speedShoesTimer: 300, gsp: 0, invulnTimer: 0 });
+      expect(next.sidekick?.player.x).toBe(level.spawnX - 24);
+    });
+
+    it('da una partita salvata: punteggio e vite del salvataggio, senza i potenziamenti della partita di prima', () => {
+      const next = played().nextAct(buildStage('ruins'), { character: 'sonic', sidekick: false, progress: { score: 900, lives: 2 } });
+      expect(next.state).toMatchObject({ score: 900, lives: 2, rings: 0 });
+      expect(next.player).toMatchObject({ shield: 'none', speedShoesTimer: 0 });
+    });
+
+    it('dall\'Act 1 all\'Act 2 di corsa: restano anche gli anelli e si entra a 6 px per frame, con Tails dietro', () => {
+      const old = played();
+      const level = buildStage('act2');
+      const next = old.nextAct(level, { character: 'sonic', sidekick: true, progress: old.state, keepPowers: true, running: true });
+      expect(next.state).toEqual({ ...freshStageState(level, 37), nextLifeRings: 200, score: 4200, lives: 5 });
+      expect(next.player).toMatchObject({ gsp: 6, xsp: 6, facing: 1, shield: 'flame' });
+      // Tails parte 24 px dietro l'eroe; di corsa, altri 24
+      expect(next.sidekick?.player.x).toBe(level.spawnX - 48);
+    });
+
+    it('gli smeraldi della partita valgono anche nell\'Act dopo; lo stesso Act rifatto è identico', () => {
+      const run = () => {
+        const sim = played().nextAct(buildStage('act1'), { character: 'sonic', sidekick: true, start: { rings: 50, invulnFrames: 0 } });
+        sim.step({ ...NO_INPUT });
+        for (let i = 0; i < 40; i++) sim.step({ ...NO_INPUT });
+        sim.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true });
+        for (let i = 0; i < 10; i++) sim.step({ ...NO_INPUT, jumpHeld: true });
+        sim.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true });
+        const isSuper = sim.player.isSuper;
+        for (let i = 0; i < 300; i++) sim.step({ ...NO_INPUT, right: true });
+        return { isSuper, x: sim.player.x, y: sim.player.y, camX: sim.camera.x, rings: sim.state.rings, tails: sim.sidekick?.player.x };
+      };
+      const a = run();
+      expect(a.isSuper).toBe(true);
+      expect(run()).toEqual(a);
+    });
   });
 });

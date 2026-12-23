@@ -7,6 +7,7 @@ import { pickDraggableAt } from '../src/game/editorOps';
 import { applyEditorTool, editorTool, EDITOR_TABS, eraseTerrainAt } from '../src/game/editorTools';
 import { snapObjectDelta } from '../src/game/editorRegion';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
+import { resizeLevel } from '../src/game/levelShare';
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
 import { eraseObjectsAt } from '../src/game/objectRegistry';
 import { BACK_WALL_HANDLE, backWallRowsToGround } from '../src/game/objectTypes';
@@ -111,5 +112,19 @@ describe('Pareti di fondo (Milestone 7)', () => {
     const tx = level.terrain.width - 2;
     applyEditorTool('back_wall', level, tx, 18, { ...OPTS, size: 8 });
     expect(level.objects.backWalls[0].w).toBe(2 * T);
+  });
+
+  it('restringendo la mappa una parete a cavallo del bordo si accorcia; quelle dentro restano com\'erano', () => {
+    const level = createBlankCustomLevel();
+    level.objects.addBackWall(10 * T, 10 * T, 6 * T, 4 * T);
+    level.objects.addBackWall(110 * T, 20 * T, 30 * T, 24 * T);
+    level.objects.addBackWall(150 * T, 20 * T, 4 * T, 4 * T);
+    const small = resizeLevel(level, 120, 32);
+    expect(small.objects.backWalls).toEqual([
+      { x: 10 * T, y: 10 * T, w: 6 * T, h: 4 * T },
+      { x: 110 * T, y: 20 * T, w: 10 * T, h: 12 * T },
+    ]);
+    // l'originale non cambia
+    expect(level.objects.backWalls[1]).toEqual({ x: 110 * T, y: 20 * T, w: 30 * T, h: 24 * T });
   });
 });

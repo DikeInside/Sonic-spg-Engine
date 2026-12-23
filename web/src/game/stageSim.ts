@@ -60,6 +60,21 @@ export function runStart(kind: RunKind): RunStart {
   return { rings: 0, invulnFrames: 0 };
 }
 
+/** Come comincia un Act dopo un altro (o dopo un menu): vedi `StageSim.nextAct`. */
+export interface NextActOptions {
+  character: CharacterId;
+  /** Tails guidato dal computer accanto all'eroe. */
+  sidekick: boolean;
+  /** Anelli e protezione di partenza (il gioco li prende da `runStart`); di serie nessuno. */
+  start?: RunStart;
+  /** Punteggio e vite con cui si continua; se manca, partita nuova: 0 punti e 3 vite. */
+  progress?: { score: number; lives: number };
+  /** L'eroe tiene scudo, scarpe, invincibilità e Super dell'Act prima. */
+  keepPowers?: boolean;
+  /** Dall'Act 1 all'Act 2 senza stacco: restano anche gli anelli e l'eroe entra già di corsa. */
+  running?: boolean;
+}
+
 /**
  * Quello che un passo chiede alla presentazione (suoni, musica, schermate), nell'ordine in cui è successo. La
  * simulazione non suona e non disegna: il gioco legge questi segnali, i test li possono ignorare.
@@ -125,6 +140,7 @@ export class StageSim {
   /** Fermo di qualche fotogramma sui colpi forti (boss, esplosioni, muri rotti); il salto premuto intanto vale dopo. */
   hitstopFrames = 0;
   hitstopJumpBuffer = false;
+  private hitstopP2Jump = false;
   /** Il boss è comparso e l'arena è chiusa. */
   bossActive = false;
   readonly random = new SeededRandom(3);
@@ -164,8 +180,34 @@ export class StageSim {
   }
 
   /**
+   * L'Act dopo: una simulazione nuova con lo stesso eroe e la stessa camera, rimessi alla partenza di `level`. Questa
+   * non va più usata.
+   */
+  nextAct(level: LevelData, options: NextActOptions): StageSim {
+    const { player, camera } = this;
+    const start = options.start ?? { rings: 0, invulnFrames: 0 };
+    const state = freshStageState(level, start.rings);
+    if (options.progress) {
+      state.score = options.progress.score;
+      state.lives = options.progress.lives;
+    }
+    player.character = options.character;
+    player.reset(level.spawnX, level.spawnY, !options.keepPowers);
+    player.invulnTimer = start.invulnFrames;
+    if (options.running) {
+      state.rings = this.state.rings;
+      state.nextLifeRings = this.state.nextLifeRings;
+      player.gsp = 6;
+      player.xsp = 6;
+    }
+    const sidekick = options.sidekick ? new TailsSidekick(level.spawnX - (options.running ? 24 : 0), level.spawnY) : null;
+    camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
+    return new StageSim({ level, player, sidekick, camera, state, emeralds: this.emeralds });
+  }
+
+  /**
    * Un fotogramma di gioco. `locked`: comandi bloccati dal gioco (cartello del titolo); a fine Act e da morti lo sono
-   * comunque. Durante il fermo sui colpi forti si muove solo la camera. `p2Input`: comandi del secondo gamepad, che
+   * comunque. Durante il fermo sui colpi forti si muove solo la camera. `p2Input`: comandi del secondo giocatore, che
    * guidano Tails (vedi `TailsSidekick`); bloccati quando lo sono quelli dell'eroe.
    */
   step(input: InputState, locked = false, p2Input?: InputState): StageStepResult {
@@ -177,14 +219,17 @@ export class StageSim {
 
     if (this.hitstopFrames > 0) {
       if (input.jumpPressed) this.hitstopJumpBuffer = true;
+      if (p2Input?.jumpPressed) this.hitstopP2Jump = true;
       this.hitstopFrames--;
-      camera.update(player, terrain.pixelWidth, terrain.pixelHeight);
+      camera.update(player, terrain.pixelWidth, terrain.pixelHeight, this.cameraPartner());
       return 'hitstop';
     }
 
     const controlsLocked = locked || state.actClear || player.dead;
     const bufferedJump = input.jumpPressed || this.hitstopJumpBuffer;
     this.hitstopJumpBuffer = false;
+    const p2Commands = p2Input && !controlsLocked ? { ...p2Input, jumpPressed: p2Input.jumpPressed || this.hitstopP2Jump } : undefined;
+    this.hitstopP2Jump = false;
     const effectiveInput: InputState = controlsLocked
       ? { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false }
       : { ...input, jumpPressed: bufferedJump };
@@ -241,10 +286,14 @@ export class StageSim {
     }
 
     if (sidekick && !player.dead) {
-      sidekick.step(player, effectiveInput, terrain, state.actClear, controlsLocked ? undefined : p2Input);
+      sidekick.step(player, effectiveInput, terrain, state.actClear, p2Commands, camera.outOfView(sidekick.player));
       sidekick.player.updateWater(level.waterLevelY, terrain);
-      sidekick.player.airTimer = 1080; // Tails non annega, anche guidato dal secondo giocatore
-      if (sidekick.carryingLeader) {
+      if (!sidekick.playerTwo || sidekick.player.returning) {
+        // Guidato dal computer (o mentre torna in volo) Tails non annega
+        sidekick.player.airTimer = PHYS.UNDERWATER_AIR_FRAMES;
+        sidekick.player.drownCountdown = 0;
+      }
+      if (sidekick.carryingLeader && !sidekick.playerTwo) {
         for (const sev of sidekick.player.events) {
           if (sev === 'flight' || sev === 'flight_tired') this.cues.push({ kind: 'sfx', name: sev });
         }
@@ -269,12 +318,20 @@ export class StageSim {
       objects.pluginSounds.length = 0;
     }
 
-    this.playerEvents();
+    this.playerEvents(player);
+    // Il Tails del secondo giocatore si sente e solleva polvere e schizzi come l'eroe
+    if (sidekick?.playerTwo && !player.dead) this.playerEvents(sidekick.player);
     if (this.objectEvents()) return 'warp';
 
     if (player.dead) return 'dead';
-    camera.update(player, terrain.pixelWidth, terrain.pixelHeight);
+    camera.update(player, terrain.pixelWidth, terrain.pixelHeight, this.cameraPartner());
     return 'ok';
+  }
+
+  /** Chi la camera deve tenere dentro insieme all'eroe: il Tails del secondo giocatore, se è in gioco per conto suo. */
+  private cameraPartner(): Player | undefined {
+    const s = this.sidekick;
+    return s?.playerTwo && !s.carryingLeader && !s.player.dead && !s.player.returning ? s.player : undefined;
   }
 
   /**
@@ -303,11 +360,11 @@ export class StageSim {
     camera.snapTo(player, level.terrain.pixelWidth, level.terrain.pixelHeight, level.objects.cameraZones);
   }
 
-  private playerEvents(): void {
-    const { level, player, state, camera } = this;
+  private playerEvents(player: Player): void {
+    const { level, state, camera } = this;
     const objects = level.objects;
     for (const ev of player.events) {
-      if (ev === 'death' || ev === 'drown') {
+      if ((ev === 'death' || ev === 'drown') && player === this.player) {
         this.cues.push({ kind: 'death', name: ev });
       } else if (ev === 'spindash_rev') {
         this.cues.push({ kind: 'sfx', name: 'spindash_rev', rate: 1.0 + player.spindashRev * 0.065 });

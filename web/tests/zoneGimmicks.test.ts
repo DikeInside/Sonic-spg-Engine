@@ -22,6 +22,7 @@ import {
   hoopTurningSoon,
   hoopLaunch,
   pistonTopY,
+  steamPistonPlugin,
   sandSkiffPlugin,
   skiffTopY,
   vineHammockPlugin,
@@ -127,6 +128,23 @@ describe('Pistone a vapore (Foundry)', () => {
     for (let i = 0; i < 400; i++) level.objects.update(player, level.terrain, freshState());
     expect(d.state).toBe('rest');
     expect(d.lift).toBe(0);
+  });
+
+  it('lo fa partire anche Tails guidato dal secondo giocatore, non il Tails che segue da solo', () => {
+    for (const p2 of [false, true]) {
+      const g = make(steamPistonPlugin, 800, FLOOR_Y - 16, { rise: 96 });
+      const level = createBlankCustomLevel();
+      const hero = new Player(3000, FLOOR_Y - 19, 'sonic');
+      const tails = new Player(800, 0, 'tails');
+      tails.secondPlayer = p2;
+      steamPistonPlugin.step(g, ctxFor(hero, level, tails));
+      standOn(tails, 800, pistonTopY(g));
+      for (let f = 0; f < PISTON_HISS + 5; f++) {
+        steamPistonPlugin.step(g, ctxFor(hero, level, tails));
+        standOn(tails, 800, pistonTopY(g));
+      }
+      expect((g.data as unknown as SteamPistonData).lift > 0, `secondo giocatore: ${p2}`).toBe(p2);
+    }
   });
 
   it('si ferma sotto un soffitto lasciando spazio all\'eroe', () => {
@@ -511,6 +529,10 @@ describe('Anello bussola (Neon)', () => {
     const seq = [0, 1, 2, 3, 4, 5].map((k) => hoopAim(0, 90, k * HOOP_TURN));
     expect(seq).toEqual([0, 45, 90, 45, 0, 45]);
     expect(hoopAim(270, 180, 2 * HOOP_TURN)).toBe(0);
+    // Con un giro negativo va in senso orario, come allo specchio
+    expect([0, 1, 2, 3, 4].map((k) => hoopAim(180, -90, k * HOOP_TURN))).toEqual([180, 135, 90, 135, 180]);
+    expect(hoopAim(0, -45, HOOP_TURN)).toBe(315);
+    expect([90, -90, 0].map((s) => hoopTurningSoon(s, HOOP_TURN - 1))).toEqual([true, true, false]);
     const level = createBlankCustomLevel();
     const p = new Player(800, 300, 'sonic');
     p.grounded = false;

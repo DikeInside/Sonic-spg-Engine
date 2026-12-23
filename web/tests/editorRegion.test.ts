@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_SIZE } from '../src/engine/constants';
-import { TILE } from '../src/engine/tiles';
+import { SensorDir, TILE_SIZE } from '../src/engine/constants';
+import { TILE, flipTileId } from '../src/engine/tiles';
 import {
   PasteReport,
   SELECTION_LIST,
@@ -13,6 +13,8 @@ import {
   copyRegion,
   countRegion,
   deleteObjectsInRegion,
+  flaggedTilesInRegion,
+  toggleRegionFlag,
   isClipEmpty,
   moveObject,
   moveRegion,
@@ -33,7 +35,7 @@ import {
   serializeLevel,
 } from '../src/game/levelSerializer';
 import { STAGES, buildStage } from '../src/game/stages';
-import { LEVEL_LIMITS } from '../src/game/levelValidation';
+import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
 import { SelectionType, dragTargetFor, pickDraggableAt, selectionBounds } from '../src/game/editorOps';
 
 /** Livello vuoto con terreno a riga 26, una piattaforma, anelli e un nemico noti. */
@@ -365,7 +367,7 @@ describe('Editor: correzioni della revisione', () => {
     const json = sample();
     const clip = copyRegion(json, AROUND_PLATFORM);
     json.rings = Array.from({ length: LEVEL_LIMITS.maxObjectsPerList }, (_, i) => ({ x: 8 + (i % 100), y: 8 }));
-    const report: PasteReport = { dropped: 0 };
+    const report: PasteReport = { dropped: 0, outside: 0 };
     pasteRegion(json, clip, 60, 18, report);
     expect(json.rings.length).toBe(LEVEL_LIMITS.maxObjectsPerList);
     expect(report.dropped).toBe(1);
@@ -373,7 +375,7 @@ describe('Editor: correzioni della revisione', () => {
     const j2 = sample();
     j2.loops = Array.from({ length: LEVEL_LIMITS.maxLoops }, (_, i) => ({ centerTx: 12 + i, bottomFloorTy: 26, radiusTiles: 8 }));
     const loopClip = { w: 23, h: 20, solid: new Array(23 * 20).fill(TILE.EMPTY), objects: {}, loops: [{ centerTx: 11, bottomFloorTy: 19, radiusTiles: 8 }] };
-    const r2: PasteReport = { dropped: 0 };
+    const r2: PasteReport = { dropped: 0, outside: 0 };
     pasteRegion(j2, loopClip, 100, 7, r2);
     expect(j2.loops.length).toBe(LEVEL_LIMITS.maxLoops);
     expect(r2.dropped).toBe(1);
@@ -552,10 +554,80 @@ describe('Editor: zone con customTiles, strati A/B/FG e switcher', () => {
       loops: [],
     };
     expect(isClipEmpty(clip)).toBe(false);
-    const report: PasteReport = { dropped: 0 };
+    const report: PasteReport = { dropped: 0, outside: 0 };
     pasteRegion(json, clip, 10, 10, report);
     expect(report.dropped).toBe(1);
     expect(json.switchers.length).toBe(LEVEL_LIMITS.maxSwitchers);
   });
 });
 
+describe('Editor: angolo dritto (segnalato) sulle tile di una zona (Milestone 9, blocco 5)', () => {
+  const T = TILE_SIZE;
+  const ZONE = { tx: 39, ty: 24, w: 6, h: 4 };
+  /** Livello vuoto con una rampa di 45° (una dritta e una capovolta) e una piattaforma nella zona. */
+  function ramp() {
+    const level = createBlankCustomLevel();
+    level.terrain.setTile(40, 25, TILE.SLOPE_45_UP);
+    level.terrain.setTile(42, 25, flipTileId(TILE.SLOPE_45_UP, false, true), 'planeA');
+    level.terrain.setTile(43, 24, TILE.PLATFORM_GRASS);
+    return level;
+  }
+
+  it('mette il segno solo sulle tile sagomate: il sensore dà l\'angolo cardinale, la sagoma non cambia; di nuovo lo toglie', () => {
+    const level = ramp();
+    const t = level.terrain;
+    const plain = serializeLevel(level);
+    const floor = () => t.castSensor(40 * T + 12, 25 * T, SensorDir.DOWN, 0);
+    const wall = () => t.castSensor(40 * T + 2, 25 * T + 12, SensorDir.RIGHT, 0);
+    expect(floor().angle).toBe(32);
+    const distance = floor().distance;
+    expect(toggleRegionFlag(t, ZONE)).toEqual({ flagged: true, tiles: 2 });
+    expect(floor()).toMatchObject({ angle: 0, distance, flagged: true });
+    expect(wall()).toMatchObject({ angle: 64, flagged: true });
+    expect(flaggedTilesInRegion(t, ZONE)).toEqual([{ tx: 40, ty: 25 }, { tx: 42, ty: 25 }]);
+    // fuori dalla zona niente, e la piattaforma e i blocchi pieni restano quelli di prima
+    expect(t.solid[24 * t.width + 43]).toBe(TILE.PLATFORM_GRASS);
+    expect(t.solid[26 * t.width + 40]).toBe(createBlankCustomLevel().terrain.solid[26 * t.width + 40]);
+    // si salva e si rilegge
+    const back = deserializeLevel(sanitizeLevelJSON(JSON.parse(JSON.stringify(serializeLevel(level))))!);
+    expect(back.terrain.castSensor(40 * T + 12, 25 * T, SensorDir.DOWN, 0)).toMatchObject({ angle: 0, flagged: true });
+    // tolto: le tile tornano quelle di serie, il livello si salva identico a prima
+    expect(toggleRegionFlag(t, ZONE)).toEqual({ flagged: false, tiles: 2 });
+    expect(floor().angle).toBe(32);
+    expect(serializeLevel(level)).toEqual(plain);
+  });
+
+  it('se il livello finirebbe oltre il numero di tile su misura che si salvano, non cambia niente e lo dice', () => {
+    const level = createBlankCustomLevel();
+    const t = level.terrain;
+    const half = LEVEL_LIMITS.maxCustomTiles / 2 + 1;
+    for (let i = 0; i < half; i++) {
+      const mask = new Uint8Array(256);
+      for (let b = 0; b < 12; b++) mask[b] = (i >> b) & 1;
+      mask[255] = 1;
+      const id = t.registry.registerCustomTile(mask, 32, 'grass_slope', false, false);
+      t.setTile(i % 50, Math.floor(i / 50), id);
+      t.setTile(100 + (i % 50), Math.floor(i / 50), id);
+    }
+    const before = Array.from(t.solid);
+    expect(toggleRegionFlag(t, { tx: 0, ty: 0, w: 50, h: 22 })).toEqual({ flagged: true, tiles: 0, full: true });
+    expect(Array.from(t.solid)).toEqual(before);
+    expect(toggleRegionFlag(t, { tx: 0, ty: 0, w: 50, h: 1 })).toEqual({ flagged: true, tiles: 50 });
+    expect(sanitizeLevelJSON(serializeLevel(level))!.customTiles).toHaveLength(half + 50);
+  });
+
+  it('con una zona mista completa il segno; senza tile sagomate non fa niente; i loop non si toccano', () => {
+    const level = ramp();
+    const t = level.terrain;
+    toggleRegionFlag(t, { tx: 40, ty: 25, w: 1, h: 1 });
+    expect(toggleRegionFlag(t, ZONE)).toEqual({ flagged: true, tiles: 1 });
+    expect(toggleRegionFlag(t, { tx: 0, ty: 0, w: 10, h: 40 })).toMatchObject({ tiles: 0 });
+    // una zona oltre il bordo non dà errori
+    expect(toggleRegionFlag(t, { tx: t.width - 1, ty: t.height - 1, w: 5, h: 5 })).toMatchObject({ tiles: 0 });
+    const loop = createBlankCustomLevel();
+    loop.terrain.stampLoop(60, 26, 7);
+    const before = [Array.from(loop.terrain.planeA), Array.from(loop.terrain.planeB)];
+    toggleRegionFlag(loop.terrain, { tx: 45, ty: 5, w: 30, h: 20 });
+    expect([Array.from(loop.terrain.planeA), Array.from(loop.terrain.planeB)]).toEqual(before);
+  });
+});

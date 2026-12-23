@@ -7,6 +7,8 @@ import {
   TILE_BASE_MASK,
   TILE_FLIP_H,
   TILE_FLIP_V,
+  TileRegistry,
+  decodeTileMask,
   encodeTileMask,
   flipTileId,
 } from '../src/engine/tiles';
@@ -23,6 +25,7 @@ import {
 import {
   MAX_BLOCK_IMPORT_CHARS,
   MAX_SAVED_BLOCKS,
+  blockObjectCount,
   blockToRegionClip,
   deleteSavedBlock,
   exportBlockLibraryJSON,
@@ -34,9 +37,12 @@ import {
   regionClipToTileBlock,
   saveBlockToLibrary,
 } from '../src/game/blockLibrary';
-import { copyRegion, pasteRegion, rectFromCorners } from '../src/game/editorRegion';
+import { copyRegion, pasteRegion, placeFloating, rectFromCorners, stampAnchor } from '../src/game/editorRegion';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import type { StorageLike } from '../src/game/levelSlots';
+import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
+import { LevelObjects } from '../src/game/objects';
+import { maskRects } from '../src/gfx/editorRegionArt';
 import { NO_INPUT, frame } from './kit';
 
 function memoryStorage(failOnSet = false): StorageLike & { data: Map<string, string> } {
@@ -442,7 +448,7 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     const dstJson = serializeLevel(dstLevel);
 
     const stampedClip = blockToRegionClip(block!, { flipH: true });
-    expect(Object.keys(stampedClip.objects)).toEqual([]);
+    expect(stampedClip.objects.rings).toContainEqual({ x: 4 * TILE_SIZE, y: TILE_SIZE }); // era a 2 tile da sinistra su 6
     const placed = pasteRegion(dstJson, stampedClip, 30, 23);
     expect(placed).toEqual({ tx: 30, ty: 23, w: 6, h: 3 });
 
@@ -457,6 +463,131 @@ describe('Editor: libreria persistente e ponte RegionClip (blockLibrary)', () =>
     const sw = rebuilt.terrain.getManualSwitchers();
     expect(sw.length).toBe(1);
     expect(sw[0]).toMatchObject({ x: 35 * TILE_SIZE, y: 23 * TILE_SIZE, targetLayerRight: 0, targetLayerLeft: 1 });
+  });
+
+  it('posa con un clic: il blocco è centrato sotto il puntatore e ai bordi resta intero', () => {
+    const size = { w: 6, h: 3 };
+    expect(stampAnchor(size, 50, 20, 200, 44)).toEqual({ tx: 47, ty: 19 });
+    expect(stampAnchor({ w: 1, h: 1 }, 50, 20, 200, 44)).toEqual({ tx: 50, ty: 20 });
+    expect(stampAnchor(size, 0, 0, 200, 44)).toEqual({ tx: 0, ty: 0 });
+    expect(stampAnchor(size, 199, 43, 200, 44)).toEqual({ tx: 194, ty: 41 });
+    // più grande del livello: dall'angolo, il resto si taglia
+    expect(stampAnchor({ w: 64, h: 64 }, 100, 20, 200, 44)).toEqual({ tx: 68, ty: 0 });
+  });
+
+  it('posa con un clic: ogni blocco base si posa intero più volte e un passo di Annulla toglie solo l\'ultima copia', () => {
+    const base = serializeLevel(createBlankCustomLevel());
+    for (const block of getBuiltinTileBlocks()) {
+      const clip = blockToRegionClip(block);
+      const stamp = (json: typeof base, tx: number, ty: number) => {
+        const at = stampAnchor(clip, tx, ty, base.width, base.height);
+        const out = placeFloating(json, clip, at.tx, at.ty);
+        expect(out.placed, block.name).toEqual({ ...at, w: clip.w, h: clip.h });
+        return out.json;
+      };
+      const before = JSON.stringify(base);
+      const one = stamp(base, 40, 10);
+      expect(JSON.stringify(base), block.name).toBe(before);
+      const oneText = JSON.stringify(one);
+      const two = stamp(one, 120, 10);
+      expect(JSON.stringify(one), block.name).toBe(oneText);
+      // le due copie hanno le stesse tile, le celle vuote del blocco non cancellano nulla
+      const copy = (json: typeof base, tx: number) => {
+        const at = stampAnchor(clip, tx, 10, base.width, base.height);
+        return copyRegion(json, { ...at, w: clip.w, h: clip.h }).solid;
+      };
+      expect(copy(two, 40), block.name).toEqual(copy(one, 40));
+      expect(copy(two, 120), block.name).toEqual(copy(one, 40));
+    }
+  });
+
+  it('un blocco tiene oggetti e loop: salvato, riletto e posato altrove li rimette allo stesso posto; con «solo terreno» no (Milestone 9, blocco 5)', () => {
+    const level = createBlankCustomLevel();
+    level.objects = new LevelObjects();
+    for (let x = 30; x < 34; x++) level.terrain.setTile(x, 20, TILE.GRASS_FLAT, 'solid');
+    level.objects.addRing(31 * TILE_SIZE + 8, 18 * TILE_SIZE);
+    level.objects.addPluginGimmick('path-tube', 32 * TILE_SIZE, 19 * TILE_SIZE, { dx1: 5, speed: 6 });
+    level.objects.addRing(60 * TILE_SIZE, 18 * TILE_SIZE); // fuori dalla zona
+    const json = serializeLevel(level);
+    json.loops.push({ centerTx: 36, bottomFloorTy: 26, radiusTiles: 5 });
+    const zone = { tx: 26, ty: 13, w: 20, h: 14 };
+    const block = regionClipToTileBlock(copyRegion(json, zone), 'pezzo', 'PEZZO')!;
+    expect(blockObjectCount(block)).toBe(3);
+
+    const storage = memoryStorage();
+    expect(saveBlockToLibrary(block, storage)).toMatchObject({ ok: true });
+    const saved = listSavedBlocks(storage)[0].block;
+    expect(saved).toEqual(block);
+    expect(importBlockLibraryJSON(exportBlockLibraryJSON([saved]))).toEqual([block]);
+
+    const target = serializeLevel(createBlankCustomLevel());
+    target.rings = [];
+    const { json: placed } = placeFloating(target, blockToRegionClip(saved), 100, 10);
+    const back = deserializeLevel(sanitizeLevelJSON(placed)!);
+    expect(back.objects.rings.map((r) => [r.x, r.y])).toEqual([[105 * TILE_SIZE + 8, 15 * TILE_SIZE]]);
+    expect(back.objects.pluginGimmicks[0]).toMatchObject({ kind: 'path-tube', startX: 106 * TILE_SIZE, startY: 16 * TILE_SIZE });
+    expect(back.objects.pluginGimmicks[0].config).toMatchObject({ dx1: 5, speed: 6 });
+    expect(back.loops!.map((l) => [l.centerTx, l.bottomFloorTy, l.radiusTiles])).toEqual([[110, 23, 5]]);
+    // una zona che finisce appena sopra il pavimento del loop lo tiene lo stesso
+    const above = regionClipToTileBlock(copyRegion(json, { ...zone, h: 13 }), 'sopra', 'SOPRA')!;
+    expect(above.loops).toEqual([{ centerTx: 10, bottomFloorTy: 13, radiusTiles: 5 }]);
+    // posarlo non cambia il blocco in libreria
+    expect(listSavedBlocks(storage)[0].block).toEqual(block);
+
+    for (const opts of [{ terrainOnly: true }, { terrainOnly: true, flipH: true }]) {
+      const clip = blockToRegionClip(saved, opts);
+      expect(clip.objects, JSON.stringify(opts)).toEqual({});
+      expect(clip.loops, JSON.stringify(opts)).toEqual([]);
+      expect(clip.solid.some((id) => id !== TILE.EMPTY)).toBe(true);
+    }
+  });
+
+  it('anche soli oggetti fanno un blocco; quelli rovinati o fuori dal blocco si tolgono, il terreno resta', () => {
+    const only = createBlankCustomLevel();
+    only.objects = new LevelObjects();
+    only.objects.addRing(33 * TILE_SIZE, 5 * TILE_SIZE);
+    const rings = regionClipToTileBlock(copyRegion(serializeLevel(only), { tx: 30, ty: 2, w: 6, h: 6 }), 'anelli', 'ANELLI')!;
+    expect(rings.objects).toEqual({ rings: [{ x: 48, y: 48 }] });
+    expect(saveBlockToLibrary(rings, memoryStorage())).toMatchObject({ ok: true });
+
+    const raw = {
+      ...rings,
+      solid: rings.solid.map((_, i) => (i === 0 ? TILE.DIRT_FULL : 0)),
+      objects: {
+        rings: [{ x: 8, y: 8 }, { x: 'x', y: 8 }, { x: 5000, y: 8 }, { x: -4, y: 8 }, null],
+        enemies: [{ startX: 20, startY: 20, vx: 1, patrolRange: 10, kind: 'constructor' }],
+        monitors: 'boh',
+        __proto__: [{ x: 1, y: 1 }],
+        inventati: [{ x: 1, y: 1 }],
+      },
+      loops: [{ centerTx: 2, bottomFloorTy: 5, radiusTiles: 9999 }, { centerTx: 50, bottomFloorTy: 5, radiusTiles: 4 }, 3],
+    };
+    const [clean] = importBlockLibraryJSON(JSON.stringify(raw))!;
+    expect(clean.objects).toEqual({ rings: [{ x: 8, y: 8 }] });
+    expect(clean.loops).toEqual([{ centerTx: 2, bottomFloorTy: 5, radiusTiles: LEVEL_LIMITS.loopRadius[1] }]);
+    expect(clean.solid[0]).toBe(TILE.DIRT_FULL);
+    // numeri assurdi: niente oggetti, ma il blocco si apre
+    const [broken] = importBlockLibraryJSON(JSON.stringify({ ...raw, objects: { rings: [{ x: 1e300, y: 0 }] }, loops: [] }))!;
+    expect(broken.objects).toBeUndefined();
+    // un blocco salvato prima (senza oggetti) resta com'era
+    const { objects: _o, loops: _l, ...old } = clean;
+    expect(importBlockLibraryJSON(JSON.stringify(old))).toEqual([old]);
+  });
+
+  it('anteprima: ogni tile si vede con la sua forma, e una tile piena è un solo rettangolo', () => {
+    const covered = (rects: ReturnType<typeof maskRects>) => {
+      const m = new Uint8Array(TILE_SIZE * TILE_SIZE);
+      for (const [x, y, w, h] of rects) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) m[j * TILE_SIZE + i]++;
+      return Array.from(m);
+    };
+    const reg = new TileRegistry();
+    expect(maskRects(reg.get(TILE.DIRT_FULL).mask)).toEqual([[0, 0, 16, 16]]);
+    expect(maskRects(new Uint8Array(256))).toEqual([]);
+    // i rettangoli coprono la maschera, pixel per pixel, una volta sola: pendenze, capovolte e curve dei blocchi base
+    const masks = [TILE.SLOPE_45_UP, TILE.SLOPE_45_UP | TILE_FLIP_V].map((id) => reg.get(id).mask);
+    for (const block of getBuiltinTileBlocks()) for (const ct of block.customTiles ?? []) masks.push(decodeTileMask(ct.mask)!);
+    expect(masks.length).toBeGreaterThan(10);
+    for (const mask of masks) expect(covered(maskRects(mask))).toEqual(Array.from(mask, (v) => (v ? 1 : 0)));
   });
 
   it('regressioni revisione: import non sovrascrive id esistenti, normalizza vuoti capovolti, niente flipV su top_only, limite dimensione JSON', () => {

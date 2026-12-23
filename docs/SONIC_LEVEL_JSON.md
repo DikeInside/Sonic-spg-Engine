@@ -55,7 +55,7 @@ Il terreno è una griglia piatta di `width * height` tile 16×16 memorizzata com
 - `mask`: 64 cifre esadecimali (16 righe da 4 cifre, bit 15 = colonna `x=0`, bit 0 = `x=15`).
 - `angle`: angolo byte SPG `0..255`.
 - `kind` *(opzionale, default `'solid'`)*: `'solid'` (piena per tutti i sensori), `'top_only'` (solo dall'alto) oppure **`'lrb_only'`** (terzo tipo di solidità SPG: piena per sinistra, destra e soffitto, ignorata dai sensori verso il basso).
-- `visual` *(opzionale, default `'loop_curve'`)*, `flagged` *(opzionale)*, `hasGrassTop` *(opzionale)*.
+- `visual` *(opzionale, default `'loop_curve'`)*, `flagged` *(opzionale: angolo segnalato, chi tocca la tile usa il proprio angolo arrotondato a 90°; nell'editor è `∟ ANGOLO DRITTO` dello strumento Selezione)*, `hasGrassTop` *(opzionale)*.
 
 **Tile capovolte.** I due bit alti dell'id capovolgono la tile: `0x4000` in orizzontale, `0x8000` in verticale, tutti e due
 insieme in entrambi i versi; i 14 bit bassi sono la tile di base (`flipTileId` in `web/src/engine/tiles.ts`). La sagoma si
@@ -77,7 +77,7 @@ fatti di blocchi pieni si percorrono. Restano segnalati anche capovolti.
 
 Tutti gli array opzionali possono essere omessi se vuoti:
 
-- **Base**: `rings`, `springs` (`dir: 'up' | 'right' | 'up_right'`, `color: 'red' | 'yellow'`), `dashPads`, `spikes`, `monitors` (`'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility'`), `checkpoints`, `rocks`, `breakableWalls`, `giantRings` (max 1 attivo per livello).
+- **Base**: `rings`, `springs` (`dir: 'up' | 'right' | 'up_right' | 'left' | 'up_left'`; un verso sconosciuto vale `up`, `color: 'red' | 'yellow'`), `dashPads`, `spikes`, `monitors` (`'ring' | 'shoes' | 'flame' | 'bubble' | 'lightning' | 'invincibility'`), `checkpoints`, `rocks`, `breakableWalls`, `giantRings` (max 1 attivo per livello).
 - **Meccanici**: `bridges`, `movingPlatforms`, `collapsingLedges` (`{ x, y, width, style? }`: `x` centro, `y` piano; `style` facoltativo, `'cliff'` mensola di roccia della Zona che crolla tutta insieme, `'planks'` ponte di assi che cede un'asse da 16 px alla volta, assente = piastrella di serie; roccia e assi sono larghe al più 640 px, il ponte si arrotonda a assi intere; cedono 26 fotogrammi dopo che ci si sale e tornano dopo 5 secondi), `swingingPlatforms`, `speedTubes`, `bumpers`, `pushBlocks`, `airBubblers` (`{ x, y, timer? }`, con `timer` opzionale `0..119` per la fase iniziale delle bolle).
 - **Biomi Zone 3–8**:
   - `conveyors`: `{ x, y, width, speed }`

@@ -1,8 +1,9 @@
 import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
+import { ownObjectLabel } from '../gfx/biomeLooks';
 import { LevelData } from './levelEmeraldCoast';
 import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
-import { ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
+import { LEDGE_ART_DEPTH, ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
 import type { CollapsingLedgeObj } from './objectTypes';
 import { PLUGIN_EDITOR_BOX_MAX, clampPluginConfigValue, getBadnikPlugin, getGimmickPlugin, pluginConfigDefaults } from './plugins';
 import type { GimmickPlugin, PluginConfigField, PluginEditorBox } from './plugins';
@@ -298,7 +299,7 @@ export function selectionBounds(level: LevelData, sel: Selection): Bounds | null
     }
     case 'collapsing': {
       const cl = o.collapsingLedges[sel.index];
-      return cl ? { x: cl.x - cl.width / 2, y: cl.y - 4, w: cl.width, h: 24 } : null;
+      return cl ? { x: cl.x - cl.width / 2, y: cl.y - 4, w: cl.width, h: Math.max(20, LEDGE_ART_DEPTH[cl.style]) + 4 } : null;
     }
     case 'speedTube': {
       const tb = o.speedTubes[sel.index];
@@ -662,8 +663,10 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
             value: s.dir,
             options: [
               { value: 'up', label: '↑ Su' },
-              { value: 'up_right', label: '↗ Diagonale' },
-              { value: 'right', label: '→ Orizzontale' },
+              { value: 'up_right', label: '↗ Diagonale a destra' },
+              { value: 'up_left', label: '↖ Diagonale a sinistra' },
+              { value: 'right', label: '→ Destra' },
+              { value: 'left', label: '← Sinistra' },
             ],
           },
           {
@@ -703,7 +706,7 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
           options: DIR_OPTIONS,
         });
       }
-      return { title: `NEMICO: ${ENEMY_LABELS[e.kind] ?? e.kind}`, deletable: true, fields };
+      return { title: `NEMICO: ${ownObjectLabel(level.biome, e.kind) ?? ENEMY_LABELS[e.kind] ?? e.kind}`, deletable: true, fields };
     }
     case 'bridge': {
       const br = o.bridges[sel.index];
@@ -744,7 +747,7 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
         fields: [
           { key: 'moveAmpX', label: 'Ampiezza X', kind: 'number', value: mp.ampX, min: 0, max: 192, step: 8 },
           { key: 'moveAmpY', label: 'Ampiezza Y', kind: 'number', value: mp.ampY, min: 0, max: 192, step: 8 },
-          { key: 'moveSpeed', label: 'Velocità', kind: 'number', value: round(mp.speed), min: 0.005, max: 0.08, step: 0.005 },
+          { key: 'moveSpeed', label: 'Velocità', kind: 'number', value: round(Math.abs(mp.speed)), min: 0.005, max: 0.08, step: 0.005 },
         ],
       };
     }
@@ -1055,7 +1058,7 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
     case 'spring': {
       const s = o.springs[sel.index];
       if (!s) return false;
-      if (key === 'springDir' && (raw === 'up' || raw === 'up_right' || raw === 'right')) {
+      if (key === 'springDir' && (raw === 'up' || raw === 'up_right' || raw === 'right' || raw === 'up_left' || raw === 'left')) {
         s.dir = raw;
         return true;
       }
@@ -1134,7 +1137,8 @@ export function applyInspectorField(level: LevelData, sel: Selection | null, key
       if (key === 'moveSpeed') {
         const v = clampNum(raw, 0.005, 0.08);
         if (v === null) return false;
-        mp.speed = round(v, 4);
+        // Chi gira in tondo al contrario (un blocco specchiato) ha velocità negativa: il senso resta
+        mp.speed = round(mp.speed < 0 ? -v : v, 4);
         return true;
       }
       return false;

@@ -11,7 +11,7 @@ import { SoundCheckView, drawSoundCheck } from './soundCheckArt';
 import { ZONE_BIOMES, ZoneBiome } from './zoneArt';
 import { drawZoneThumb } from './zoneBackdrop';
 import { SpriteAtlas } from './pixelAtlas';
-import { KeyBindings, blinkOn } from '../game/accessibility';
+import { KeyBindings, Player2Keys, blinkOn } from '../game/accessibility';
 import { ControlsState } from '../game/controlsScreen';
 import { drawControls } from './controlsArt';
 
@@ -196,13 +196,13 @@ export class MenuRenderer {
 
       // Subtle diagonal speed-lines
       ctx.fillStyle = 'rgba(56, 168, 255, 0.14)';
-      const stripeShift = (introTimer * 8) % 48;
+      const stripeShift = Math.floor(introTimer * 8) % 48;
       for (let sx = -48 + stripeShift; sx < SCREEN_WIDTH + 48; sx += 48) {
         ctx.fillRect(sx, 0, 2, SCREEN_HEIGHT);
       }
 
       // Blue Genesis ribbon bar behind main title
-      const barW = Math.min(SCREEN_WIDTH, introTimer * 18);
+      const barW = Math.min(SCREEN_WIDTH, Math.floor(introTimer * 18));
       ctx.fillStyle = '#0c2878';
       ctx.fillRect(Math.floor(cx - barW / 2), 86, barW, 64);
       ctx.fillStyle = '#ffd820';
@@ -824,9 +824,9 @@ export class MenuRenderer {
   }
 
   /** TASTI: rimappare i comandi della tastiera. */
-  renderControls(ctx: CanvasRenderingContext2D, tick: number, state: ControlsState, bindings: KeyBindings): void {
+  renderControls(ctx: CanvasRenderingContext2D, tick: number, state: ControlsState, bindings: KeyBindings, player2: Player2Keys): void {
     this.drawMenuBackdrop(ctx, tick, 'TASTI', 0.85);
-    drawControls(ctx, this.atlas, tick, state, bindings);
+    drawControls(ctx, this.atlas, tick, state, bindings, player2);
   }
 
   /** Sound Check: elenco di musiche ed effetti da ascoltare uno per uno. */

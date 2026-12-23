@@ -1,5 +1,16 @@
 import { InputState } from '../engine/player';
-import { BINDABLE_ACTIONS, BindableAction, DEFAULT_BINDINGS, KeyBindings, cloneBindings } from './accessibility';
+import {
+  BINDABLE_ACTIONS,
+  BindableAction,
+  DEFAULT_BINDINGS,
+  DEFAULT_PLAYER2_KEYS,
+  KeyBindings,
+  Player2Action,
+  Player2Keys,
+  cloneBindings,
+  clonePlayer2Keys,
+  heroBindingsBeside,
+} from './accessibility';
 import { KeyRepeat } from './keyRepeat';
 
 export interface FullInputState extends InputState {
@@ -33,7 +44,7 @@ export class InputManager {
   private prevPause = false;
   private prevTab = false;
   private prevLevelSelect = false;
-  /** Salto del secondo gamepad nel fotogramma prima (vedi `pollPlayer2`). */
+  /** Salto del secondo giocatore nel fotogramma prima (vedi `pollPlayer2`). */
   private prevJump2 = false;
   /** Ripetizione delle frecce tenute premute, per i menu: un passo a ogni `poll`, cioè a ogni fotogramma. */
   private repeat = { left: new KeyRepeat(), right: new KeyRepeat(), up: new KeyRepeat(), down: new KeyRepeat() };
@@ -51,6 +62,17 @@ export class InputManager {
   /** Tasti per azione (rimappabili dalle Opzioni). Invio ed Esc restano fissi per i menu. */
   private bindings: KeyBindings = cloneBindings(DEFAULT_BINDINGS);
   private boundCodes = new Set<string>();
+  /** Tasti di Tails e quelli che restano all'eroe quando la tastiera è divisa in due. */
+  private player2Keys: Player2Keys = clonePlayer2Keys(DEFAULT_PLAYER2_KEYS);
+  private heroBeside: KeyBindings = cloneBindings(DEFAULT_BINDINGS);
+  /**
+   * Si sta giocando in due: con la tastiera in due accesa i tasti di Tails non sono dell'eroe. Lo dice il gioco a ogni
+   * passo (`main.ts`); nei menu e in pausa è falso, così ogni tasto serve a scegliere.
+   */
+  playingDuo = false;
+  /** Tasti che Tails teneva giù quando la tastiera è tornata tutta all'eroe: finché non si alzano non scelgono nel menu. */
+  private heldByTails = new Set<string>();
+  private wasShared = false;
   /** Se impostato, il prossimo tasto premuto va qui (schermata TASTI) e non al gioco. */
   private captureNext?: (code: string) => void;
   /** Tasti appena catturati: finché restano premuti (ripetizione automatica) non vanno al gioco. */
@@ -122,11 +144,13 @@ export class InputManager {
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       this.heldSinceCapture.delete(e.code);
+      this.heldByTails.delete(e.code);
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.heldSinceCapture.clear();
+      this.heldByTails.clear();
       this.clearTouchState();
     });
 
@@ -140,7 +164,23 @@ export class InputManager {
 
   setBindings(b: KeyBindings): void {
     this.bindings = cloneBindings(b);
+    this.updateKeySets();
+  }
+
+  setPlayer2Keys(p2: Readonly<Player2Keys>): void {
+    this.player2Keys = clonePlayer2Keys(p2);
+    this.updateKeySets();
+  }
+
+  private updateKeySets(): void {
+    this.heroBeside = heroBindingsBeside(this.bindings, this.player2Keys);
     this.boundCodes = new Set(BINDABLE_ACTIONS.flatMap((a) => this.bindings[a]));
+    if (this.player2Keys.enabled) for (const c of Object.values(this.player2Keys.keys)) this.boundCodes.add(c);
+  }
+
+  /** La tastiera è divisa fra l'eroe e Tails in questo momento. */
+  get keyboardShared(): boolean {
+    return this.playingDuo && this.player2Keys.enabled;
   }
 
   /** Il prossimo tasto premuto (non ripetuto) chiama `cb` invece di muovere il gioco. */
@@ -157,7 +197,24 @@ export class InputManager {
   }
 
   private held(action: BindableAction): boolean {
-    return this.bindings[action].some((code) => this.keys.has(code));
+    return (this.keyboardShared ? this.heroBeside : this.bindings)[action].some((code) => this.keys.has(code) && !this.heldByTails.has(code));
+  }
+
+  /** Quando si apre la pausa (o la partita finisce) i tasti ancora giù di Tails non passano al menu. */
+  private trackShared(): void {
+    const shared = this.keyboardShared;
+    if (shared) this.heldByTails.clear();
+    else if (this.wasShared) for (const c of Object.values(this.player2Keys.keys)) if (this.keys.has(c)) this.heldByTails.add(c);
+    this.wasShared = shared;
+  }
+
+  private held2(action: Player2Action): boolean {
+    return this.keyboardShared && this.keys.has(this.player2Keys.keys[action]);
+  }
+
+  /** Croce sullo schermo, senza i tasti: nell'editor sposta la vista (la tastiera la legge l'editor da sé). */
+  get touchPad(): Readonly<{ left: boolean; right: boolean; up: boolean; down: boolean }> {
+    return this.touchState;
   }
 
   private clearTouchState(): void {
@@ -292,6 +349,7 @@ export class InputManager {
   }
 
   poll(): FullInputState {
+    this.trackShared();
     let left = this.held('left') || this.touchState.left;
     let right = this.held('right') || this.touchState.right;
     let up = this.held('up') || this.touchState.up;
@@ -385,9 +443,9 @@ export class InputManager {
   }
 
   /**
-   * Comandi del secondo giocatore, dal secondo gamepad collegato (il primo è dell'eroe): croce o levetta e i quattro
-   * pulsanti del salto, come per l'eroe. Senza secondo gamepad, nessun comando. Va chiamato una volta per fotogramma di
-   * gioco, come `poll`: la pressione del salto si conta rispetto alla chiamata prima.
+   * Comandi del secondo giocatore: il secondo gamepad collegato (il primo è dell'eroe), con croce o levetta e i quattro
+   * pulsanti del salto come per l'eroe, e i tasti di Tails se la tastiera è divisa in due. Va chiamato una volta per
+   * fotogramma di gioco, come `poll`: la pressione del salto si conta rispetto alla chiamata prima.
    */
   pollPlayer2(): InputState {
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
@@ -402,18 +460,15 @@ export class InputManager {
       }
     }
     this.secondGamepadConnected = pad !== null;
-    if (!pad) {
-      this.prevJump2 = false;
-      return { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
-    }
-    const axX = pad.axes[0] ?? 0;
-    const axY = pad.axes[1] ?? 0;
-    const jumpHeld = [0, 1, 2, 3].some((b) => pad.buttons[b]?.pressed === true);
+    const axX = pad?.axes[0] ?? 0;
+    const axY = pad?.axes[1] ?? 0;
+    const button = (b: number) => pad?.buttons[b]?.pressed === true;
+    const jumpHeld = [0, 1, 2, 3].some(button) || this.held2('jump');
     const out: InputState = {
-      left: axX < -0.35 || pad.buttons[14]?.pressed === true,
-      right: axX > 0.35 || pad.buttons[15]?.pressed === true,
-      up: axY < -0.35 || pad.buttons[12]?.pressed === true,
-      down: axY > 0.35 || pad.buttons[13]?.pressed === true,
+      left: axX < -0.35 || button(14) || this.held2('left'),
+      right: axX > 0.35 || button(15) || this.held2('right'),
+      up: axY < -0.35 || button(12) || this.held2('up'),
+      down: axY > 0.35 || button(13) || this.held2('down'),
       jumpHeld,
       jumpPressed: jumpHeld && !this.prevJump2,
     };

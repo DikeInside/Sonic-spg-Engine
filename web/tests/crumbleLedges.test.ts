@@ -3,14 +3,15 @@ import { TILE_SIZE } from '../src/engine/constants';
 import { type CharacterId, Player } from '../src/engine/player';
 import { TailsSidekick } from '../src/engine/sidekick';
 import { TILE } from '../src/engine/tiles';
-import { applyInspectorField, describeSelection } from '../src/game/editorOps';
+import { applyInspectorField, describeSelection, pickDraggableAt } from '../src/game/editorOps';
 import { applyEditorTool, EDITOR_TABS } from '../src/game/editorTools';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
 import { eraseObjectsAt } from '../src/game/objectRegistry';
-import { LEDGE_MAX_WIDTH } from '../src/game/objectTypes';
+import { LEDGE_ART_DEPTH, LEDGE_MAX_WIDTH, type LedgeStyle } from '../src/game/objectTypes';
 import { LEDGE_RESPAWN_FRAMES, LEDGE_SHAKE_FRAMES, LevelObjects, PLANK_WIDTH } from '../src/game/objects';
 import { StageSim } from '../src/game/stageSim';
+import { stretchSlices } from '../src/gfx/ledgeArt';
 import { NO_INPUT, freshState } from './kit';
 
 const T = TILE_SIZE;
@@ -200,5 +201,39 @@ describe('Crolli: ponte di assi e mensola di roccia (Milestone 7)', () => {
     // la gomma toglie il ponte intero
     expect(eraseObjectsAt(level.objects, 65 * T, 20 * T)).toBe(1);
     expect(level.objects.collapsingLedges.length).toBe(2);
+  });
+
+  it('l\'editor prende e cancella la mensola su tutta l\'altezza del disegno, non solo in cima', () => {
+    for (const [style, depth] of Object.entries(LEDGE_ART_DEPTH) as Array<[LedgeStyle, number]>) {
+      const at = (dy: number) => {
+        const level = createBlankCustomLevel();
+        level.objects.addCollapsingLedge(800, 200, 96, style);
+        const picked = pickDraggableAt(level, 800, 200 + dy)?.key ?? null;
+        return { picked, erased: eraseObjectsAt(level.objects, 800, 200 + dy) };
+      };
+      expect(at(depth - 2), style).toEqual({ picked: 'collapsingLedges', erased: 1 });
+      expect(at(40), style).toEqual({ picked: null, erased: 0 });
+    }
+  });
+
+  it('la piastrella di serie si disegna larga quanto dice il file: bordi interi, centro ripetuto', () => {
+    expect(stretchSlices(64, 64, 16)).toEqual([{ sx: 0, dx: 0, w: 64 }]);
+    expect(stretchSlices(32, 64, 16)).toEqual([
+      { sx: 0, dx: 0, w: 16 },
+      { sx: 48, dx: 16, w: 16 },
+    ]);
+    for (let width = 32; width <= 128; width += 8) {
+      const s = stretchSlices(width, 64, 16);
+      // i pezzi si toccano, senza buchi né sovrapposizioni, e restano dentro lo sprite
+      let x = 0;
+      for (const p of s) {
+        expect(p.dx).toBe(x);
+        expect(p.w).toBeGreaterThan(0);
+        expect(p.sx + p.w).toBeLessThanOrEqual(64);
+        x += p.w;
+      }
+      expect(x).toBe(width);
+      expect(s[s.length - 1].sx + s[s.length - 1].w).toBe(64);
+    }
   });
 });

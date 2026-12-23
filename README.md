@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1259 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1384 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1259 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1384 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -146,7 +146,7 @@ Originali, scritti solo con la Plugin API:
 - **Pistone** (Foundry): botola a strisce a filo del pavimento; ci si sale, sibila e solleva chi ci sta sopra, si ferma sotto i soffitti.
 - **Amaca** (Jungle): ogni rimbalzo di fila va più in alto, e la serie continua da un'amaca all'altra; la rete riporta al centro.
 - **Zattera** (Desert): barca che galleggia e parte quando ci si sale, si ferma ai muri (anche all'altezza della testa) e torna indietro vuota.
-- **Anello bussola** (Neon): lancia dove punta la freccia; con «Giro» la freccia ruota a scatti di 45° e lampeggia prima di ogni scatto.
+- **Anello bussola** (Neon): lancia dove punta la freccia; con «Giro» (negativo: in senso orario) la freccia ruota a scatti di 45° e lampeggia prima di ogni scatto.
 - **Aquilone** (Emerald): si prende la maniglia di corsa e si vola lungo una rotta disegnata nell'Inspector; con Salto ci si lascia con una spinta in su, poi l'aquilone torna da solo al palo.
 
 ### Gimmick di serie
@@ -168,13 +168,14 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **5 tab organizzate**: `TERRENO` (prato, terra, **Box Fill rettangolare**, **pareti di fondo** senza collisione che scendono da sole fino al terreno, isole sospese, pendenze 26°/45°, stampa Loop 360°, gomma), `GIMMICK` (Dash Pad, molle, ponti, crollo, **mensola di roccia e ponte di assi che crollano**, pendolo, piattaforme mobili, S-Tube, **Bumper**, **Blocchi Spingibili**, bolle, **Nastro**, **Fiamma**, **Ghiaccio**, **Liana**, **Sabbie**, **Neon**, **Anti-G**, **Laser**, e i gimmick plugin **Ventola, Pistone, Amaca, Zattera, Anello bussola, Aquilone**), `NEMICI` (classici + **Coconuts, Newtron, Sol, Masher**, e i badnik plugin: **Hopbot** e gli 8 delle Zone), `OGGETTI` (Ring, Giant Ring max 1, Monitor ciclabile, muri rompibili, rocce, spine, Starpost, cartello, palme, colonne tempio, cascate, **ciminiere**, **colate di lava**, **decorazioni del bioma**, Spawn), `BOSS` (**Wrecker, Giganorbi, Poseidon, Inferno, Vulcan, Frost, Blizzard, Thorn, Mantis, Drill, Pharaoh, Disco, Pinball, Guardian, Omega**, Animal Capsule, Cartello).
 - **Boss dall'Editor**: arena bloccata esatta di 1 schermata, linea di trigger, finale a scelta tra **cartello nascosto** e **Animal Capsule**, avviso se lo spawn cade nell'arena.
 - **Inspector** (`↖ SELEZIONA` / `V`): proprietà dell'oggetto selezionato (direzione di molle e Dash Pad, lunghezza ponti, maglie del pendolo, ampiezza/velocità delle piattaforme mobili, pattuglia dei Badnik, tipo/HP/nome del boss, larghezza/verso/velocità dei nastri, ritmo dei getti di fiamma e tipo fiamma/laser, parametri di ghiaccio, liane, sabbie mobili, piattaforme neon e campi anti-gravità); senza selezione mostra **nome del livello**, zona, **altezza della lava** e, se il livello ha la lava che sale, **tetto e velocità della salita**.
-- **Trascina, seleziona, copia e incolla**: con `↖ SELEZIONA` si trascina qualunque oggetto (Ring, spine, Badnik, spawn, cartello, boss, capsule, loop, colonne anti-gravità); un riquadro seleziona una zona di tile da spostare, copiare (`Ctrl+C`), tagliare (`Ctrl+X`), incollare (`Ctrl+V`) o svuotare (`Canc`). La copia incollata resta sospesa sopra il livello finché non la si posa, e ogni modifica si annulla con un solo Undo.
+- **Trascina, seleziona, copia e incolla**: con `↖ SELEZIONA` si trascina qualunque oggetto (Ring, spine, Badnik, spawn, cartello, boss, capsule, loop, colonne anti-gravità); un riquadro seleziona una zona di tile da spostare, copiare (`Ctrl+C`), tagliare (`Ctrl+X`), incollare (`Ctrl+V`) o svuotare (`Canc`). La copia incollata resta sospesa sopra il livello finché non la si posa, e ogni modifica si annulla con un solo Undo. `∟ ANGOLO DRITTO` segna le pendenze e le curve della zona come bordi di rampa (il campo `flagged` del formato): chi le tocca le sente piane o verticali; una squadretta rosa le indica.
+- **Libreria di blocchi** (`🧱 BLOCCHI`): pezzi riusabili, di serie o salvati da una zona scelta con terreno, oggetti e loop (`● CON OGGETTI` / `◌ SOLO TERRENO` decide che cosa si posa). Si preme `POSA` e ogni clic sulla mappa ne mette una copia, con l'anteprima sotto il cursore (`H` e `J` lo specchiano, `Esc` o il tasto destro per smettere); sul touch l'anteprima segue il dito, la croce sullo schermo sposta la vista e il blocco si posa quando si alza il dito. Specchiato di lato porta tutti gli oggetti girati (molle, pedane, percorsi, loop); sottosopra restano quelli sospesi, i muri e i rettangoli, e l'editor dice quanti ne lascia fuori.
 - **Caricato solo quando serve**: l'editor è un file a parte che si scarica alla prima apertura (`F2`), così il gioco parte più leggero.
 - **Guardia anti-interramento e smart floor-snap** con anteprima ghost sprite sotto il cursore.
 - **Template di partenza** per tutti e 16 gli Act ufficiali, da un menu a tendina (dalla Zona 1 Emerald Coast alla Zona 8 Orbital Fortress).
 - **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`), **Minimappa interattiva**, cambio **Bioma** tra gli 8 biomi (`EMERALD`, `RUINS`, `FOUNDRY`, `GLACIER`, `JUNGLE`, `DESERT`, `NEON`, `FORTRESS`), **Tema (`MATTINA` / `TRAMONTO`)**, **Acqua ON/OFF**, **Lava ON/OFF**, **Resize larghezza (`180 / 260 / 340` tile)** e **Playtest istantaneo (`F5`)**; dal cursore (`F6`) o da un segnapunti (`F7`) si parte e si rinasce con 10 anelli e 2 secondi di protezione, per provare anche un punto accanto a un nemico.
 - **Fino a 8 slot di salvataggio** in `localStorage` con miniatura del livello.
-- **Mappa intera dell'Act** (`map.html`, per il level design): tutto un Act della campagna, o un livello di prova come il nuovo pilota, in un'immagine (100%, 50% o 25%), con la griglia delle schermate, i conti per schermata (anelli, nemici, monitor, gimmick, strade sovrapposte, altezza usata), il percorso del giocatore automatico colorato per velocità e una striscia con le strade una sopra l'altra; sopra, le misure dell'Act (`actMetrics.ts`) e un pulsante per scaricare il PNG.
+- **Mappa intera dell'Act** (`map.html`, per il level design): tutto un Act della campagna, un livello di prova come il nuovo pilota o un livello salvato negli slot dell'editor (pulsante `🗺 MAPPA` dello slot), in un'immagine (100%, 50% o 25%), con la griglia delle schermate, i conti per schermata (anelli, nemici, monitor, gimmick, strade sovrapposte, altezza usata), il percorso del giocatore automatico colorato per velocità e una striscia con le strade una sopra l'altra; sopra, le misure dell'Act (`actMetrics.ts`) e un pulsante per scaricare il PNG.
 - **Condivisione & Persistenza**: salvataggio locale, Export/Import `.sonic.json` (con compressione RLE del terreno) e pulsante **`🔗 LINK`** che comprime il livello in `#level=...` (`deflate-raw` + base64url) caricabile direttamente aprendo l'URL!
 
 ### Menu, Boss Rush, Salvataggi & Audio 16-bit
@@ -187,7 +188,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
 - **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Coyote Time** e **Buffer del salto** ON/OFF (aggiunte moderne, non nei giochi originali; attive di serie), **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
 - **Sound Check** (nelle Opzioni): ascolto di tutte le musiche (26) e di tutti gli effetti (51), con spettro dell'audio in uscita, durata e loop; funziona anche al tocco.
-- **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti.
+- **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti. Una seconda pagina, `TAILS IN DUE`, divide la tastiera fra due giocatori: accesa, giocando con Sonic e Tails i tasti di Tails (di serie `WASD` e `G`, si cambiano) guidano lui e l'eroe tiene gli altri suoi.
 - **Riduci lampi e scossoni** (Opzioni): segue la preferenza di sistema «riduci movimento» finché non si sceglie. Niente tremolio della telecamera, dissolvenze nere invece che bianche, nessun lampeggio più veloce di 3 al secondo.
 - **Gioco offline**: il sito pubblicato installa un service worker (`sw.js`, generato al build) che salva i file del gioco, poi scarica in sottofondo musiche ed effetti. Senza connessione il gioco si apre e si gioca; dopo un aggiornamento le schede già aperte restano sulla versione precedente.
 - **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.ogg` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
@@ -205,7 +206,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 | Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` / `K` / `J` | A / B |
 | Super Peel-Out (Sonic, da fermo) | `Su` + `Salto` (tieni `Su` 0.5s, rilascia) | Su + A |
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
-| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | — | Secondo gamepad, qualunque comando |
+| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | `W A S D` + `G`, se accesi in Opzioni → `TASTI` → `TAILS IN DUE` | Secondo gamepad, qualunque comando |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
 | **Volo Super Sonic (8 direzioni) & Super Dash** | `Salto` in aria da Super (`Salto` = Super Dash, `Giù + Salto` = esci / Drop Dash) | A in aria |
 | Pausa / Conferma Menu / **Salta Conteggio Act Clear** | `Esc` / `P` / `Enter` (`Salto` o `Enter` sull'Act Clear) | Start / A |
@@ -244,12 +245,12 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── terrainShapes.ts # Generatori zero-DOM di curve di raggio qualsiasi, quarter-pipe, half-pipe e rampe di lancio
 │   │   │   ├── tileBlocks.ts   # Libreria zero-DOM di blocchi di tile riusabili (cattura, specchiatura H/V, posa con rimappatura customTiles e strati A/B)
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
-│   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry + secondo giocatore (secondo gamepad)
+│   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry + secondo giocatore (secondo gamepad o tastiera in due)
 │   │   │   ├── rng.ts          # Numeri pseudocasuali con seme (al posto di Math.random)
 │   │   │   ├── animator.ts     # Macchina a stati animazioni multi-personaggio
 │   │   │   ├── screenCoords.ts # Coordinate schermo ↔ canvas (anche con le bande del 4:3)
-│   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata; camera, eroi, oggetti mobili, particelle, tronchi dei ponti e lava a metà strada)
-│   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock, confini per zona, sguardo 104/88 px, eroe 16 px sopra il centro
+│   │   │   ├── frameInterp.ts  # Disegno interpolato sugli schermi oltre 60 Hz (frequenza misurata; camera, eroi, oggetti mobili, particelle, tronchi dei ponti e lava a metà strada; anche menu, Special e Bonus Stage, finale, dissolvenze e cartello del titolo)
+│   │   │   └── camera.ts       # Camera Box Mania + Boss 1-screen Arena Lock, confini per zona, sguardo 104/88 px, eroe 16 px sopra il centro, inquadratura per due giocatori
 │   │   ├── game/
 │   │   │   ├── plugins.ts      # Plugin API per Badnik e Gimmick custom: solidi a scatola, collegamenti, livello di disegno, rinascita, suoni; biomi (stile proprio, sfondo di un bioma di serie) e musiche con introduzione
 │   │   │   ├── objectRegistry.ts # Registro unico degli oggetti: per ogni elenco salvataggio, caricamento, posizione, gomma e riquadro
@@ -282,8 +283,9 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── capsuleBreak.ts           # La capsula degli animali che trema, si spacca e libera gli animali a ondate
 │   │   │   ├── editor.ts                 # Level Editor visuale completo (in sviluppo salva anche gli Act della campagna su disco)
 │   │   │   ├── editorTools.ts            # Strumenti dell'editor in una tabella: posa, appoggio, anteprima; pennello (strato, capovolgimenti) e forme
-│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto e percorso automatico dell'editor (senza DOM)
+│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto (con molle e oggetti) e percorso automatico dell'editor (senza DOM)
 │   │   │   ├── autoRunner.ts             # Giocatore automatico comune a test ed editor (runBot)
+│   │   │   ├── mapLevels.ts              # Elenco dei livelli della mappa intera: campagna, livelli di prova e slot dell'editor
 │   │   │   ├── actMetrics.ts             # Misure di un Act per il level design: strade sovrapposte, altezza usata, oggetti per schermata, gruppi di anelli, percorso
 │   │   │   ├── editorOps.ts              # Boss/Capsule, selezione e Inspector (logica pura, testata)
 │   │   │   ├── editorRegion.ts           # Trascinamento, selezione a riquadro, copia/taglia/incolla (anche customTiles, A/B e switcher)
@@ -302,7 +304,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── lazyLoad.ts               # Caricamento alla prima richiesta (l'editor)
 │   │   │   ├── fullscreen.ts             # Schermo intero e orientamento
 │   │   │   ├── keyRepeat.ts              # Ripetizione del tasto tenuto premuto nei menu (scatta subito, poi dopo 20 fotogrammi ogni 6)
-│   │   │   └── input.ts                  # Tastiera + Gamepad API (il secondo gamepad guida Tails) + controlli Touch, frecce con ripetizione per i menu
+│   │   │   └── input.ts                  # Tastiera + Gamepad API (il secondo gamepad o i tasti di Tails guidano Tails) + controlli Touch, frecce con ripetizione per i menu
 │   │   ├── build/
 │   │   │   ├── unpublishedAssets.ts      # Asset tolti da web/dist al build (non usati dal gioco)
 │   │   │   ├── serviceWorker.ts          # Genera dist/sw.js con l'elenco dei file pubblicati
@@ -310,7 +312,9 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   └── chunks.ts                 # Il motore in un file a parte nel build
 │   │   └── gfx/
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati e immagini dei plugin
+│   │       ├── biomeAtmosphere.ts # Acqua dei biomi; meteo e acqua propri dei plugin di bioma
 │   │       ├── biomeImages.ts  # Immagini, cielo e molle propri dei plugin di bioma
+│   │       ├── biomeLooks.ts   # Scenografie e nemici del gioco ridisegnati dai plugin di bioma
 │   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
 │   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry (mattoni, piastre, crepe di magma)
 │   │       ├── zoneArt.ts      # Texture di terreno e piattaforme delle Zone 4–8 (piani delle murature e dei pannelli)
@@ -320,6 +324,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── ledgeArt.ts     # Pixel-art del ponte di assi che crolla (assi e funi)
 │   │       ├── stockGimmickArt.ts # Pixel-art dei 7 gimmick di serie
 │   │       ├── springArt.ts    # Molle con il disegno del bioma (base, spirale, cuscinetto rosso o giallo)
+│   │       ├── heroRollArt.ts  # Eroi visti da ogni lato sul cavatappi: modello di volumi semplici disegnato in pixel
 │   │       ├── pluginArt.ts    # Disegno dei plugin e dei loro proiettili
 │   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
@@ -333,45 +338,50 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   └── generate_fm_ost.py     # Tracce FM originali
 │   └── tests/
 │       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick, portale del bonus (33 test)
-│       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità, solidità lrb_only, aggancio al suolo, portata dei sensori, scivolata di Knuckles oltre un bordo, spinta del volo e trasporto di Tails, scatola dell'Insta-Shield e attacco di Tails in volo compresi (178 test)
+│       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità, solidità lrb_only, aggancio al suolo, portata dei sensori, scivolata di Knuckles oltre un bordo, spinta del volo e trasporto di Tails, scatola dell'Insta-Shield e attacco di Tails in volo compresi (181 test)
 │       ├── collisionSweep.test.ts # Collisione in aria fino a 16 px per frame: muri, pavimenti e soffitti sottili mai attraversati, tile lrb_only aperte solo sopra (7 test)
-│       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (25 test)
-│       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON (13 test)
+│       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (29 test)
+│       ├── blockMirror.test.ts    # Blocchi specchiati con i loro oggetti: ogni elenco del registro, blocco e specchio giocati a confronto, plugin di altri (24 test)
+│       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic, oggetti e loop nei blocchi (18 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
 │       ├── capsule.test.ts        # La capsula degli animali: tremito, rottura, pezzi che volano via, tre ondate di animali, sempre uguale (4 test)
-│       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico (5 test)
+│       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico, slot dell'editor (6 test)
 │       ├── campaignJson.test.ts   # Campagna in file JSON (16 Act), phase/cloakAlpha dei nemici, resize libero W×H, validazione salvataggio dev, id dei tile in SONIC_LEVEL_JSON.md (10 test)
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi e strade vicine, terreno vario, tratti piani, roccia sostenuta, crolli, ponti di assi senza nemici, pesci e cascate, strada alta più veloce, salto tra le scogliere, aquiloni, anello gigante, uscite dal mare senza colpi, Gabbiadroni, nemici per tempo e tre segnapunti, attraversamento dalla partenza e da ogni segnapunti con tre eroi (18 test)
 │       ├── coastPilot.test.ts     # Nuovo pilota, pezzo 1: tre strade 20 tile l'una sopra l'altra scelte con corsa e salto, finestra, aquiloni, varco, pozzo con la molla, monitor fuori dalla corsa ma raggiungibili, nessun nemico dove si atterra o si cade né sotto il salto del varco (in più fasi dei nemici), segnapunti toccato da ogni strada a ogni velocità, almeno sette tipi di nemici distribuiti sulle tre strade, acceleratore e molla di ritorno, roccia sostenuta, pesce sotto il ponte di tronchi, uscite dal mare, misure dentro gli obiettivi dello studio, attraversamento con tre eroi (37 test)
 │       ├── waterRules.test.ts     # Pesci e cascate: regole su lagune di prova e su tutti i 16 Act (eccezione scritta: gli acquedotti di Hydro Ruins) (10 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
-│       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (33 test)
+│       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (36 test)
 │       ├── editorTools.test.ts    # Tabella degli strumenti dell'editor: posa di ogni strumento, appoggio, pennello, forme e misure, gomma, playtest da un punto e partenza accanto a un nemico (108 test)
-│       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto, percorso automatico, tasti su tastiere diverse (10 test)
+│       ├── editorTouch.test.ts    # Editor vero su una pagina finta: posare un blocco col dito, anteprima che lo segue, secondo dito, gesto interrotto, la croce che sposta la vista (3 test)
+│       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto con molle e oggetti, percorso automatico, tasti su tastiere diverse (15 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
-│       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, ponti, particelle e lava che sale, strumento e salvataggio dei confini (18 test)
-│       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, anelli e protezione di partenza, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera (13 test)
-│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad (6 test)
+│       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, ponti, particelle e lava che sale, strumento e salvataggio dei confini (19 test)
+│       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, anelli e protezione di partenza, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera, passaggio da un Act all'altro (18 test)
+│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad, la tastiera in due, oggetti, nemici e boss che lo toccano senza costare anelli o vite, acqua e ritorno in volo, camera per due (32 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (152 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
-│       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica, immagini e cielo propri, molle proprie) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (17 test)
+│       ├── biomeLooks.test.ts     # Scenografie, cascate, nemici e colpi ridisegnati da un plugin di bioma, nel gioco e nell'editor (13 test)
+│       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica, immagini e cielo propri, molle, meteo e acqua propri) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (33 test)
 │       ├── menuRenderer.test.ts   # Menu disegnati a parte dal mondo (2 test)
+│       ├── smoothScreens.test.ts  # Menu, Special Stage e Bonus Stage lisci oltre 60 Hz: metà strada fra due passi, gioco identico, disegni su pixel interi (5 test)
 │       ├── pluginWiring.test.ts   # Plugin collegati a gioco, editor, salvataggi e validazione (12 test)
 │       ├── pluginApi.test.ts      # Plugin API estesa: solidi a scatola, interruttore → porta, rinascita, suoni, livello di disegno, scatole che schiacciano, badnik spenti (15 test)
 │       ├── objectRegistry.test.ts # Registro unico degli oggetti: elenchi, salvataggio e caricamento identici, gomma, ridimensionamento, riquadri (23 test)
-│       ├── backWalls.test.ts      # Pareti di fondo: discesa fino al terreno, tile intere, salvataggio e controllo dei file, nessuna collisione, strumento, maniglia, gomma e trascinamento nell'editor (6 test)
-│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, crolli anche sotto Tails, salvataggio dello stile, strumenti e Inspector (10 test)
+│       ├── backWalls.test.ts      # Pareti di fondo: discesa fino al terreno, tile intere, salvataggio e controllo dei file, nessuna collisione, strumento, maniglia, gomma e trascinamento nell'editor (7 test)
+│       ├── crumbleLedges.test.ts  # Crolli: ponte di assi un'asse alla volta, ritorno dopo 5 secondi, di corsa con i tre eroi, mensola di roccia, crolli anche sotto Tails, salvataggio dello stile, strumenti e Inspector (12 test)
 │       ├── zoneBadniks.test.ts    # Gli 8 Badnik delle Zone (41 test)
 │       ├── newtron.test.ts        # Newtron: mimetizzato lontano, intero e pieno a una schermata dall'eroe e fra un colpo e l'altro, fotogrammi a puntini solo mentre compare, visto prima del colpo a ogni velocità, torna mimetizzato piano (11 test)
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
-│       ├── zoneGimmicks.test.ts   # I 5 gimmick delle Zone (34 test)
+│       ├── zoneGimmicks.test.ts   # I 5 gimmick delle Zone (35 test)
 │       ├── seaKite.test.ts        # Aquilone: presa di corsa, rotta, Salto e fine rotta, ritorno al palo, velocità in fondo alla rotta, Tails, Tails del secondo giocatore, roccia, muri e bordo della mappa, colpi, errore del plugin, mosse da non interrompere, rinascita, determinismo (15 test)
 │       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (27 test)
 │       ├── springArt.test.ts      # Molle per bioma: misure e fotogrammi delle classiche, tinte, cuscinetto negli stessi punti, base sul pavimento, segno del bioma, spirale continua, plugin di bioma, gioco ed editor, molla in 8 direzioni (9 test)
+│       ├── heroRoll.test.ts       # Eroi sul cavatappi: disegni di ogni passo del giro, colori degli sprite, piedi sulla rotaia, da sopra e da sotto, Super Sonic, scie e altre pose nel gioco (7 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
 │       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)
 │       ├── qualityFixes.test.ts   # Correzioni del motore (spine, oggetti contro i muri) (13 test)

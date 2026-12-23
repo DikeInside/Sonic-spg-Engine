@@ -4,7 +4,7 @@ import { Camera } from '../engine/camera';
 import { CharacterId, Player } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
 import { TILE, TileDef } from '../engine/tiles';
-import { drawPlank, drawPlankRopes } from './ledgeArt';
+import { drawPlank, drawPlankRopes, stretchSlices } from './ledgeArt';
 import { BiomeId, BiomeKey, baseBiome } from '../game/biome';
 import {
   CAPSULE_BASE_HEIGHT,
@@ -42,7 +42,10 @@ import { isZoneBossKind } from '../game/zoneBosses';
 import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
+import { type RollView, rollSprite, rollView } from './heroRollArt';
+import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, shadeOf, waterLookOf, weatherOf } from './biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
+import { drawFall, drawOwnBadnik, drawOwnShot, drawSolOrbit, isFall, ownScenery } from './biomeLooks';
 import { drawZoneBoss } from './zoneBossArt';
 import {
   drawBiomeBumper,
@@ -144,8 +147,11 @@ export function newtronPose(e: Pick<EnemyObj, 'aiState' | 'aiTimer' | 'cloakAlph
 export class PixelRenderer {
   /** Cache per oggetto TileDef (WeakMap): due livelli con tile custom diverse allo stesso id non si sovrappongono mai. */
   private tileCache = new WeakMap<TileDef, Map<string, HTMLCanvasElement>>();
-  /** Raw RGBA pixels of each biome's 128x128 ground texture, read once when the texture is ready. */
-  private texPixels = new Map<string, Uint8ClampedArray>();
+  /** Raw RGBA pixels of each biome's 128x128 ground texture, read once per image (`img`) when it is ready. */
+  private texPixels = new Map<string, { img: CanvasImageSource; data: Uint8ClampedArray }>();
+  /** Un numero per ogni stile disegnato: un plugin di bioma ricaricato con lo stesso id ha uno stile nuovo. */
+  private styleIds = new WeakMap<BiomeStyle, number>();
+  private nextStyleId = 0;
 
   /** Schermate dei menu, disegnate a parte (vedi `MenuRenderer`). */
   readonly menus: MenuRenderer;
@@ -156,8 +162,9 @@ export class PixelRenderer {
 
   private ensureTexPixels(spriteName: string): Uint8ClampedArray | null {
     const cached = this.texPixels.get(spriteName);
-    if (cached) return cached;
     const spr = this.atlas.get(spriteName);
+    // Un'immagine cambiata sotto lo stesso nome (un plugin di bioma ricaricato) si rilegge
+    if (cached && (!spr || spr.img === cached.img)) return cached.data;
     if (!spr) return null;
     const tmp = document.createElement('canvas');
     tmp.width = 128;
@@ -165,7 +172,7 @@ export class PixelRenderer {
     const tctx = tmp.getContext('2d')!;
     tctx.drawImage(spr.img, 0, 0);
     const data = tctx.getImageData(0, 0, 128, 128).data;
-    this.texPixels.set(spriteName, data);
+    this.texPixels.set(spriteName, { img: spr.img, data });
     this.tileCache = new WeakMap();
     return data;
   }
@@ -182,7 +189,9 @@ export class PixelRenderer {
     const hasTex = src !== null;
     const ox = tx & 7;
     const oy = ty & 7;
-    const key = `${biome}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
+    let styleId = this.styleIds.get(style);
+    if (styleId === undefined) this.styleIds.set(style, (styleId = this.nextStyleId++));
+    const key = `${styleId}_${ox}_${oy}_${dim ? 1 : 0}_${hasTex ? 1 : 0}`;
     let perDef = this.tileCache.get(def);
     const existing = perDef?.get(key);
     if (existing) return existing;
@@ -290,7 +299,7 @@ export class PixelRenderer {
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     this.renderSky(ctx, cx, cy, tick, theme, biome);
     this.renderBackWalls(ctx, level.objects, cx, cy, biome, level.terrain);
-    this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY);
+    this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY, waterLookOf(biome, theme === 'sunset').foam);
     if (level.objects.lavaLevelY !== null) {
       this.renderLava(ctx, level.objects.lavaLevelY, cx, cy, tick);
     }
@@ -298,7 +307,7 @@ export class PixelRenderer {
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front', biome);
     if (level.waterLevelY !== undefined) {
-      this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, baseBiome(biome));
+      drawBiomeWater(ctx, this.atlas, biome, theme === 'sunset', level.waterLevelY, cx, cy, tick);
     }
   }
 
@@ -308,17 +317,16 @@ export class PixelRenderer {
    */
   renderWorldLayers(ctx: CanvasRenderingContext2D, level: LevelData, camX: number, camY: number, tick: number, character: CharacterId): void {
     const biome = level.biome ?? 'emerald';
-    const look = baseBiome(biome);
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     ctx.imageSmoothingEnabled = false;
     ensureBiomeImages(this.atlas, biome);
     this.renderBackWalls(ctx, level.objects, camX, camY, biome, level.terrain);
-    this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY);
+    this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY, waterLookOf(biome, theme === 'sunset').foam);
     if (level.objects.lavaLevelY !== null) this.renderLava(ctx, level.objects.lavaLevelY, camX, camY, tick);
     this.renderTerrain(ctx, level.terrain, camX, camY, 0, false, biome);
     this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, camX, camY, tick, 'front', biome);
-    if (level.waterLevelY !== undefined) this.renderWater(ctx, level.waterLevelY, camX, camY, tick, theme, look);
+    if (level.waterLevelY !== undefined) drawBiomeWater(ctx, this.atlas, biome, theme === 'sunset', level.waterLevelY, camX, camY, tick);
   }
 
   /** Schermata d'appoggio per la vista rimpicciolita dell'editor. */
@@ -399,8 +407,9 @@ export class PixelRenderer {
     seamlessTitleCard = false,
     bossRushInfo: BossRushHudInfo | null = null
   ): void {
-    // Il bioma di un plugin ha il suo terreno e i suoi oggetti; cielo, parallasse, acqua e meteo vengono dal suo «base».
-    const look = baseBiome(biome);
+    // Il bioma di un plugin ha il suo terreno e i suoi oggetti; il resto è suo se lo porta, altrimenti del suo «base».
+    const weather = weatherOf(biome);
+    const foam = waterLookOf(biome, theme === 'sunset').foam;
     ctx.imageSmoothingEnabled = false;
     const camX = Math.floor(camera.x + camera.shakeX);
     const camY = Math.floor(camera.y + camera.shakeY);
@@ -412,7 +421,7 @@ export class PixelRenderer {
     this.renderBackWalls(ctx, objects, camX, camY, biome, terrain);
 
     // 2. Palms, Temple Pillars, Waterfalls, Flowers & Scenery behind terrain edge
-    this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY);
+    this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY, foam);
 
     // 2b. Volcano Foundry molten lava fills the pits (terrain stays in front of it)
     if (objects.lavaLevelY !== null) {
@@ -441,12 +450,13 @@ export class PixelRenderer {
 
     // 4c. Sonic & Tails AI Sidekick rendered right behind Sonic!
     if (sidekick && !player.dead) {
-      this.renderPlayer(ctx, sidekick.player, sidekick.anim, camX, camY, tick);
+      this.renderPlayer(ctx, sidekick.player, sidekick.anim, camX, camY, tick, foam);
+      if (sidekick.player.secondPlayer && !sidekick.player.returning && !sidekick.player.dead) this.renderPartnerMarker(ctx, sidekick.player, camX, camY);
     }
 
     // 5. Living Player
     if (!player.dead) {
-      this.renderPlayer(ctx, player, anim, camX, camY, tick);
+      this.renderPlayer(ctx, player, anim, camX, camY, tick, foam);
     }
 
     // 5b. Quicksand in front of the hero: a sinking hero disappears into the sand
@@ -460,7 +470,7 @@ export class PixelRenderer {
 
     // 6a. Underwater Surface Wave & Translucent Water Volume!
     if (waterLevelY !== undefined) {
-      this.renderWater(ctx, waterLevelY, camX, camY, tick, theme, look);
+      drawBiomeWater(ctx, this.atlas, biome, theme === 'sunset', waterLevelY, camX, camY, tick);
     }
 
     // 6a2. Volcano Foundry Act 2: lava risen above its resting level floods over the terrain
@@ -468,21 +478,21 @@ export class PixelRenderer {
 
     // 6b. Dead Player always renders ON TOP of everything
     if (player.dead) {
-      this.renderPlayer(ctx, player, anim, camX, camY, tick);
+      this.renderPlayer(ctx, player, anim, camX, camY, tick, foam);
     }
 
     // 7. Particles & Sprite VFX
-    this.renderParticles(ctx, objects.particles, camX, camY);
+    this.renderParticles(ctx, objects.particles, camX, camY, foam);
 
     // Subtle warm sunset atmosphere wash on Sunset Emerald stages (skip for cool twilight Ruins!)
-    if (theme === 'sunset' && look === 'emerald') {
+    if (theme === 'sunset' && weather === 'emerald') {
       ctx.save();
       ctx.fillStyle = 'rgba(255, 110, 30, 0.08)';
       ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
       ctx.restore();
     }
     // Volcano Foundry: pulsing furnace heat glow from below
-    if (look === 'foundry') {
+    if (weather === 'foundry') {
       ctx.save();
       const pulse = 0.05 + Math.sin(tick * 0.05) * 0.02;
       const heat = ctx.createLinearGradient(0, SCREEN_HEIGHT * 0.45, 0, SCREEN_HEIGHT);
@@ -494,7 +504,11 @@ export class PixelRenderer {
     }
 
     // 7b. Live 16-bit Biome Atmospheric Weather (snow/blizzard, embers, neon rain, fireflies, sand gusts, orbital sparks!)
-    this.renderBiomeWeather(ctx, look, theme, camX, camY, tick);
+    if (typeof weather === 'string') this.renderBiomeWeather(ctx, weather, theme, camX, camY, tick);
+    else {
+      const waterY = waterLevelY === undefined ? Infinity : Math.floor(waterLevelY - camY);
+      drawBiomeWeather(ctx, this.atlas, pluginBiome(biome)!, weather, theme === 'sunset', camX, camY, tick, waterY);
+    }
 
     // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP / Boss Rush)
     this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects, bossRushInfo);
@@ -529,56 +543,6 @@ export class PixelRenderer {
     if (debugMode) {
       this.renderDebug(ctx, terrain, player, anim, camX, camY);
     }
-  }
-
-  private renderWater(
-    ctx: CanvasRenderingContext2D,
-    waterLevelY: number,
-    camX: number,
-    camY: number,
-    tick: number,
-    theme: 'morning' | 'sunset',
-    biome: BiomeId = 'emerald'
-  ): void {
-    const sy = Math.floor(waterLevelY - camY);
-    if (sy >= SCREEN_HEIGHT + 16) return;
-
-    const topY = Math.max(0, sy);
-    ctx.save();
-    ctx.fillStyle =
-      biome === 'ruins'
-        ? 'rgba(22, 138, 176, 0.40)'
-        : theme === 'sunset'
-          ? 'rgba(20, 108, 176, 0.38)'
-          : 'rgba(16, 136, 224, 0.34)';
-    ctx.fillRect(0, topY, SCREEN_WIDTH, SCREEN_HEIGHT - topY);
-
-    // Animated diagonal underwater light caustics shafts (Hydrocity Zone 16-bit polish!)
-    if (SCREEN_HEIGHT - topY > 12) {
-      ctx.fillStyle = biome === 'ruins' ? 'rgba(130, 244, 255, 0.10)' : 'rgba(160, 240, 255, 0.08)';
-      const causticsShift = ((Math.floor(camX * 0.45) % 56) + 56) % 56;
-      for (let i = -1; i < 10; i++) {
-        const bx = i * 56 - causticsShift + Math.round(Math.sin(tick * 0.045 + i * 1.1) * 8);
-        const shaftW = 14 + (i & 1) * 8;
-        ctx.beginPath();
-        ctx.moveTo(bx, topY + 6);
-        ctx.lineTo(bx + shaftW, topY + 6);
-        ctx.lineTo(bx + shaftW - 26, SCREEN_HEIGHT);
-        ctx.lineTo(bx - 26, SCREEN_HEIGHT);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-
-    // Animated Mega Drive water surface crest!
-    if (sy >= -16 && sy <= SCREEN_HEIGHT + 8) {
-      const waveFrame = Math.floor(tick / 6) % 4;
-      const offX = ((camX % 64) + 64) % 64;
-      for (let x = -offX; x < SCREEN_WIDTH + 64; x += 64) {
-        this.atlas.draw(ctx, 'spr_water', waveFrame, x, sy);
-      }
-    }
-    ctx.restore();
   }
 
   /**
@@ -909,7 +873,7 @@ export class PixelRenderer {
     ensureBiomeImages(this.atlas, biome);
     const plugin = pluginBiome(biome);
     if (plugin?.sky) drawBiomeSky(ctx, this.atlas, plugin, theme === 'sunset', camX, camY, tick);
-    else this.renderParallaxBackground(ctx, camX, camY, tick, theme, baseBiome(biome));
+    else this.renderParallaxBackground(ctx, camX, camY, tick, theme, baseBiome(biome), backdropHasWeather(biome));
   }
 
   renderParallaxBackground(
@@ -918,11 +882,13 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     theme: 'morning' | 'sunset' = 'morning',
-    biome: BiomeId = 'emerald'
+    biome: BiomeId = 'emerald',
+    /** Le particelle lontane dello sfondo (neve, braci, lucciole): un plugin di bioma col suo meteo le toglie. */
+    ambient = true
   ): void {
     // Zones 4-8: procedural biomes (day sky in Act 1, night / interior variant in Act 2)
     if (isZoneBiome(biome)) {
-      drawZoneBackdrop(ctx, this.atlas, biome, theme === 'sunset', camX, camY, tick);
+      drawZoneBackdrop(ctx, this.atlas, biome, theme === 'sunset', camX, camY, tick, ambient);
       return;
     }
     const startY = -Math.min(16, Math.max(0, Math.floor(camY * 0.04)));
@@ -1000,7 +966,7 @@ export class PixelRenderer {
       drawBand('bg_foundry_far', startY + 40, 0.05, cavern ? 'brightness(0.7) saturate(1.3)' : undefined);
 
       // Embers floating up from the furnaces
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; ambient && i < 16; i++) {
         const ex = (((i * 89 - Math.floor(camX * 0.18) + Math.floor(Math.sin(tick * 0.04 + i) * 10)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;
         const ey = SCREEN_HEIGHT - ((((i * 53 + Math.floor(tick * (0.4 + (i % 4) * 0.15))) % 220) + 220) % 220);
         ctx.fillStyle = i % 3 === 0 ? '#ffd860' : '#ff7a14';
@@ -1142,7 +1108,7 @@ export class PixelRenderer {
       }
 
       // Subtle floating mystic temple fireflies / water motes
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; ambient && i < 8; i++) {
         const fx = (((i * 67 - Math.floor(camX * 0.22) + Math.floor(Math.sin(tick * 0.03 + i) * 14)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;
         const fy = (((i * 39 - Math.floor(tick * (0.25 + (i % 3) * 0.12))) % 190) + 190) % 190 + 18;
         ctx.fillStyle = i % 2 === 0 ? (theme === 'morning' ? '#fff698' : '#80f8ff') : '#ffd860';
@@ -1231,7 +1197,9 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     terrain: TerrainMap | undefined,
-    lavaLevelY: number | null
+    lavaLevelY: number | null,
+    /** Il getto del plugin del bioma: al posto della lava, senza il suo bagliore né gli schizzi. */
+    own: ReturnType<typeof ownScenery> = null
   ): void {
     let bottomWorldY = worldY + 182;
     if (lavaLevelY !== null && lavaLevelY > worldY + 24) {
@@ -1250,6 +1218,10 @@ export class PixelRenderer {
     const topY = Math.floor(worldY - camY);
     const botY = Math.floor(bottomWorldY - camY);
     if (botY < -20 || topY > SCREEN_HEIGHT + 20) return;
+    if (own) {
+      drawFall(ctx, own.sprite, own.frame, own.sprite.height, sx, topY + 6, botY - topY - 6);
+      return;
+    }
     ctx.save();
     // Glow halo
     ctx.fillStyle = 'rgba(255, 100, 24, 0.16)';
@@ -1359,20 +1331,30 @@ export class PixelRenderer {
     tick: number,
     biome: BiomeKey = 'emerald',
     terrain?: TerrainMap,
-    waterLevelY?: number
+    waterLevelY?: number,
+    /** Tinta della schiuma dell'acqua del bioma: vale anche per le cascate. */
+    foam?: string
   ): void {
     const style = biomeStyle(biome);
     for (const prop of objects.scenery) {
       const sx = Math.floor(prop.x - camX);
       const sy = Math.floor(prop.y - camY);
-      if (sx < -80 || sx > SCREEN_WIDTH + 80) continue;
-      if (prop.kind !== 'waterfall' && prop.kind !== 'lavafall' && (sy < -180 || sy > SCREEN_HEIGHT + 180)) continue;
+      // La scenografia ridisegnata dal plugin del bioma, se ce n'è una
+      const own = ownScenery(this.atlas, biome, prop.kind, tick);
+      const reach = Math.max(80, own?.sprite.width ?? 0);
+      if (sx < -reach || sx > SCREEN_WIDTH + reach) continue;
+      const reachY = Math.max(180, own?.sprite.height ?? 0);
+      if (!isFall(prop.kind) && (sy < -reachY || sy > SCREEN_HEIGHT + reachY)) continue;
+      if (own && !isFall(prop.kind)) {
+        this.atlas.draw(ctx, own.name, own.frame, sx, sy);
+        continue;
+      }
       if (isZoneScenery(prop.kind)) {
         drawZoneScenery(ctx, prop.kind, sx, sy, tick);
         continue;
       }
       if (prop.kind === 'lavafall') {
-        this.renderLavafall(ctx, prop.x, prop.y, camX, camY, tick, terrain, objects.lavaLevelY);
+        this.renderLavafall(ctx, prop.x, prop.y, camX, camY, tick, terrain, objects.lavaLevelY, own);
         continue;
       }
       if (prop.kind === 'foundry_stack') {
@@ -1389,11 +1371,10 @@ export class PixelRenderer {
         continue;
       }
       if (prop.kind === 'waterfall') {
-        const wf = this.atlas.get('spr_waterfall');
+        const wf = own?.sprite ?? this.atlas.get(foamSprite(this.atlas, 'spr_waterfall', foam));
         const dirt = this.atlas.get(style.stoneTex);
         const grass = this.atlas.get(style.topTex);
         if (wf) {
-          const f = Math.floor(tick / 5) % wf.frameCount;
           const topY = sy;
 
           // Dynamically extend waterfall all the way down to waterLevelY or the solid ravine floor (NEVER floating!)
@@ -1415,42 +1396,38 @@ export class PixelRenderer {
           if (topY > SCREEN_HEIGHT + 40 || topY + 6 + fallH < -40) continue;
 
           // Tile cascading water stream cleanly down to the pool/floor!
-          const chunkH = 176;
-          let drawn = 0;
-          while (drawn < fallH) {
-            const segH = Math.min(chunkH, fallH - drawn);
-            ctx.drawImage(wf.img, f * wf.width, 0, wf.width, segH, sx - 32, topY + 6 + drawn, wf.width, segH);
-            drawn += segH;
-          }
+          drawFall(ctx, wf, own ? own.frame : Math.floor(tick / 5), own ? wf.height : 176, sx, topY + 6, fallH);
+          const half = Math.floor(wf.width / 2);
+          const [white, light, pale] = foam ? [foam, shadeOf(foam, 0.88), shadeOf(foam, 0.8)] : ['#ffffff', '#a8e8ff', '#90e0ff'];
 
           // Stone cliff spout framing the waterfall outlet so it NEVER floats out of thin air!
           if (dirt) {
-            ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - 42, topY - 4, 14, 20);
-            ctx.drawImage(dirt.img, 16, 0, 14, 20, sx + 28, topY - 4, 14, 20);
+            ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - half - 10, topY - 4, 14, 20);
+            ctx.drawImage(dirt.img, 16, 0, 14, 20, sx + half - 4, topY - 4, 14, 20);
             ctx.fillStyle = style.edgeDark;
-            ctx.fillRect(sx - 42, topY + 16, 14, 2);
-            ctx.fillRect(sx + 28, topY + 16, 14, 2);
+            ctx.fillRect(sx - half - 10, topY + 16, 14, 2);
+            ctx.fillRect(sx + half - 4, topY + 16, 14, 2);
           }
           if (grass) {
-            ctx.drawImage(grass.img, 0, 0, 16, 14, sx - 44, topY - 9, 16, 14);
-            ctx.drawImage(grass.img, 16, 0, 16, 14, sx + 28, topY - 9, 16, 14);
+            ctx.drawImage(grass.img, 0, 0, 16, 14, sx - half - 12, topY - 9, 16, 14);
+            ctx.drawImage(grass.img, 16, 0, 16, 14, sx + half - 4, topY - 9, 16, 14);
           }
           // Animated frothy white crest bubbling over the waterfall lip!
           const crestPulse = Math.floor(tick / 4) % 2; // non è un lampo: le bolle si spostano di 2 px
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(sx - 30, topY + 4, 60, 4);
-          ctx.fillStyle = '#a8e8ff';
-          ctx.fillRect(sx - 32, topY + 8, 64, 3);
-          for (let b = 0; b < 5; b++) {
-            const bx = sx - 26 + b * 12 + (crestPulse ? 2 : 0);
-            ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = white;
+          ctx.fillRect(sx - half + 2, topY + 4, half * 2 - 4, 4);
+          ctx.fillStyle = light;
+          ctx.fillRect(sx - half, topY + 8, half * 2, 3);
+          for (let b = 0; b < Math.round(half / 6.4); b++) {
+            const bx = sx - half + 6 + b * 12 + (crestPulse ? 2 : 0);
+            ctx.fillStyle = white;
             ctx.fillRect(bx, topY + 2 + (b % 2), 6, 4);
           }
           // Animated splashing mist foam resting right on the water/ground surface!
           const botY = topY + 6 + fallH;
-          for (let b = 0; b < 6; b++) {
-            const bx = sx - 32 + b * 11 + (crestPulse ? 3 : 0);
-            ctx.fillStyle = b % 2 === crestPulse ? '#ffffff' : '#90e0ff';
+          for (let b = 0; b < Math.round(half / 5.4); b++) {
+            const bx = sx - half + b * 11 + (crestPulse ? 3 : 0);
+            ctx.fillStyle = b % 2 === crestPulse ? white : pale;
             ctx.fillRect(bx, botY - 8 + ((b + crestPulse) % 3) * 2, 8, 6);
           }
         }
@@ -1730,13 +1707,13 @@ export class PixelRenderer {
     drawPluginGimmicks(ctx, objects, camX, camY, tick, 'behind', biome);
 
     // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
-    this.renderBadniks(ctx, objects, camX, camY, tick, baseBiome(biome), still);
+    this.renderBadniks(ctx, objects, camX, camY, tick, biome, still);
 
     // 6a. Badnik dei plugin
     drawPluginBadniks(ctx, objects, camX, camY, tick, biome);
 
     // 6b. Enemy & Boss Projectiles
-    this.renderProjectiles(ctx, objects, camX, camY, tick);
+    this.renderProjectiles(ctx, objects, camX, camY, tick, biome);
 
     // 6c. Rescued Critters
     this.renderCritters(ctx, objects, camX, camY);
@@ -1810,9 +1787,12 @@ export class PixelRenderer {
         this.drawCliffLedge(ctx, cl, left + shake, sy, biome, terrain);
         continue;
       }
-      const sx = Math.floor(cl.x - camX) + shake;
-      if (sx < -72 || sx > SCREEN_WIDTH + 72) continue;
-      this.atlas.draw(ctx, 'spr_collapsing_floor', 0, sx, sy);
+      if (left > SCREEN_WIDTH + 8 || left + cl.width < -8) continue;
+      const floor = this.atlas.get('spr_collapsing_floor');
+      if (!floor) continue;
+      for (const s of stretchSlices(cl.width, floor.width, 16)) {
+        ctx.drawImage(floor.img, s.sx, 0, s.w, floor.height, left + shake + s.dx, sy - floor.yorigin, s.w, floor.height);
+      }
     }
   }
 
@@ -2050,10 +2030,10 @@ export class PixelRenderer {
       const frame = s.animTimer > 0 ? Math.min(9, Math.floor((20 - s.animTimer) / 2) + 1) : 0;
       if (s.dir === 'up') {
         this.atlas.draw(ctx, springSpriteName(biome, 'v', s.color), frame, sx, sy - 8);
-      } else if (s.dir === 'up_right') {
-        this.atlas.draw(ctx, springSpriteName(biome, 'd', s.color), frame, sx, sy - 14);
+      } else if (s.dir === 'up_right' || s.dir === 'up_left') {
+        this.atlas.draw(ctx, springSpriteName(biome, 'd', s.color), frame, sx, sy - 14, s.dir === 'up_left' ? -1 : 1);
       } else {
-        this.atlas.draw(ctx, springSpriteName(biome, 'h', s.color), frame, sx, sy - 16);
+        this.atlas.draw(ctx, springSpriteName(biome, 'h', s.color), frame, sx, sy - 16, s.dir === 'left' ? -1 : 1);
       }
     }
   }
@@ -2123,12 +2103,14 @@ export class PixelRenderer {
   }
 
   /** 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!) */
-  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId, still = false): void {
+  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeKey, still = false): void {
+    const look = baseBiome(biome);
     for (const e of objects.enemies) {
       if (!e.alive) continue;
       const sx = Math.floor(e.x - camX);
       const sy = Math.floor(e.y - camY);
       if (sx < -60 || sx > SCREEN_WIDTH + 60) continue;
+      if (drawOwnBadnik(ctx, this.atlas, biome, e, sx, sy, tick, e.kind === 'newtron' ? newtronPose(e, still).alpha : 1)) continue;
       const flip: 1 | -1 = e.vx > 0 ? -1 : 1;
       if (e.kind === 'motobug') {
         this.atlas.draw(ctx, 'spr_moto_bug', Math.floor(tick / 6), sx, sy, flip);
@@ -2156,7 +2138,7 @@ export class PixelRenderer {
         const nFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
         const pose = newtronPose(e, still);
         // Use sleek Blue Newtron sprites in cool/tech biomes (ice, ruins, neon, fortress) & Green in organic zones!
-        const useBlue = biome === 'ice' || biome === 'ruins' || biome === 'neon' || biome === 'fortress';
+        const useBlue = look === 'ice' || look === 'ruins' || look === 'neon' || look === 'fortress';
         const newtronSpr = useBlue ? 'spr_newtron_fire_blue' : 'spr_newtron_fire_green';
         ctx.save();
         // Il mimetismo: intero e pieno mentre l'eroe gli è vicino, a puntini e quasi trasparente lontano
@@ -2165,14 +2147,8 @@ export class PixelRenderer {
         ctx.restore();
       } else if (e.kind === 'sol') {
         const sFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
-        const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
         this.atlas.draw(ctx, 'spr_sol', 0, sx, sy, sFlip);
-        for (let fi = 0; fi < 4; fi++) {
-          const ang = e.phase * 1.15 + fi * (Math.PI / 2);
-          const fx = Math.round(sx + Math.cos(ang) * 26);
-          const fy = Math.round(sy + Math.sin(ang) * 26);
-          this.atlas.draw(ctx, 'spr_sol_fireball', 0, fx, fy, fireFlip);
-        }
+        drawSolOrbit(ctx, this.atlas, 'spr_sol_fireball', e.phase, sx, sy, tick);
       } else if (e.kind === 'masher') {
         const mFrame = (e.vy ?? 0) < 0 ? Math.floor(tick / 4) % 2 : 0;
         this.atlas.draw(ctx, 'spr_masher', mFrame, sx, sy);
@@ -2189,7 +2165,7 @@ export class PixelRenderer {
   }
 
   /** 6b. Enemy & Boss Projectiles */
-  private renderProjectiles(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
+  private renderProjectiles(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeKey): void {
     for (const pr of objects.projectiles) {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
@@ -2212,6 +2188,8 @@ export class PixelRenderer {
       } else if (pr.fireball) {
         const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
         this.atlas.draw(ctx, 'spr_sol_fireball', 0, sx, sy, fireFlip);
+      } else if (drawOwnShot(ctx, this.atlas, biome, pr, sx, sy, tick)) {
+        // il colpo ridisegnato dal plugin del bioma
       } else if (pr.coconut) {
         this.atlas.draw(ctx, 'spr_cocontus_projectile', 0, sx, sy, 1, tick * 0.25);
       } else if (pr.plasmaBolt) {
@@ -2553,92 +2531,53 @@ export class PixelRenderer {
     anim: { sprite: SonicAnimName; frame: number },
     camX: number,
     camY: number,
-    tick: number
+    tick: number,
+    /** Tinta della schiuma dell'acqua del livello (la scia di chi corre sull'acqua). */
+    foam?: string
   ): void {
     // «Riduci lampi»: l'eroe invulnerabile resta semitrasparente invece di lampeggiare.
     if (accessibility.reduceFlashes && !player.dead && player.invulnTimer > 0) {
       ctx.save();
       ctx.globalAlpha = 0.5;
-      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick);
+      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick, foam);
       ctx.restore();
     } else {
-      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick);
+      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick, foam);
     }
   }
 
-  private renderPlayerSprite(
+  /** Il disegno di chi gira sul cavatappi, o null (non gira, o non è una posa di corsa). */
+  private rollViewOf(rollAngle: number, sprite: string, frame: number): RollView | null {
+    return rollView(rollAngle, sprite, frame, this.atlas.get(sprite)?.frameCount ?? 1);
+  }
+
+  /** L'eroe che corre visto da sopra o da sotto: Super Sonic con i suoi ori, come gli altri sprite. */
+  private drawRolled(ctx: CanvasRenderingContext2D, player: Player, view: RollView, facing: 1 | -1, x: number, y: number, phase: 0 | 1 | 2 | 3): void {
+    const name = rollSprite(this.atlas, player.character, view.step);
+    if (player.isSuper && player.character === 'sonic') this.atlas.drawSuper(ctx, name, view.leg, x, y, phase, facing);
+    else this.atlas.draw(ctx, name, view.leg, x, y, facing);
+  }
+
+  /** Schiaccia e capovolge in verticale attorno a `y`; true se serve un `ctx.restore()` dopo il disegno. */
+  private pushRollScale(ctx: CanvasRenderingContext2D, y: number, scale: number): boolean {
+    if (scale >= 0.999) return false;
+    ctx.save();
+    ctx.translate(0, y);
+    ctx.scale(1, Math.sign(scale || 1) * Math.max(0.25, Math.abs(scale)));
+    ctx.translate(0, -y);
+    return true;
+  }
+
+  /** L'eroe di profilo con il suo sprite, e le code di Tails. */
+  private drawHeroProfile(
     ctx: CanvasRenderingContext2D,
     player: Player,
     anim: { sprite: SonicAnimName; frame: number },
-    camX: number,
-    camY: number,
+    sx: number,
+    sy: number,
+    rotRad: number,
     tick: number
   ): void {
-    // Speed Shoes / Flame Dash / Super Sonic translucent afterimages (CRAM palette-swapped, zero sepia blur!)
-    if (!player.dead && player.afterimages.length > 0) {
-      ctx.save();
-      const ghostPhase = (((tick >> 2) + 2) % 4) as 0 | 1 | 2 | 3;
-      for (let i = 0; i < player.afterimages.length; i++) {
-        const g = player.afterimages[i];
-        ctx.globalAlpha = 0.14 + (i / player.afterimages.length) * 0.28;
-        if (player.isSuper && player.character === 'sonic') {
-          this.atlas.drawSuper(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, ghostPhase, g.facing, g.angle);
-        } else {
-          this.atlas.draw(ctx, g.sprite, g.frame, Math.floor(g.x - camX), Math.floor(g.y - camY) - 1, g.facing, g.angle);
-        }
-      }
-      ctx.restore();
-    }
-
-    if (!player.dead && player.invulnTimer > 0 && !accessibility.reduceFlashes && Math.floor(tick / 2) % 2 === 0) {
-      return;
-    }
-
-    const sx = Math.floor(player.x - camX);
-    const sy = Math.floor(player.y - camY);
-
-    const isBall = player.rolling || player.jumping || player.spindashing;
-    let rotRad = 0;
-    if (!player.dead && player.superFlying) {
-      rotRad = Math.max(-0.34, Math.min(0.34, player.ysp * 0.055)) * player.facing;
-    } else if (!player.dead && !isBall && !player.hurt && !player.flying && !player.gliding && !player.climbing && player.visualAngle !== 0) {
-      if (player.visualAngle > 8 && player.visualAngle < 248) {
-        rotRad = -byteAngleToRad(player.visualAngle);
-      }
-    }
-
-    if (!player.dead && player.skimmingWater) {
-      this.atlas.draw(
-        ctx,
-        'spr_water_trail',
-        Math.floor(tick / 3) % 5,
-        sx,
-        sy + player.heightRadius,
-        player.facing
-      );
-    }
-
-    if (!player.dead && player.spindashing) {
-      this.atlas.draw(
-        ctx,
-        'spr_spin_dash_dust',
-        Math.floor(tick / 2),
-        sx - player.facing * 6,
-        sy + player.heightRadius,
-        player.facing
-      );
-    }
-
-    // Sul cavatappi l'eroe gira attorno all'asse orizzontale: schiacciato in verticale e capovolto oltre mezzo giro
-    // (la palla no: da ogni lato è la stessa)
-    const roll = player.dead || isBall ? 1 : Math.cos(player.rollAngle);
-    if (roll < 0.999) {
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.scale(1, Math.sign(roll || 1) * Math.max(0.25, Math.abs(roll)));
-      ctx.translate(-sx, -sy);
-    }
-
     let drawY = sy - 1;
     if (player.character === 'tails') {
       if (player.flying || player.hurt || player.dead || player.rolling || player.jumping) {
@@ -2664,18 +2603,6 @@ export class PixelRenderer {
 
     // Super Sonic: Pixel-Exact Mega Drive CRAM Golden Palette Swap (skin/shoes/gloves intact, ruby eyes!)
     if (player.isSuper && !player.dead && player.character === 'sonic') {
-      // Crisp pixel-snapped golden aura sparks during Super Flight / Super Dash!
-      if (player.superFlying || player.superDashTimer > 0) {
-        const auraR = player.superDashTimer > 0 ? 22 + (tick % 3) * 2 : 18 + (tick % 4 < 2 ? 1 : 0);
-        const count = player.superDashTimer > 0 ? 12 : 8;
-        for (let k = 0; k < count; k++) {
-          const a = tick * 0.22 + (k * Math.PI * 2) / count;
-          const ax = Math.round(sx + Math.cos(a) * auraR);
-          const ay = Math.round(sy + Math.sin(a) * auraR);
-          ctx.fillStyle = (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
-          ctx.fillRect(ax - 1, ay - 1, player.superDashTimer > 0 ? 3 : 2, player.superDashTimer > 0 ? 3 : 2);
-        }
-      }
       // During transform: frames 0..3 stay classic blue, frame 4 pure white burst, frames 5+ golden CRAM!
       if (player.superTransformTimer > 0 && anim.sprite === 'spr_sonic_transform') {
         if (anim.frame <= 3) {
@@ -2701,7 +2628,105 @@ export class PixelRenderer {
         ctx.fillRect(sx - 10, sy - 16, 20, 32);
       }
     }
-    if (roll < 0.999) ctx.restore();
+  }
+
+  private renderPlayerSprite(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    anim: { sprite: SonicAnimName; frame: number },
+    camX: number,
+    camY: number,
+    tick: number,
+    foam?: string
+  ): void {
+    // Speed Shoes / Flame Dash / Super Sonic translucent afterimages (CRAM palette-swapped, zero sepia blur!)
+    if (!player.dead && player.afterimages.length > 0) {
+      ctx.save();
+      const ghostPhase = (((tick >> 2) + 2) % 4) as 0 | 1 | 2 | 3;
+      for (let i = 0; i < player.afterimages.length; i++) {
+        const g = player.afterimages[i];
+        ctx.globalAlpha = 0.14 + (i / player.afterimages.length) * 0.28;
+        const gx = Math.floor(g.x - camX);
+        const gy = Math.floor(g.y - camY);
+        const view = this.rollViewOf(g.roll ?? 0, g.sprite, g.frame);
+        if (view) {
+          this.drawRolled(ctx, player, view, g.facing, gx, gy, ghostPhase);
+          continue;
+        }
+        const flipped = this.pushRollScale(ctx, gy, Math.cos(g.roll ?? 0));
+        if (player.isSuper && player.character === 'sonic') {
+          this.atlas.drawSuper(ctx, g.sprite, g.frame, gx, gy - 1, ghostPhase, g.facing, g.angle);
+        } else {
+          this.atlas.draw(ctx, g.sprite, g.frame, gx, gy - 1, g.facing, g.angle);
+        }
+        if (flipped) ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    if (!player.dead && player.invulnTimer > 0 && !accessibility.reduceFlashes && Math.floor(tick / 2) % 2 === 0) {
+      return;
+    }
+
+    const sx = Math.floor(player.x - camX);
+    const sy = Math.floor(player.y - camY);
+
+    const isBall = player.rolling || player.jumping || player.spindashing;
+    let rotRad = 0;
+    if (!player.dead && player.superFlying) {
+      rotRad = Math.max(-0.34, Math.min(0.34, player.ysp * 0.055)) * player.facing;
+    } else if (!player.dead && !isBall && !player.hurt && !player.flying && !player.gliding && !player.climbing && player.visualAngle !== 0) {
+      if (player.visualAngle > 8 && player.visualAngle < 248) {
+        rotRad = -byteAngleToRad(player.visualAngle);
+      }
+    }
+
+    if (!player.dead && player.skimmingWater) {
+      this.atlas.draw(
+        ctx,
+        foamSprite(this.atlas, 'spr_water_trail', foam),
+        Math.floor(tick / 3) % 5,
+        sx,
+        sy + player.heightRadius,
+        player.facing
+      );
+    }
+
+    if (!player.dead && player.spindashing) {
+      this.atlas.draw(
+        ctx,
+        'spr_spin_dash_dust',
+        Math.floor(tick / 2),
+        sx - player.facing * 6,
+        sy + player.heightRadius,
+        player.facing
+      );
+    }
+
+    // Crisp pixel-snapped golden aura sparks during Super Flight / Super Dash!
+    if (player.isSuper && !player.dead && player.character === 'sonic' && (player.superFlying || player.superDashTimer > 0)) {
+      const auraR = player.superDashTimer > 0 ? 22 + (tick % 3) * 2 : 18 + (tick % 4 < 2 ? 1 : 0);
+      const count = player.superDashTimer > 0 ? 12 : 8;
+      for (let k = 0; k < count; k++) {
+        const a = tick * 0.22 + (k * Math.PI * 2) / count;
+        const ax = Math.round(sx + Math.cos(a) * auraR);
+        const ay = Math.round(sy + Math.sin(a) * auraR);
+        ctx.fillStyle = (k + (accessibility.reduceFlashes ? 0 : tick >> 1)) % 2 === 0 ? '#ffffff' : '#ffe848';
+        ctx.fillRect(ax - 1, ay - 1, player.superDashTimer > 0 ? 3 : 2, player.superDashTimer > 0 ? 3 : 2);
+      }
+    }
+
+    // Sul cavatappi l'eroe gira attorno all'asse orizzontale: chi corre si vede da sopra salendo e da sotto scendendo;
+    // le altre pose si schiacciano in verticale e si capovolgono oltre mezzo giro (la palla no: da ogni lato è la stessa)
+    const upright = player.dead || isBall;
+    const view = upright ? null : this.rollViewOf(player.rollAngle, anim.sprite, anim.frame);
+    if (view) {
+      this.drawRolled(ctx, player, view, player.facing, sx, sy, ((tick >> 2) % 4) as 0 | 1 | 2 | 3);
+    } else {
+      const flipped = this.pushRollScale(ctx, sy, upright ? 1 : Math.cos(player.rollAngle));
+      this.drawHeroProfile(ctx, player, anim, sx, sy, rotRad, tick);
+      if (flipped) ctx.restore();
+    }
 
     if (player.dead) return;
 
@@ -2852,7 +2877,9 @@ export class PixelRenderer {
     ctx: CanvasRenderingContext2D,
     particles: Particle[],
     camX: number,
-    camY: number
+    camY: number,
+    /** Tinta della schiuma dell'acqua del livello (gli schizzi). */
+    foam?: string
   ): void {
     for (const p of particles) {
       const sx = Math.floor(p.x - camX);
@@ -2862,7 +2889,8 @@ export class PixelRenderer {
       } else if (p.kind === 'sprite' && p.sprite) {
         const elapsed = (p.maxLife ?? p.life) - p.life;
         const frame = (p.startFrame ?? 0) + Math.floor(elapsed / (p.frameDelay ?? 4));
-        this.atlas.draw(ctx, p.sprite, frame, sx, sy, p.facing ?? 1);
+        const sprite = p.sprite === 'spr_water_splash' ? foamSprite(this.atlas, p.sprite, foam) : p.sprite;
+        this.atlas.draw(ctx, sprite, frame, sx, sy, p.facing ?? 1);
       } else if (p.kind === 'debris') {
         ctx.fillStyle = '#381404';
         ctx.fillRect(sx - p.size / 2 - 1, sy - p.size / 2 - 1, p.size + 2, p.size + 2);
@@ -2951,6 +2979,30 @@ export class PixelRenderer {
         this.atlas.draw(ctx, 'spr_font_digits', frame, x, centerY);
       }
       x += charW;
+    }
+  }
+
+  /** Il secondo giocatore è fuori dall'inquadratura: «2P» e una freccia al bordo dalla sua parte. */
+  private renderPartnerMarker(ctx: CanvasRenderingContext2D, p: Player, camX: number, camY: number): void {
+    const x = Math.floor(p.x - camX);
+    const y = Math.floor(p.y - camY);
+    const left = x < -8;
+    const right = x > SCREEN_WIDTH + 8;
+    if (!left && !right && y >= -8 && y <= SCREEN_HEIGHT + 8) return;
+    const mx = Math.max(20, Math.min(SCREEN_WIDTH - 20, x));
+    const my = Math.max(68, Math.min(SCREEN_HEIGHT - 44, y));
+    // Targhetta scura con il bordo arancione: si legge su ogni sfondo
+    ctx.fillStyle = '#ffb030';
+    ctx.fillRect(mx - 11, my - 8, 22, 15);
+    ctx.fillStyle = '#101838';
+    ctx.fillRect(mx - 10, my - 7, 20, 13);
+    this.atlas.drawSmallText(ctx, '2P', mx, my - 4, '#ffffff', 'center');
+    // Freccia a righe di pixel interi, dalla parte di Tails
+    ctx.fillStyle = '#ffb030';
+    for (let i = 0; i < 5; i++) {
+      const half = 4 - i;
+      if (left || right) ctx.fillRect(right ? mx + 11 + i : mx - 12 - i, my - 1 - half, 1, half * 2 + 1);
+      else ctx.fillRect(mx - half, y > 0 ? my + 7 + i : my - 9 - i, half * 2 + 1, 1);
     }
   }
 

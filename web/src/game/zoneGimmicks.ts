@@ -3,6 +3,7 @@ import type { Player } from '../engine/player';
 import type { TerrainMap } from '../engine/terrain';
 import { drawBoostHoop, drawSandSkiff, drawSeaKite, drawSteamPiston, drawVineHammock } from '../gfx/zoneGimmickArt';
 import type { GimmickInstance, GimmickPlugin, GimmickPluginContext, PluginConfigField } from './plugins';
+import { mirrorAngle, mirrorSegments } from './stockGimmicks';
 import { type PathPoint, pathLength, pointAlong } from './stockGimmicks';
 
 /**
@@ -116,7 +117,7 @@ export const steamPistonPlugin: GimmickPlugin = {
   label: 'Pistone',
   biome: 'foundry',
   description:
-    'Botola a strisce nel pavimento: salici sopra, sbuffa vapore e ti porta in alto su un pistone (Tails viene con te, ma da solo non la fa partire). Resta su finché ci state sopra, poi riscende piano. Si ferma da solo sotto un soffitto.',
+    'Botola a strisce nel pavimento: salici sopra, sbuffa vapore e ti porta in alto su un pistone (Tails viene con te; da solo la fa partire se lo guida il secondo giocatore). Resta su finché ci state sopra, poi riscende piano. Si ferma da solo sotto un soffitto.',
   placement: 'ground',
   size: 16,
   editorBox: () => ({ left: -24, top: 0, right: 24, bottom: 26 }),
@@ -134,16 +135,17 @@ export const steamPistonPlugin: GimmickPlugin = {
     const d = g.data as unknown as SteamPistonData;
     const riding = (g.carrying ?? 0) > 0;
     const before = pistonTopY(g);
-    // Parte solo per l'eroe: Tails che lo segue non lo manda su da solo (ma viene portato).
-    const p = ctx.player;
-    const heroOn =
+    // Parte per l'eroe e per Tails guidato dal secondo giocatore: il Tails che segue da solo viene portato, ma non lo
+    // manda su.
+    const standsOn = (p: Player) =>
       !p.dead &&
       p.grounded &&
       Math.abs(p.x - g.x) <= PISTON_HALF_W + p.widthRadius - 2 &&
       Math.abs(p.y + p.heightRadius - before) <= 1;
+    const riderOn = standsOn(ctx.player) || (ctx.sidekick?.secondPlayer === true && standsOn(ctx.sidekick));
     switch (d.state) {
       case 'rest':
-        if (heroOn) {
+        if (riderOn) {
           d.state = 'hiss';
           d.t = PISTON_HISS;
           ctx.playSound?.('push');
@@ -170,7 +172,7 @@ export const steamPistonPlugin: GimmickPlugin = {
         else if (--d.t <= 0) d.state = 'down';
         break;
       case 'down':
-        if (heroOn) {
+        if (riderOn) {
           d.state = 'hiss';
           d.t = Math.ceil(PISTON_HISS / 2);
           break;
@@ -417,6 +419,7 @@ export const sandSkiffPlugin: GimmickPlugin = {
     }
     g.solid = { halfW: SKIFF_HALF_W, topY: top, dx: g.x - x0 };
   },
+  mirror: (c, axis) => (axis === 'h' ? { config: { dir: Math.round(c.dir) === 1 ? 0 : 1 } } : {}),
   draw: drawSandSkiff,
 };
 
@@ -444,7 +447,7 @@ export interface BoostHoopData {
 
 const HOOP_FIELDS: PluginConfigField[] = [
   { key: 'angle', label: 'Direzione °', default: 0, min: 0, max: 315, step: 45 },
-  { key: 'sweep', label: 'Giro ° (0 fisso)', default: 0, min: 0, max: 180, step: 45 },
+  { key: 'sweep', label: 'Giro ° (0 fisso)', default: 0, min: -180, max: 180, step: 45 },
   { key: 'speed', label: 'Velocità', default: 10, min: 6, max: 16, step: 1 },
   { key: 'size', label: 'Raggio px', default: 14, min: 10, max: 24, step: 2 },
 ];
@@ -455,18 +458,18 @@ export const HOOP_TURN = 50;
 /** Frame prima dello scatto in cui le frecce lampeggiano. */
 export const HOOP_TURN_WARN = 12;
 
-/** Direzione della freccia al frame `phase`: avanti e indietro fra angle e angle + sweep. */
+/** Direzione della freccia al frame `phase`: avanti e indietro fra angle e angle + sweep (negativo: in senso orario). */
 export function hoopAim(angle: number, sweep: number, phase: number): number {
-  const n = Math.round(sweep / 45);
+  const n = Math.round(Math.abs(sweep) / 45);
   if (n <= 0) return angle;
   const idx = Math.floor(Math.max(0, phase) / HOOP_TURN) % (2 * n);
   const pos = idx <= n ? idx : 2 * n - idx;
-  return (angle + pos * 45) % 360;
+  return (angle + Math.sign(sweep) * pos * 45 + 360) % 360;
 }
 
 /** true negli ultimi frame prima che la freccia scatti (per l'avviso). */
 export function hoopTurningSoon(sweep: number, phase: number): boolean {
-  return sweep > 0 && phase % HOOP_TURN >= HOOP_TURN - HOOP_TURN_WARN;
+  return sweep !== 0 && phase % HOOP_TURN >= HOOP_TURN - HOOP_TURN_WARN;
 }
 
 /** Spinta (vx, vy) per una direzione in gradi, 0 = destra, 90 = su. */
@@ -481,7 +484,7 @@ export const boostHoopPlugin: GimmickPlugin = {
   label: 'Anello bussola',
   biome: 'neon',
   description:
-    'Anello di luce: attraversalo e ti lancia dove punta la freccia. Con «Giro» oltre 0 la freccia gira a scatti fra due direzioni (i punti sul bordo dicono quali) e lampeggia prima di girare: bisogna entrare al momento giusto.',
+    'Anello di luce: attraversalo e ti lancia dove punta la freccia. Con «Giro» diverso da 0 la freccia gira a scatti fra due direzioni (i punti sul bordo dicono quali) e lampeggia prima di girare: bisogna entrare al momento giusto.',
   placement: 'air',
   size: 16,
   editorBox: (c) => {
@@ -536,6 +539,8 @@ export const boostHoopPlugin: GimmickPlugin = {
       ctx.playSound?.('dash_pad');
     }
   },
+  // Allo specchio la freccia gira dall'altra parte
+  mirror: (c, axis) => ({ config: { angle: mirrorAngle(c.angle, axis), sweep: 0 - c.sweep } }),
   draw: drawBoostHoop,
 };
 
@@ -815,6 +820,7 @@ export const seaKitePlugin: GimmickPlugin = {
     d.t = 0;
     g.drawSpan = null;
   },
+  mirror: (c, axis) => (axis === 'h' ? { config: mirrorSegments(c, axis) } : null),
   draw: drawSeaKite,
 };
 

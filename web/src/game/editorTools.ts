@@ -3,13 +3,14 @@ import type { TerrainLayerTarget } from '../engine/terrain';
 import { LOOP_RADIUS_MAX, LOOP_RADIUS_MIN, type CurveCorner } from '../engine/terrainShapes';
 import { TILE, flipTileId } from '../engine/tiles';
 import { biomeStyle } from '../gfx/biomeStyle';
+import { drawOwnBadnik, drawSceneryGhost } from '../gfx/biomeLooks';
 import { drawPlank, drawPlankRopes } from '../gfx/ledgeArt';
 import type { SpriteAtlas } from '../gfx/pixelAtlas';
 import { springSpriteName } from '../gfx/springArt';
 import { drawGravityZone, drawIceSheet, drawNeonPlatform, drawQuicksand, drawVine, drawZoneScenery } from '../gfx/zoneObjectsArt';
 import { BOSS_PRESETS, BossKind, Selection, placeBoss, placeCapsule } from './editorOps';
 import type { LevelData } from './levelEmeraldCoast';
-import type { MonitorKind, ZoneSceneryKind } from './objects';
+import type { BadnikKind, MonitorKind, SceneryKind, ZoneSceneryKind } from './objects';
 import { CAMERA_ZONE_MIN_H, CAMERA_ZONE_MIN_W, backWallRowsToGround } from './objectTypes';
 import { getBadnikPlugin, getGimmickPlugin } from './plugins';
 import { ZONE_BOSS_INFO, ZONE_BOSS_KINDS, ZoneBossKind } from './zoneBosses';
@@ -375,14 +376,21 @@ function sprite(name: string | ((g: ToolGhostArgs) => string), at: 'center' | 'f
 
 const ringFrame = (g: ToolGhostArgs) => Math.floor(g.tick / 8) % 4;
 
-type EnemyKind = 'motobug' | 'crabmeat' | 'buzzbomber' | 'chopper' | 'coconuts' | 'newtron' | 'sol' | 'masher';
-
 /** Nemico classico: a terra (`dy` sopra il pavimento) o in aria (sul centro della tile). */
-function enemy(kind: EnemyKind, at: 'air' | 'floor', dy: number, vx: number, patrolRange: number, extra: { vy?: number; cloakAlpha?: number } = {}) {
+function enemy(kind: BadnikKind, at: 'air' | 'floor', dy: number, vx: number, patrolRange: number, extra: { vy?: number; cloakAlpha?: number } = {}) {
   return (a: ToolPlaceArgs) => {
     const x = a.cx;
     const y = at === 'air' ? a.cy : a.floorY - dy;
     a.level.objects.enemies.push({ x, y, startX: x, startY: y, vx, patrolRange, kind, alive: true, phase: 0, ...extra });
+  };
+}
+
+/** Anteprima di un nemico classico nel punto in cui verrebbe posato: come lo ridisegna il plugin del bioma, o di serie. */
+function enemyGhost(kind: BadnikKind, name: string, at: 'air' | 'floor', dy = 0) {
+  const stock = sprite(name, at === 'air' ? 'center' : 'floor', -dy);
+  return (g: ToolGhostArgs) => {
+    const e = { kind, vx: 0, phase: 0 };
+    if (!drawOwnBadnik(g.ctx, g.atlas, g.level.biome, e, g.cx, (at === 'air' ? g.cy : g.floorY) - dy, g.tick)) stock(g);
   };
 }
 
@@ -431,7 +439,7 @@ function bossTool(id: EditorToolId, label: string, title: string, kind: BossKind
   };
 }
 
-function scenery(id: EditorToolId, label: string, title: string, anchor: ToolAnchor, kind: ZoneSceneryKind | 'palm' | 'ruins_pillar' | 'waterfall' | 'lavafall' | 'foundry_stack', ghost: (g: ToolGhostArgs) => void): EditorToolSpec {
+function scenery(id: EditorToolId, label: string, title: string, anchor: ToolAnchor, kind: SceneryKind, ghost: (g: ToolGhostArgs) => void): EditorToolSpec {
   return {
     id,
     label,
@@ -440,7 +448,9 @@ function scenery(id: EditorToolId, label: string, title: string, anchor: ToolAnc
     place: (a) => {
       a.level.objects.scenery.push({ x: a.cx, y: a.floorY, kind });
     },
-    ghost,
+    ghost: (g) => {
+      if (!drawSceneryGhost(g.ctx, g.atlas, g.level.biome, kind, g.cx, g.floorY, g.tick)) ghost(g);
+    },
   };
 }
 
@@ -949,7 +959,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     },
   },
   // --- Nemici ---
-  { id: 'motobug', label: 'MotoBug', title: 'Badnik Moto Bug su ruota', anchor: 'ground', place: enemy('motobug', 'floor', 14, -1.0, 48), selection: enemySelection, ghost: sprite('spr_moto_bug', 'floor', -14) },
+  { id: 'motobug', label: 'MotoBug', title: 'Badnik Moto Bug su ruota', anchor: 'ground', place: enemy('motobug', 'floor', 14, -1.0, 48), selection: enemySelection, ghost: enemyGhost('motobug', 'spr_moto_bug', 'floor', 14) },
   {
     id: 'crabmeat',
     label: 'Crabmeat',
@@ -957,7 +967,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     anchor: 'ground',
     place: enemy('crabmeat', 'floor', 15, -0.7, 42),
     selection: enemySelection,
-    ghost: sprite('spr_crabmeat_idle', 'floor', -15),
+    ghost: enemyGhost('crabmeat', 'spr_crabmeat_idle', 'floor', 15),
   },
   {
     id: 'buzzbomber',
@@ -966,7 +976,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     anchor: 'air',
     place: enemy('buzzbomber', 'air', 0, -1.2, 56),
     selection: enemySelection,
-    ghost: sprite('spr_buzz_bomber_roam', 'center'),
+    ghost: enemyGhost('buzzbomber', 'spr_buzz_bomber_roam', 'air'),
   },
   {
     id: 'chopper',
@@ -975,7 +985,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     anchor: 'air',
     place: enemy('chopper', 'floor', 0, 0, 0, { vy: -7.0 }),
     selection: enemySelection,
-    ghost: sprite('spr_chopper', 'floor'),
+    ghost: enemyGhost('chopper', 'spr_chopper', 'floor'),
   },
   {
     id: 'coconuts',
@@ -984,7 +994,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     anchor: 'air',
     place: enemy('coconuts', 'air', 0, 0, 34, { vy: 0.75 }),
     selection: enemySelection,
-    ghost: sprite('spr_coconuts', 'center'),
+    ghost: enemyGhost('coconuts', 'spr_coconuts', 'air'),
   },
   {
     id: 'newtron',
@@ -993,9 +1003,9 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     anchor: 'ground',
     place: enemy('newtron', 'floor', 19, 0, 0, { cloakAlpha: 0.25 }),
     selection: enemySelection,
-    ghost: sprite('spr_newtron_fire_green', 'floor', -19),
+    ghost: enemyGhost('newtron', 'spr_newtron_fire_green', 'floor', 19),
   },
-  { id: 'sol', label: 'Sol', title: 'Badnik Sol con 4 sfere di fuoco orbitanti', anchor: 'air', place: enemy('sol', 'air', 0, -0.9, 52), selection: enemySelection, ghost: sprite('spr_sol', 'center') },
+  { id: 'sol', label: 'Sol', title: 'Badnik Sol con 4 sfere di fuoco orbitanti', anchor: 'air', place: enemy('sol', 'air', 0, -0.9, 52), selection: enemySelection, ghost: enemyGhost('sol', 'spr_sol', 'air') },
   {
     id: 'masher',
     label: 'Masher',
@@ -1003,7 +1013,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     anchor: 'air',
     place: enemy('masher', 'floor', 0, 0, 0, { vy: -6.8 }),
     selection: enemySelection,
-    ghost: sprite('spr_masher', 'floor'),
+    ghost: enemyGhost('masher', 'spr_masher', 'floor'),
   },
   // --- Oggetti ---
   {
@@ -1136,7 +1146,9 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     place: (a) => {
       a.level.objects.scenery.push({ x: a.cx, y: a.floorY, kind: a.zoneProp });
     },
-    ghost: ({ ctx, cx, floorY, tick, zoneProp }) => drawZoneScenery(ctx, zoneProp, cx, floorY, tick),
+    ghost: ({ ctx, atlas, level, cx, floorY, tick, zoneProp }) => {
+      if (!drawSceneryGhost(ctx, atlas, level.biome, zoneProp, cx, floorY, tick)) drawZoneScenery(ctx, zoneProp, cx, floorY, tick);
+    },
   },
   {
     id: 'spawn',
