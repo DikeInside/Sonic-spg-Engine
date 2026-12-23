@@ -1,5 +1,6 @@
 import { SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { TILE } from '../engine/tiles';
+import { ownObjectLabel } from '../gfx/biomeLooks';
 import { LevelData } from './levelEmeraldCoast';
 import { BossObj, LevelObjects, MonitorKind, PluginBadnikObj, PluginGimmickObj, resetBoss } from './objects';
 import { LEDGE_ART_DEPTH, ledgeStyle, ledgeWidthRange, rebuildLedgePlanks } from './objectTypes';
@@ -705,7 +706,7 @@ export function describeSelection(level: LevelData, sel: Selection | null): Insp
           options: DIR_OPTIONS,
         });
       }
-      return { title: `NEMICO: ${ENEMY_LABELS[e.kind] ?? e.kind}`, deletable: true, fields };
+      return { title: `NEMICO: ${ownObjectLabel(level.biome, e.kind) ?? ENEMY_LABELS[e.kind] ?? e.kind}`, deletable: true, fields };
     }
     case 'bridge': {
       const br = o.bridges[sel.index];

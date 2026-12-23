@@ -245,6 +245,10 @@ export function newtronAlpha(e: { cloakAlpha?: number }): number {
   return Number.isFinite(a) ? Math.min(1, Math.max(NEWTRON_CLOAK_MIN, a)) : 1;
 }
 
+/** I nemici classici del gioco (quelli dei plugin sono `PluginBadnikObj`). */
+export const BADNIK_KINDS = ['motobug', 'buzzbomber', 'chopper', 'crabmeat', 'coconuts', 'newtron', 'sol', 'masher'] as const;
+export type BadnikKind = (typeof BADNIK_KINDS)[number];
+
 export interface EnemyObj {
   x: number;
   y: number;
@@ -253,7 +257,7 @@ export interface EnemyObj {
   vx: number;
   vy?: number;
   patrolRange: number;
-  kind: 'motobug' | 'buzzbomber' | 'chopper' | 'crabmeat' | 'coconuts' | 'newtron' | 'sol' | 'masher';
+  kind: BadnikKind;
   alive: boolean;
   phase: number;
   facing?: 1 | -1;
@@ -632,11 +636,20 @@ export const SIGNPOST_MAX_VX = 2.5;
 export interface SceneryProp {
   x: number;
   y: number;
-  kind: 'sunflower_ghz' | 'purple_flower' | 'palm' | 'waterfall' | 'ruins_pillar' | 'lavafall' | 'foundry_stack' | ZoneSceneryKind;
+  kind: SceneryKind;
 }
 
 /** Zone 4–8 background props (drawn behind the terrain edge like the others). */
-export type ZoneSceneryKind = 'ice_crystal' | 'pine_snow' | 'jungle_fern' | 'jungle_totem' | 'cactus' | 'obelisk' | 'neon_sign' | 'neon_lamp' | 'fortress_pylon' | 'fortress_antenna';
+export const ZONE_SCENERY_KINDS = [
+  'ice_crystal', 'pine_snow', 'jungle_fern', 'jungle_totem', 'cactus', 'obelisk', 'neon_sign', 'neon_lamp', 'fortress_pylon', 'fortress_antenna',
+] as const;
+export type ZoneSceneryKind = (typeof ZONE_SCENERY_KINDS)[number];
+
+/** Tutte le scenografie del gioco. */
+export const SCENERY_KINDS = [
+  'sunflower_ghz', 'purple_flower', 'palm', 'waterfall', 'ruins_pillar', 'lavafall', 'foundry_stack', ...ZONE_SCENERY_KINDS,
+] as const;
+export type SceneryKind = (typeof SCENERY_KINDS)[number];
 
 export interface Particle {
   x: number;

@@ -4,9 +4,10 @@ import { clientToScreen, containBox } from '../engine/screenCoords';
 import { TILE } from '../engine/tiles';
 import { CAMPAIGN_DEV_SAVE_ENDPOINT } from '../build/campaignDevSave';
 import { ownWater } from '../gfx/biomeAtmosphere';
+import { ownObjectLabel, sceneryLook } from '../gfx/biomeLooks';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
 import { BIOME_LABELS, baseBiome, biomeHint, biomeLabel, biomeZoneName, nextBiome } from './biome';
-import { BiomeId } from './biome';
+import type { BiomeId, BiomeKey } from './biome';
 import { LevelData } from './levelEmeraldCoast';
 import { FOUNDRY_LAVA_TY } from './levelVolcanoFoundry';
 import { BuiltInStageId, STAGES, buildStage, stageInfo, updateStageJSON } from './stages';
@@ -31,7 +32,7 @@ import {
 } from './levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { slotMapId } from './mapLevels';
-import { MonitorKind, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
+import { BADNIK_KINDS, MonitorKind, SCENERY_KINDS, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
 import { drawClipGhost, drawFlaggedMarks, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
@@ -188,6 +189,15 @@ const ZONE_PROPS: Partial<Record<BiomeId, ZoneSceneryKind[]>> = {
 };
 const ALL_ZONE_PROPS: ZoneSceneryKind[] = Object.values(ZONE_PROPS).flat() as ZoneSceneryKind[];
 
+/**
+ * I decori che lo strumento «Decoro» propone per un bioma: quelli che il suo plugin ridisegna, altrimenti quelli del
+ * bioma di serie (tutti, nei biomi che non ne hanno).
+ */
+export function zonePropsFor(biome: BiomeKey | undefined): ZoneSceneryKind[] {
+  const redrawn = ALL_ZONE_PROPS.filter((kind) => sceneryLook(biome, kind));
+  return redrawn.length > 0 ? redrawn : (ZONE_PROPS[baseBiome(biome)] ?? ALL_ZONE_PROPS);
+}
+
 const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   ice_crystal: 'Cristalli',
   pine_snow: 'Pino',
@@ -200,6 +210,9 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   fortress_pylon: 'Pilone',
   fortress_antenna: 'Antenna',
 };
+
+/** Strumenti che posano un nemico o una scenografia del gioco: il loro id è il tipo dell'oggetto. */
+const isObjectKind = (id: string): boolean => ([...BADNIK_KINDS, ...SCENERY_KINDS] as string[]).includes(id);
 
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
 
@@ -1741,8 +1754,11 @@ export class LevelEditor {
         btn.textContent = `TV:${this.monitorKind.slice(0, 4).toUpperCase()}`;
       }
       if (id === 'zone_prop') {
-        btn.textContent = `Decoro: ${ZONE_PROP_LABELS[this.currentZoneProp()]}`;
+        const kind = this.currentZoneProp();
+        btn.textContent = `Decoro: ${ownObjectLabel(this.level.biome, kind) ?? ZONE_PROP_LABELS[kind]}`;
       }
+      // Palme, cascate e nemici col nome che dà loro il plugin del bioma
+      if (isObjectKind(id)) btn.textContent = ownObjectLabel(this.level.biome, id) ?? editorTool(id)?.label ?? id;
     }
     if (this.biomeBtn) {
       this.biomeBtn.textContent = biomeLabel(this.level.biome);
@@ -2791,7 +2807,7 @@ export class LevelEditor {
 
   /** Prop placed by the "Decoro" tool: the level biome's props (all of them elsewhere). */
   private currentZoneProp(): ZoneSceneryKind {
-    const list = ZONE_PROPS[baseBiome(this.level.biome)] ?? ALL_ZONE_PROPS;
+    const list = zonePropsFor(this.level.biome);
     return list[this.zonePropIndex % list.length];
   }
 

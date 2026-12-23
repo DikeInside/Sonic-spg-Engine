@@ -11,6 +11,7 @@
 import type { Player, TerrainMap } from '../engine';
 import type { BiomeStyle } from '../gfx/biomeStyle';
 import { type BiomeId, isBuiltinBiome } from './biome';
+import { BADNIK_KINDS, type BadnikKind, SCENERY_KINDS, type SceneryKind } from './objectTypes';
 
 /** Dove l'editor mette l'oggetto: 'ground' lo appoggia sul pavimento, 'air' resta dove si clicca. */
 export type PluginPlacement = 'ground' | 'air';
@@ -175,13 +176,37 @@ export interface BiomeWater extends BiomeWaterLook {
   night?: BiomeWaterLook;
 }
 
+/** Come si vede una scenografia del gioco in un bioma dei plugin. Al suo posto si può scrivere solo il nome dell'immagine. */
+export interface BiomeSceneryLook {
+  /** Nome di un'immagine del plugin; il punto d'appoggio è dove la scenografia tocca terra. */
+  image: string;
+  /** Per quanti tick resta ogni fotogramma (di serie 8). */
+  frameTicks?: number;
+  /** Nome nell'editor al posto di quello di serie («Palma», «Cactus»). */
+  label?: string;
+}
+
+/**
+ * Come si vede un nemico del gioco in un bioma dei plugin: immagini rivolte a sinistra, col punto d'appoggio al centro
+ * del nemico. Movimento, colpi e contatto restano quelli del gioco. Un'immagine non ancora arrivata lascia quella di
+ * serie: mai un nemico invisibile.
+ */
+export interface BiomeBadnikLook extends BiomeSceneryLook {
+  /** Mentre si ferma e prende la mira (Crabmeat, Buzz Bomber, Coconuts, Newtron); senza, `image`. */
+  aim?: string;
+  /** Mentre spara; senza, `image`. */
+  fire?: string;
+  /** Il suo colpo, o le sfere che girano intorno a Sol; senza, quello di serie. */
+  shot?: string;
+}
+
 /** Molle proprie: per direzione e colore, il nome di un'immagine del plugin (vedi `BiomePlugin.springImages`). */
 export type BiomeSpringImages = Partial<Record<'v' | 'd' | 'h', Partial<Record<'red' | 'yellow', string>>>>;
 
 /**
  * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
- * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`; cielo, meteo, acqua e
- * immagini anche da sé (`sky`, `weather`, `water`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
+ * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base` se non li
+ * porta da sé (`sky`, `weather`, `scenery`, `water`), e così l'aspetto dei nemici (`badniks`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
  * un livello che lo usa si apre anche dove il plugin non c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
  */
 export interface BiomePlugin {
@@ -208,6 +233,13 @@ export interface BiomePlugin {
   weather?: BiomeId | BiomeWeather;
   /** Acqua: quella di un bioma di serie (per esempio `'ruins'`) o una propria. Senza, quella del bioma `base`. */
   water?: BiomeId | BiomeWater;
+  /**
+   * Scenografie del gioco ridisegnate: per tipo (`palm`, `cactus`, `waterfall`…), un'immagine di `images`. Il livello
+   * resta fatto di palme e cactus: senza il plugin si vedono quelli. Le altre restano di serie.
+   */
+  scenery?: Partial<Record<SceneryKind, string | BiomeSceneryLook>>;
+  /** Nemici del gioco ridisegnati: per tipo (`motobug`, `crabmeat`…), un'immagine di `images` o più d'una. */
+  badniks?: Partial<Record<BadnikKind, string | BiomeBadnikLook>>;
   /**
    * Molle proprie, per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore: un'immagine di `images` con
    * i 10 fotogrammi e il punto d'appoggio delle molle classiche. Quelle che mancano prendono il disegno di `springs`.
@@ -505,7 +537,7 @@ const WEATHER_NUMBERS = [
   ['speed', 0, 2],
 ] as const;
 
-/** Immagini, cielo, meteo, acqua e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
+/** Immagini, cielo, meteo, acqua, scenografie, nemici e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
 function checkBiome(plugin: BiomePlugin): void {
   const fail = (what: string) => {
     throw new Error(`Biome plugin "${plugin.id}": ${what}.`);
@@ -572,6 +604,23 @@ function checkBiome(plugin: BiomePlugin): void {
       if (look.foam !== undefined && !(typeof look.foam === 'string' && /^#[0-9a-f]{6}$/i.test(look.foam))) fail('water foam must be a #rrggbb colour');
       if (look.surface !== undefined && !has(look.surface)) fail(`water surface "${String(look.surface)}" is not in images`);
       if (look.surfaceTicks !== undefined && !within(look.surfaceTicks, 1, 600)) fail('water surfaceTicks must be from 1 to 600');
+    }
+  }
+  for (const [field, kinds] of [['scenery', SCENERY_KINDS], ['badniks', BADNIK_KINDS]] as const) {
+    const table: unknown = plugin[field];
+    if (table === undefined) continue;
+    if (!isLook(table)) fail(`${field} must be an object`);
+    for (const [kind, value] of Object.entries(table as object)) {
+      if (!(kinds as readonly string[]).includes(kind)) fail(`${field} "${kind}" is not one of ${kinds.join(', ')}`);
+      if (value === undefined) continue;
+      const look = typeof value === 'string' ? { image: value } : value;
+      if (!isLook(look)) fail(`${field} "${kind}" must be an image name or an object`);
+      if (!has(look.image)) fail(`${field} "${kind}" image "${String(look.image)}" is not in images`);
+      for (const key of field === 'badniks' ? ['aim', 'fire', 'shot'] : []) {
+        if (look[key] !== undefined && !has(look[key])) fail(`${field} "${kind}" ${key} "${String(look[key])}" is not in images`);
+      }
+      if (look.frameTicks !== undefined && !within(look.frameTicks, 1, 600)) fail(`${field} "${kind}" frameTicks must be from 1 to 600`);
+      if (look.label !== undefined && typeof look.label !== 'string') fail(`${field} "${kind}" label must be a text`);
     }
   }
   for (const byColor of Object.values(plugin.springImages ?? {})) {

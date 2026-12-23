@@ -1,6 +1,6 @@
 import { blinkOn } from '../game/accessibility';
 import { SCREEN_HEIGHT } from '../engine/constants';
-import type { FlameJetObj, ProjectileObj, ZoneSceneryKind } from '../game/objects';
+import { type FlameJetObj, type ProjectileObj, ZONE_SCENERY_KINDS, type ZoneSceneryKind } from '../game/objectTypes';
 
 /**
  * Procedural 16-bit art for the Zone 4–8 gimmicks, boss projectiles and scenery props.
@@ -328,18 +328,7 @@ export function drawSkinProjectile(ctx: Ctx, pr: ProjectileObj, sx: number, sy: 
 // Scenery props (stand on the floor at sy)
 // ---------------------------------------------------------------------------
 
-const ZONE_SCENERY = new Set<string>([
-  'ice_crystal',
-  'pine_snow',
-  'jungle_fern',
-  'jungle_totem',
-  'cactus',
-  'obelisk',
-  'neon_sign',
-  'neon_lamp',
-  'fortress_pylon',
-  'fortress_antenna',
-]);
+const ZONE_SCENERY = new Set<string>(ZONE_SCENERY_KINDS);
 
 export function isZoneScenery(kind: string): kind is ZoneSceneryKind {
   return ZONE_SCENERY.has(kind);

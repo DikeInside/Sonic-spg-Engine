@@ -158,8 +158,8 @@ export function waterLookOf(biome: BiomeKey, night: boolean): BiomeWaterLook {
 }
 
 /**
- * Nome nell'atlante di un'immagine grigia dell'acqua (cresta, schizzi, scia) tinta di `foam`: il bianco diventa quel
- * colore, i grigi le sue ombre. Si prepara la prima volta; senza tinta, o finché l'immagine non c'è, resta com'è.
+ * Nome nell'atlante di un'immagine dell'acqua (cresta, schizzi, scia, cascata) tinta di `foam`: il bianco diventa quel
+ * colore, i grigi e gli azzurri le sue ombre, secondo quanto sono chiari. Si prepara la prima volta; senza tinta, o finché l'immagine non c'è, resta com'è.
  */
 export function foamSprite(atlas: AtmosphereAtlas, name: string, foam: string | undefined): string {
   if (!foam) return name;
@@ -174,10 +174,19 @@ export function foamSprite(atlas: AtmosphereAtlas, name: string, foam: string | 
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(src.img, 0, 0);
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  for (let i = 0; i < pixels.data.length; i += 4) for (let k = 0; k < 3; k++) pixels.data[i + k] = Math.round(pixels.data[i + k] * rgb[k]);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const light = Math.round(d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114);
+    for (let k = 0; k < 3; k++) d[i + k] = Math.round(light * rgb[k]);
+  }
   ctx.putImageData(pixels, 0, 0);
   atlas.registerCanvas(tinted, canvas, src.xorigin, src.yorigin, src.frameCount);
   return tinted;
+}
+
+/** Una tinta `#rrggbb` più scura: `amount` è quanto ne resta, da 0 a 1. */
+export function shadeOf(color: string, amount: number): string {
+  return `#${[1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * amount).toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** Disegna l'acqua davanti al mondo: il velo, i fasci di luce e la cresta animata sulla superficie (riga `waterLevelY` del livello). */

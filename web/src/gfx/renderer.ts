@@ -43,8 +43,9 @@ import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
 import { type RollView, rollSprite, rollView } from './heroRollArt';
-import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, waterLookOf, weatherOf } from './biomeAtmosphere';
+import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, shadeOf, waterLookOf, weatherOf } from './biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
+import { drawFall, drawOwnBadnik, drawOwnShot, drawSolOrbit, isFall, ownScenery } from './biomeLooks';
 import { drawZoneBoss } from './zoneBossArt';
 import {
   drawBiomeBumper,
@@ -298,7 +299,7 @@ export class PixelRenderer {
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     this.renderSky(ctx, cx, cy, tick, theme, biome);
     this.renderBackWalls(ctx, level.objects, cx, cy, biome, level.terrain);
-    this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY);
+    this.renderScenery(ctx, level.objects, cx, cy, tick, biome, level.terrain, level.waterLevelY, waterLookOf(biome, theme === 'sunset').foam);
     if (level.objects.lavaLevelY !== null) {
       this.renderLava(ctx, level.objects.lavaLevelY, cx, cy, tick);
     }
@@ -320,7 +321,7 @@ export class PixelRenderer {
     ctx.imageSmoothingEnabled = false;
     ensureBiomeImages(this.atlas, biome);
     this.renderBackWalls(ctx, level.objects, camX, camY, biome, level.terrain);
-    this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY);
+    this.renderScenery(ctx, level.objects, camX, camY, tick, biome, level.terrain, level.waterLevelY, waterLookOf(biome, theme === 'sunset').foam);
     if (level.objects.lavaLevelY !== null) this.renderLava(ctx, level.objects.lavaLevelY, camX, camY, tick);
     this.renderTerrain(ctx, level.terrain, camX, camY, 0, false, biome);
     this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain, true);
@@ -420,7 +421,7 @@ export class PixelRenderer {
     this.renderBackWalls(ctx, objects, camX, camY, biome, terrain);
 
     // 2. Palms, Temple Pillars, Waterfalls, Flowers & Scenery behind terrain edge
-    this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY);
+    this.renderScenery(ctx, objects, camX, camY, tick, biome, terrain, waterLevelY, foam);
 
     // 2b. Volcano Foundry molten lava fills the pits (terrain stays in front of it)
     if (objects.lavaLevelY !== null) {
@@ -1196,7 +1197,9 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     terrain: TerrainMap | undefined,
-    lavaLevelY: number | null
+    lavaLevelY: number | null,
+    /** Il getto del plugin del bioma: al posto della lava, senza il suo bagliore né gli schizzi. */
+    own: ReturnType<typeof ownScenery> = null
   ): void {
     let bottomWorldY = worldY + 182;
     if (lavaLevelY !== null && lavaLevelY > worldY + 24) {
@@ -1215,6 +1218,10 @@ export class PixelRenderer {
     const topY = Math.floor(worldY - camY);
     const botY = Math.floor(bottomWorldY - camY);
     if (botY < -20 || topY > SCREEN_HEIGHT + 20) return;
+    if (own) {
+      drawFall(ctx, own.sprite, own.frame, own.sprite.height, sx, topY + 6, botY - topY - 6);
+      return;
+    }
     ctx.save();
     // Glow halo
     ctx.fillStyle = 'rgba(255, 100, 24, 0.16)';
@@ -1324,20 +1331,30 @@ export class PixelRenderer {
     tick: number,
     biome: BiomeKey = 'emerald',
     terrain?: TerrainMap,
-    waterLevelY?: number
+    waterLevelY?: number,
+    /** Tinta della schiuma dell'acqua del bioma: vale anche per le cascate. */
+    foam?: string
   ): void {
     const style = biomeStyle(biome);
     for (const prop of objects.scenery) {
       const sx = Math.floor(prop.x - camX);
       const sy = Math.floor(prop.y - camY);
-      if (sx < -80 || sx > SCREEN_WIDTH + 80) continue;
-      if (prop.kind !== 'waterfall' && prop.kind !== 'lavafall' && (sy < -180 || sy > SCREEN_HEIGHT + 180)) continue;
+      // La scenografia ridisegnata dal plugin del bioma, se ce n'è una
+      const own = ownScenery(this.atlas, biome, prop.kind, tick);
+      const reach = Math.max(80, own?.sprite.width ?? 0);
+      if (sx < -reach || sx > SCREEN_WIDTH + reach) continue;
+      const reachY = Math.max(180, own?.sprite.height ?? 0);
+      if (!isFall(prop.kind) && (sy < -reachY || sy > SCREEN_HEIGHT + reachY)) continue;
+      if (own && !isFall(prop.kind)) {
+        this.atlas.draw(ctx, own.name, own.frame, sx, sy);
+        continue;
+      }
       if (isZoneScenery(prop.kind)) {
         drawZoneScenery(ctx, prop.kind, sx, sy, tick);
         continue;
       }
       if (prop.kind === 'lavafall') {
-        this.renderLavafall(ctx, prop.x, prop.y, camX, camY, tick, terrain, objects.lavaLevelY);
+        this.renderLavafall(ctx, prop.x, prop.y, camX, camY, tick, terrain, objects.lavaLevelY, own);
         continue;
       }
       if (prop.kind === 'foundry_stack') {
@@ -1354,11 +1371,10 @@ export class PixelRenderer {
         continue;
       }
       if (prop.kind === 'waterfall') {
-        const wf = this.atlas.get('spr_waterfall');
+        const wf = own?.sprite ?? this.atlas.get(foamSprite(this.atlas, 'spr_waterfall', foam));
         const dirt = this.atlas.get(style.stoneTex);
         const grass = this.atlas.get(style.topTex);
         if (wf) {
-          const f = Math.floor(tick / 5) % wf.frameCount;
           const topY = sy;
 
           // Dynamically extend waterfall all the way down to waterLevelY or the solid ravine floor (NEVER floating!)
@@ -1380,42 +1396,38 @@ export class PixelRenderer {
           if (topY > SCREEN_HEIGHT + 40 || topY + 6 + fallH < -40) continue;
 
           // Tile cascading water stream cleanly down to the pool/floor!
-          const chunkH = 176;
-          let drawn = 0;
-          while (drawn < fallH) {
-            const segH = Math.min(chunkH, fallH - drawn);
-            ctx.drawImage(wf.img, f * wf.width, 0, wf.width, segH, sx - 32, topY + 6 + drawn, wf.width, segH);
-            drawn += segH;
-          }
+          drawFall(ctx, wf, own ? own.frame : Math.floor(tick / 5), own ? wf.height : 176, sx, topY + 6, fallH);
+          const half = Math.floor(wf.width / 2);
+          const [white, light, pale] = foam ? [foam, shadeOf(foam, 0.88), shadeOf(foam, 0.8)] : ['#ffffff', '#a8e8ff', '#90e0ff'];
 
           // Stone cliff spout framing the waterfall outlet so it NEVER floats out of thin air!
           if (dirt) {
-            ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - 42, topY - 4, 14, 20);
-            ctx.drawImage(dirt.img, 16, 0, 14, 20, sx + 28, topY - 4, 14, 20);
+            ctx.drawImage(dirt.img, 0, 0, 14, 20, sx - half - 10, topY - 4, 14, 20);
+            ctx.drawImage(dirt.img, 16, 0, 14, 20, sx + half - 4, topY - 4, 14, 20);
             ctx.fillStyle = style.edgeDark;
-            ctx.fillRect(sx - 42, topY + 16, 14, 2);
-            ctx.fillRect(sx + 28, topY + 16, 14, 2);
+            ctx.fillRect(sx - half - 10, topY + 16, 14, 2);
+            ctx.fillRect(sx + half - 4, topY + 16, 14, 2);
           }
           if (grass) {
-            ctx.drawImage(grass.img, 0, 0, 16, 14, sx - 44, topY - 9, 16, 14);
-            ctx.drawImage(grass.img, 16, 0, 16, 14, sx + 28, topY - 9, 16, 14);
+            ctx.drawImage(grass.img, 0, 0, 16, 14, sx - half - 12, topY - 9, 16, 14);
+            ctx.drawImage(grass.img, 16, 0, 16, 14, sx + half - 4, topY - 9, 16, 14);
           }
           // Animated frothy white crest bubbling over the waterfall lip!
           const crestPulse = Math.floor(tick / 4) % 2; // non è un lampo: le bolle si spostano di 2 px
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(sx - 30, topY + 4, 60, 4);
-          ctx.fillStyle = '#a8e8ff';
-          ctx.fillRect(sx - 32, topY + 8, 64, 3);
-          for (let b = 0; b < 5; b++) {
-            const bx = sx - 26 + b * 12 + (crestPulse ? 2 : 0);
-            ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = white;
+          ctx.fillRect(sx - half + 2, topY + 4, half * 2 - 4, 4);
+          ctx.fillStyle = light;
+          ctx.fillRect(sx - half, topY + 8, half * 2, 3);
+          for (let b = 0; b < Math.round(half / 6.4); b++) {
+            const bx = sx - half + 6 + b * 12 + (crestPulse ? 2 : 0);
+            ctx.fillStyle = white;
             ctx.fillRect(bx, topY + 2 + (b % 2), 6, 4);
           }
           // Animated splashing mist foam resting right on the water/ground surface!
           const botY = topY + 6 + fallH;
-          for (let b = 0; b < 6; b++) {
-            const bx = sx - 32 + b * 11 + (crestPulse ? 3 : 0);
-            ctx.fillStyle = b % 2 === crestPulse ? '#ffffff' : '#90e0ff';
+          for (let b = 0; b < Math.round(half / 5.4); b++) {
+            const bx = sx - half + b * 11 + (crestPulse ? 3 : 0);
+            ctx.fillStyle = b % 2 === crestPulse ? white : pale;
             ctx.fillRect(bx, botY - 8 + ((b + crestPulse) % 3) * 2, 8, 6);
           }
         }
@@ -1695,13 +1707,13 @@ export class PixelRenderer {
     drawPluginGimmicks(ctx, objects, camX, camY, tick, 'behind', biome);
 
     // 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!)
-    this.renderBadniks(ctx, objects, camX, camY, tick, baseBiome(biome), still);
+    this.renderBadniks(ctx, objects, camX, camY, tick, biome, still);
 
     // 6a. Badnik dei plugin
     drawPluginBadniks(ctx, objects, camX, camY, tick, biome);
 
     // 6b. Enemy & Boss Projectiles
-    this.renderProjectiles(ctx, objects, camX, camY, tick);
+    this.renderProjectiles(ctx, objects, camX, camY, tick, biome);
 
     // 6c. Rescued Critters
     this.renderCritters(ctx, objects, camX, camY);
@@ -2091,12 +2103,14 @@ export class PixelRenderer {
   }
 
   /** 6. Badniks (Moto Bug, Crabmeat, Buzz Bomber, Chopper, Coconuts, Newtron, Sol, Masher!) */
-  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId, still = false): void {
+  private renderBadniks(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeKey, still = false): void {
+    const look = baseBiome(biome);
     for (const e of objects.enemies) {
       if (!e.alive) continue;
       const sx = Math.floor(e.x - camX);
       const sy = Math.floor(e.y - camY);
       if (sx < -60 || sx > SCREEN_WIDTH + 60) continue;
+      if (drawOwnBadnik(ctx, this.atlas, biome, e, sx, sy, tick, e.kind === 'newtron' ? newtronPose(e, still).alpha : 1)) continue;
       const flip: 1 | -1 = e.vx > 0 ? -1 : 1;
       if (e.kind === 'motobug') {
         this.atlas.draw(ctx, 'spr_moto_bug', Math.floor(tick / 6), sx, sy, flip);
@@ -2124,7 +2138,7 @@ export class PixelRenderer {
         const nFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
         const pose = newtronPose(e, still);
         // Use sleek Blue Newtron sprites in cool/tech biomes (ice, ruins, neon, fortress) & Green in organic zones!
-        const useBlue = biome === 'ice' || biome === 'ruins' || biome === 'neon' || biome === 'fortress';
+        const useBlue = look === 'ice' || look === 'ruins' || look === 'neon' || look === 'fortress';
         const newtronSpr = useBlue ? 'spr_newtron_fire_blue' : 'spr_newtron_fire_green';
         ctx.save();
         // Il mimetismo: intero e pieno mentre l'eroe gli è vicino, a puntini e quasi trasparente lontano
@@ -2133,14 +2147,8 @@ export class PixelRenderer {
         ctx.restore();
       } else if (e.kind === 'sol') {
         const sFlip: 1 | -1 = (e.facing ?? -1) > 0 ? -1 : 1;
-        const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
         this.atlas.draw(ctx, 'spr_sol', 0, sx, sy, sFlip);
-        for (let fi = 0; fi < 4; fi++) {
-          const ang = e.phase * 1.15 + fi * (Math.PI / 2);
-          const fx = Math.round(sx + Math.cos(ang) * 26);
-          const fy = Math.round(sy + Math.sin(ang) * 26);
-          this.atlas.draw(ctx, 'spr_sol_fireball', 0, fx, fy, fireFlip);
-        }
+        drawSolOrbit(ctx, this.atlas, 'spr_sol_fireball', e.phase, sx, sy, tick);
       } else if (e.kind === 'masher') {
         const mFrame = (e.vy ?? 0) < 0 ? Math.floor(tick / 4) % 2 : 0;
         this.atlas.draw(ctx, 'spr_masher', mFrame, sx, sy);
@@ -2157,7 +2165,7 @@ export class PixelRenderer {
   }
 
   /** 6b. Enemy & Boss Projectiles */
-  private renderProjectiles(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number): void {
+  private renderProjectiles(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeKey): void {
     for (const pr of objects.projectiles) {
       const sx = Math.floor(pr.x - camX);
       const sy = Math.floor(pr.y - camY);
@@ -2180,6 +2188,8 @@ export class PixelRenderer {
       } else if (pr.fireball) {
         const fireFlip: 1 | -1 = Math.floor(tick / 4) % 2 === 0 ? 1 : -1;
         this.atlas.draw(ctx, 'spr_sol_fireball', 0, sx, sy, fireFlip);
+      } else if (drawOwnShot(ctx, this.atlas, biome, pr, sx, sy, tick)) {
+        // il colpo ridisegnato dal plugin del bioma
       } else if (pr.coconut) {
         this.atlas.draw(ctx, 'spr_cocontus_projectile', 0, sx, sy, 1, tick * 0.25);
       } else if (pr.plasmaBolt) {
