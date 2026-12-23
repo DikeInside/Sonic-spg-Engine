@@ -8,18 +8,27 @@ export interface GhostSample {
   facing: 1 | -1;
   sprite: string;
   frame: number;
+  /** Rotazione nel piano, in radianti: le pendenze, i loop, il volo di Super Sonic. */
+  angle: number;
+  /** Giro attorno all'asse del cavatappi, in radianti. */
+  roll: number;
 }
+
+/** Un fotogramma registrato; `angle` e `roll` solo se servono (le corse salvate prima non li hanno). */
+type GhostFrame = [x: number, y: number, facing: 1 | -1, sprite: string, frame: number, angle?: number, roll?: number];
+
+const finite = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
 
 export interface GhostRecording {
   stageKey: string;
   character: CharacterId;
   totalFrames: number;
   /** Recorded every 2 physics frames (30 Hz) to stay super compact in localStorage */
-  samples: Array<[number, number, 1 | -1, string, number]>;
+  samples: GhostFrame[];
 }
 
 export class GhostRecorder {
-  private samples: Array<[number, number, 1 | -1, string, number]> = [];
+  private samples: GhostFrame[] = [];
   private activePlayback: GhostRecording | null = null;
   private stageKey = 'act1';
   private character: CharacterId = 'sonic';
@@ -31,18 +40,21 @@ export class GhostRecorder {
     this.activePlayback = loadGhost(stageKey);
   }
 
-  recordFrame(timeFrames: number, x: number, y: number, facing: 1 | -1, sprite: string, frame: number): void {
+  recordFrame(timeFrames: number, x: number, y: number, facing: 1 | -1, sprite: string, frame: number, angle = 0, roll = 0): void {
     if (timeFrames % 2 !== 0) return;
     if (this.samples.length > 7200) return; // cap at 4 minutes
-    this.samples.push([Math.round(x), Math.round(y), facing, sprite, frame]);
+    const sample: GhostFrame = [Math.round(x), Math.round(y), facing, sprite, frame];
+    // Due decimali bastano: mezzo grado
+    if (angle !== 0 || roll !== 0) sample.push(Math.round(angle * 100) / 100, Math.round(roll * 100) / 100);
+    this.samples.push(sample);
   }
 
   getPlaybackSample(timeFrames: number): GhostSample | null {
     if (!this.activePlayback || this.activePlayback.samples.length === 0) return null;
     const idx = Math.floor(timeFrames / 2);
     if (idx < 0 || idx >= this.activePlayback.samples.length) return null;
-    const [x, y, facing, sprite, frame] = this.activePlayback.samples[idx];
-    return { x, y, facing, sprite, frame };
+    const [x, y, facing, sprite, frame, angle, roll] = this.activePlayback.samples[idx];
+    return { x, y, facing, sprite, frame, angle: finite(angle), roll: finite(roll) };
   }
 
   hasGhost(): boolean {

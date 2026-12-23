@@ -1,5 +1,5 @@
 import { SonicAnimName } from '../engine/animator';
-import { PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE, byteAngleToRad } from '../engine/constants';
+import { PHYS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { Camera } from '../engine/camera';
 import { CharacterId, Player } from '../engine/player';
 import { TerrainMap } from '../engine/terrain';
@@ -42,7 +42,7 @@ import { isZoneBossKind } from '../game/zoneBosses';
 import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
-import { type RollView, rollSprite, rollView } from './heroRollArt';
+import { type RollHero, type RollView, heroRoll, heroTilt, rollScale, rollSprite, rollView } from './heroRollArt';
 import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, shadeOf, waterLookOf, weatherOf } from './biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
 import { drawBumper, drawFall, drawOwnBadnik, drawOwnShot, drawSolOrbit, isFall, ownScenery } from './biomeLooks';
@@ -434,18 +434,7 @@ export class PixelRenderer {
     this.renderObjects(ctx, objects, camX, camY, tick, player.character, biome, terrain);
 
     // 4b. Translucent Cyan Time Attack Ghost Replay!
-    if (ghostSample) {
-      const gx = Math.floor(ghostSample.x - camX);
-      const gy = Math.floor(ghostSample.y - camY);
-      if (gx > -48 && gx < SCREEN_WIDTH + 48) {
-        ctx.save();
-        ctx.globalAlpha = 0.45;
-        ctx.filter = 'hue-rotate(150deg) saturate(1.8) brightness(1.4)';
-        this.atlas.draw(ctx, ghostSample.sprite, ghostSample.frame, gx, gy - 1, ghostSample.facing);
-        ctx.restore();
-        this.atlas.drawSmallText(ctx, 'GHOST', gx, gy - 28, '#40f0ff', 'center');
-      }
-    }
+    if (ghostSample) this.renderTimeGhost(ctx, ghostSample, camX, camY, tick);
 
     // 4c. Sonic & Tails AI Sidekick rendered right behind Sonic!
     if (sidekick && !player.dead) {
@@ -2542,6 +2531,33 @@ export class PixelRenderer {
     }
   }
 
+  /** Il fantasma della prova a tempo: la corsa registrata, con le sue pendenze e i suoi giri di cavatappi. */
+  private renderTimeGhost(ctx: CanvasRenderingContext2D, g: GhostSample, camX: number, camY: number, tick: number): void {
+    const gx = Math.floor(g.x - camX);
+    const gy = Math.floor(g.y - camY);
+    if (gx <= -48 || gx >= SCREEN_WIDTH + 48) return;
+    const hero = (/^spr_(sonic|tails|knuckles)_/.exec(g.sprite)?.[1] ?? 'sonic') as RollHero;
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.filter = 'hue-rotate(150deg) saturate(1.8) brightness(1.4)';
+    const view = this.rollViewOf(g.roll, g.sprite, g.frame);
+    if (view) {
+      this.atlas.draw(ctx, rollSprite(this.atlas, g.sprite.endsWith('_super') ? 'sonic_super' : hero, view.step), view.leg, gx, gy, g.facing);
+    } else {
+      this.pushRollScale(ctx, gy, rollScale(g.roll));
+      // Le code di Tails sono uno sprite a parte
+      const still = /_(idle|wait|duck|look_up)/.test(g.sprite);
+      if (/^spr_tails_fly/.test(g.sprite)) this.atlas.draw(ctx, 'spr_tails_tail_fly', Math.floor(tick / 2) % 2, gx, gy - 1, g.facing);
+      else if (hero === 'tails' && !/_(hurt|death|drown)/.test(g.sprite)) {
+        this.atlas.draw(ctx, still ? 'spr_tails_tail_idle' : 'spr_tails_tail', still ? Math.floor(tick / 6) % 5 : Math.floor(tick / 3) % 4, gx, gy - 1, g.facing, g.angle);
+      }
+      this.atlas.draw(ctx, g.sprite, g.frame, gx, gy - 1, g.facing, g.angle);
+      if (rollScale(g.roll) < 0.999) ctx.restore();
+    }
+    ctx.restore();
+    this.atlas.drawSmallText(ctx, 'GHOST', gx, gy - 28, '#40f0ff', 'center');
+  }
+
   /** Il disegno di chi gira sul cavatappi, o null (non gira, o non è una posa di corsa). */
   private rollViewOf(rollAngle: number, sprite: string, frame: number): RollView | null {
     return rollView(rollAngle, sprite, frame, this.atlas.get(sprite)?.frameCount ?? 1);
@@ -2549,8 +2565,9 @@ export class PixelRenderer {
 
   /** L'eroe che corre visto da sopra o da sotto: Super Sonic con i suoi ori, come gli altri sprite. */
   private drawRolled(ctx: CanvasRenderingContext2D, player: Player, view: RollView, facing: 1 | -1, x: number, y: number, phase: 0 | 1 | 2 | 3): void {
-    const name = rollSprite(this.atlas, player.character, view.step);
-    if (player.isSuper && player.character === 'sonic') this.atlas.drawSuper(ctx, name, view.leg, x, y, phase, facing);
+    const golden = player.isSuper && player.character === 'sonic';
+    const name = rollSprite(this.atlas, golden ? 'sonic_super' : player.character, view.step);
+    if (golden) this.atlas.drawSuper(ctx, name, view.leg, x, y, phase, facing);
     else this.atlas.draw(ctx, name, view.leg, x, y, facing);
   }
 
@@ -2649,7 +2666,7 @@ export class PixelRenderer {
           this.drawRolled(ctx, player, view, g.facing, gx, gy, ghostPhase);
           continue;
         }
-        const flipped = this.pushRollScale(ctx, gy, Math.cos(g.roll ?? 0));
+        const flipped = this.pushRollScale(ctx, gy, rollScale(g.roll ?? 0));
         if (player.isSuper && player.character === 'sonic') {
           this.atlas.drawSuper(ctx, g.sprite, g.frame, gx, gy - 1, ghostPhase, g.facing, g.angle);
         } else {
@@ -2667,15 +2684,7 @@ export class PixelRenderer {
     const sx = Math.floor(player.x - camX);
     const sy = Math.floor(player.y - camY);
 
-    const isBall = player.rolling || player.jumping || player.spindashing;
-    let rotRad = 0;
-    if (!player.dead && player.superFlying) {
-      rotRad = Math.max(-0.34, Math.min(0.34, player.ysp * 0.055)) * player.facing;
-    } else if (!player.dead && !isBall && !player.hurt && !player.flying && !player.gliding && !player.climbing && player.visualAngle !== 0) {
-      if (player.visualAngle > 8 && player.visualAngle < 248) {
-        rotRad = -byteAngleToRad(player.visualAngle);
-      }
-    }
+    const rotRad = heroTilt(player);
 
     if (!player.dead && player.skimmingWater) {
       this.atlas.draw(
@@ -2714,12 +2723,12 @@ export class PixelRenderer {
 
     // Sul cavatappi l'eroe gira attorno all'asse orizzontale: chi corre si vede da sopra salendo e da sotto scendendo;
     // le altre pose si schiacciano in verticale e si capovolgono oltre mezzo giro (la palla no: da ogni lato è la stessa)
-    const upright = player.dead || isBall;
-    const view = upright ? null : this.rollViewOf(player.rollAngle, anim.sprite, anim.frame);
+    const roll = heroRoll(player);
+    const view = this.rollViewOf(roll, anim.sprite, anim.frame);
     if (view) {
       this.drawRolled(ctx, player, view, player.facing, sx, sy, ((tick >> 2) % 4) as 0 | 1 | 2 | 3);
     } else {
-      const flipped = this.pushRollScale(ctx, sy, upright ? 1 : Math.cos(player.rollAngle));
+      const flipped = this.pushRollScale(ctx, sy, rollScale(roll));
       this.drawHeroProfile(ctx, player, anim, sx, sy, rotRad, tick);
       if (flipped) ctx.restore();
     }

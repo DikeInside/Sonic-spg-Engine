@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SonicAnimator } from '../src/engine/animator';
 import type { CharacterId } from '../src/engine/player';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
+import { GhostRecorder } from '../src/game/ghost';
 import { StageSim } from '../src/game/stageSim';
 import { buildStage } from '../src/game/stages';
-import { ROLL_FRAME, ROLL_LEGS, ROLL_STEPS, rollFramePixels, rollView } from '../src/gfx/heroRollArt';
+import { ROLL_FRAME, ROLL_LEGS, ROLL_SPRITE_STEPS, ROLL_STEPS, type RollHero, heroRoll, heroTilt, rollFramePixels, rollScale, rollStep, rollView } from '../src/gfx/heroRollArt';
 import type { SpriteAtlas } from '../src/gfx/pixelAtlas';
 import { PixelRenderer } from '../src/gfx/renderer';
 import { NO_INPUT } from './kit';
@@ -23,7 +24,7 @@ const rowsOf = (px: (string | null)[][]) => px.flatMap((r, y) => (r.some(Boolean
 
 describe('Eroi sul cavatappi: i disegni', () => {
   it('ogni passo sta nel fotogramma, con i colori degli sprite, e non cambia da una volta all\'altra', () => {
-    for (const hero of HEROES) {
+    for (const hero of [...HEROES, 'sonic_super'] as RollHero[]) {
       for (let step = 0; step < ROLL_STEPS; step++) {
         for (let leg = 0; leg < ROLL_LEGS; leg++) {
           const px = rollFramePixels(hero, step, leg);
@@ -70,13 +71,48 @@ describe('Eroi sul cavatappi: i disegni', () => {
     }
   });
 
+  it('poco inclinato, da una parte e dall\'altra, resta lo sprite, che si appiattisce man mano; poi tocca al modello', () => {
+    const half = Math.PI / ROLL_STEPS;
+    const last = half * (2 * ROLL_SPRITE_STEPS + 1);
+    for (const at of [0, Math.PI * 2, Math.PI * 4]) {
+      for (const side of [-1, 1]) {
+        let before = 1;
+        for (let k = 0; k < 20; k++) {
+          const roll = at + side * last * (k / 20.01);
+          expect(rollView(roll, 'spr_sonic_run', 1, 4)).toBeNull();
+          // Quasi dritto è intero, poi scende senza scatti
+          if (k / 20.01 < 0.3) expect(rollScale(roll)).toBe(1);
+          expect(rollScale(roll)).toBeLessThanOrEqual(before);
+          expect(rollScale(roll)).toBeGreaterThan(before - 0.05);
+          before = rollScale(roll);
+        }
+        expect(before).toBeGreaterThan(0.8);
+        expect(rollView(at + side * last * 1.05, 'spr_sonic_run', 1, 4)!.step).toBe(side > 0 ? ROLL_SPRITE_STEPS + 1 : ROLL_STEPS - ROLL_SPRITE_STEPS - 1);
+      }
+    }
+    expect(rollScale(Math.PI)).toBe(-1);
+  });
+
+  it('Super Sonic ha gli aculei alzati e vola con le gambe tese all\'indietro, senza la scia delle scarpe', () => {
+    const top = (hero: RollHero, step: number) => rowsOf(rollFramePixels(hero, step, 0))[0];
+    expect(top('sonic_super', 0)).toBeLessThan(top('sonic', 0) - 3);
+    // capovolto, la cresta punta in basso
+    const low = (hero: RollHero) => rowsOf(rollFramePixels(hero, ROLL_STEPS / 2, 0)).at(-1)!;
+    expect(low('sonic_super')).toBeGreaterThan(low('sonic') + 3);
+    expect(count(rollFramePixels('sonic', 1, 0), '#920000')).toBeGreaterThan(20);
+    expect(count(rollFramePixels('sonic_super', 1, 0), '#920000')).toBeLessThan(8);
+    const shoes = rollFramePixels('sonic_super', 1, 0).flatMap((row) => row.flatMap((c, x) => (c === '#ff0000' ? [x] : [])));
+    expect(shoes.length).toBeGreaterThan(8);
+    expect(Math.max(...shoes)).toBeLessThan(ox);
+  });
+
   it('solo le pose di corsa usano i disegni del giro; le gambe seguono i fotogrammi dello sprite', () => {
     expect(rollView(0, 'spr_sonic_run', 0, 4)).toBeNull();
     expect(rollView(1, 'spr_sonic_skid', 0, 4)).toBeNull();
     expect(rollView(1, 'spr_sonic_idle', 0, 4)).toBeNull();
     expect(rollView(Math.PI, 'spr_tails_walk', 0, 8)).toEqual({ step: ROLL_STEPS / 2, leg: 0 });
     expect(rollView(Math.PI * 2.5, 'spr_sonic_dash_super', 1, 2)).toEqual({ step: ROLL_STEPS / 4, leg: 2 });
-    expect(rollView(Math.PI * 2 - 0.01, 'spr_knuckles_run', 3, 4)).toEqual({ step: 0, leg: 3 });
+    expect(rollView(Math.PI * 2 - 0.8, 'spr_knuckles_run', 3, 4)).toEqual({ step: ROLL_STEPS - 2, leg: 3 });
     expect([0, 1, 2, 3, 4, 5, 6, 7].map((f) => rollView(1, 'spr_sonic_walk', f, 8)!.leg)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
   });
 });
@@ -158,21 +194,30 @@ describe('Eroi sul cavatappi: nel gioco', () => {
     return { out, known };
   }
 
+  const byModel = (roll: number) => Math.min(rollStep(roll), ROLL_STEPS - rollStep(roll)) > ROLL_SPRITE_STEPS;
+
   it('chi corre si disegna con i passi del giro, tutti, senza schiacciarlo e senza le code di Tails a parte', () => {
     for (const hero of HEROES) {
       const { out, known } = ride(hero);
       const steps = new Set<number>();
       for (const { roll, shots } of out) {
-        const body = shots.filter((s) => s.name.startsWith(`spr_${hero}`));
+        const body = shots.filter((s) => s.name.startsWith(`spr_${hero}`) && !s.name.startsWith('spr_tails_tail'));
         expect(body.length, JSON.stringify(shots)).toBe(1);
-        expect(body[0].scale).toBe(1);
-        const step = Math.round(((roll / (2 * Math.PI)) % 1) * ROLL_STEPS) % ROLL_STEPS;
+        const step = rollStep(roll);
+        steps.add(step);
+        expect(body[0].scale).toBe(byModel(roll) ? 1 : rollScale(roll));
+        if (!byModel(roll)) {
+          // Poco inclinato è lo sprite di sempre: le code di Tails, qui sì, a parte
+          expect(body[0].name).toMatch(/_(run|dash)$/);
+          expect(shots.some((s) => s.name === 'spr_tails_tail')).toBe(hero === 'tails');
+          continue;
+        }
         expect(body[0].name).toBe(`spr_${hero}_roll_${step}`);
         expect(body[0].frame).toBeLessThan(ROLL_LEGS);
-        steps.add(step);
+        expect(shots.some((s) => s.name.startsWith('spr_tails_tail'))).toBe(false);
       }
       expect(steps.size).toBe(ROLL_STEPS);
-      expect(known.size).toBe(ROLL_STEPS);
+      expect(known.size).toBe(ROLL_STEPS - 1 - 2 * ROLL_SPRITE_STEPS);
     }
   });
 
@@ -181,10 +226,11 @@ describe('Eroi sul cavatappi: nel gioco', () => {
       p.isSuper = true;
       p.afterimages = [{ x: p.x - 9, y: p.y, facing: 1, sprite: 'spr_sonic_dash_super', frame: 1, angle: 0, roll: p.rollAngle }];
     });
-    for (const { shots } of out) {
+    for (const { roll, shots } of out) {
       const heroShots = shots.filter((s) => s.name.startsWith('spr_sonic'));
       expect(heroShots.length).toBe(2);
-      for (const s of heroShots) expect([s.how, s.name.includes('_roll_'), s.scale]).toEqual(['super', true, 1]);
+      for (const s of heroShots) expect([s.how, s.name.startsWith('spr_sonic_super_roll_'), s.scale]).toEqual(['super', byModel(roll), byModel(roll) ? 1 : rollScale(roll)]);
+      if (!byModel(roll)) continue;
       expect(heroShots[0].name).toBe(heroShots[1].name);
     }
   });
@@ -196,5 +242,77 @@ describe('Eroi sul cavatappi: nel gioco', () => {
     expect(Math.max(...scales)).toBeGreaterThan(0.95);
     const ball = ride('sonic', ({ player: p }) => (p.rolling = true), 'spr_sonic_spin');
     for (const { shots } of ball.out) expect(shots.find((s) => s.name === 'spr_sonic_spin')!.scale).toBe(1);
+  });
+});
+
+describe('Il fantasma della prova a tempo gira con chi lo ha registrato', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const store = () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    return kept;
+  };
+
+  it('tiene pendenza e giro, a due decimali e solo dove servono; le corse salvate prima si rivedono dritte', () => {
+    const kept = store();
+    const rec = new GhostRecorder();
+    rec.startRun('act1', 'sonic');
+    for (let f = 0; f < 40; f++) rec.recordFrame(f, f * 8, 100, 1, 'spr_sonic_run', 0, f < 20 ? 0 : 0.7853981, f < 20 ? 0 : f / 10);
+    expect(rec.finishRunAndMaybeSave(40)).toBe(true);
+    const saved = JSON.parse([...kept.values()][0]) as { samples: unknown[][] };
+    expect(saved.samples[0]).toEqual([0, 100, 1, 'spr_sonic_run', 0]);
+    expect(saved.samples[15]).toEqual([240, 100, 1, 'spr_sonic_run', 0, 0.79, 3]);
+    const again = new GhostRecorder();
+    again.startRun('act1', 'sonic');
+    expect(again.getPlaybackSample(30)).toMatchObject({ x: 240, angle: 0.79, roll: 3 });
+    expect(again.getPlaybackSample(2)).toMatchObject({ x: 16, angle: 0, roll: 0 });
+    // Un salvataggio guasto non fa girare a caso
+    saved.samples[3] = [24, 100, 1, 'spr_sonic_run', 0, 'x', null];
+    kept.set([...kept.keys()][0], JSON.stringify(saved));
+    again.startRun('act1', 'sonic');
+    expect(again.getPlaybackSample(6)).toMatchObject({ angle: 0, roll: 0 });
+  });
+
+  it('pendenza e giro sono quelli con cui si disegna l\'eroe: la palla, chi vola e chi è ferito restano dritti', () => {
+    const p = StageSim.start(buildStage('act1'), { character: 'sonic' }).player;
+    p.visualAngle = 32;
+    p.rollAngle = 2;
+    expect(heroTilt(p)).toBeCloseTo(-Math.PI / 4);
+    expect(heroRoll(p)).toBe(2);
+    p.hurt = true;
+    expect(heroTilt(p)).toBe(0);
+    p.hurt = false;
+    p.rolling = true;
+    expect([heroTilt(p), heroRoll(p)]).toEqual([0, 0]);
+    p.rolling = false;
+    p.dead = true;
+    expect([heroTilt(p), heroRoll(p)]).toEqual([0, 0]);
+  });
+
+  it('sul cavatappi si vede coi disegni del giro, nei loop ruotato, e Tails ha le sue code', () => {
+    const seen: { name: string; angle?: number; scale: number }[] = [];
+    const canvas = canvasSink();
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => canvasSink().ctx }) });
+    const atlas = {
+      get: (n: string) => (n.includes('_roll_') ? null : { frameCount: 4 }),
+      registerCanvas: () => {},
+      draw: (_c: unknown, name: string, _f: number, _x: number, _y: number, _d: number, angle?: number) => seen.push({ name, angle, scale: canvas.scale() }) > 0,
+      drawSmallText: () => {},
+    } as unknown as SpriteAtlas;
+    const renderer = new PixelRenderer(atlas) as unknown as { renderTimeGhost(...a: unknown[]): void };
+    const draw = (sprite: string, angle = 0, roll = 0) => {
+      seen.length = 0;
+      renderer.renderTimeGhost(canvas.ctx, { x: 100, y: 100, facing: 1, sprite, frame: 1, angle, roll }, 0, 0, 0);
+      expect(canvas.depth()).toBe(1);
+      return seen.map((s) => [s.name, s.angle, s.scale]);
+    };
+    expect(draw('spr_sonic_run', 0, Math.PI)).toEqual([[`spr_sonic_roll_${ROLL_STEPS / 2}`, undefined, 1]]);
+    expect(draw('spr_sonic_dash_super', 0, Math.PI)).toEqual([[`spr_sonic_super_roll_${ROLL_STEPS / 2}`, undefined, 1]]);
+    expect(draw('spr_knuckles_run', 0.8)).toEqual([['spr_knuckles_run', 0.8, 1]]);
+    expect(draw('spr_sonic_skid', 0, Math.PI)).toEqual([['spr_sonic_skid', 0, -1]]);
+    expect(draw('spr_tails_run', 0.8).map((s) => s[0])).toEqual(['spr_tails_tail', 'spr_tails_run']);
+    expect(draw('spr_tails_fly').map((s) => s[0])).toEqual(['spr_tails_tail_fly', 'spr_tails_fly']);
+    expect(draw('spr_tails_idle').map((s) => s[0])).toEqual(['spr_tails_tail_idle', 'spr_tails_idle']);
+    expect(draw('spr_tails_hurt').map((s) => s[0])).toEqual(['spr_tails_hurt']);
   });
 });
