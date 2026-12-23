@@ -3,6 +3,8 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../src/engine/constants'
 import type { TileBlock } from '../src/engine/tileBlocks';
 import { getBuiltinTileBlocks } from '../src/game/blockLibrary';
 import { LevelEditor } from '../src/game/editor';
+import editorSource from '../src/game/editor.ts?raw';
+import { touchWords } from '../src/game/editorPreview';
 import { createBlankCustomLevel, serializeLevel } from '../src/game/levelSerializer';
 
 /** Quello che del vero `LevelEditor` serve guardare da fuori. */
@@ -15,6 +17,7 @@ interface EditorInside {
   camX: number;
   step(pad?: { left: boolean; right: boolean; up: boolean; down: boolean }): void;
   isBusy(): boolean;
+  toastText: string;
 }
 type Listener = (e: unknown) => void;
 
@@ -111,5 +114,34 @@ describe('Editor: posare un blocco col dito', () => {
     send('pointercancel', 100, 60);
     expect(map()).toBe(before);
     expect([ed.hoverTx, ed.hoverTy, ed.isBusy()]).toEqual([-1, -1, false]);
+  });
+
+  it('gli avvisi nominano i pulsanti a chi usa il dito e i tasti a chi usa la tastiera o il mouse', () => {
+    const poke = (type: string, e: object) => {
+      for (const cb of page.get(type) ?? []) cb(e);
+    };
+    const place = (pointerType: string) => {
+      poke('pointerdown', { pointerType });
+      send('pointerdown', 100, 60, pointerType);
+      send('pointerup', 100, 60, pointerType);
+      return ed.toastText;
+    };
+    expect(place('touch')).toMatch(/POSATO • ↶ ANNULLA$/);
+    expect(place('mouse')).toMatch(/POSATO • CTRL\+Z ANNULLA$/);
+    expect(place('touch')).toContain('↶');
+    // Tornato alla tastiera (Ctrl+S, per esempio), tornano i tasti
+    poke('keydown', { code: 'KeyT', key: 't', target: null, preventDefault: () => {} });
+    ed.armStamp(getBuiltinTileBlocks()[0]);
+    expect(ed.toastText).toMatch(/ESC PER SMETTERE$/);
+  });
+
+  it('nessun avviso scritto nell\'editor lascia un tasto a chi non ha la tastiera', () => {
+    const keys = /CTRL|\bESC\b|\bF\d\b|\((?:V|H|J|L|T|P)\)|\[ E \]|\bCLICCA|\bCANC\b|MAIUSC/;
+    // Le frasi in maiuscolo del codice (i pulsanti cominciano con un simbolo)
+    const phrases = [...editorSource.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => m[1] ?? m[2]);
+    const notices = phrases.filter((t) => keys.test(t) && / /.test(t) && /^[A-Z$]/.test(t) && !/[a-z]/.test(t.replace(/\$\{[^}]*\}/g, '')));
+    expect(notices.length).toBeGreaterThan(12);
+    // Quella del blocco pronto col dito è un'altra frase, scelta quando si prepara
+    expect(notices.filter((t) => keys.test(touchWords(t)))).toEqual(['CLICCA SULLA MAPPA PER POSARLO • ESC PER SMETTERE']);
   });
 });

@@ -283,7 +283,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── capsuleBreak.ts           # La capsula degli animali che trema, si spacca e libera gli animali a ondate
 │   │   │   ├── editor.ts                 # Level Editor visuale completo (in sviluppo salva anche gli Act della campagna su disco)
 │   │   │   ├── editorTools.ts            # Strumenti dell'editor in una tabella: posa, appoggio, anteprima; pennello (strato, capovolgimenti) e forme
-│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto (con molle e oggetti) e percorso automatico dell'editor (senza DOM)
+│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto (con molle e oggetti) e percorso automatico dell'editor, avvisi per chi usa il dito (senza DOM)
 │   │   │   ├── autoRunner.ts             # Giocatore automatico comune a test ed editor (runBot)
 │   │   │   ├── mapLevels.ts              # Elenco dei livelli della mappa intera: campagna, livelli di prova e slot dell'editor
 │   │   │   ├── actMetrics.ts             # Misure di un Act per il level design: strade sovrapposte, altezza usata, oggetti per schermata, gruppi di anelli, percorso
@@ -354,7 +354,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (36 test)
 │       ├── editorTools.test.ts    # Tabella degli strumenti dell'editor: posa di ogni strumento, appoggio, pennello, forme e misure, gomma, playtest da un punto e partenza accanto a un nemico (108 test)
-│       ├── editorTouch.test.ts    # Editor vero su una pagina finta: posare un blocco col dito, anteprima che lo segue, secondo dito, gesto interrotto, la croce che sposta la vista (3 test)
+│       ├── editorTouch.test.ts    # Editor vero su una pagina finta: posare un blocco col dito, anteprima che lo segue, secondo dito, gesto interrotto, la croce che sposta la vista, avvisi coi nomi dei pulsanti invece dei tasti (5 test)
 │       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto con molle e oggetti, percorso automatico, tasti su tastiere diverse (15 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
