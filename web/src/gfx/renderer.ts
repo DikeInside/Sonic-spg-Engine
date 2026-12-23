@@ -43,6 +43,7 @@ import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
 import { type RollView, rollSprite, rollView } from './heroRollArt';
+import { backdropHasWeather, drawBiomeWeather, weatherOf } from './biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
 import { drawZoneBoss } from './zoneBossArt';
 import {
@@ -406,8 +407,9 @@ export class PixelRenderer {
     seamlessTitleCard = false,
     bossRushInfo: BossRushHudInfo | null = null
   ): void {
-    // Il bioma di un plugin ha il suo terreno e i suoi oggetti; cielo, parallasse, acqua e meteo vengono dal suo «base».
+    // Il bioma di un plugin ha il suo terreno e i suoi oggetti; il resto è suo se lo porta, altrimenti del suo «base».
     const look = baseBiome(biome);
+    const weather = weatherOf(biome);
     ctx.imageSmoothingEnabled = false;
     const camX = Math.floor(camera.x + camera.shakeX);
     const camY = Math.floor(camera.y + camera.shakeY);
@@ -483,14 +485,14 @@ export class PixelRenderer {
     this.renderParticles(ctx, objects.particles, camX, camY);
 
     // Subtle warm sunset atmosphere wash on Sunset Emerald stages (skip for cool twilight Ruins!)
-    if (theme === 'sunset' && look === 'emerald') {
+    if (theme === 'sunset' && weather === 'emerald') {
       ctx.save();
       ctx.fillStyle = 'rgba(255, 110, 30, 0.08)';
       ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
       ctx.restore();
     }
     // Volcano Foundry: pulsing furnace heat glow from below
-    if (look === 'foundry') {
+    if (weather === 'foundry') {
       ctx.save();
       const pulse = 0.05 + Math.sin(tick * 0.05) * 0.02;
       const heat = ctx.createLinearGradient(0, SCREEN_HEIGHT * 0.45, 0, SCREEN_HEIGHT);
@@ -502,7 +504,11 @@ export class PixelRenderer {
     }
 
     // 7b. Live 16-bit Biome Atmospheric Weather (snow/blizzard, embers, neon rain, fireflies, sand gusts, orbital sparks!)
-    this.renderBiomeWeather(ctx, look, theme, camX, camY, tick);
+    if (typeof weather === 'string') this.renderBiomeWeather(ctx, weather, theme, camX, camY, tick);
+    else {
+      const waterY = waterLevelY === undefined ? Infinity : Math.floor(waterLevelY - camY);
+      drawBiomeWeather(ctx, this.atlas, pluginBiome(biome)!, weather, theme === 'sunset', camX, camY, tick, waterY);
+    }
 
     // 8. Authentic Sonic 3 & Knuckles HUD (+ Super Ready / Emeralds / Boss HP / Boss Rush)
     this.renderHUD(ctx, score, rings, lives, timeFrames, tick, player, emeralds, oneUpTimer, objects, bossRushInfo);
@@ -917,7 +923,7 @@ export class PixelRenderer {
     ensureBiomeImages(this.atlas, biome);
     const plugin = pluginBiome(biome);
     if (plugin?.sky) drawBiomeSky(ctx, this.atlas, plugin, theme === 'sunset', camX, camY, tick);
-    else this.renderParallaxBackground(ctx, camX, camY, tick, theme, baseBiome(biome));
+    else this.renderParallaxBackground(ctx, camX, camY, tick, theme, baseBiome(biome), backdropHasWeather(biome));
   }
 
   renderParallaxBackground(
@@ -926,11 +932,13 @@ export class PixelRenderer {
     camY: number,
     tick: number,
     theme: 'morning' | 'sunset' = 'morning',
-    biome: BiomeId = 'emerald'
+    biome: BiomeId = 'emerald',
+    /** Le particelle lontane dello sfondo (neve, braci, lucciole): un plugin di bioma col suo meteo le toglie. */
+    ambient = true
   ): void {
     // Zones 4-8: procedural biomes (day sky in Act 1, night / interior variant in Act 2)
     if (isZoneBiome(biome)) {
-      drawZoneBackdrop(ctx, this.atlas, biome, theme === 'sunset', camX, camY, tick);
+      drawZoneBackdrop(ctx, this.atlas, biome, theme === 'sunset', camX, camY, tick, ambient);
       return;
     }
     const startY = -Math.min(16, Math.max(0, Math.floor(camY * 0.04)));
@@ -1008,7 +1016,7 @@ export class PixelRenderer {
       drawBand('bg_foundry_far', startY + 40, 0.05, cavern ? 'brightness(0.7) saturate(1.3)' : undefined);
 
       // Embers floating up from the furnaces
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; ambient && i < 16; i++) {
         const ex = (((i * 89 - Math.floor(camX * 0.18) + Math.floor(Math.sin(tick * 0.04 + i) * 10)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;
         const ey = SCREEN_HEIGHT - ((((i * 53 + Math.floor(tick * (0.4 + (i % 4) * 0.15))) % 220) + 220) % 220);
         ctx.fillStyle = i % 3 === 0 ? '#ffd860' : '#ff7a14';
@@ -1150,7 +1158,7 @@ export class PixelRenderer {
       }
 
       // Subtle floating mystic temple fireflies / water motes
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; ambient && i < 8; i++) {
         const fx = (((i * 67 - Math.floor(camX * 0.22) + Math.floor(Math.sin(tick * 0.03 + i) * 14)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;
         const fy = (((i * 39 - Math.floor(tick * (0.25 + (i % 3) * 0.12))) % 190) + 190) % 190 + 18;
         ctx.fillStyle = i % 2 === 0 ? (theme === 'morning' ? '#fff698' : '#80f8ff') : '#ffd860';

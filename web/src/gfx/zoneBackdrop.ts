@@ -129,7 +129,9 @@ export function drawZoneBackdrop(
   night: boolean,
   camX: number,
   camY: number,
-  tick: number
+  tick: number,
+  /** Le particelle a mezza distanza; un plugin di bioma col suo meteo le toglie. */
+  ambient = true
 ): void {
   const startY = -Math.min(18, Math.max(0, Math.floor(camY * 0.035)));
   const n = zoneSpriteNames(b);
@@ -229,7 +231,7 @@ export function drawZoneBackdrop(
   drawBand(ctx, atlas.get(night ? n.farNight : n.far), startY + 34, camX, 0.05);
 
   // Ambient mid-depth weather particles
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; ambient && i < 26; i++) {
     const seedX = i * 89;
     if (b === 'ice') {
       const x = (((seedX - Math.floor(camX * 0.28) + Math.floor(Math.sin(tick * 0.025 + i) * 14)) % SCREEN_WIDTH) + SCREEN_WIDTH) % SCREEN_WIDTH;

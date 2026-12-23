@@ -214,10 +214,11 @@ registerBiomePlugin({
 | Campo | Effetto |
 | --- | --- |
 | `style` | Terreno, ponti, piattaforme, catene, muri da rompere, blocchi: nel gioco e nelle anteprime dell'editor. I nomi sono quelli delle immagini del gioco (si possono riusare quelle degli altri biomi). |
-| `base` | Bioma di serie da cui vengono cielo, parallasse, meteo, scenografie, acqua, polvere dei passi e l'aspetto dei nemici (di serie `emerald`). |
+| `base` | Bioma di serie da cui vengono scenografie, polvere dei passi, l'aspetto dei nemici e quello che il plugin non porta: cielo, meteo, acqua (di serie `emerald`). |
 | `springs` | Le molle (classiche e in 8 direzioni): il disegno di un bioma di serie; senza, quello del `base`. |
 | `images` | Immagini proprie, per nome (vedi sotto): un nome di `style`, del cielo o delle molle che è una chiave di `images` usa quella. |
 | `sky` | Cielo proprio, con colori e fasce (vedi sotto); senza, cielo e parallasse del `base`. |
+| `weather` | Meteo proprio, o quello di un altro bioma di serie (vedi sotto); senza, quello del `base`. |
 | `springImages` | Molle proprie, per direzione e colore (vedi sotto); quelle che mancano col disegno di `springs`. |
 | `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
 | `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
@@ -236,7 +237,7 @@ Un bioma può portare le sue immagini invece di riusare quelle del gioco, e un c
 registerBiomePlugin({
   id: 'lava-moon',
   label: 'Luna di lava',
-  base: 'foundry', // meteo, scenografie e acqua restano di Volcano Foundry
+  base: 'foundry', // scenografie e acqua restano di Volcano Foundry
   style: { ...BIOME_STYLE.fortress, stoneTex: 'rock', movingPlatform: 'raft' },
   images: {
     rock: { url: 'moon/rock.png' }, // la roccia del terreno: un quadrato di 128×128 che si ripete
@@ -266,7 +267,36 @@ registerBiomePlugin({
   di un'immagine con 10 fotogrammi: 0 a riposo, 1, 2 e 9 schiacciata, da 3 a 8 distesa. Il riquadro è quello delle molle
   di [springArt.ts](../web/src/gfx/springArt.ts) (`SPRING_FRAME`).
 - `registerBiomePlugin` rifiuta un'immagine senza file né tela, un `frames` che non è un numero intero da 1, un cielo
-  senza colori e un nome di cielo o di molla che non è in `images`.
+  senza colori e un nome di cielo, di meteo o di molla che non è in `images`.
+
+### Meteo proprio
+
+`weather` è il nome di un bioma di serie (`weather: 'ice'` è la neve di Frost Glacier) oppure un meteo descritto con dei
+numeri, che il gioco disegna davanti al mondo e sotto l'HUD:
+
+```ts
+weather: {
+  layers: [
+    { count: 70, colors: ['rgba(190, 215, 255, 0.55)'], size: [1, 7], fall: 6, wind: -1.4 }, // pioggia
+    { count: 14, colors: ['rgba(255, 255, 255, 0.6)'], size: [2, 2], fall: -0.7, sway: 5, where: 'water' }, // bolle
+  ],
+  tint: ['rgba(10, 16, 50, 0.34)', 'rgba(10, 20, 50, 0.16)'], // aria scura, dall'alto in basso
+  flash: { color: 'rgba(230, 240, 255, 0.35)', every: 400 }, // un lampo, in media ogni 6–7 secondi
+  night: { layers: [{ count: 20, image: 'leaf', fall: 0.9, wind: -0.8, sway: 14 }] }, // l'Act 2
+},
+```
+
+- **`layers`** (al massimo 8): fasce di particelle, da 1 a 120 ciascuna. `fall` e `wind` sono px per fotogramma verso il
+  basso e verso destra (negativi: in su e a sinistra), `sway` l'ondeggiare a destra e a sinistra, `speed` quanto scorrono
+  con la camera (0 ferme sullo schermo, 1 come il terreno; di serie 0.35). Ogni particella va a un passo un po' suo.
+  Sono rettangoli di `size` px coi `colors` a turno, oppure un'`image` di `images`, un fotogramma ogni `frameTicks`.
+- **`where`**: nei livelli con l'acqua le particelle stanno sopra la superficie (`air`, di serie), sotto (`water`) o
+  dappertutto (`everywhere`).
+- **`tint`**: un velo di colore trasparente su tutto il mondo. **`flash`**: un lampo ogni `every` fotogrammi circa
+  (almeno 120), lungo `ticks` (di serie 4, al massimo 12); con «riduci lampi» non si vede.
+- `night` è il meteo dell'Act 2; senza, vale quello del giorno. `weather: {}` è il sereno.
+- Con `weather` spariscono il meteo del `base` e le sue particelle lontane nello sfondo. L'editor non disegna il meteo,
+  come per i biomi di serie.
 
 `registerMusicPlugin({ id, url, loopStart?, loopEnd? })` aggiunge una musica: si suona da capo, poi si ripete il
 tratto da `loopStart` a `loopEnd` (in secondi; di serie tutto il file), così un'introduzione si sente una volta

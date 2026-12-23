@@ -10,7 +10,7 @@
  */
 import type { Player, TerrainMap } from '../engine';
 import type { BiomeStyle } from '../gfx/biomeStyle';
-import type { BiomeId } from './biome';
+import { type BiomeId, isBuiltinBiome } from './biome';
 
 /** Dove l'editor mette l'oggetto: 'ground' lo appoggia sul pavimento, 'air' resta dove si clicca. */
 export type PluginPlacement = 'ground' | 'air';
@@ -109,13 +109,57 @@ export interface BiomeSky extends BiomeSkyLook {
   night?: BiomeSkyLook;
 }
 
+/**
+ * Una fascia di particelle del meteo: fiocchi, gocce, braci, foglie, bolle. Ognuna va a un passo un po' diverso (fra tre
+ * quarti e cinque quarti di quello scritto qui) e ricompare dal lato opposto quando esce dallo schermo.
+ */
+export interface BiomeWeatherLayer {
+  /** Quante sullo schermo, da 1 a 120. */
+  count: number;
+  /** Colori, uno per particella a turno, anche trasparenti (di serie bianco). Non servono con `image`. */
+  colors?: string[];
+  /** Larghezza e altezza in px (di serie 1×1): `[1, 6]` è una goccia, `[8, 1]` una raffica di sabbia. */
+  size?: [number, number];
+  /** Nome di un'immagine del plugin, al posto del rettangolo di colore; i suoi fotogrammi scorrono. */
+  image?: string;
+  /** Per quanti tick resta ogni fotogramma di `image` (di serie 8). */
+  frameTicks?: number;
+  /** Px per tick verso il basso (negativo: salgono; di serie 0). */
+  fall?: number;
+  /** Px per tick verso destra (negativo: verso sinistra; di serie 0). */
+  wind?: number;
+  /** Quanto ondeggiano a destra e a sinistra, in px (di serie 0). */
+  sway?: number;
+  /** Quanto scorrono con la camera: 0 ferme sullo schermo, 1 come il terreno (di serie 0.35). */
+  speed?: number;
+  /** Dove si vedono nei livelli con l'acqua: sopra (`air`, di serie), sotto (`water`) o dappertutto. */
+  where?: 'air' | 'water' | 'everywhere';
+}
+
+/** Particelle, velo di colore e lampi di un meteo. Tutto facoltativo: `{}` è il sereno. */
+export interface BiomeWeatherLook {
+  layers?: BiomeWeatherLayer[];
+  /** Velo di colore su tutto il mondo, dall'alto in basso: colori trasparenti, per esempio `rgba(255, 80, 16, 0.06)`. */
+  tint?: string[];
+  /**
+   * Un lampo su tutto lo schermo ogni `every` tick circa (almeno 120, due secondi), lungo `ticks` (di serie 4, al
+   * massimo 12). Con «riduci lampi» non si vede.
+   */
+  flash?: { color: string; every: number; ticks?: number };
+}
+
+/** Il meteo di un bioma: quello del giorno (Act 1) e, se c'è, quello dell'Act 2 (`night`). */
+export interface BiomeWeather extends BiomeWeatherLook {
+  night?: BiomeWeatherLook;
+}
+
 /** Molle proprie: per direzione e colore, il nome di un'immagine del plugin (vedi `BiomePlugin.springImages`). */
 export type BiomeSpringImages = Partial<Record<'v' | 'd' | 'h', Partial<Record<'red' | 'yellow', string>>>>;
 
 /**
  * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
- * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`, il cielo e le immagini anche
- * da sé (`sky`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
+ * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`; cielo, meteo e immagini anche
+ * da sé (`sky`, `weather`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
  * un livello che lo usa si apre anche dove il plugin non c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
  */
 export interface BiomePlugin {
@@ -135,6 +179,11 @@ export interface BiomePlugin {
   images?: Record<string, BiomeImage>;
   /** Cielo proprio, con colori e fasce; senza, cielo e parallasse del bioma `base`. */
   sky?: BiomeSky;
+  /**
+   * Meteo: quello di un bioma di serie (per esempio `'ice'`) o uno proprio (`{}` è il sereno). Senza, quello del bioma
+   * `base`. Con `weather` lo sfondo del `base` perde le sue particelle lontane, così i due meteo non si mescolano.
+   */
+  weather?: BiomeId | BiomeWeather;
   /**
    * Molle proprie, per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore: un'immagine di `images` con
    * i 10 fotogrammi e il punto d'appoggio delle molle classiche. Quelle che mancano prendono il disegno di `springs`.
@@ -420,12 +469,20 @@ function assertValidId(id: string, kind: string): void {
 
 export function registerBiomePlugin(plugin: BiomePlugin): void {
   assertValidId(plugin.id, 'biome');
-  checkBiomeImages(plugin);
+  checkBiome(plugin);
   biomeRegistry.set(plugin.id, plugin);
 }
 
-/** Immagini, cielo e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato da cielo e molle c'è. */
-function checkBiomeImages(plugin: BiomePlugin): void {
+/** Numeri di una fascia del meteo: `[nome, minimo, massimo]`. */
+const WEATHER_NUMBERS = [
+  ['fall', -32, 32],
+  ['wind', -32, 32],
+  ['sway', -64, 64],
+  ['speed', 0, 2],
+] as const;
+
+/** Immagini, cielo, meteo e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
+function checkBiome(plugin: BiomePlugin): void {
   const fail = (what: string) => {
     throw new Error(`Biome plugin "${plugin.id}": ${what}.`);
   };
@@ -446,6 +503,39 @@ function checkBiomeImages(plugin: BiomePlugin): void {
     for (const layer of look.layers ?? []) {
       if (!has(layer.image)) fail(`sky layer image "${String(layer.image)}" is not in images`);
       if (![layer.y, layer.speed, layer.speedY ?? 0, layer.drift ?? 0].every(Number.isFinite)) fail('sky layer numbers must be finite');
+    }
+  }
+  const colorList = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((c) => typeof c === 'string');
+  const within = (v: unknown, min: number, max: number) => typeof v === 'number' && v >= min && v <= max;
+  if (typeof plugin.weather === 'string') {
+    if (!isBuiltinBiome(plugin.weather)) fail(`weather "${plugin.weather}" is not a built-in biome`);
+  } else if (plugin.weather !== undefined) {
+    const isLook = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+    if (!isLook(plugin.weather)) fail('weather must be a built-in biome or an object');
+    if (plugin.weather.night !== undefined && !isLook(plugin.weather.night)) fail('weather night must be an object');
+    for (const look of [plugin.weather, plugin.weather.night ?? {}]) {
+      if (look.layers !== undefined && !Array.isArray(look.layers)) fail('weather layers must be a list');
+      if ((look.layers?.length ?? 0) > 8) fail('weather can have at most 8 layers');
+      for (const layer of look.layers ?? []) {
+        if (!Number.isInteger(layer.count) || !within(layer.count, 1, 120)) fail('weather count must be a whole number from 1 to 120');
+        if (layer.image !== undefined && !has(layer.image)) fail(`weather image "${String(layer.image)}" is not in images`);
+        if (layer.colors !== undefined && !colorList(layer.colors)) fail('weather colors must be a list of colours');
+        if (layer.size !== undefined && !(Array.isArray(layer.size) && layer.size.length === 2 && layer.size.every((n) => Number.isInteger(n) && within(n, 1, 64)))) {
+          fail('weather size must be two whole numbers from 1 to 64');
+        }
+        if (layer.frameTicks !== undefined && !within(layer.frameTicks, 1, 600)) fail('weather frameTicks must be from 1 to 600');
+        for (const [key, min, max] of WEATHER_NUMBERS) {
+          if (layer[key] !== undefined && !within(layer[key], min, max)) fail(`weather ${key} must be a number from ${min} to ${max}`);
+        }
+        if (layer.where !== undefined && !['air', 'water', 'everywhere'].includes(layer.where)) fail('weather where must be air, water or everywhere');
+      }
+      if (look.tint !== undefined && !colorList(look.tint)) fail('weather tint must be a list of colours');
+      if (look.flash !== undefined) {
+        const { color, every, ticks = 4 } = look.flash;
+        if (typeof color !== 'string') fail('weather flash needs a color');
+        if (!within(every, 120, 36000)) fail('weather flash every must be from 120 to 36000 ticks');
+        if (!within(ticks, 1, 12)) fail('weather flash ticks must be from 1 to 12');
+      }
     }
   }
   for (const byColor of Object.values(plugin.springImages ?? {})) {
