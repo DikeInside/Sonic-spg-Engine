@@ -7,6 +7,7 @@ import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
 import {
   type BiomePlugin,
+  type BiomeWater,
   type BiomeWeather,
   getBiomePlugin,
   getMusicPlugin,
@@ -19,7 +20,7 @@ import {
 import { StageSim } from '../src/game/stageSim';
 import { musicForBiome } from '../src/game/stages';
 import { accessibility } from '../src/game/accessibility';
-import { backdropHasWeather, drawBiomeWeather, weatherOf } from '../src/gfx/biomeAtmosphere';
+import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, ownWater, waterLookOf, weatherOf } from '../src/gfx/biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages } from '../src/gfx/biomeImages';
 import { BIOME_STYLE, biomeStyle } from '../src/gfx/biomeStyle';
 import { SpriteAtlas } from '../src/gfx/pixelAtlas';
@@ -490,7 +491,8 @@ function weatherShot(id: string, opt: { night?: boolean; camX?: number; camY?: n
     },
   };
   const atlas = {
-    get: (name: string) => (name.endsWith('/leaf') ? { width: 8, height: 8 } : undefined),
+    get: (name: string) => (name.endsWith('/leaf') ? { img: CANVAS, width: 8, height: 8, xorigin: 0, yorigin: 0, frameCount: 2 } : undefined),
+    registerCanvas: () => {},
     draw: (_c: unknown, name: string, frame: number, x: number, y: number) => {
       images.push({ name, frame, x, y });
       return true;
@@ -678,6 +680,196 @@ describe('Meteo proprio dei plugin di bioma (Milestone 9, punto 3.3)', () => {
     for (const weather of bad) {
       expect(() => registerRainy(weather as BiomeWeather), JSON.stringify(weather)).toThrow();
       expect(getBiomePlugin('rainy')).toBeUndefined();
+    }
+  });
+});
+
+/** Un atlante finto con la cresta (4 fotogrammi 64×16), gli schizzi e una cresta di un plugin (2 fotogrammi 32×8). */
+function waterAtlas() {
+  const sprite = (width: number, height: number, yorigin: number, frameCount: number) => ({ img: CANVAS as CanvasImageSource, width, height, xorigin: 0, yorigin, frameCount });
+  const sprites = new Map([
+    ['spr_water', sprite(64, 16, 8, 4)],
+    ['spr_water_splash', sprite(32, 32, 32, 7)],
+    ['biome:swamp/crest', sprite(32, 8, 4, 2)],
+  ]);
+  const drawn: { name: string; frame: number; x: number; y: number }[] = [];
+  return {
+    drawn,
+    get: (name: string) => sprites.get(name),
+    registerCanvas: (name: string, _c: unknown, xorigin: number, yorigin: number, frameCount = 1) =>
+      void sprites.set(name, { ...sprite(0, 0, yorigin, frameCount), xorigin, width: (_c as HTMLCanvasElement).width / frameCount, height: (_c as HTMLCanvasElement).height }),
+    draw: (_c: unknown, name: string, frame: number, x: number, y: number) => {
+      drawn.push({ name, frame, x, y });
+      return true;
+    },
+  };
+}
+
+function waterShot(biome: string, night: boolean, waterY: number, camX = 0, tick = 0) {
+  const atlas = waterAtlas();
+  const fills: { color: string; y?: number; h?: number }[] = [];
+  let color = '';
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    set fillStyle(v: string) {
+      color = v;
+    },
+    fillRect: (_x: number, y: number, _w: number, h: number) => void fills.push({ color, y, h }),
+    fill: () => void fills.push({ color }),
+  };
+  drawBiomeWater(ctx as never, atlas, biome, night, waterY, camX, 0, tick);
+  return { fills, drawn: atlas.drawn };
+}
+
+function registerSwamp(water: BiomePlugin['water'], base: BiomePlugin['base'] = 'ruins'): void {
+  registerBiomePlugin({ id: 'swamp', label: 'Palude', base, style: MOON_STYLE, images: { crest: { canvas: CANVAS, frames: 2, yorigin: 4 } }, water });
+}
+
+describe('Acqua propria dei plugin di bioma (Milestone 9, punto 3.4)', () => {
+  afterEach(() => unregisterBiomePlugin('swamp'));
+
+  /** Un documento finto con le tele: `getImageData` dà i quattro toni di grigio degli sprite dell'acqua, uno trasparente. */
+  function withCanvas(run: (put: number[][]) => void): void {
+    const doc = globalThis as { document?: unknown };
+    const keep = doc.document;
+    const put: number[][] = [];
+    doc.document = {
+      createElement: () => {
+        const ctx = sink() as Record<string, unknown>;
+        ctx.getImageData = () => ({ data: [255, 255, 255, 255, 146, 146, 146, 255, 0, 0, 0, 0] });
+        ctx.putImageData = (d: { data: number[] }) => void put.push(d.data);
+        return { width: 0, height: 0, getContext: () => ctx };
+      },
+    };
+    try {
+      run(put);
+    } finally {
+      doc.document = keep;
+    }
+  }
+
+  it('senza `water` quella del bioma base; con un bioma di serie la sua; con la propria i suoi colori, anche nell\'Act 2', () => {
+    const ruins = waterLookOf('ruins', false);
+    const blue = waterLookOf('emerald', false);
+    expect(ruins.color).not.toBe(blue.color);
+    expect(waterLookOf('emerald', true).color).not.toBe(blue.color);
+    registerSwamp(undefined);
+    expect(waterLookOf('swamp', false)).toEqual(ruins);
+    registerSwamp('neon');
+    expect(waterLookOf('swamp', false)).toEqual(blue);
+    expect(ownWater('swamp', false)).toBeNull();
+    registerSwamp({ color: 'rgba(60, 110, 20, 0.5)', night: { color: 'rgba(20, 40, 10, 0.6)' } });
+    expect(waterLookOf('swamp', false).color).toBe('rgba(60, 110, 20, 0.5)');
+    expect(ownWater('swamp', true)!.color).toBe('rgba(20, 40, 10, 0.6)');
+    registerSwamp({ color: '#123456' });
+    expect(waterLookOf('swamp', true).color).toBe('#123456');
+    expect(waterLookOf('plugin-mancante', false)).toEqual(blue);
+  });
+
+  it('il velo va dalla superficie al fondo dello schermo; i fasci di luce solo se il plugin li chiede', () => {
+    registerSwamp({ color: 'verde' });
+    expect(waterShot('swamp', false, 100).fills).toEqual([{ color: 'verde', y: 100, h: 140 }]);
+    // la superficie è sopra lo schermo: tutto sott'acqua, senza cresta
+    expect(waterShot('swamp', false, -300)).toEqual({ fills: [{ color: 'verde', y: 0, h: 240 }], drawn: [] });
+    // l'acqua è sotto lo schermo: niente
+    expect(waterShot('swamp', false, 400)).toEqual({ fills: [], drawn: [] });
+    registerSwamp({ color: 'verde', rays: 'luce' });
+    const lit = waterShot('swamp', false, 100).fills;
+    expect(lit.filter((f) => f.color === 'luce')).toHaveLength(11);
+    // come l'acqua di serie, che ha i suoi
+    expect(waterShot('emerald', false, 100).fills).toHaveLength(12);
+  });
+
+  it('cresta propria: ripetuta su tutta la larghezza, coi suoi fotogrammi, ferma rispetto al mondo', () => {
+    registerSwamp({ color: 'verde', surface: 'crest', surfaceTicks: 10 });
+    const { drawn } = waterShot('swamp', false, 100, 40, 25);
+    expect(new Set(drawn.map((d) => `${d.name} ${d.frame} ${d.y}`))).toEqual(new Set(['biome:swamp/crest 2 100']));
+    expect(drawn[0].x).toBe(-8);
+    drawn.slice(1).forEach((d, i) => expect(d.x - drawn[i].x).toBe(32));
+    expect(drawn[drawn.length - 1].x + 32).toBeGreaterThanOrEqual(SCREEN_WIDTH);
+    // senza, quella del gioco
+    registerSwamp({ color: 'verde' });
+    expect(waterShot('swamp', false, 100, 0, 25).drawn.slice(0, 2)).toMatchObject([{ name: 'spr_water', frame: 4 }, { x: 64 }]);
+  });
+
+  it('schiuma: cresta e schizzi tinti del suo colore, preparati una volta sola; le immagini del gioco restano com\'erano', () => {
+    withCanvas((put) => {
+      const atlas = waterAtlas();
+      const name = foamSprite(atlas, 'spr_water_splash', '#C08040');
+      expect(name).toBe('foam:#c08040/spr_water_splash');
+      expect(atlas.get(name)).toMatchObject({ width: 32, height: 32, yorigin: 32, frameCount: 7 });
+      expect(put).toEqual([[192, 128, 64, 255, 110, 73, 37, 255, 0, 0, 0, 0]]);
+      expect(foamSprite(atlas, 'spr_water_splash', '#c08040')).toBe(name);
+      expect(put).toHaveLength(1);
+      expect(foamSprite(atlas, 'spr_water_splash', undefined)).toBe('spr_water_splash');
+      // non ancora caricata: resta il nome di serie, e si riprova al disegno dopo
+      expect(foamSprite(atlas, 'spr_water_trail', '#c08040')).toBe('spr_water_trail');
+      registerSwamp({ color: 'verde', foam: '#c08040' });
+      expect(waterShot('swamp', false, 100).drawn[0].name).toBe('foam:#c08040/spr_water');
+    });
+  });
+
+  it('nel gioco, nell\'editor e sulla mappa: colore del plugin, schizzi e scia tinti', () => {
+    withCanvas(() => {
+      registerSwamp({ color: 'verde', foam: '#c08040' });
+      const level = createBlankCustomLevel();
+      level.biome = 'swamp';
+      level.waterLevelY = 200;
+      const names: string[] = [];
+      const known = waterAtlas();
+      const grey = known.get('spr_water')!;
+      const atlas = new Proxy(sink() as Record<string, unknown>, {
+        get: (t, k) => {
+          if (k === 'get') return (n: string) => known.get(n) ?? (n === 'spr_water_trail' ? grey : undefined);
+          if (k === 'registerCanvas') return known.registerCanvas;
+          if (k === 'draw') return (_c: unknown, n: string) => (names.push(n), true);
+          return t[k as string];
+        },
+      }) as unknown as SpriteAtlas;
+      const colors: string[] = [];
+      const ctx = () =>
+        new Proxy({} as Record<string, unknown>, {
+          get: (t, k) => (k in t ? t[k as string] : sink()),
+          set: (t, k, v) => {
+            if (k === 'fillStyle') colors.push(String(v));
+            t[k as string] = v;
+            return true;
+          },
+        }) as never;
+      const renderer = new PixelRenderer(atlas);
+      const seen = (draw: () => void) => {
+        colors.length = 0;
+        draw();
+        return colors.includes('verde');
+      };
+      expect(seen(() => renderer.renderEditorWorld(ctx(), level, 0, 0, 0, 'sonic'))).toBe(true);
+      expect(seen(() => renderer.renderWorldLayers(ctx(), level, 0, 0, 0, 'sonic'))).toBe(true);
+      const sim = StageSim.start(level, { character: 'sonic' });
+      sim.player.skimmingWater = true;
+      level.objects.spawnWaterSplash(sim.camera.x + 50, 200);
+      names.length = 0;
+      expect(
+        seen(() =>
+          renderer.render(
+            ctx(), level.terrain, sim.player, { sprite: 'spr_sonic_idle', frame: 0 }, level.objects, sim.camera,
+            10, 0, 0, 3, 0, 1, '', 'morning', 'swamp', 200, null, null, 0, 0, null, 0, { active: false, selectedIndex: 0 }, false, 0, false
+          )
+        )
+      ).toBe(true);
+      expect(names).toEqual(expect.arrayContaining(['foam:#c08040/spr_water_splash', 'foam:#c08040/spr_water_trail']));
+      expect(names).not.toContain('spr_water_splash');
+      expect(names).not.toContain('spr_water_trail');
+    });
+  });
+
+  it('un\'acqua sbagliata non si registra', () => {
+    const bad: unknown[] = [
+      'lava-moon', null, [], {}, { color: '' }, { color: 3 }, { color: 'a', foam: 'white' }, { color: 'a', foam: '#fff' }, { color: 'a', rays: 1 },
+      { color: 'a', surface: 'missing' }, { color: 'a', surfaceTicks: 0 }, { color: 'a', night: {} }, { color: 'a', night: null },
+    ];
+    for (const water of bad) {
+      expect(() => registerSwamp(water as BiomeWater), JSON.stringify(water)).toThrow();
+      expect(getBiomePlugin('swamp')).toBeUndefined();
     }
   });
 });

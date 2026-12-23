@@ -1,17 +1,30 @@
 /**
- * Meteo dei plugin di bioma (Milestone 9, blocco 3): particelle, velo di colore e lampi, descritti con dei numeri
- * (`BiomePlugin.weather`) e disegnati qui. Niente numeri casuali: posto e passo di ogni particella vengono dal suo
- * numero e dal tick, così lo stesso fotogramma è sempre uguale. Il meteo dei biomi di serie sta nel renderer.
+ * Meteo e acqua dei biomi (Milestone 9, blocco 3). Il meteo di un plugin (`BiomePlugin.weather`) sono particelle, velo
+ * di colore e lampi descritti con dei numeri e disegnati qui, senza numeri casuali: posto e passo di ogni particella
+ * vengono dal suo numero e dal tick, così lo stesso fotogramma è sempre uguale. Il meteo dei biomi di serie sta nel
+ * renderer. L'acqua si disegna qui per tutti: quella di serie e quella di un plugin sono gli stessi colori scritti in
+ * una tabella o nel plugin.
  */
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../engine/constants';
 import { accessibility } from '../game/accessibility';
 import { type BiomeId, type BiomeKey, baseBiome } from '../game/biome';
-import type { BiomePlugin, BiomeWeather, BiomeWeatherLayer, BiomeWeatherLook } from '../game/plugins';
+import type { BiomePlugin, BiomeWeather, BiomeWaterLook, BiomeWeatherLayer, BiomeWeatherLook } from '../game/plugins';
 import { pluginBiome, pluginImageName } from './biomeImages';
 
-/** Quello che serve dell'atlante per disegnare le immagini del plugin. */
+/** Un'immagine dell'atlante. */
+export interface AtmosphereSprite {
+  img: CanvasImageSource;
+  width: number;
+  height: number;
+  xorigin: number;
+  yorigin: number;
+  frameCount: number;
+}
+
+/** Quello che serve dell'atlante per disegnare le immagini del plugin e tingere la schiuma. */
 export interface AtmosphereAtlas {
-  get(name: string): { width: number; height: number } | undefined;
+  get(name: string): AtmosphereSprite | undefined;
+  registerCanvas(name: string, canvas: HTMLCanvasElement, xorigin: number, yorigin: number, frameCount?: number): void;
   draw(ctx: CanvasRenderingContext2D, name: string, frame: number, x: number, y: number): boolean;
 }
 
@@ -122,4 +135,94 @@ function verticalFill(ctx: CanvasRenderingContext2D, colors: string[]): string |
   const g = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
   colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
   return g;
+}
+
+/** L'acqua dei biomi di serie: azzurra, più scura al tramonto, verde acqua nelle rovine. */
+function stockWater(biome: BiomeId, night: boolean): BiomeWaterLook {
+  if (biome === 'ruins') return { color: 'rgba(22, 138, 176, 0.40)', rays: 'rgba(130, 244, 255, 0.10)' };
+  return { color: night ? 'rgba(20, 108, 176, 0.38)' : 'rgba(16, 136, 224, 0.34)', rays: 'rgba(160, 240, 255, 0.08)' };
+}
+
+/** L'acqua propria di un plugin per l'Act, o `null` se il bioma usa quella di un bioma di serie. */
+export function ownWater(biome: BiomeKey | undefined, night: boolean): BiomeWaterLook | null {
+  const water = pluginBiome(biome)?.water;
+  return water && typeof water === 'object' ? actLook<BiomeWaterLook>(water, night) : null;
+}
+
+/** L'acqua di un bioma per l'Act: la sua, quella del bioma di serie scelto dal plugin, o quella del `base`. */
+export function waterLookOf(biome: BiomeKey, night: boolean): BiomeWaterLook {
+  const own = ownWater(biome, night);
+  if (own) return own;
+  const chosen = pluginBiome(biome)?.water;
+  return stockWater(typeof chosen === 'string' ? chosen : baseBiome(biome), night);
+}
+
+/**
+ * Nome nell'atlante di un'immagine grigia dell'acqua (cresta, schizzi, scia) tinta di `foam`: il bianco diventa quel
+ * colore, i grigi le sue ombre. Si prepara la prima volta; senza tinta, o finché l'immagine non c'è, resta com'è.
+ */
+export function foamSprite(atlas: AtmosphereAtlas, name: string, foam: string | undefined): string {
+  if (!foam) return name;
+  const tinted = `foam:${foam.toLowerCase()}/${name}`;
+  if (atlas.get(tinted)) return tinted;
+  const src = atlas.get(name);
+  if (!src) return name;
+  const rgb = [1, 3, 5].map((i) => parseInt(foam.slice(i, i + 2), 16) / 255);
+  const canvas = document.createElement('canvas');
+  canvas.width = src.width * src.frameCount;
+  canvas.height = src.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(src.img, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) for (let k = 0; k < 3; k++) pixels.data[i + k] = Math.round(pixels.data[i + k] * rgb[k]);
+  ctx.putImageData(pixels, 0, 0);
+  atlas.registerCanvas(tinted, canvas, src.xorigin, src.yorigin, src.frameCount);
+  return tinted;
+}
+
+/** Disegna l'acqua davanti al mondo: il velo, i fasci di luce e la cresta animata sulla superficie (riga `waterLevelY` del livello). */
+export function drawBiomeWater(
+  ctx: CanvasRenderingContext2D,
+  atlas: AtmosphereAtlas,
+  biome: BiomeKey,
+  night: boolean,
+  waterLevelY: number,
+  camX: number,
+  camY: number,
+  tick: number
+): void {
+  const look = waterLookOf(biome, night);
+  const plugin = pluginBiome(biome);
+  const crestName = look.surface && plugin ? pluginImageName(plugin, look.surface) : foamSprite(atlas, 'spr_water', look.foam);
+  const crest = atlas.get(crestName);
+  const sy = Math.floor(waterLevelY - camY);
+  if (sy >= SCREEN_HEIGHT + (crest?.yorigin ?? 0)) return;
+
+  const topY = Math.max(0, sy);
+  ctx.save();
+  ctx.fillStyle = look.color;
+  ctx.fillRect(0, topY, SCREEN_WIDTH, SCREEN_HEIGHT - topY);
+
+  // Fasci di luce in diagonale che ondeggiano piano
+  if (look.rays && SCREEN_HEIGHT - topY > 12) {
+    ctx.fillStyle = look.rays;
+    const shift = ((Math.floor(camX * 0.45) % 56) + 56) % 56;
+    for (let i = -1; i < 10; i++) {
+      const bx = i * 56 - shift + Math.round(Math.sin(tick * 0.045 + i * 1.1) * 8);
+      const shaftW = 14 + (i & 1) * 8;
+      ctx.beginPath();
+      ctx.moveTo(bx, topY + 6);
+      ctx.lineTo(bx + shaftW, topY + 6);
+      ctx.lineTo(bx + shaftW - 26, SCREEN_HEIGHT);
+      ctx.lineTo(bx - 26, SCREEN_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  if (crest && crest.width > 0 && sy + crest.height - crest.yorigin > 0) {
+    const frame = Math.floor(tick / (look.surfaceTicks ?? 6));
+    for (let x = -wrap(camX, crest.width); x < SCREEN_WIDTH + crest.width; x += crest.width) atlas.draw(ctx, crestName, frame, x, sy);
+  }
+  ctx.restore();
 }

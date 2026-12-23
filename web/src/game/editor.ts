@@ -3,6 +3,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE } from '../engine/constants';
 import { clientToScreen, containBox } from '../engine/screenCoords';
 import { TILE } from '../engine/tiles';
 import { CAMPAIGN_DEV_SAVE_ENDPOINT } from '../build/campaignDevSave';
+import { ownWater } from '../gfx/biomeAtmosphere';
 import { SpriteAtlas } from '../gfx/pixelAtlas';
 import { BIOME_LABELS, baseBiome, biomeHint, biomeLabel, biomeZoneName, nextBiome } from './biome';
 import { BiomeId } from './biome';
@@ -3016,7 +3017,8 @@ export class LevelEditor {
     // Water band on minimap
     if (this.level.waterLevelY !== undefined) {
       const wy = MINIMAP_Y + (this.level.waterLevelY / t.pixelHeight) * MINIMAP_H;
-      ctx.fillStyle = 'rgba(32, 168, 255, 0.35)';
+      const night = (this.level.theme ?? (this.level.actNumber === 2 ? 'sunset' : 'morning')) === 'sunset';
+      ctx.fillStyle = ownWater(this.level.biome, night)?.color ?? 'rgba(32, 168, 255, 0.35)';
       ctx.fillRect(MINIMAP_X, wy, MINIMAP_W, MINIMAP_Y + MINIMAP_H - wy);
     }
     // Lava band on minimap

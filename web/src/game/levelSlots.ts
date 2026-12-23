@@ -1,3 +1,4 @@
+import { ownWater } from '../gfx/biomeAtmosphere';
 import { baseBiome } from './biome';
 import { TILE } from '../engine/tiles';
 import { LevelData } from './levelEmeraldCoast';
@@ -168,7 +169,7 @@ export function renderLevelThumbnail(level: LevelData, width = 120, height = 30)
     }
     if (level.waterLevelY !== undefined) {
       const wy = Math.floor((level.waterLevelY / t.pixelHeight) * height);
-      ctx.fillStyle = 'rgba(32, 168, 255, 0.45)';
+      ctx.fillStyle = ownWater(level.biome, sunset)?.color ?? 'rgba(32, 168, 255, 0.45)';
       ctx.fillRect(0, wy, width, height - wy);
     }
     if (level.objects.lavaLevelY !== null) {

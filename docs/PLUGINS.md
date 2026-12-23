@@ -219,6 +219,7 @@ registerBiomePlugin({
 | `images` | Immagini proprie, per nome (vedi sotto): un nome di `style`, del cielo o delle molle che è una chiave di `images` usa quella. |
 | `sky` | Cielo proprio, con colori e fasce (vedi sotto); senza, cielo e parallasse del `base`. |
 | `weather` | Meteo proprio, o quello di un altro bioma di serie (vedi sotto); senza, quello del `base`. |
+| `water` | Acqua propria, o quella di un altro bioma di serie (vedi sotto); senza, quella del `base`. |
 | `springImages` | Molle proprie, per direzione e colore (vedi sotto); quelle che mancano col disegno di `springs`. |
 | `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
 | `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
@@ -237,7 +238,7 @@ Un bioma può portare le sue immagini invece di riusare quelle del gioco, e un c
 registerBiomePlugin({
   id: 'lava-moon',
   label: 'Luna di lava',
-  base: 'foundry', // scenografie e acqua restano di Volcano Foundry
+  base: 'foundry', // meteo e scenografie restano di Volcano Foundry
   style: { ...BIOME_STYLE.fortress, stoneTex: 'rock', movingPlatform: 'raft' },
   images: {
     rock: { url: 'moon/rock.png' }, // la roccia del terreno: un quadrato di 128×128 che si ripete
@@ -267,7 +268,7 @@ registerBiomePlugin({
   di un'immagine con 10 fotogrammi: 0 a riposo, 1, 2 e 9 schiacciata, da 3 a 8 distesa. Il riquadro è quello delle molle
   di [springArt.ts](../web/src/gfx/springArt.ts) (`SPRING_FRAME`).
 - `registerBiomePlugin` rifiuta un'immagine senza file né tela, un `frames` che non è un numero intero da 1, un cielo
-  senza colori e un nome di cielo, di meteo o di molla che non è in `images`.
+  senza colori e un nome di cielo, di meteo, di acqua o di molla che non è in `images`.
 
 ### Meteo proprio
 
@@ -297,6 +298,26 @@ weather: {
 - `night` è il meteo dell'Act 2; senza, vale quello del giorno. `weather: {}` è il sereno.
 - Con `weather` spariscono il meteo del `base` e le sue particelle lontane nello sfondo. L'editor non disegna il meteo,
   come per i biomi di serie.
+
+### Acqua propria
+
+`water` è il nome di un bioma di serie (`water: 'ruins'` è l'acqua di Hydro Ruins) oppure i colori dell'acqua:
+
+```ts
+water: {
+  color: 'rgba(60, 110, 20, 0.45)', // il velo davanti al mondo: sempre trasparente, se no copre l'eroe
+  rays: 'rgba(220, 255, 120, 0.07)', // i fasci di luce; senza, niente fasci
+  foam: '#c8f060', // tinta di cresta, schizzi e scia di chi corre sull'acqua (di serie bianchi)
+  night: { color: 'rgba(20, 40, 10, 0.6)', foam: '#80a040' }, // l'Act 2
+},
+```
+
+- **`surface`**: al posto della cresta del gioco un'immagine di `images`, ripetuta in orizzontale, col punto d'appoggio
+  `yorigin` al pelo dell'acqua e un fotogramma ogni `surfaceTicks` (di serie 6). `foam` non la tinge.
+- `foam` è un colore `#rrggbb`: il bianco degli sprite diventa quel colore, i grigi le sue ombre.
+- Cambia solo il disegno: nuoto, aria, bolle e correnti restano quelli del gioco, e l'altezza dell'acqua la dà il
+  livello. L'acqua si vede anche nell'editor, nella mappa e nella miniatura del livello. Le cascate sono scenografie e
+  restano azzurre.
 
 `registerMusicPlugin({ id, url, loopStart?, loopEnd? })` aggiunge una musica: si suona da capo, poi si ripete il
 tratto da `loopStart` a `loopEnd` (in secondi; di serie tutto il file), così un'introduzione si sente una volta

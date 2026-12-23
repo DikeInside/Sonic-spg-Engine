@@ -43,7 +43,7 @@ import { BiomeStyle, biomeStyle } from './biomeStyle';
 import { drawPluginBadniks, drawPluginGimmicks } from './pluginArt';
 import { springSpriteName } from './springArt';
 import { type RollView, rollSprite, rollView } from './heroRollArt';
-import { backdropHasWeather, drawBiomeWeather, weatherOf } from './biomeAtmosphere';
+import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, waterLookOf, weatherOf } from './biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
 import { drawZoneBoss } from './zoneBossArt';
 import {
@@ -306,7 +306,7 @@ export class PixelRenderer {
     this.renderObjects(ctx, level.objects, cx, cy, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, cx, cy, tick, 'front', biome);
     if (level.waterLevelY !== undefined) {
-      this.renderWater(ctx, level.waterLevelY, cx, cy, tick, theme, baseBiome(biome));
+      drawBiomeWater(ctx, this.atlas, biome, theme === 'sunset', level.waterLevelY, cx, cy, tick);
     }
   }
 
@@ -316,7 +316,6 @@ export class PixelRenderer {
    */
   renderWorldLayers(ctx: CanvasRenderingContext2D, level: LevelData, camX: number, camY: number, tick: number, character: CharacterId): void {
     const biome = level.biome ?? 'emerald';
-    const look = baseBiome(biome);
     const theme = level.theme ?? (level.actNumber === 2 ? 'sunset' : 'morning');
     ctx.imageSmoothingEnabled = false;
     ensureBiomeImages(this.atlas, biome);
@@ -326,7 +325,7 @@ export class PixelRenderer {
     this.renderTerrain(ctx, level.terrain, camX, camY, 0, false, biome);
     this.renderObjects(ctx, level.objects, camX, camY, tick, character, biome, level.terrain, true);
     drawPluginGimmicks(ctx, level.objects, camX, camY, tick, 'front', biome);
-    if (level.waterLevelY !== undefined) this.renderWater(ctx, level.waterLevelY, camX, camY, tick, theme, look);
+    if (level.waterLevelY !== undefined) drawBiomeWater(ctx, this.atlas, biome, theme === 'sunset', level.waterLevelY, camX, camY, tick);
   }
 
   /** Schermata d'appoggio per la vista rimpicciolita dell'editor. */
@@ -408,8 +407,8 @@ export class PixelRenderer {
     bossRushInfo: BossRushHudInfo | null = null
   ): void {
     // Il bioma di un plugin ha il suo terreno e i suoi oggetti; il resto è suo se lo porta, altrimenti del suo «base».
-    const look = baseBiome(biome);
     const weather = weatherOf(biome);
+    const foam = waterLookOf(biome, theme === 'sunset').foam;
     ctx.imageSmoothingEnabled = false;
     const camX = Math.floor(camera.x + camera.shakeX);
     const camY = Math.floor(camera.y + camera.shakeY);
@@ -450,13 +449,13 @@ export class PixelRenderer {
 
     // 4c. Sonic & Tails AI Sidekick rendered right behind Sonic!
     if (sidekick && !player.dead) {
-      this.renderPlayer(ctx, sidekick.player, sidekick.anim, camX, camY, tick);
+      this.renderPlayer(ctx, sidekick.player, sidekick.anim, camX, camY, tick, foam);
       if (sidekick.player.secondPlayer && !sidekick.player.returning && !sidekick.player.dead) this.renderPartnerMarker(ctx, sidekick.player, camX, camY);
     }
 
     // 5. Living Player
     if (!player.dead) {
-      this.renderPlayer(ctx, player, anim, camX, camY, tick);
+      this.renderPlayer(ctx, player, anim, camX, camY, tick, foam);
     }
 
     // 5b. Quicksand in front of the hero: a sinking hero disappears into the sand
@@ -470,7 +469,7 @@ export class PixelRenderer {
 
     // 6a. Underwater Surface Wave & Translucent Water Volume!
     if (waterLevelY !== undefined) {
-      this.renderWater(ctx, waterLevelY, camX, camY, tick, theme, look);
+      drawBiomeWater(ctx, this.atlas, biome, theme === 'sunset', waterLevelY, camX, camY, tick);
     }
 
     // 6a2. Volcano Foundry Act 2: lava risen above its resting level floods over the terrain
@@ -478,11 +477,11 @@ export class PixelRenderer {
 
     // 6b. Dead Player always renders ON TOP of everything
     if (player.dead) {
-      this.renderPlayer(ctx, player, anim, camX, camY, tick);
+      this.renderPlayer(ctx, player, anim, camX, camY, tick, foam);
     }
 
     // 7. Particles & Sprite VFX
-    this.renderParticles(ctx, objects.particles, camX, camY);
+    this.renderParticles(ctx, objects.particles, camX, camY, foam);
 
     // Subtle warm sunset atmosphere wash on Sunset Emerald stages (skip for cool twilight Ruins!)
     if (theme === 'sunset' && weather === 'emerald') {
@@ -543,56 +542,6 @@ export class PixelRenderer {
     if (debugMode) {
       this.renderDebug(ctx, terrain, player, anim, camX, camY);
     }
-  }
-
-  private renderWater(
-    ctx: CanvasRenderingContext2D,
-    waterLevelY: number,
-    camX: number,
-    camY: number,
-    tick: number,
-    theme: 'morning' | 'sunset',
-    biome: BiomeId = 'emerald'
-  ): void {
-    const sy = Math.floor(waterLevelY - camY);
-    if (sy >= SCREEN_HEIGHT + 16) return;
-
-    const topY = Math.max(0, sy);
-    ctx.save();
-    ctx.fillStyle =
-      biome === 'ruins'
-        ? 'rgba(22, 138, 176, 0.40)'
-        : theme === 'sunset'
-          ? 'rgba(20, 108, 176, 0.38)'
-          : 'rgba(16, 136, 224, 0.34)';
-    ctx.fillRect(0, topY, SCREEN_WIDTH, SCREEN_HEIGHT - topY);
-
-    // Animated diagonal underwater light caustics shafts (Hydrocity Zone 16-bit polish!)
-    if (SCREEN_HEIGHT - topY > 12) {
-      ctx.fillStyle = biome === 'ruins' ? 'rgba(130, 244, 255, 0.10)' : 'rgba(160, 240, 255, 0.08)';
-      const causticsShift = ((Math.floor(camX * 0.45) % 56) + 56) % 56;
-      for (let i = -1; i < 10; i++) {
-        const bx = i * 56 - causticsShift + Math.round(Math.sin(tick * 0.045 + i * 1.1) * 8);
-        const shaftW = 14 + (i & 1) * 8;
-        ctx.beginPath();
-        ctx.moveTo(bx, topY + 6);
-        ctx.lineTo(bx + shaftW, topY + 6);
-        ctx.lineTo(bx + shaftW - 26, SCREEN_HEIGHT);
-        ctx.lineTo(bx - 26, SCREEN_HEIGHT);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-
-    // Animated Mega Drive water surface crest!
-    if (sy >= -16 && sy <= SCREEN_HEIGHT + 8) {
-      const waveFrame = Math.floor(tick / 6) % 4;
-      const offX = ((camX % 64) + 64) % 64;
-      for (let x = -offX; x < SCREEN_WIDTH + 64; x += 64) {
-        this.atlas.draw(ctx, 'spr_water', waveFrame, x, sy);
-      }
-    }
-    ctx.restore();
   }
 
   /**
@@ -2572,16 +2521,18 @@ export class PixelRenderer {
     anim: { sprite: SonicAnimName; frame: number },
     camX: number,
     camY: number,
-    tick: number
+    tick: number,
+    /** Tinta della schiuma dell'acqua del livello (la scia di chi corre sull'acqua). */
+    foam?: string
   ): void {
     // «Riduci lampi»: l'eroe invulnerabile resta semitrasparente invece di lampeggiare.
     if (accessibility.reduceFlashes && !player.dead && player.invulnTimer > 0) {
       ctx.save();
       ctx.globalAlpha = 0.5;
-      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick);
+      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick, foam);
       ctx.restore();
     } else {
-      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick);
+      this.renderPlayerSprite(ctx, player, anim, camX, camY, tick, foam);
     }
   }
 
@@ -2675,7 +2626,8 @@ export class PixelRenderer {
     anim: { sprite: SonicAnimName; frame: number },
     camX: number,
     camY: number,
-    tick: number
+    tick: number,
+    foam?: string
   ): void {
     // Speed Shoes / Flame Dash / Super Sonic translucent afterimages (CRAM palette-swapped, zero sepia blur!)
     if (!player.dead && player.afterimages.length > 0) {
@@ -2722,7 +2674,7 @@ export class PixelRenderer {
     if (!player.dead && player.skimmingWater) {
       this.atlas.draw(
         ctx,
-        'spr_water_trail',
+        foamSprite(this.atlas, 'spr_water_trail', foam),
         Math.floor(tick / 3) % 5,
         sx,
         sy + player.heightRadius,
@@ -2915,7 +2867,9 @@ export class PixelRenderer {
     ctx: CanvasRenderingContext2D,
     particles: Particle[],
     camX: number,
-    camY: number
+    camY: number,
+    /** Tinta della schiuma dell'acqua del livello (gli schizzi). */
+    foam?: string
   ): void {
     for (const p of particles) {
       const sx = Math.floor(p.x - camX);
@@ -2925,7 +2879,8 @@ export class PixelRenderer {
       } else if (p.kind === 'sprite' && p.sprite) {
         const elapsed = (p.maxLife ?? p.life) - p.life;
         const frame = (p.startFrame ?? 0) + Math.floor(elapsed / (p.frameDelay ?? 4));
-        this.atlas.draw(ctx, p.sprite, frame, sx, sy, p.facing ?? 1);
+        const sprite = p.sprite === 'spr_water_splash' ? foamSprite(this.atlas, p.sprite, foam) : p.sprite;
+        this.atlas.draw(ctx, sprite, frame, sx, sy, p.facing ?? 1);
       } else if (p.kind === 'debris') {
         ctx.fillStyle = '#381404';
         ctx.fillRect(sx - p.size / 2 - 1, sy - p.size / 2 - 1, p.size + 2, p.size + 2);

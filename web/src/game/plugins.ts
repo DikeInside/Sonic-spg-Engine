@@ -153,13 +153,35 @@ export interface BiomeWeather extends BiomeWeatherLook {
   night?: BiomeWeatherLook;
 }
 
+/** Colori e cresta dell'acqua di un bioma. Cambia solo il disegno: nuoto, aria e correnti restano quelli del gioco. */
+export interface BiomeWaterLook {
+  /** Il velo d'acqua davanti al mondo: un colore trasparente, per esempio `rgba(60, 110, 20, 0.45)`. */
+  color: string;
+  /** Colore dei fasci di luce che scendono dalla superficie, molto trasparente; senza, niente fasci. */
+  rays?: string;
+  /** Tinta `#rrggbb` della schiuma: cresta, schizzi e scia di chi corre sull'acqua (di serie bianca). */
+  foam?: string;
+  /**
+   * Cresta propria: nome di un'immagine del plugin, ripetuta in orizzontale sulla superficie, col punto d'appoggio
+   * (`yorigin`) al pelo dell'acqua. `foam` non la tinge.
+   */
+  surface?: string;
+  /** Per quanti tick resta ogni fotogramma della cresta (di serie 6). */
+  surfaceTicks?: number;
+}
+
+/** L'acqua di un bioma: quella del giorno (Act 1) e, se c'è, quella dell'Act 2 (`night`). */
+export interface BiomeWater extends BiomeWaterLook {
+  night?: BiomeWaterLook;
+}
+
 /** Molle proprie: per direzione e colore, il nome di un'immagine del plugin (vedi `BiomePlugin.springImages`). */
 export type BiomeSpringImages = Partial<Record<'v' | 'd' | 'h', Partial<Record<'red' | 'yellow', string>>>>;
 
 /**
  * Bioma nuovo (Milestone 8, punto 13). Il suo `style` (terreno, ponti, piattaforme, blocchi) si disegna davvero;
- * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`; cielo, meteo e immagini anche
- * da sé (`sky`, `weather`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
+ * cielo, parallasse, meteo, scenografie e acqua li prende dal bioma di serie `base`; cielo, meteo, acqua e
+ * immagini anche da sé (`sky`, `weather`, `water`, `images`). Si sceglie nell'editor con il pulsante del bioma e si salva nel livello con il suo `id`:
  * un livello che lo usa si apre anche dove il plugin non c'è (con l'aspetto di Emerald), e lo conserva al salvataggio.
  */
 export interface BiomePlugin {
@@ -184,6 +206,8 @@ export interface BiomePlugin {
    * `base`. Con `weather` lo sfondo del `base` perde le sue particelle lontane, così i due meteo non si mescolano.
    */
   weather?: BiomeId | BiomeWeather;
+  /** Acqua: quella di un bioma di serie (per esempio `'ruins'`) o una propria. Senza, quella del bioma `base`. */
+  water?: BiomeId | BiomeWater;
   /**
    * Molle proprie, per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore: un'immagine di `images` con
    * i 10 fotogrammi e il punto d'appoggio delle molle classiche. Quelle che mancano prendono il disegno di `springs`.
@@ -481,7 +505,7 @@ const WEATHER_NUMBERS = [
   ['speed', 0, 2],
 ] as const;
 
-/** Immagini, cielo, meteo e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
+/** Immagini, cielo, meteo, acqua e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
 function checkBiome(plugin: BiomePlugin): void {
   const fail = (what: string) => {
     throw new Error(`Biome plugin "${plugin.id}": ${what}.`);
@@ -505,12 +529,12 @@ function checkBiome(plugin: BiomePlugin): void {
       if (![layer.y, layer.speed, layer.speedY ?? 0, layer.drift ?? 0].every(Number.isFinite)) fail('sky layer numbers must be finite');
     }
   }
+  const isLook = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
   const colorList = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((c) => typeof c === 'string');
   const within = (v: unknown, min: number, max: number) => typeof v === 'number' && v >= min && v <= max;
   if (typeof plugin.weather === 'string') {
     if (!isBuiltinBiome(plugin.weather)) fail(`weather "${plugin.weather}" is not a built-in biome`);
   } else if (plugin.weather !== undefined) {
-    const isLook = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
     if (!isLook(plugin.weather)) fail('weather must be a built-in biome or an object');
     if (plugin.weather.night !== undefined && !isLook(plugin.weather.night)) fail('weather night must be an object');
     for (const look of [plugin.weather, plugin.weather.night ?? {}]) {
@@ -536,6 +560,18 @@ function checkBiome(plugin: BiomePlugin): void {
         if (!within(every, 120, 36000)) fail('weather flash every must be from 120 to 36000 ticks');
         if (!within(ticks, 1, 12)) fail('weather flash ticks must be from 1 to 12');
       }
+    }
+  }
+  if (typeof plugin.water === 'string') {
+    if (!isBuiltinBiome(plugin.water)) fail(`water "${plugin.water}" is not a built-in biome`);
+  } else if (plugin.water !== undefined) {
+    for (const look of [plugin.water, ...(plugin.water?.night === undefined ? [] : [plugin.water.night])]) {
+      if (!isLook(look)) fail('water must be a built-in biome or an object');
+      if (typeof look.color !== 'string' || look.color.length === 0) fail('water needs a color');
+      if (look.rays !== undefined && typeof look.rays !== 'string') fail('water rays must be a colour');
+      if (look.foam !== undefined && !(typeof look.foam === 'string' && /^#[0-9a-f]{6}$/i.test(look.foam))) fail('water foam must be a #rrggbb colour');
+      if (look.surface !== undefined && !has(look.surface)) fail(`water surface "${String(look.surface)}" is not in images`);
+      if (look.surfaceTicks !== undefined && !within(look.surfaceTicks, 1, 600)) fail('water surfaceTicks must be from 1 to 600');
     }
   }
   for (const byColor of Object.values(plugin.springImages ?? {})) {
