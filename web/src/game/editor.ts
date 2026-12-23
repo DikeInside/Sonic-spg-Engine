@@ -119,6 +119,7 @@ import {
   screenToWorld,
   viewSize,
   zoomAround,
+  touchWords,
 } from './editorPreview';
 import {
   DEFAULT_BRUSH,
@@ -211,8 +212,8 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   fortress_antenna: 'Antenna',
 };
 
-/** Strumenti che posano un nemico o una scenografia del gioco: il loro id è il tipo dell'oggetto. */
-const isObjectKind = (id: string): boolean => ([...BADNIK_KINDS, ...SCENERY_KINDS] as string[]).includes(id);
+/** Strumenti che posano un oggetto che un bioma può ridisegnare: il loro id è il tipo dell'oggetto. */
+const isObjectKind = (id: string): boolean => ([...BADNIK_KINDS, ...SCENERY_KINDS, 'bumper'] as string[]).includes(id);
 
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
 
@@ -428,6 +429,10 @@ export class LevelEditor {
   private playtestSpawnRestore: { x: number; y: number } | null = null;
   /** Dopo il pulsante «DA QUI» il prossimo clic sulla mappa sceglie il punto di partenza del playtest. */
   private pickingPlaytestStart = false;
+  /** L'ultimo gesto è stato un dito: gli avvisi nominano i pulsanti invece dei tasti. */
+  private touch = false;
+  /** Pulsanti del pennello (misura, specchio, sottosopra, strato): si vedono con gli strumenti che li usano. */
+  private brushButtons: Record<'smaller' | 'bigger' | 'flipH' | 'flipV' | 'layer', HTMLButtonElement> | null = null;
   /** Livello su cui è stato calcolato il percorso automatico (su un altro livello non si disegna). */
   private botPathLevel: LevelData | null = null;
   activeTab: EditorTabId = 'terreno';
@@ -642,7 +647,7 @@ export class LevelEditor {
   }
 
   showToast(msg: string): void {
-    this.toastText = msg;
+    this.toastText = this.touch ? touchWords(msg) : msg;
     this.toastTimer = 150;
   }
 
@@ -774,10 +779,10 @@ export class LevelEditor {
         '▶ DA QUI (F6)',
         'ed-play',
         () => {
-          this.pickingPlaytestStart = true;
-          this.showToast('CLICCA DOVE PARTIRE (ESC ANNULLA)');
+          this.pickingPlaytestStart = !this.pickingPlaytestStart;
+          this.showToast(this.pickingPlaytestStart ? 'CLICCA DOVE PARTIRE (ESC ANNULLA)' : 'PLAYTEST DA QUI ANNULLATO');
         },
-        'Playtest da un punto: clicca il pulsante e poi il punto (o premi F6 col cursore lì; F7: dall\'ultimo segnapunti prima del cursore). Si parte con 10 anelli e 2 secondi di protezione'
+        'Playtest da un punto: clicca il pulsante e poi il punto; un altro clic sul pulsante annulla (o premi F6 col cursore lì; F7: dall\'ultimo segnapunti prima del cursore). Si parte con 10 anelli e 2 secondi di protezione'
       )
     );
     this.zoomBtn = makeBtn('🔍 100%', 'ed-tpl', () => this.cycleZoom(), 'Zoom della vista: 100%, 50%, 25% (tasti - e +)');
@@ -1109,6 +1114,17 @@ export class LevelEditor {
     palWrap.style.flex = '1 1 auto';
     this.paletteRowEl = palWrap;
     rowTabs.appendChild(palWrap);
+
+    // Il pennello anche senza tastiera: con gli strumenti che hanno una misura, uno strato o un verso
+    const size = (step: 'BracketLeft' | 'BracketRight') => () => this.handleDesignKey(step);
+    this.brushButtons = {
+      smaller: makeBtn('MISURA −', 'ed-tpl', size('BracketLeft'), 'Misura più piccola (tasto [)'),
+      bigger: makeBtn('MISURA +', 'ed-tpl', size('BracketRight'), 'Misura più grande (tasto ])'),
+      flipH: makeBtn('⇋ SPECCHIO', 'ed-tab', () => this.handleDesignKey('KeyH'), 'Specchia da destra a sinistra (tasto H)'),
+      flipV: makeBtn('⇅ SOTTOSOPRA', 'ed-tab', () => this.handleDesignKey('KeyJ'), 'Capovolgi: le pendenze diventano soffitti (tasto J)'),
+      layer: makeBtn('STRATO: PIENO', 'ed-tpl', () => this.handleDesignKey('KeyL'), 'Strato del pennello: pieno, A, B, davanti (tasto L)'),
+    };
+    for (const b of Object.values(this.brushButtons)) rowTabs.appendChild(b);
 
     const stats = document.createElement('span');
     stats.className = 'ed-stats';
@@ -1519,7 +1535,7 @@ export class LevelEditor {
     this.select(null);
     this.syncToolbarUI();
     this.renderBlocksPanel();
-    const how = window.matchMedia?.('(pointer: coarse)').matches
+    const how = this.touch
       ? 'TIENI IL DITO SULLA MAPPA, SPOSTALO E ALZALO PER POSARE'
       : 'CLICCA SULLA MAPPA PER POSARLO • ESC PER SMETTERE';
     this.showToast(`${this.stampText()}: ${how}`);
@@ -1697,7 +1713,7 @@ export class LevelEditor {
     } else {
       const hint = document.createElement('span');
       hint.className = 'ed-hint';
-      hint.textContent = 'Usa ↖ SELEZIONA (V) e clicca un oggetto per modificarne le proprietà';
+      hint.textContent = 'Usa ↖ SELEZIONA e scegli un oggetto per modificarne le proprietà';
       row.appendChild(hint);
     }
   }
@@ -1759,6 +1775,15 @@ export class LevelEditor {
       }
       // Palme, cascate e nemici col nome che dà loro il plugin del bioma
       if (isObjectKind(id)) btn.textContent = ownObjectLabel(this.level.biome, id) ?? editorTool(id)?.label ?? id;
+    }
+    if (this.brushButtons) {
+      const spec = this.stamp ? undefined : editorTool(this.tool);
+      const { smaller, bigger, flipH, flipV, layer } = this.brushButtons;
+      smaller.hidden = bigger.hidden = !spec?.sizes;
+      flipH.hidden = flipV.hidden = layer.hidden = !spec?.brush;
+      flipH.classList.toggle('active', this.brush.flipH);
+      flipV.classList.toggle('active', this.brush.flipV);
+      layer.textContent = `STRATO: ${LevelEditor.LAYER_LABEL[this.brush.layer]}`;
     }
     if (this.biomeBtn) {
       this.biomeBtn.textContent = biomeLabel(this.level.biome);
@@ -1836,7 +1861,7 @@ export class LevelEditor {
           ? `⬚ COPIA INCOLLATA ${r.w}×${r.h}: trascinala, sotto non cambia niente`
           : `⬚ ZONA ${r.w}×${r.h}: trascinala per spostarla`
         : this.livePicked()
-          ? '⬚ OGGETTO SCELTO: trascinalo per spostarlo, SVUOTA o Canc lo elimina'
+          ? '⬚ OGGETTO SCELTO: trascinalo per spostarlo, SVUOTA lo elimina'
         : this.clipboard
           ? `⬚ Trascina sul vuoto per una zona • copia pronta ${this.clipboard.w}×${this.clipboard.h}`
           : '⬚ Trascina sul vuoto per una zona, su un oggetto per spostarlo';
@@ -2154,7 +2179,7 @@ export class LevelEditor {
       h: Math.ceil(shown.h / TILE_SIZE) + 1,
     };
     drawFlaggedMarks(ctx, flaggedTilesInRegion(this.level.terrain, inView), camX, camY);
-    if (r) drawRegionFrame(ctx, r, camX, camY, tick, d?.kind === 'moveRegion' ? '' : 'CTRL+C');
+    if (r) drawRegionFrame(ctx, r, camX, camY, tick, d?.kind === 'moveRegion' ? '' : this.touch ? 'COPIA' : 'CTRL+C');
     if (d?.kind === 'moveRegion' && r && (d.dtx !== 0 || d.dty !== 0)) {
       drawClipGhost(ctx, d.clip, d.from.tx + d.dtx, d.from.ty + d.dty, camX, camY, REGION_META, this.level.terrain.pixelHeight);
     } else if (d?.kind === 'moveObject' && (d.dx !== 0 || d.dy !== 0)) {
@@ -2199,9 +2224,14 @@ export class LevelEditor {
   }
 
   private bindEvents(): void {
+    // Dito o tastiera: decide l'ultimo gesto (all'inizio, il tipo di schermo). Anche sui pulsanti, non solo sulla mappa.
+    this.touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    window.addEventListener('pointerdown', (e) => (this.touch = e.pointerType !== 'mouse'), true);
+
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       if (isEditableTarget(e.target)) return;
+      this.touch = false;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && (e.code === 'KeyC' || e.code === 'KeyX')) {
         if (this.tool === 'select' && this.liveRegion()) {
@@ -2542,6 +2572,7 @@ export class LevelEditor {
           return true;
         }
         this.brush.flipH = !this.brush.flipH;
+        this.syncToolbarUI();
         this.showToast(`PENNELLO: ${this.brushText()}`);
         return true;
       case 'KeyJ':
@@ -2550,11 +2581,13 @@ export class LevelEditor {
           return true;
         }
         this.brush.flipV = !this.brush.flipV;
+        this.syncToolbarUI();
         this.showToast(`PENNELLO: ${this.brushText()}${this.brush.flipV ? ' (PENDENZE → SOFFITTI)' : ''}`);
         return true;
       case 'KeyL': {
         const cycle = LevelEditor.LAYER_CYCLE;
         this.brush.layer = cycle[(cycle.indexOf(this.brush.layer) + 1) % cycle.length];
+        this.syncToolbarUI();
         this.showToast(`PENNELLO: ${this.brushText()}`);
         return true;
       }
@@ -3208,8 +3241,8 @@ export class LevelEditor {
       ctx.font = 'bold 8px "Courier New", monospace';
       // Il riquadro segue la lunghezza del messaggio, senza uscire dallo schermo.
       const boxW = Math.min(SCREEN_WIDTH - 12, Math.max(234, Math.ceil(ctx.measureText(this.toastText).width) + 12));
-      // Un messaggio lungo sale sopra la minimappa invece di coprirla.
-      const boxY = 6 + boxW > MINIMAP_X - 4 ? MINIMAP_Y - 22 : SCREEN_HEIGHT - 24;
+      // Un messaggio lungo sale sopra la minimappa invece di coprirla. Col dito sta in alto: in basso c'è la croce.
+      const boxY = this.touch ? 26 : 6 + boxW > MINIMAP_X - 4 ? MINIMAP_Y - 22 : SCREEN_HEIGHT - 24;
       ctx.fillStyle = 'rgba(8, 18, 44, 0.92)';
       ctx.fillRect(6, boxY, boxW, 16);
       ctx.strokeStyle = '#ffd820';

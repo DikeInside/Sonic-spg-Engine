@@ -2,13 +2,15 @@
  * Gli eroi visti da ogni lato mentre girano attorno all'asse del cavatappi (Milestone 9, punto 2.6). Gli sprite del
  * gioco sono solo di profilo: qui un modello di volumi semplici (ellissoidi e catene di palline) in posa di corsa si
  * disegna in pixel, con i colori esatti degli sprite, a ogni passo del giro. Salendo si vede l'eroe da sopra, scendendo
- * da sotto con le suole. Lo sprite torna appena finisce il giro.
+ * da sotto con le suole. Finché è poco inclinato (fino a `ROLL_SPRITE_STEPS` passi) resta lo sprite, che si appiattisce
+ * man mano: il modello arriva quando di profilo non ci sta più, e lo scambio si confonde col giro.
  *
  * Coordinate dell'eroe: x avanti (guarda a destra), y in alto, z verso chi guarda quando è dritto; l'origine è il suo
  * centro (a 19 px dai piedi, 15 per Tails). Girando di `theta` l'alto diventa (0, cos, sin): a un quarto di giro la testa punta verso
  * chi guarda. I disegni si preparano uno alla volta, la prima volta che servono.
  */
-import type { CharacterId } from '../engine/player';
+import { byteAngleToRad } from '../engine/constants';
+import type { CharacterId, Player } from '../engine/player';
 import type { CanvasSpriteSink } from './foundryArt';
 
 type V3 = readonly [number, number, number];
@@ -46,6 +48,11 @@ class Model {
     this.blobs.push({ c, r: typeof r === 'number' ? [r, r, r] : r, tones, part: this.part });
   }
 
+  /** Sposta tutto in avanti di `dx`. */
+  shift(dx: number): void {
+    for (const b of this.blobs) b.c = [b.c[0] + dx, b.c[1], b.c[2]];
+  }
+
   /** Una catena di palline da `a` a `b` che si assottiglia da `ra` a `rb`; `sag` la piega in basso a metà. */
   chain(tones: Tones, a: V3, b: V3, ra: number, rb: number, sag = 0, samePart = false): void {
     if (!samePart) this.part++;
@@ -66,6 +73,8 @@ class Model {
 /** Quanti disegni del giro (ogni 22,5°) e quanti della corsa. */
 export const ROLL_STEPS = 16;
 export const ROLL_LEGS = 4;
+/** Quanti passi dal dritto, da una parte e dall'altra, si disegnano ancora con lo sprite. */
+export const ROLL_SPRITE_STEPS = 1;
 export const ROLL_FRAME = { w: 64, h: 48, ox: 36, oy: 24 } as const;
 
 /** Le gambe che mulinano: due scarpe opposte su un ovale col centro a `cy`, ognuna con la sua scia. */
@@ -86,9 +95,22 @@ function legs(m: Model, legFrame: number, fur: Tones, toe: Tones, cuff: Tones, c
   }
 }
 
-function sonic(legFrame: number): Model {
+/** Super Sonic non corre: vola con le gambe tese all'indietro, che dondolano appena. */
+function superLegs(m: Model, legFrame: number): void {
+  for (const side of [1, -1] as const) {
+    const sway = Math.sin((legFrame / ROLL_LEGS) * Math.PI * 2) * side;
+    const foot: V3 = [-13 - side * 2, -11.5 + sway, side * 3.6];
+    m.chain(BLUE, [-4, -8, side * 2.4], foot, 2.2, 1.6);
+    m.ball(WHITE, [foot[0] - 0.5, foot[1] - 0.4, foot[2]], 2.4);
+    m.ball(RED_SHOE, [foot[0] - 3.4, foot[1] - 1.6, foot[2]], [4.4, 2.9, 2.7]);
+    m.ball(WHITE, [foot[0] - 3, foot[1] - 1.4, foot[2]], [1, 3, 2.9]);
+  }
+}
+
+function sonic(legFrame: number, isSuper = false): Model {
   const m = new Model();
-  legs(m, legFrame, BLUE, RED_SHOE, WHITE);
+  if (isSuper) superLegs(m, legFrame);
+  else legs(m, legFrame, BLUE, RED_SHOE, WHITE);
   m.ball(BLUE, [-2, -5, 0], [5, 5.5, 4.8]);
   m.ball(SKIN, [0.6, -5.4, 0], [3.6, 4.4, 3.8]);
   m.chain(BLUE, [-6, -7, 0], [-10, -5.5, 0], 1.6, 0.6);
@@ -96,13 +118,25 @@ function sonic(legFrame: number): Model {
     m.chain(SKIN, [-1, -2.5, s * 4.6], [-8, -4.5, s * 7], 1.4, 1.2);
     m.ball(GLOVE, [-10, -5, s * 7.4], [3, 2.7, 2.7]);
   }
-  // Aculei: tre grandi in fila, due coppie ai lati, due piccoli sulla schiena
-  m.chain(BLUE, [-2, 10, 0], [-15, 13, 0], 6, 0.6, -1);
-  m.chain(BLUE, [-3, 6, 0], [-18, 5, 0], 6.4, 0.6);
-  m.chain(BLUE, [-2, 2, 0], [-14, -3, 0], 5.6, 0.6);
-  for (const s of [1, -1]) {
-    m.chain(BLUE, [-2, 8, s * 4], [-14, 9, s * 9], 5, 0.6);
-    m.chain(BLUE, [-2, 3.5, s * 4], [-14, 0.5, s * 8], 4.8, 0.6);
+  if (isSuper) {
+    // Aculei alzati: la cresta punta in alto e indietro, sotto ce ne sono di più corti
+    m.chain(BLUE, [0, 11, 0], [-12, 21.5, 0], 5.4, 0.6, -1.2);
+    m.chain(BLUE, [-3, 8, 0], [-17, 13, 0], 5.8, 0.6, -0.8);
+    m.chain(BLUE, [-3, 3.5, 0], [-16, 4, 0], 5.4, 0.6);
+    m.chain(BLUE, [-2, 0, 0], [-12, -3.5, 0], 4.4, 0.6);
+    for (const s of [1, -1]) {
+      m.chain(BLUE, [-1, 9.5, s * 4], [-12, 17, s * 9], 4.8, 0.6, -0.8);
+      m.chain(BLUE, [-2, 4.5, s * 4.4], [-14, 7.5, s * 10], 4.6, 0.6);
+    }
+  } else {
+    // Aculei: tre grandi in fila, due coppie ai lati, due piccoli sulla schiena
+    m.chain(BLUE, [-2, 10, 0], [-15, 13, 0], 6, 0.6, -1);
+    m.chain(BLUE, [-3, 6, 0], [-18, 5, 0], 6.4, 0.6);
+    m.chain(BLUE, [-2, 2, 0], [-14, -3, 0], 5.6, 0.6);
+    for (const s of [1, -1]) {
+      m.chain(BLUE, [-2, 8, s * 4], [-14, 9, s * 9], 5, 0.6);
+      m.chain(BLUE, [-2, 3.5, s * 4], [-14, 0.5, s * 8], 4.8, 0.6);
+    }
   }
   m.ball(BLUE, [1.6, 6.4, 0], [8.6, 8.2, 8.2]);
   m.ball(SKIN, [7.6, 1.6, 0], [5, 2.8, 5.4]);
@@ -182,13 +216,26 @@ function knuckles(legFrame: number): Model {
   return m;
 }
 
-const BUILDERS: Record<CharacterId, (legFrame: number) => Model> = { sonic, tails, knuckles };
+/** Chi gira: gli eroi, e Super Sonic con gli aculei alzati (i suoi ori li mette chi disegna). */
+export type RollHero = CharacterId | 'sonic_super';
+
+const BUILDERS: Record<RollHero, (legFrame: number) => Model> = {
+  sonic: (leg) => sonic(leg),
+  sonic_super: (leg) => {
+    const m = sonic(leg, true);
+    // In volo sta proteso in avanti, come nel suo sprite
+    m.shift(4);
+    return m;
+  },
+  tails,
+  knuckles,
+};
 
 /**
  * Un disegno del giro come righe di colori (null = vuoto). La luce sta un po' sopra la testa dell'eroe, come negli
  * sprite che girano nei loop, e un po' dalla parte di chi guarda.
  */
-export function rollFramePixels(character: CharacterId, step: number, legFrame: number): (string | null)[][] {
+export function rollFramePixels(character: RollHero, step: number, legFrame: number): (string | null)[][] {
   const { w: W, h: H, ox, oy } = ROLL_FRAME;
   const th = (step / ROLL_STEPS) * Math.PI * 2;
   const c = Math.cos(th);
@@ -256,23 +303,53 @@ export function rollFramePixels(character: CharacterId, step: number, legFrame: 
   return rows;
 }
 
-/** Come si disegna chi gira: il passo del giro (0 dritto, `ROLL_STEPS / 2` capovolto) e il disegno della corsa. */
+/** Come si disegna chi gira: il passo del giro (`ROLL_STEPS / 2` capovolto) e il disegno della corsa. */
 export interface RollView {
   step: number;
   leg: number;
 }
 
-/** Il disegno per un giro di `rollAngle`, o null se l'eroe non gira o non sta correndo (una frenata, per esempio). */
-export function rollView(rollAngle: number, sprite: string, frame: number, frameCount: number): RollView | null {
-  if (rollAngle === 0 || !/_(walk|run|dash)(_super)?$/.test(sprite)) return null;
+type Posed = Pick<Player, 'dead' | 'hurt' | 'rolling' | 'jumping' | 'spindashing' | 'flying' | 'superFlying' | 'gliding' | 'climbing' | 'visualAngle' | 'rollAngle' | 'ysp' | 'facing'>;
+
+const inBall = (p: Posed): boolean => p.rolling || p.jumping || p.spindashing;
+
+/** Di quanto si disegna inclinato l'eroe, in radianti: pendenze e loop, o il volo di Super Sonic. La palla no. */
+export function heroTilt(p: Posed): number {
+  if (p.dead) return 0;
+  if (p.superFlying) return Math.max(-0.34, Math.min(0.34, p.ysp * 0.055)) * p.facing;
+  if (inBall(p) || p.hurt || p.flying || p.gliding || p.climbing) return 0;
+  return p.visualAngle > 8 && p.visualAngle < 248 ? -byteAngleToRad(p.visualAngle) : 0;
+}
+
+/** Quanto è girato attorno all'asse del cavatappi, in radianti: la palla da ogni lato è la stessa. */
+export function heroRoll(p: Posed): number {
+  return p.dead || inBall(p) ? 0 : p.rollAngle;
+}
+
+/** Il passo del giro più vicino a `rollAngle`: 0 è dritto. */
+export function rollStep(rollAngle: number): number {
   const turn = rollAngle / (Math.PI * 2);
-  const step = Math.round((turn - Math.floor(turn)) * ROLL_STEPS) % ROLL_STEPS;
+  return Math.round((turn - Math.floor(turn)) * ROLL_STEPS) % ROLL_STEPS;
+}
+
+/**
+ * Il disegno per un giro di `rollAngle`, o null quando serve lo sprite: l'eroe non gira, è poco inclinato, o non sta
+ * correndo (una frenata, per esempio).
+ */
+export function rollView(rollAngle: number, sprite: string, frame: number, frameCount: number): RollView | null {
+  const step = rollStep(rollAngle);
+  if (Math.min(step, ROLL_STEPS - step) <= ROLL_SPRITE_STEPS || !/_(walk|run|dash)(_super)?$/.test(sprite)) return null;
   const count = Math.max(1, frameCount);
   return { step, leg: Math.floor((((Math.floor(frame) % count) + count) % count) * (ROLL_LEGS / count)) };
 }
 
+/** Per gli sprite, che non si disegnano girati: quanto schiacciarli in verticale (negativo: capovolti). Quasi dritto, niente. */
+export function rollScale(rollAngle: number): number {
+  return rollStep(rollAngle) === 0 ? 1 : Math.cos(rollAngle);
+}
+
 /** Lo sprite di un passo del giro (`ROLL_LEGS` fotogrammi), preparato la prima volta che serve. */
-export function rollSprite(atlas: CanvasSpriteSink & { get(name: string): unknown }, character: CharacterId, step: number): string {
+export function rollSprite(atlas: CanvasSpriteSink & { get(name: string): unknown }, character: RollHero, step: number): string {
   const name = `spr_${character}_roll_${step}`;
   if (atlas.get(name) || typeof document === 'undefined') return name;
   const F = ROLL_FRAME;

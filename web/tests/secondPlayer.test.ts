@@ -32,8 +32,9 @@ import {
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { InputManager } from '../src/game/input';
 import { createBlankCustomLevel } from '../src/game/levelSerializer';
-import type { BossObj } from '../src/game/objectTypes';
+import { type BossObj, VINE_HANG_OFFSET } from '../src/game/objectTypes';
 import { LevelObjects, resetBoss } from '../src/game/objects';
+import { registerBadnikPlugin } from '../src/game/plugins';
 import { StageSim } from '../src/game/stageSim';
 import { ZONE_BOSS_KINDS } from '../src/game/zoneBosses';
 import { NO_INPUT, freshState } from './kit';
@@ -365,6 +366,175 @@ describe('Gli oggetti e il Tails del secondo giocatore', () => {
     const x = t.x;
     for (let f = 0; f < 30; f++) sim.step(NO_INPUT, false, RIGHT);
     expect(t.x).toBeGreaterThan(x + 10);
+  });
+
+  /** Una liana sopra Tails, e lui in aria con le mani alla maniglia. */
+  function vineAt(c: ReturnType<typeof apart>, speed = 0.035) {
+    c.objects.addVine(c.t.x, c.feet - 220, 96, 0.85, speed);
+    const v = c.objects.vines[0];
+    c.t.grounded = false;
+    c.t.y = v.y + VINE_HANG_OFFSET;
+    return v;
+  }
+
+  it('si appende alla liana, oscilla con lei e salta via; il Tails del computer la attraversa', () => {
+    for (const p2 of [true, false]) {
+      const c = apart(p2);
+      const v = vineAt(c);
+      idle(c.sim);
+      expect(c.t.vineHold !== null, `liana ${p2}`).toBe(p2);
+      expect(c.sim.player.vineHold).toBeNull();
+      if (!p2) continue;
+      let widest = 0;
+      for (let f = 0; f < 90 || !(c.t.vineHold!.vx > 2.4); f++) {
+        idle(c.sim);
+        expect([c.t.x, c.t.y]).toEqual([v.x, v.y + VINE_HANG_OFFSET]);
+        widest = Math.max(widest, Math.abs(v.x - v.pivotX));
+      }
+      expect(widest).toBeGreaterThan(50);
+      // La posa di chi si tiene: Tails non ha «grab» e guarda in su, come da un aquilone
+      expect(c.tails.currentAnim.sprite).toBe('spr_tails_bounce');
+      c.sim.step(NO_INPUT, false, JUMP);
+      expect(c.t.vineHold).toBeNull();
+      expect(c.t.xsp).toBeGreaterThan(2.4);
+      expect(c.t.ysp).toBeLessThan(-4);
+      // Andando avanti non la riprende e atterra; restando fermo la ritroverebbe al ritorno, come l'eroe
+      const x = c.t.x;
+      for (let f = 0; f < 110; f++) {
+        c.sim.step(NO_INPUT, false, RIGHT);
+        expect(c.t.vineHold).toBeNull();
+      }
+      expect(c.t.grounded).toBe(true);
+      expect(c.t.x).toBeGreaterThan(x + 150);
+    }
+  });
+
+  it('alla stessa liana si tengono in due, e ognuno la lascia per conto suo', () => {
+    const c = apart();
+    const v = vineAt(c);
+    const p = c.sim.player;
+    p.x = v.x;
+    p.y = v.y + VINE_HANG_OFFSET;
+    p.grounded = false;
+    idle(c.sim, 3);
+    expect([p.vineHold !== null, c.t.vineHold !== null]).toEqual([true, true]);
+    c.sim.step(JUMP, false, NO_INPUT);
+    expect([p.vineHold !== null, c.t.vineHold !== null]).toEqual([false, true]);
+    idle(c.sim, 5);
+    expect([c.t.x, c.t.y]).toEqual([v.x, v.y + VINE_HANG_OFFSET]);
+    c.sim.step(NO_INPUT, false, JUMP);
+    expect(c.t.vineHold).toBeNull();
+  });
+
+  it('la liana lo lascia se lo colpiscono, se torna in volo o se lo riprende il computer', () => {
+    for (const why of ['colpo', 'ritorno', 'computer'] as const) {
+      const c = apart();
+      vineAt(c, 0);
+      idle(c.sim, 2);
+      expect(c.t.vineHold, why).not.toBeNull();
+      if (why === 'colpo') c.objects.projectiles.push({ x: c.t.x, y: c.t.y, vx: 0, vy: 0, life: 4 });
+      else if (why === 'ritorno') c.t.rescueRequested = true;
+      else idle(c.sim, P2_IDLE_FRAMES);
+      idle(c.sim, 2);
+      expect(c.t.vineHold, why).toBeNull();
+      idle(c.sim, 240);
+      expect([c.t.returning, c.t.hurt, c.t.grounded], why).toEqual([false, false, true]);
+      // Tornato dall'eroe, non è rimasto legato alla liana
+      if (why !== 'colpo') expect(Math.abs(c.t.x - c.sim.player.x), why).toBeLessThan(60);
+    }
+  });
+
+  it('chi è portato da un altro oggetto non è della liana, e al bordo dell\'arena di un boss si perde la presa', () => {
+    // Portato da un aquilone o da un tubo ci passa attraverso
+    const c = apart();
+    vineAt(c, 0);
+    c.t.objectControl = true;
+    idle(c.sim, 3);
+    expect(c.t.vineHold).toBeNull();
+    // Preso mentre era appeso, la liana lo lascia e non lo sposta più
+    const d = apart();
+    const w = vineAt(d);
+    idle(d.sim, 2);
+    expect(d.t.vineHold).not.toBeNull();
+    d.t.objectControl = true;
+    d.t.x = w.x + 40;
+    const at = [d.t.x, d.t.y];
+    for (let f = 0; f < 5; f++) {
+      idle(d.sim);
+      expect([d.t.vineHold, d.t.x, d.t.y]).toEqual([null, ...at]);
+    }
+    // Il bordo dell'arena: cade dritto invece di restare staccato dalla maniglia
+    for (const who of ['tails', 'eroe'] as const) {
+      const e = apart();
+      const u = vineAt(e, 0);
+      const a = who === 'tails' ? e.t : e.sim.player;
+      a.x = u.x;
+      a.y = u.y + VINE_HANG_OFFSET;
+      a.grounded = false;
+      idle(e.sim);
+      expect(a.vineHold, who).not.toBeNull();
+      const objects = e.objects as unknown as { keepInArena(b: unknown, actors: unknown[]): void };
+      const actors = who === 'tails' ? [e.sim.player, a] : [a];
+      objects.keepInArena({ arenaMinX: u.x - 212, arenaMaxX: u.x + 212 }, [a]);
+      expect(a.vineHold, who).not.toBeNull();
+      objects.keepInArena({ arenaMinX: u.x + 8 - 12, arenaMaxX: u.x + 400 }, actors);
+      expect([a.vineHold, a.x], who).toEqual([null, u.x + 8]);
+      const y = a.y;
+      idle(e.sim, 10);
+      expect(a.vineHold, who).toBeNull();
+      expect(a.y, who).toBeGreaterThan(y);
+    }
+  });
+
+  it('in volo non strappa l\'eroe da una liana, e portandolo non ci si appende', () => {
+    const c = apart();
+    const v = vineAt(c, 0);
+    const p = c.sim.player;
+    p.x = v.x;
+    p.y = v.y + VINE_HANG_OFFSET;
+    p.grounded = false;
+    c.t.vineCooldown = 60;
+    idle(c.sim);
+    expect(p.vineHold).not.toBeNull();
+    // Tails gli arriva sopra, dove di solito lo prenderebbe
+    c.t.x = v.x;
+    c.t.y = p.y - 40;
+    c.t.ysp = 0;
+    c.t.flying = true;
+    c.t.flyTimer = 300;
+    for (let f = 0; f < 30; f++) {
+      idle(c.sim);
+      expect([p.carriedByTails, c.tails.carryingLeader, p.x, p.y]).toEqual([false, false, v.x, v.y + VINE_HANG_OFFSET]);
+    }
+    // Mentre porta l'eroe la maniglia gli passa fra le mani
+    const d = apart();
+    vineAt(d, 0);
+    d.t.carryingPartner = true;
+    d.objects.update(d.sim.player, d.sim.level.terrain, d.sim.state, undefined, d.t);
+    expect(d.t.vineHold).toBeNull();
+  });
+
+  it('un nemico dei plugin può ferire Tails con un\'arma sua, e senza bersaglio ferisce l\'eroe', () => {
+    registerBadnikPlugin({
+      kind: 'prova-frusta',
+      label: 'Frusta',
+      hitboxRadius: 4,
+      create: (x, y) => ({ x, y, vx: 0, vy: 0, alive: true, data: {} }),
+      step: (e, ctx) => {
+        for (const a of ctx.players ?? [ctx.player]) if (Math.abs(a.x - e.x) < 60) ctx.damagePlayer(e.x, false, a);
+      },
+      draw: () => {},
+    });
+    for (const p2 of [true, false]) {
+      const c = apart(p2);
+      c.objects.addPluginBadnik('prova-frusta', c.t.x + 50, c.t.y - 60);
+      idle(c.sim);
+      expect([c.t.hurt, c.sim.player.hurt], `frusta ${p2}`).toEqual([p2, false]);
+      const d = apart(p2);
+      d.objects.addPluginBadnik('prova-frusta', d.sim.player.x + 50, d.sim.player.y - 60);
+      idle(d.sim);
+      expect([d.t.hurt, d.sim.player.hurt], `eroe ${p2}`).toEqual([false, true]);
+    }
   });
 
   it('spingendo un blocco non schiaccia l\'eroe contro un muro; se ha posto, lo sposta', () => {

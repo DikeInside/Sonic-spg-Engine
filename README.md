@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1384 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1401 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1384 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1401 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -283,7 +283,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── capsuleBreak.ts           # La capsula degli animali che trema, si spacca e libera gli animali a ondate
 │   │   │   ├── editor.ts                 # Level Editor visuale completo (in sviluppo salva anche gli Act della campagna su disco)
 │   │   │   ├── editorTools.ts            # Strumenti dell'editor in una tabella: posa, appoggio, anteprima; pennello (strato, capovolgimenti) e forme
-│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto (con molle e oggetti) e percorso automatico dell'editor (senza DOM)
+│   │   │   ├── editorPreview.ts          # Zoom della vista, traiettorie di salto (con molle e oggetti) e percorso automatico dell'editor, avvisi per chi usa il dito (senza DOM)
 │   │   │   ├── autoRunner.ts             # Giocatore automatico comune a test ed editor (runBot)
 │   │   │   ├── mapLevels.ts              # Elenco dei livelli della mappa intera: campagna, livelli di prova e slot dell'editor
 │   │   │   ├── actMetrics.ts             # Misure di un Act per il level design: strade sovrapposte, altezza usata, oggetti per schermata, gruppi di anelli, percorso
@@ -314,7 +314,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati e immagini dei plugin
 │   │       ├── biomeAtmosphere.ts # Acqua dei biomi; meteo e acqua propri dei plugin di bioma
 │   │       ├── biomeImages.ts  # Immagini, cielo e molle propri dei plugin di bioma
-│   │       ├── biomeLooks.ts   # Scenografie e nemici del gioco ridisegnati dai plugin di bioma
+│   │       ├── biomeLooks.ts   # Scenografie, nemici e respingenti del gioco ridisegnati dai plugin di bioma
 │   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
 │   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry (mattoni, piastre, crepe di magma)
 │   │       ├── zoneArt.ts      # Texture di terreno e piattaforme delle Zone 4–8 (piani delle murature e dei pannelli)
@@ -354,18 +354,18 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (36 test)
 │       ├── editorTools.test.ts    # Tabella degli strumenti dell'editor: posa di ogni strumento, appoggio, pennello, forme e misure, gomma, playtest da un punto e partenza accanto a un nemico (108 test)
-│       ├── editorTouch.test.ts    # Editor vero su una pagina finta: posare un blocco col dito, anteprima che lo segue, secondo dito, gesto interrotto, la croce che sposta la vista (3 test)
+│       ├── editorTouch.test.ts    # Editor vero su una pagina finta: posare un blocco col dito, anteprima che lo segue, secondo dito, gesto interrotto, la croce che sposta la vista, avvisi coi nomi dei pulsanti invece dei tasti (5 test)
 │       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto con molle e oggetti, percorso automatico, tasti su tastiere diverse (15 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
 │       ├── stages.test.ts         # Level Select, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
 │       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, ponti, particelle e lava che sale, strumento e salvataggio dei confini (19 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, anelli e protezione di partenza, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera, passaggio da un Act all'altro (18 test)
-│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad, la tastiera in due, oggetti, nemici e boss che lo toccano senza costare anelli o vite, acqua e ritorno in volo, camera per due (32 test)
+│       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad, la tastiera in due, oggetti, nemici e boss che lo toccano senza costare anelli o vite, acqua e ritorno in volo, camera per due (38 test)
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (152 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
-│       ├── biomeLooks.test.ts     # Scenografie, cascate, nemici e colpi ridisegnati da un plugin di bioma, nel gioco e nell'editor (13 test)
+│       ├── biomeLooks.test.ts     # Scenografie, cascate, nemici, colpi, respingenti e sbuffi di un plugin di bioma, nel gioco e nell'editor (17 test)
 │       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica, immagini e cielo propri, molle, meteo e acqua propri) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (33 test)
 │       ├── menuRenderer.test.ts   # Menu disegnati a parte dal mondo (2 test)
 │       ├── smoothScreens.test.ts  # Menu, Special Stage e Bonus Stage lisci oltre 60 Hz: metà strada fra due passi, gioco identico, disegni su pixel interi (5 test)
@@ -381,7 +381,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── seaKite.test.ts        # Aquilone: presa di corsa, rotta, Salto e fine rotta, ritorno al palo, velocità in fondo alla rotta, Tails, Tails del secondo giocatore, roccia, muri e bordo della mappa, colpi, errore del plugin, mosse da non interrompere, rinascita, determinismo (15 test)
 │       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (27 test)
 │       ├── springArt.test.ts      # Molle per bioma: misure e fotogrammi delle classiche, tinte, cuscinetto negli stessi punti, base sul pavimento, segno del bioma, spirale continua, plugin di bioma, gioco ed editor, molla in 8 direzioni (9 test)
-│       ├── heroRoll.test.ts       # Eroi sul cavatappi: disegni di ogni passo del giro, colori degli sprite, piedi sulla rotaia, da sopra e da sotto, Super Sonic, scie e altre pose nel gioco (7 test)
+│       ├── heroRoll.test.ts       # Eroi sul cavatappi: disegni di ogni passo del giro, colori degli sprite, piedi sulla rotaia, da sopra e da sotto, passaggio dallo sprite al modello, Super Sonic, scie e altre pose nel gioco, il fantasma della prova a tempo (12 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
 │       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)
 │       ├── qualityFixes.test.ts   # Correzioni del motore (spine, oggetti contro i muri) (13 test)

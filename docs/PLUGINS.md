@@ -46,15 +46,17 @@ Regole di contatto, uguali a quelle dei badnik classici:
 
 - l'eroe che arriva in attacco (salto, rotolata, spindash) lo distrugge, con i punti della combo e il rimbalzo;
   anche Tails in volo (da sotto) e la spalla in attacco lo abbattono; il Tails del secondo giocatore lo tocca con le
-  stesse regole dell'eroe, ma `ctx.damagePlayer` ferisce sempre e solo l'eroe;
+  stesse regole dell'eroe;
 - l'eroe che lo tocca senza attaccare viene ferito;
 - `inst.intangible = true` (sepolto, nascosto, in ricrescita): non tocca e non si fa toccare;
 - `inst.armored = true` (punte fuori, metallo rovente): ferisce anche chi attacca; invincibilità e Super lo battono;
 - `inst.alive = false` lo toglie dal livello (lo può fare anche `step`).
 
-Il contesto di `step` contiene `player`, `terrain`, `tick` e tre funzioni:
+Il contesto di `step` contiene `player` (l'eroe), `players` (chi si può ferire: l'eroe e, se lo guida il secondo
+giocatore, Tails), `terrain`, `tick` e tre funzioni:
 
-- `damagePlayer(sourceX, isSpike?)`: ferisce l'eroe come un nemico (o come una punta);
+- `damagePlayer(sourceX, isSpike?, target?)`: ferisce l'eroe come un nemico (o come una punta), o chi è `target` fra i
+  `players`. Un nemico con un'arma sua (una frusta, un raggio) la prova su ognuno dei `players`;
 - `awardScore(points, x, y)`: dà punti, con la scritta sul posto;
 - `spawnProjectile(p)`: spara un colpo nemico con posizione, velocità, `gravity`, `life` (frame, predefinito 120),
   `radius` (predefinito 6), `breakOnFloor` e un aspetto `skin` fra
@@ -214,7 +216,7 @@ registerBiomePlugin({
 | Campo | Effetto |
 | --- | --- |
 | `style` | Terreno, ponti, piattaforme, catene, muri da rompere, blocchi: nel gioco e nelle anteprime dell'editor. I nomi sono quelli delle immagini del gioco (si possono riusare quelle degli altri biomi). |
-| `base` | Bioma di serie da cui vengono la polvere dei passi, i respingenti e quello che il plugin non porta: cielo, meteo, acqua, scenografie, nemici (di serie `emerald`). |
+| `base` | Bioma di serie da cui viene quello che il plugin non porta: cielo, meteo, acqua, scenografie, nemici, respingenti, sbuffi (di serie `emerald`). |
 | `springs` | Le molle (classiche e in 8 direzioni): il disegno di un bioma di serie; senza, quello del `base`. |
 | `images` | Immagini proprie, per nome (vedi sotto): un nome di `style`, del cielo o delle molle che è una chiave di `images` usa quella. |
 | `sky` | Cielo proprio, con colori e fasce (vedi sotto); senza, cielo e parallasse del `base`. |
@@ -222,6 +224,8 @@ registerBiomePlugin({
 | `water` | Acqua propria, o quella di un altro bioma di serie (vedi sotto); senza, quella del `base`. |
 | `scenery` | Scenografie del gioco ridisegnate, per tipo (vedi sotto); le altre restano di serie. |
 | `badniks` | Nemici del gioco ridisegnati, per tipo, coi loro colpi (vedi sotto); gli altri restano di serie. |
+| `bumper` | Respingenti propri: `'immagine'` o `{ image, hit?, frameTicks?, label? }`, col punto d'appoggio al centro. `hit` si vede per 16 tick dopo un colpo, 4 per fotogramma. Il contatto non cambia: quelli di serie sono larghi circa 28 px. |
+| `dust` | Colori degli sbuffi quando l'eroe atterra o frena, usati a turno: `['#9cf438', '#28b030']`. |
 | `springImages` | Molle proprie, per direzione e colore (vedi sotto); quelle che mancano col disegno di `springs`. |
 | `zoneName` | Nome della Zona che il livello prende passando al bioma nell'editor (di serie `label`). |
 | `defaultMusic` | Una traccia di serie (non una fanfara come `act_clear`) o l'id di una musica registrata con `registerMusicPlugin`; senza, la musica del `base`. |
@@ -270,7 +274,7 @@ registerBiomePlugin({
   di un'immagine con 10 fotogrammi: 0 a riposo, 1, 2 e 9 schiacciata, da 3 a 8 distesa. Il riquadro è quello delle molle
   di [springArt.ts](../web/src/gfx/springArt.ts) (`SPRING_FRAME`).
 - `registerBiomePlugin` rifiuta un'immagine senza file né tela, un `frames` che non è un numero intero da 1, un cielo
-  senza colori e un nome di cielo, di meteo, di acqua, di scenografia, di nemico o di molla che non è in `images`.
+  senza colori e un nome di cielo, di meteo, di acqua, di scenografia, di nemico, di respingente o di molla che non è in `images`.
 
 ### Meteo proprio
 

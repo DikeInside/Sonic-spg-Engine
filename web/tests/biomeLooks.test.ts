@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { biomeDust } from '../src/game/biome';
 import { SCREEN_WIDTH } from '../src/engine/constants';
 import { zonePropsFor } from '../src/game/editor';
 import { describeSelection } from '../src/game/editorOps';
@@ -287,6 +288,79 @@ describe('Nemici ridisegnati da un plugin di bioma (Milestone 9, punto 3.5)', ()
   });
 });
 
+describe('Respingenti e sbuffi propri di un plugin di bioma', () => {
+  afterEach(() => unregisterBiomePlugin('swamp'));
+  const bumperShot = (hitTimer: number, biome = 'swamp', tick = 9) => shot((l) => l.objects.bumpers.push({ x: 100, y: 80, hitTimer, hitsLeft: 10 }), { tick, biome });
+
+  it('il respingente prende l\'immagine del plugin, ferma e mentre respinge', () => {
+    register({ bumper: { image: 'bug', hit: 'slime', frameTicks: 4 } });
+    expect(bumperShot(0).drawn).toMatchObject([{ name: 'biome:swamp/bug', frame: 2, x: 100, y: 80 }]);
+    expect([16, 12, 8, 4].map((t) => bumperShot(t).drawn.map((d) => [d.name, d.frame])[0])).toEqual([0, 1, 2, 3].map((f) => ['biome:swamp/slime', f]));
+    register({ bumper: 'bug' });
+    expect(bumperShot(10).drawn).toMatchObject([{ name: 'biome:swamp/bug', frame: 1 }]);
+    // Il colpo non è ancora arrivato: resta l'immagine ferma del plugin
+    register({ bumper: { image: 'bug', hit: 'late' } });
+    expect(bumperShot(10).drawn).toMatchObject([{ name: 'biome:swamp/bug' }]);
+  });
+
+  it('senza, o finché l\'immagine non arriva, è quello del bioma di partenza', () => {
+    for (const extra of [{}, { bumper: 'late' }]) {
+      register(extra);
+      expect([0, 16, 11, 7, 1].map((t) => bumperShot(t).drawn)).toEqual([0, 16, 11, 7, 1].map((t) => bumperShot(t, 'jungle').drawn));
+      expect(bumperShot(16).drawn).toMatchObject([{ name: 'spr_bumper', frame: 1 }]);
+      register({ ...extra, base: 'ice' });
+      expect(bumperShot(0).drawn).toEqual([]);
+      expect(bumperShot(0).colors).toEqual(bumperShot(0, 'ice').colors);
+    }
+  });
+
+  it('nell\'editor: anteprima e nome del plugin; nei biomi di serie l\'anteprima è quella che si vedrà', () => {
+    const level = createBlankCustomLevel();
+    const ghost = (biome: string) => {
+      const rec = recorder();
+      level.biome = biome;
+      editorTool('bumper')!.ghost!({ ctx: rec.ctx, atlas: rec.atlas, level, cx: 88, cy: 72, floorY: 96, tick: 0, zoneProp: 'cactus' } as never);
+      return rec;
+    };
+    register({ bumper: { image: 'bug', label: 'Fungo elastico' } });
+    expect(ghost('swamp').drawn).toMatchObject([{ name: 'biome:swamp/bug', x: 88, y: 72 }]);
+    expect(ownObjectLabel('swamp', 'bumper')).toBe('Fungo elastico');
+    expect(ownObjectLabel('jungle', 'bumper')).toBeUndefined();
+    expect(ghost('emerald').drawn).toMatchObject([{ name: 'spr_bumper', frame: 0, x: 88, y: 72 }]);
+    expect(ghost('ice').drawn).toEqual([]);
+    expect(ghost('ice').colors.length).toBeGreaterThan(5);
+  });
+
+  it('gli sbuffi di chi atterra hanno i colori del plugin, a turno, e la partita non cambia', () => {
+    const land = (biome: string) => {
+      const level = createBlankCustomLevel();
+      level.biome = biome;
+      const sim = StageSim.start(level, { character: 'sonic', seed: 3 });
+      sim.player.y -= 120;
+      sim.player.grounded = false;
+      const still = { left: false, right: false, up: false, down: false, jumpHeld: false, jumpPressed: false };
+      let puffs: string[] = [];
+      let track = '';
+      for (let f = 0; f < 60; f++) {
+        sim.step(still);
+        const dots = level.objects.particles.filter((q) => q.kind === 'dot');
+        if (dots.length > puffs.length) puffs = dots.map((q) => q.color);
+        track += `${sim.player.y} ${dots.map((q) => `${q.x},${q.y},${q.size}`).join(' ')};`;
+      }
+      return { puffs, track };
+    };
+    register({ dust: ['#102030', '#405060', '#708090'] });
+    const own = land('swamp');
+    expect(own.puffs).toEqual(['#102030', '#405060', '#708090', '#102030', '#405060']);
+    register();
+    const plain = land('swamp');
+    expect(plain.puffs).toEqual(land('jungle').puffs);
+    expect(own.track).toBe(plain.track);
+    expect(biomeDust('mai-registrato')).toEqual(biomeDust('emerald'));
+    expect(biomeDust(undefined)).toEqual(biomeDust('emerald'));
+  });
+});
+
 describe('Scenografie e nemici ridisegnati nell\'editor e alla registrazione (Milestone 9, punto 3.5)', () => {
   afterEach(() => unregisterBiomePlugin('swamp'));
 
@@ -337,6 +411,8 @@ describe('Scenografie e nemici ridisegnati nell\'editor e alla registrazione (Mi
       { scenery: { palm: { image: 'tree', frameTicks: 0 } } }, { scenery: { palm: { image: 'tree', label: 4 } } }, { scenery: { palm: 'toString' } },
       { badniks: { palm: 'bug' } }, { badniks: { motobug: 'missing' } }, { badniks: { motobug: { image: 'bug', shot: 'missing' } } },
       { badniks: { crabmeat: { image: 'bug', aim: 'missing' } } }, { badniks: { crabmeat: { fire: 'bug' } } }, { badniks: null },
+      { bumper: 'missing' }, { bumper: {} }, { bumper: 4 }, { bumper: { image: 'bug', hit: 'missing' } }, { bumper: { image: 'bug', frameTicks: 0 } }, { bumper: { image: 'bug', label: 1 } },
+      { dust: [] }, { dust: '#fff' }, { dust: ['#fff', 3] },
     ];
     for (const extra of bad) {
       expect(() => register(extra as Partial<BiomePlugin>), JSON.stringify(extra)).toThrow();

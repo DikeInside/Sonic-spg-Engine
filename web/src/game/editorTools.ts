@@ -3,7 +3,7 @@ import type { TerrainLayerTarget } from '../engine/terrain';
 import { LOOP_RADIUS_MAX, LOOP_RADIUS_MIN, type CurveCorner } from '../engine/terrainShapes';
 import { TILE, flipTileId } from '../engine/tiles';
 import { biomeStyle } from '../gfx/biomeStyle';
-import { drawOwnBadnik, drawSceneryGhost } from '../gfx/biomeLooks';
+import { drawBumper, drawOwnBadnik, drawSceneryGhost } from '../gfx/biomeLooks';
 import { drawPlank, drawPlankRopes } from '../gfx/ledgeArt';
 import type { SpriteAtlas } from '../gfx/pixelAtlas';
 import { springSpriteName } from '../gfx/springArt';
@@ -801,7 +801,7 @@ const STATIC_TOOLS: EditorToolSpec[] = [
     title: 'Bumper Pinball radiale (rimbalza in ogni direzione)',
     anchor: 'air',
     place: (a) => a.level.objects.addBumper(a.cx, a.cy),
-    ghost: sprite('spr_bumper', 'center'),
+    ghost: (g) => drawBumper(g.ctx, g.atlas, g.level.biome, g.cx, g.cy, 0, g.tick),
   },
   {
     id: 'push_block',

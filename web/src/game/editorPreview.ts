@@ -154,6 +154,23 @@ export function designKeyOf(code: string, key: string): DesignKey | null {
   return null;
 }
 
+/** Come si dice senza tastiera quello che negli avvisi dell'editor è un tasto: col nome del pulsante che fa lo stesso. */
+const TOUCH_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/CTRL\+Z/g, '↶'],
+  [/CTRL\+C COPIA/g, 'TOCCA COPIA'],
+  [/CTRL\+V INCOLLA/g, 'TOCCA INCOLLA'],
+  [/ \((?:CTRL\+C|V)\)/g, ''],
+  [/\(ESC ANNULLA\)/g, '(▶ DA QUI ANNULLA)'],
+  [/\bF5 GIOCA\b/g, '▶ GIOCA'],
+  [/\(\[ E \] PER /g, '(SOLO '],
+  [/\bCLICCA\b/g, 'TOCCA'],
+];
+
+/** Un avviso dell'editor per chi usa il dito. */
+export function touchWords(text: string): string {
+  return TOUCH_WORDS.reduce((s, [key, button]) => s.replace(key, button), text);
+}
+
 /**
  * Collegamenti fra oggetti dei plugin da disegnare nell'editor: per ogni canale (parametro `channel` dei badnik e dei
  * gimmick che lo dichiarano) i punti degli oggetti che lo usano, da sinistra a destra. Solo i canali con almeno due.

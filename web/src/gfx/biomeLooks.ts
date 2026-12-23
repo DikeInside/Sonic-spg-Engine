@@ -3,10 +3,11 @@
  * oggetti del gioco (una palma, un Moto Bug): il plugin dà le immagini con cui si vedono nel suo bioma, e chi apre il
  * livello senza il plugin vede quelle di serie. Lo usano il gioco, l'editor e le sue anteprime.
  */
-import type { BiomeKey } from '../game/biome';
+import { type BiomeKey, baseBiome } from '../game/biome';
 import type { BadnikKind, EnemyObj, ProjectileObj, SceneryKind } from '../game/objectTypes';
-import type { BiomeBadnikLook, BiomePlugin, BiomeSceneryLook } from '../game/plugins';
+import type { BiomeBadnikLook, BiomeBumperLook, BiomePlugin, BiomeSceneryLook } from '../game/plugins';
 import { pluginBiome, pluginImageName } from './biomeImages';
+import { drawBiomeBumper } from './zoneObjectsArt';
 
 /** Un'immagine già nell'atlante, come serve qui. */
 export interface LookSprite {
@@ -40,8 +41,14 @@ export function badnikLook(biome: BiomeKey | undefined, kind: BadnikKind): Biome
   return asLook<BiomeBadnikLook>(own(pluginBiome(biome)?.badniks, kind));
 }
 
-/** Nome dato dal plugin a una scenografia o a un nemico, per i pulsanti e l'Inspector dell'editor. */
+/** L'aspetto che il plugin del bioma dà ai respingenti, se gliene dà uno. */
+export function bumperLook(biome: BiomeKey | undefined): BiomeBumperLook | undefined {
+  return asLook<BiomeBumperLook>(pluginBiome(biome)?.bumper);
+}
+
+/** Nome dato dal plugin a una scenografia, a un nemico o ai respingenti (`bumper`), per i pulsanti e l'Inspector dell'editor. */
 export function ownObjectLabel(biome: BiomeKey | undefined, kind: string): string | undefined {
+  if (kind === 'bumper') return bumperLook(biome)?.label;
   return (sceneryLook(biome, kind as SceneryKind) ?? badnikLook(biome, kind as BadnikKind))?.label;
 }
 
@@ -152,4 +159,31 @@ export function drawOwnShot(ctx: CanvasRenderingContext2D, atlas: LookAtlas, bio
   if (!name) return false;
   atlas.draw(ctx, name, Math.floor(tick / 4), sx, sy, pr.vx > 0 ? -1 : 1);
   return true;
+}
+
+/** Tick per cui un respingente resta colpito, e quelli di ogni fotogramma. */
+const BUMPER_HIT_TICKS = 16;
+const BUMPER_FRAME_TICKS = 4;
+
+/**
+ * Un respingente com'è nel bioma: l'immagine del plugin, il disegno del bioma di serie o quello classico. `hitTimer` va
+ * da 16 a 0 dopo un colpo.
+ */
+export function drawBumper(ctx: CanvasRenderingContext2D, atlas: LookAtlas, biome: BiomeKey | undefined, sx: number, sy: number, hitTimer: number, tick: number): void {
+  const hitFrame = Math.floor((BUMPER_HIT_TICKS - hitTimer) / BUMPER_FRAME_TICKS);
+  const look = bumperLook(biome);
+  if (look) {
+    const own = (key: string | undefined) => {
+      const name = key === undefined ? undefined : pluginImageName(pluginBiome(biome)!, key);
+      return name !== undefined && atlas.get(name) ? name : null;
+    };
+    const hit = hitTimer > 0 ? own(look.hit) : null;
+    const name = hit ?? own(look.image);
+    if (name) {
+      atlas.draw(ctx, name, hit ? hitFrame : Math.floor(tick / (look.frameTicks ?? FRAME_TICKS)), sx, sy);
+      return;
+    }
+  }
+  if (drawBiomeBumper(ctx, baseBiome(biome), sx, sy, hitTimer, tick)) return;
+  atlas.draw(ctx, 'spr_bumper', hitTimer > 0 ? Math.min(3, 1 + hitFrame) : 0, sx, sy);
 }

@@ -1,5 +1,5 @@
 import { SonicAnimName, SonicAnimator } from './engine/animator';
-import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH, byteAngleToRad } from './engine/constants';
+import { FIXED_DT, SCREEN_HEIGHT, SCREEN_WIDTH } from './engine/constants';
 import {
   FrameInterpolator,
   type Positioned,
@@ -81,6 +81,7 @@ import {
 } from './game/soundCheck';
 import { clientToScreen } from './engine/screenCoords';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
+import { heroRoll, heroTilt } from './gfx/heroRollArt';
 import {
   ActClearTallyState,
   CampaignSavePreview,
@@ -1591,6 +1592,7 @@ function stepPlaying(): void {
     return;
   }
 
+  let recording = false;
   if (state.actClear && actClearTally) {
     actClearTally.timer++;
     // Wait for the ~1.6s celebration + overlay slide-in (95f delay + 30f slide) before ticking points!
@@ -1682,33 +1684,34 @@ function stepPlaying(): void {
   } else if (titleCardTimer <= 95) {
     state.timeFrames++;
     if (bossRushActive) bossRushFrames++;
+    recording = true;
+  }
+
+  currentAnim = animator.update(player, state.actClear);
+
+  // Dopo l'animazione: posa e inclinazione sono dello stesso fotogramma
+  if (recording) {
     ghostRecorder.recordFrame(
       state.timeFrames,
       player.x,
       player.y,
       player.facing,
       currentAnim.sprite,
-      currentAnim.frame
+      currentAnim.frame,
+      heroTilt(player),
+      heroRoll(player)
     );
   }
 
-  currentAnim = animator.update(player, state.actClear);
-
   if ((player.speedShoesTimer > 0 || player.flameDashTimer > 0 || (player.isSuper && player.superTransformTimer === 0)) && tick % 2 === 0) {
-    const isBall = player.rolling || player.jumping || player.spindashing;
-    const ang = player.superFlying
-      ? Math.max(-0.34, Math.min(0.34, player.ysp * 0.055)) * player.facing
-      : !isBall && player.visualAngle > 8 && player.visualAngle < 248
-        ? -byteAngleToRad(player.visualAngle)
-        : 0;
     const ghost = {
       x: player.x,
       y: player.y,
       facing: player.facing,
       sprite: currentAnim.sprite,
       frame: currentAnim.frame,
-      angle: ang,
-      roll: isBall ? 0 : player.rollAngle,
+      angle: heroTilt(player),
+      roll: heroRoll(player),
     };
     player.afterimages.push(ghost);
     frameInterp.bornAt(ghost, player);

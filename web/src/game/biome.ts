@@ -77,6 +77,23 @@ export function baseBiome(b: BiomeKey | undefined): BiomeId {
   return isBuiltinBiome(base) ? base : 'emerald';
 }
 
+/** Colori degli sbuffi di chi atterra o frena: neve, sabbia, braci, scintille, foglie. */
+const BIOME_DUST: Record<BiomeId, readonly string[]> = {
+  emerald: ['#9cf438', '#f0f8d0'],
+  ruins: ['#88f0ff', '#e8c060'],
+  foundry: ['#ff8c18', '#ffd860'],
+  ice: ['#ffffff', '#80ecff'],
+  jungle: ['#9cf438', '#28b030'],
+  desert: ['#ffe484', '#dc8c2c'],
+  neon: ['#ff24a4', '#24f4ff'],
+  fortress: ['#d8e8f8', '#38ecff'],
+};
+
+/** Gli sbuffi di un bioma: i suoi se è di un plugin che ne ha, altrimenti quelli del bioma di serie da cui viene. */
+export function biomeDust(b: BiomeKey | undefined): readonly string[] {
+  return (b && !isBuiltinBiome(b) && getBiomePlugin(b)?.dust) || BIOME_DUST[baseBiome(b)];
+}
+
 /** Tutti i biomi che il pulsante dell'editor propone: quelli di serie, poi quelli dei plugin registrati. */
 export function allBiomes(): BiomeKey[] {
   return [...BIOME_IDS, ...listBiomePlugins().map((p) => p.id).filter((id) => !isBuiltinBiome(id))];
