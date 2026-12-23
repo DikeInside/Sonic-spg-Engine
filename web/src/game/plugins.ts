@@ -200,6 +200,12 @@ export interface BiomeBadnikLook extends BiomeSceneryLook {
   shot?: string;
 }
 
+/** Respingenti propri: l'immagine ha il punto d'appoggio al centro (di serie sono larghi circa 28 px). */
+export interface BiomeBumperLook extends BiomeSceneryLook {
+  /** Mentre respinge: 16 tick, 4 per fotogramma; senza, `image`. */
+  hit?: string;
+}
+
 /** Molle proprie: per direzione e colore, il nome di un'immagine del plugin (vedi `BiomePlugin.springImages`). */
 export type BiomeSpringImages = Partial<Record<'v' | 'd' | 'h', Partial<Record<'red' | 'yellow', string>>>>;
 
@@ -240,6 +246,10 @@ export interface BiomePlugin {
   scenery?: Partial<Record<SceneryKind, string | BiomeSceneryLook>>;
   /** Nemici del gioco ridisegnati: per tipo (`motobug`, `crabmeat`…), un'immagine di `images` o più d'una. */
   badniks?: Partial<Record<BadnikKind, string | BiomeBadnikLook>>;
+  /** Respingenti propri: un'immagine di `images`, o due. Senza, quelli del bioma `base`. */
+  bumper?: string | BiomeBumperLook;
+  /** Colori degli sbuffi quando l'eroe atterra o frena (foglie, neve, sabbia), a turno. Senza, quelli del bioma `base`. */
+  dust?: readonly string[];
   /**
    * Molle proprie, per direzione (`v` in su, `d` in diagonale, `h` di lato) e colore: un'immagine di `images` con
    * i 10 fotogrammi e il punto d'appoggio delle molle classiche. Quelle che mancano prendono il disegno di `springs`.
@@ -540,7 +550,7 @@ const WEATHER_NUMBERS = [
   ['speed', 0, 2],
 ] as const;
 
-/** Immagini, cielo, meteo, acqua, scenografie, nemici e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
+/** Immagini, cielo, meteo, acqua, scenografie, nemici, respingenti, sbuffi e molle di un bioma: ogni immagine ha un file o una tela, ogni nome usato c'è, i numeri tornano. */
 function checkBiome(plugin: BiomePlugin): void {
   const fail = (what: string) => {
     throw new Error(`Biome plugin "${plugin.id}": ${what}.`);
@@ -626,6 +636,15 @@ function checkBiome(plugin: BiomePlugin): void {
       if (look.label !== undefined && typeof look.label !== 'string') fail(`${field} "${kind}" label must be a text`);
     }
   }
+  if (plugin.bumper !== undefined) {
+    const look = typeof plugin.bumper === 'string' ? { image: plugin.bumper } : plugin.bumper;
+    if (!isLook(look)) fail('bumper must be an image name or an object');
+    if (!has(look.image)) fail(`bumper image "${String(look.image)}" is not in images`);
+    if (look.hit !== undefined && !has(look.hit)) fail(`bumper hit "${String(look.hit)}" is not in images`);
+    if (look.frameTicks !== undefined && !within(look.frameTicks, 1, 600)) fail('bumper frameTicks must be from 1 to 600');
+    if (look.label !== undefined && typeof look.label !== 'string') fail('bumper label must be a text');
+  }
+  if (plugin.dust !== undefined && !colorList(plugin.dust)) fail('dust must be a list of colours');
   for (const byColor of Object.values(plugin.springImages ?? {})) {
     for (const key of Object.values(byColor ?? {})) if (!has(key)) fail(`spring image "${String(key)}" is not in images`);
   }

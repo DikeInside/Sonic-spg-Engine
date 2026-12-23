@@ -314,7 +314,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── pixelAtlas.ts   # Loader atlas da assets/orbinaut/manifest.json + sprite generati e immagini dei plugin
 │   │       ├── biomeAtmosphere.ts # Acqua dei biomi; meteo e acqua propri dei plugin di bioma
 │   │       ├── biomeImages.ts  # Immagini, cielo e molle propri dei plugin di bioma
-│   │       ├── biomeLooks.ts   # Scenografie e nemici del gioco ridisegnati dai plugin di bioma
+│   │       ├── biomeLooks.ts   # Scenografie, nemici e respingenti del gioco ridisegnati dai plugin di bioma
 │   │       ├── biomeStyle.ts   # Tabella di stile per bioma (texture, piattaforme, muri)
 │   │       ├── foundryArt.ts   # Pixel-art procedurale di Volcano Foundry (mattoni, piastre, crepe di magma)
 │   │       ├── zoneArt.ts      # Texture di terreno e piattaforme delle Zone 4–8 (piani delle murature e dei pannelli)
@@ -365,7 +365,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (152 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
-│       ├── biomeLooks.test.ts     # Scenografie, cascate, nemici e colpi ridisegnati da un plugin di bioma, nel gioco e nell'editor (13 test)
+│       ├── biomeLooks.test.ts     # Scenografie, cascate, nemici, colpi, respingenti e sbuffi di un plugin di bioma, nel gioco e nell'editor (17 test)
 │       ├── biomePlugins.test.ts   # Plugin di bioma (editor, salvataggi, stile, sfondo, musica, immagini e cielo propri, molle, meteo e acqua propri) e musiche con introduzione e loop, anche quelle di serie contro la durata vera dei file (33 test)
 │       ├── menuRenderer.test.ts   # Menu disegnati a parte dal mondo (2 test)
 │       ├── smoothScreens.test.ts  # Menu, Special Stage e Bonus Stage lisci oltre 60 Hz: metà strada fra due passi, gioco identico, disegni su pixel interi (5 test)

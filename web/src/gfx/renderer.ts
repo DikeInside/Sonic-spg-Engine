@@ -45,10 +45,9 @@ import { springSpriteName } from './springArt';
 import { type RollView, rollSprite, rollView } from './heroRollArt';
 import { backdropHasWeather, drawBiomeWater, drawBiomeWeather, foamSprite, shadeOf, waterLookOf, weatherOf } from './biomeAtmosphere';
 import { drawBiomeSky, ensureBiomeImages, pluginBiome } from './biomeImages';
-import { drawFall, drawOwnBadnik, drawOwnShot, drawSolOrbit, isFall, ownScenery } from './biomeLooks';
+import { drawBumper, drawFall, drawOwnBadnik, drawOwnShot, drawSolOrbit, isFall, ownScenery } from './biomeLooks';
 import { drawZoneBoss } from './zoneBossArt';
 import {
-  drawBiomeBumper,
   drawGravityZone,
   drawIceSheet,
   drawLaserGate,
@@ -1668,7 +1667,7 @@ export class PixelRenderer {
     this.renderDashPads(ctx, objects, camX, camY, tick);
 
     // 0g2. Pinball / Biome-Themed Bumpers (crystal in Glacier, golden scarab in Desert, cyber in Neon, plasma in Fortress!)
-    this.renderBumpers(ctx, objects, camX, camY, tick, baseBiome(biome));
+    this.renderBumpers(ctx, objects, camX, camY, tick, biome);
 
     // 0g3. Pushable Temple / Emerald Blocks (spr_pushable_block / spr_pushable_block_tsz)
     this.renderPushBlocks(ctx, objects, camX, camY, style);
@@ -1907,15 +1906,12 @@ export class PixelRenderer {
   }
 
   /** 0g2. Pinball / Biome-Themed Bumpers (crystal in Glacier, golden scarab in Desert, cyber in Neon, plasma in Fortress!) */
-  private renderBumpers(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeId): void {
+  private renderBumpers(ctx: CanvasRenderingContext2D, objects: LevelObjects, camX: number, camY: number, tick: number, biome: BiomeKey): void {
     for (const bp of objects.bumpers) {
       const sx = Math.floor(bp.x - camX);
       const sy = Math.floor(bp.y - camY);
       if (sx < -36 || sx > SCREEN_WIDTH + 36) continue;
-      if (!drawBiomeBumper(ctx, biome, sx, sy, bp.hitTimer, tick)) {
-        const frame = bp.hitTimer > 0 ? Math.min(3, 1 + Math.floor((16 - bp.hitTimer) / 4)) : 0;
-        this.atlas.draw(ctx, 'spr_bumper', frame, sx, sy);
-      }
+      drawBumper(ctx, this.atlas, biome, sx, sy, bp.hitTimer, tick);
     }
   }
 

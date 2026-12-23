@@ -212,8 +212,8 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   fortress_antenna: 'Antenna',
 };
 
-/** Strumenti che posano un nemico o una scenografia del gioco: il loro id è il tipo dell'oggetto. */
-const isObjectKind = (id: string): boolean => ([...BADNIK_KINDS, ...SCENERY_KINDS] as string[]).includes(id);
+/** Strumenti che posano un oggetto che un bioma può ridisegnare: il loro id è il tipo dell'oggetto. */
+const isObjectKind = (id: string): boolean => ([...BADNIK_KINDS, ...SCENERY_KINDS, 'bumper'] as string[]).includes(id);
 
 const MONITOR_CYCLE: MonitorKind[] = ['ring', 'flame', 'bubble', 'lightning', 'shoes', 'invincibility'];
 
