@@ -85,8 +85,9 @@ export class TailsSidekick {
   /** Comincia il volo che lo riporta dall'eroe; con `fromTop` riparte sopra di lui, in cima allo schermo. */
   private startReturn(leader: Player, fromTop: boolean): void {
     const t = this.player;
-    // Un oggetto che lo tiene (un tubo, un aquilone) lo lascia andare
+    // Un oggetto che lo tiene (un tubo, un aquilone, una liana) lo lascia andare
     if (t.objectControl) t.releaseFromObject(0, 0, false);
+    t.vineHold = null;
     t.returning = true;
     this.stuckTimer = 0;
     this.p2OffscreenTimer = 0;
@@ -225,6 +226,8 @@ export class TailsSidekick {
       // Guidato dal computer niente lo ferisce e non muore mai
       this.player.dead = false;
       this.player.hurt = false;
+      // Alla liana si tiene solo chi ha un giocatore: ripreso dal computer, cade e segue l'eroe
+      this.player.vineHold = null;
     }
     // Colpito mentre porta l'eroe: lo lascia
     if (this.carryingLeader && (this.player.hurt || this.player.dead)) this.dropLeader(leader);
@@ -264,6 +267,8 @@ export class TailsSidekick {
       // Un oggetto (un tubo) lo guida: Tails non lo prende.
       !leader.objectControl &&
       !this.player.objectControl &&
+      // Appeso a una liana nemmeno: ci si tiene già.
+      !leader.vineHold &&
       !actClear
     ) {
       // Presa come in S3K (Orbinaut Framework): Tails in volo prende chi gli arriva sotto i piedi, fra 32 e 48 px sotto il

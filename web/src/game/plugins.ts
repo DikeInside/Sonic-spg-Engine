@@ -269,9 +269,12 @@ export interface MusicPlugin {
 
 export interface BadnikPluginContext {
   player: Player;
+  /** Chi il nemico può ferire: l'eroe e, se lo guida il secondo giocatore, Tails (fornito dal gioco; nei test può mancare). */
+  players?: readonly Player[];
   terrain: TerrainMap;
   tick: number;
-  damagePlayer: (sourceX: number, isSpike?: boolean) => void;
+  /** Ferisce l'eroe, o chi è `target` fra i `players`. */
+  damagePlayer: (sourceX: number, isSpike?: boolean, target?: Player) => void;
   awardScore: (points: number, x: number, y: number) => void;
   /** Spara un colpo nemico (fornito dal gioco; nei test può mancare). */
   spawnProjectile?: (p: PluginProjectile) => void;

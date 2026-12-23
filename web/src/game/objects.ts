@@ -247,7 +247,8 @@ export class LevelObjects {
   /** Pareti di fondo: roccia scura dietro il terreno, senza collisione (solo disegno). */
   backWalls: BackWallObj[] = [];
   /** Vine the hero is hanging from (null = none). */
-  private heldVine: VineObj | null = null;
+  /** Chi è appeso a una liana, e a quale: l'eroe e il Tails del secondo giocatore, anche alla stessa. */
+  private readonly vineRiders = new Map<Player, VineObj>();
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
   lavaLevelY: number | null = null;
   /** Volcano Foundry Act 2 rising-lava escape (moves `lavaLevelY`); null = static lava. */
@@ -424,7 +425,7 @@ export class LevelObjects {
   /** Respawn: empty the quicksand pools and let go of any vine. */
   resetZoneGimmicks(): void {
     for (const qs of this.quicksands) qs.sink = 0;
-    this.heldVine = null;
+    this.vineRiders.clear();
   }
 
   resetLavaRise(): void {
@@ -484,27 +485,31 @@ export class LevelObjects {
       }
     }
 
-    // Jungle vines: swing; grab in mid-air; the hero rides the handle until he jumps
+    // Jungle vines: swing; grab in mid-air; whoever holds the handle rides it until they jump
     for (const v of this.vines) {
       const prevX = v.x;
       const prevY = v.y;
       v.phase += v.speed;
       LevelObjects.placeVine(v);
-      if (this.heldVine === v && player.vineHold) {
-        player.vineHold.vx = v.x - prevX;
-        player.vineHold.vy = v.y - prevY;
-        player.x = v.x;
-        player.y = v.y + VINE_HANG_OFFSET;
+      for (const [a, held] of this.vineRiders) {
+        if (held !== v || !a.vineHold) continue;
+        a.vineHold.vx = v.x - prevX;
+        a.vineHold.vy = v.y - prevY;
+        a.x = v.x;
+        a.y = v.y + VINE_HANG_OFFSET;
       }
     }
-    if (this.heldVine && !player.vineHold) this.heldVine = null;
-    if (!this.heldVine && !player.vineHold && !player.dead && !player.grounded && !player.hurt && player.vineCooldown === 0) {
+    for (const a of this.vineRiders.keys()) if (!a.vineHold) this.vineRiders.delete(a);
+    // Ci si appendono l'eroe e il Tails del secondo giocatore; quello del computer no, e chi porta l'eroe in volo nemmeno
+    for (const a of actors) {
+      if (a !== player && !a.secondPlayer) continue;
+      if (a.vineHold || a.dead || a.grounded || a.hurt || a.vineCooldown > 0 || a.carryingPartner) continue;
       for (const v of this.vines) {
-        if (Math.abs(player.x - v.x) < 16 && Math.abs(player.y - VINE_HANG_OFFSET - v.y) < 18) {
-          this.heldVine = v;
-          player.attachToVine(0, 0);
-          player.x = v.x;
-          player.y = v.y + VINE_HANG_OFFSET;
+        if (Math.abs(a.x - v.x) < 16 && Math.abs(a.y - VINE_HANG_OFFSET - v.y) < 18) {
+          this.vineRiders.set(a, v);
+          a.attachToVine(0, 0);
+          a.x = v.x;
+          a.y = v.y + VINE_HANG_OFFSET;
           this.events.push('push');
           break;
         }
@@ -3481,9 +3486,12 @@ export class LevelObjects {
       try {
         plugin.step(e, {
           player,
+          players: actors,
           terrain,
           tick: this.pluginTick,
-          damagePlayer: (sourceX, isSpike = false) => this.damagePlayer(player, sourceX, state, isSpike),
+          damagePlayer: (sourceX, isSpike = false, target = player) => {
+            if (actors.includes(target)) this.damagePlayer(target, sourceX, state, isSpike);
+          },
           awardScore: (points, x, y) => this.awardPluginScore(state, points, x, y),
           spawnProjectile: (p) => this.spawnPluginProjectile(p),
           playSound: (sound) => this.playPluginSound(sound),

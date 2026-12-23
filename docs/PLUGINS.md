@@ -46,15 +46,17 @@ Regole di contatto, uguali a quelle dei badnik classici:
 
 - l'eroe che arriva in attacco (salto, rotolata, spindash) lo distrugge, con i punti della combo e il rimbalzo;
   anche Tails in volo (da sotto) e la spalla in attacco lo abbattono; il Tails del secondo giocatore lo tocca con le
-  stesse regole dell'eroe, ma `ctx.damagePlayer` ferisce sempre e solo l'eroe;
+  stesse regole dell'eroe;
 - l'eroe che lo tocca senza attaccare viene ferito;
 - `inst.intangible = true` (sepolto, nascosto, in ricrescita): non tocca e non si fa toccare;
 - `inst.armored = true` (punte fuori, metallo rovente): ferisce anche chi attacca; invincibilità e Super lo battono;
 - `inst.alive = false` lo toglie dal livello (lo può fare anche `step`).
 
-Il contesto di `step` contiene `player`, `terrain`, `tick` e tre funzioni:
+Il contesto di `step` contiene `player` (l'eroe), `players` (chi si può ferire: l'eroe e, se lo guida il secondo
+giocatore, Tails), `terrain`, `tick` e tre funzioni:
 
-- `damagePlayer(sourceX, isSpike?)`: ferisce l'eroe come un nemico (o come una punta);
+- `damagePlayer(sourceX, isSpike?, target?)`: ferisce l'eroe come un nemico (o come una punta), o chi è `target` fra i
+  `players`. Un nemico con un'arma sua (una frusta, un raggio) la prova su ognuno dei `players`;
 - `awardScore(points, x, y)`: dà punti, con la scritta sul posto;
 - `spawnProjectile(p)`: spara un colpo nemico con posizione, velocità, `gravity`, `life` (frame, predefinito 120),
   `radius` (predefinito 6), `breakOnFloor` e un aspetto `skin` fra
