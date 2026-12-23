@@ -392,16 +392,20 @@ describe('Gli oggetti e il Tails del secondo giocatore', () => {
         widest = Math.max(widest, Math.abs(v.x - v.pivotX));
       }
       expect(widest).toBeGreaterThan(50);
-      expect(c.tails.currentAnim.sprite).toMatch(/grab/);
+      // La posa di chi si tiene: Tails non ha «grab» e guarda in su, come da un aquilone
+      expect(c.tails.currentAnim.sprite).toBe('spr_tails_bounce');
       c.sim.step(NO_INPUT, false, JUMP);
       expect(c.t.vineHold).toBeNull();
       expect(c.t.xsp).toBeGreaterThan(2.4);
       expect(c.t.ysp).toBeLessThan(-4);
-      // Non la riprende subito, e poi torna a terra
-      idle(c.sim, 20);
-      expect(c.t.vineHold).toBeNull();
-      idle(c.sim, 90);
+      // Andando avanti non la riprende e atterra; restando fermo la ritroverebbe al ritorno, come l'eroe
+      const x = c.t.x;
+      for (let f = 0; f < 110; f++) {
+        c.sim.step(NO_INPUT, false, RIGHT);
+        expect(c.t.vineHold).toBeNull();
+      }
       expect(c.t.grounded).toBe(true);
+      expect(c.t.x).toBeGreaterThan(x + 150);
     }
   });
 
