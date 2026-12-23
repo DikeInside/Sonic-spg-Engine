@@ -247,7 +247,6 @@ export class LevelObjects {
   cameraZones: CameraZoneObj[] = [];
   /** Pareti di fondo: roccia scura dietro il terreno, senza collisione (solo disegno). */
   backWalls: BackWallObj[] = [];
-  /** Vine the hero is hanging from (null = none). */
   /** Chi è appeso a una liana, e a quale: l'eroe e il Tails del secondo giocatore, anche alla stessa. */
   private readonly vineRiders = new Map<Player, VineObj>();
   /** Volcano Foundry lava surface Y (solid, burns on contact); null = no lava. */
@@ -487,6 +486,11 @@ export class LevelObjects {
     }
 
     // Jungle vines: swing; grab in mid-air; whoever holds the handle rides it until they jump
+    // Chi è finito in un tubo o a un aquilone non è più della liana: lo muove l'altro oggetto
+    for (const a of this.vineRiders.keys()) {
+      if (a.objectControl) a.vineHold = null;
+      if (!a.vineHold) this.vineRiders.delete(a);
+    }
     for (const v of this.vines) {
       const prevX = v.x;
       const prevY = v.y;
@@ -500,11 +504,10 @@ export class LevelObjects {
         a.y = v.y + VINE_HANG_OFFSET;
       }
     }
-    for (const a of this.vineRiders.keys()) if (!a.vineHold) this.vineRiders.delete(a);
     // Ci si appendono l'eroe e il Tails del secondo giocatore; quello del computer no, e chi porta l'eroe in volo nemmeno
     for (const a of actors) {
       if (a !== player && !a.secondPlayer) continue;
-      if (a.vineHold || a.dead || a.grounded || a.hurt || a.vineCooldown > 0 || a.carryingPartner) continue;
+      if (a.vineHold || a.dead || a.grounded || a.hurt || a.vineCooldown > 0 || a.carryingPartner || a.objectControl) continue;
       for (const v of this.vines) {
         if (Math.abs(a.x - v.x) < 16 && Math.abs(a.y - VINE_HANG_OFFSET - v.y) < 18) {
           this.vineRiders.set(a, v);
@@ -3270,6 +3273,8 @@ export class LevelObjects {
     const max = b.arenaMaxX - 12;
     actors.forEach((a, i) => {
       if (i > 0 && (a.x < min - ARENA_PULL_IN || a.x > max + ARENA_PULL_IN)) return;
+      // Una liana che esce dall'arena non porta fuori: al bordo si lascia la presa
+      if (a.vineHold && (a.x < min || a.x > max)) a.dropVine();
       if (a.x < min) {
         a.x = min;
         if (a.xsp < 0) a.xsp = 0;

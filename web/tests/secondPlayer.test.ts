@@ -444,6 +444,48 @@ describe('Gli oggetti e il Tails del secondo giocatore', () => {
     }
   });
 
+  it('chi è portato da un altro oggetto non è della liana, e al bordo dell\'arena di un boss si perde la presa', () => {
+    // Portato da un aquilone o da un tubo ci passa attraverso
+    const c = apart();
+    vineAt(c, 0);
+    c.t.objectControl = true;
+    idle(c.sim, 3);
+    expect(c.t.vineHold).toBeNull();
+    // Preso mentre era appeso, la liana lo lascia e non lo sposta più
+    const d = apart();
+    const w = vineAt(d);
+    idle(d.sim, 2);
+    expect(d.t.vineHold).not.toBeNull();
+    d.t.objectControl = true;
+    d.t.x = w.x + 40;
+    const at = [d.t.x, d.t.y];
+    for (let f = 0; f < 5; f++) {
+      idle(d.sim);
+      expect([d.t.vineHold, d.t.x, d.t.y]).toEqual([null, ...at]);
+    }
+    // Il bordo dell'arena: cade dritto invece di restare staccato dalla maniglia
+    for (const who of ['tails', 'eroe'] as const) {
+      const e = apart();
+      const u = vineAt(e, 0);
+      const a = who === 'tails' ? e.t : e.sim.player;
+      a.x = u.x;
+      a.y = u.y + VINE_HANG_OFFSET;
+      a.grounded = false;
+      idle(e.sim);
+      expect(a.vineHold, who).not.toBeNull();
+      const objects = e.objects as unknown as { keepInArena(b: unknown, actors: unknown[]): void };
+      const actors = who === 'tails' ? [e.sim.player, a] : [a];
+      objects.keepInArena({ arenaMinX: u.x - 212, arenaMaxX: u.x + 212 }, [a]);
+      expect(a.vineHold, who).not.toBeNull();
+      objects.keepInArena({ arenaMinX: u.x + 8 - 12, arenaMaxX: u.x + 400 }, actors);
+      expect([a.vineHold, a.x], who).toEqual([null, u.x + 8]);
+      const y = a.y;
+      idle(e.sim, 10);
+      expect(a.vineHold, who).toBeNull();
+      expect(a.y, who).toBeGreaterThan(y);
+    }
+  });
+
   it('in volo non strappa l\'eroe da una liana, e portandolo non ci si appende', () => {
     const c = apart();
     const v = vineAt(c, 0);

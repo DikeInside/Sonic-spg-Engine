@@ -2545,13 +2545,14 @@ export class PixelRenderer {
       this.atlas.draw(ctx, rollSprite(this.atlas, g.sprite.endsWith('_super') ? 'sonic_super' : hero, view.step), view.leg, gx, gy, g.facing);
     } else {
       this.pushRollScale(ctx, gy, rollScale(g.roll));
-      // Le code di Tails sono uno sprite a parte
-      const still = /_(idle|wait|duck|look_up)/.test(g.sprite);
-      if (/^spr_tails_fly/.test(g.sprite)) this.atlas.draw(ctx, 'spr_tails_tail_fly', Math.floor(tick / 2) % 2, gx, gy - 1, g.facing);
-      else if (hero === 'tails' && !/_(hurt|death|drown)/.test(g.sprite)) {
-        this.atlas.draw(ctx, still ? 'spr_tails_tail_idle' : 'spr_tails_tail', still ? Math.floor(tick / 6) % 5 : Math.floor(tick / 3) % 4, gx, gy - 1, g.facing, g.angle);
+      // Come in `drawHeroProfile`: Tails in volo, in palla e ferito sta un pixel più giù, e le code sono uno sprite a parte
+      const y = /^spr_tails_(fly|spin$|hurt|death)/.test(g.sprite) ? gy : gy - 1;
+      const still = /_(idle|wait|duck|look_up|balance|act_clear)$/.test(g.sprite);
+      if (/^spr_tails_fly/.test(g.sprite)) this.atlas.draw(ctx, 'spr_tails_tail_fly', Math.floor(tick / (g.sprite.endsWith('_tired') ? 4 : 2)) % 2, gx, y, g.facing);
+      else if (hero === 'tails' && !/_(hurt|death)$/.test(g.sprite)) {
+        this.atlas.draw(ctx, still ? 'spr_tails_tail_idle' : 'spr_tails_tail', still ? Math.floor(tick / 6) % 5 : Math.floor(tick / 3) % 4, gx, y, g.facing, g.angle);
       }
-      this.atlas.draw(ctx, g.sprite, g.frame, gx, gy - 1, g.facing, g.angle);
+      this.atlas.draw(ctx, g.sprite, g.frame, gx, y, g.facing, g.angle);
       if (rollScale(g.roll) < 0.999) ctx.restore();
     }
     ctx.restore();

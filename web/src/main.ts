@@ -1592,6 +1592,7 @@ function stepPlaying(): void {
     return;
   }
 
+  let recording = false;
   if (state.actClear && actClearTally) {
     actClearTally.timer++;
     // Wait for the ~1.6s celebration + overlay slide-in (95f delay + 30f slide) before ticking points!
@@ -1683,6 +1684,13 @@ function stepPlaying(): void {
   } else if (titleCardTimer <= 95) {
     state.timeFrames++;
     if (bossRushActive) bossRushFrames++;
+    recording = true;
+  }
+
+  currentAnim = animator.update(player, state.actClear);
+
+  // Dopo l'animazione: posa e inclinazione sono dello stesso fotogramma
+  if (recording) {
     ghostRecorder.recordFrame(
       state.timeFrames,
       player.x,
@@ -1694,8 +1702,6 @@ function stepPlaying(): void {
       heroRoll(player)
     );
   }
-
-  currentAnim = animator.update(player, state.actClear);
 
   if ((player.speedShoesTimer > 0 || player.flameDashTimer > 0 || (player.isSuper && player.superTransformTimer === 0)) && tick % 2 === 0) {
     const ghost = {

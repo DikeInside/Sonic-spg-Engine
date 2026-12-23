@@ -17,7 +17,15 @@ export interface GhostSample {
 /** Un fotogramma registrato; `angle` e `roll` solo se servono (le corse salvate prima non li hanno). */
 type GhostFrame = [x: number, y: number, facing: 1 | -1, sprite: string, frame: number, angle?: number, roll?: number];
 
-const finite = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+/** Il campione da disegnare, o null se nel salvataggio è guasto: per quel fotogramma il fantasma non si vede. */
+function toSample(raw: unknown): GhostSample | null {
+  if (!Array.isArray(raw)) return null;
+  const [x, y, facing, sprite, frame, angle, roll] = raw as unknown[];
+  if (!isNumber(x) || !isNumber(y) || typeof sprite !== 'string' || !isNumber(frame)) return null;
+  return { x, y, facing: facing === -1 ? -1 : 1, sprite, frame, angle: isNumber(angle) ? angle : 0, roll: isNumber(roll) ? roll : 0 };
+}
 
 export interface GhostRecording {
   stageKey: string;
@@ -53,8 +61,7 @@ export class GhostRecorder {
     if (!this.activePlayback || this.activePlayback.samples.length === 0) return null;
     const idx = Math.floor(timeFrames / 2);
     if (idx < 0 || idx >= this.activePlayback.samples.length) return null;
-    const [x, y, facing, sprite, frame, angle, roll] = this.activePlayback.samples[idx];
-    return { x, y, facing, sprite, frame, angle: finite(angle), roll: finite(roll) };
+    return toSample(this.activePlayback.samples[idx]);
   }
 
   hasGhost(): boolean {

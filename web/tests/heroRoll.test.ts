@@ -266,11 +266,15 @@ describe('Il fantasma della prova a tempo gira con chi lo ha registrato', () => 
     again.startRun('act1', 'sonic');
     expect(again.getPlaybackSample(30)).toMatchObject({ x: 240, angle: 0.79, roll: 3 });
     expect(again.getPlaybackSample(2)).toMatchObject({ x: 16, angle: 0, roll: 0 });
-    // Un salvataggio guasto non fa girare a caso
+    // Un salvataggio guasto non fa girare a caso, e un campione illeggibile si salta senza fermare il gioco
     saved.samples[3] = [24, 100, 1, 'spr_sonic_run', 0, 'x', null];
+    const broken: unknown[] = [null, 7, {}, 'x', [], [null, 100, 1, 'spr_sonic_run', 0], [8, 100, 1, 3, 0], [8, 100, 1, 'spr_sonic_run', 'x']];
+    broken.forEach((b, i) => (saved.samples[4 + i] = b as unknown[]));
     kept.set([...kept.keys()][0], JSON.stringify(saved));
     again.startRun('act1', 'sonic');
     expect(again.getPlaybackSample(6)).toMatchObject({ angle: 0, roll: 0 });
+    broken.forEach((b, i) => expect(again.getPlaybackSample((4 + i) * 2), JSON.stringify(b)).toBeNull());
+    expect(again.getPlaybackSample(30)).not.toBeNull();
   });
 
   it('pendenza e giro sono quelli con cui si disegna l\'eroe: la palla, chi vola e chi è ferito restano dritti', () => {
@@ -290,13 +294,13 @@ describe('Il fantasma della prova a tempo gira con chi lo ha registrato', () => 
   });
 
   it('sul cavatappi si vede coi disegni del giro, nei loop ruotato, e Tails ha le sue code', () => {
-    const seen: { name: string; angle?: number; scale: number }[] = [];
+    const seen: { name: string; y: number; angle?: number; scale: number }[] = [];
     const canvas = canvasSink();
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => canvasSink().ctx }) });
     const atlas = {
       get: (n: string) => (n.includes('_roll_') ? null : { frameCount: 4 }),
       registerCanvas: () => {},
-      draw: (_c: unknown, name: string, _f: number, _x: number, _y: number, _d: number, angle?: number) => seen.push({ name, angle, scale: canvas.scale() }) > 0,
+      draw: (_c: unknown, name: string, _f: number, _x: number, y: number, _d: number, angle?: number) => seen.push({ name, y, angle, scale: canvas.scale() }) > 0,
       drawSmallText: () => {},
     } as unknown as SpriteAtlas;
     const renderer = new PixelRenderer(atlas) as unknown as { renderTimeGhost(...a: unknown[]): void };
@@ -314,5 +318,10 @@ describe('Il fantasma della prova a tempo gira con chi lo ha registrato', () => 
     expect(draw('spr_tails_fly').map((s) => s[0])).toEqual(['spr_tails_tail_fly', 'spr_tails_fly']);
     expect(draw('spr_tails_idle').map((s) => s[0])).toEqual(['spr_tails_tail_idle', 'spr_tails_idle']);
     expect(draw('spr_tails_hurt').map((s) => s[0])).toEqual(['spr_tails_hurt']);
+    // Alla stessa altezza dell'eroe vero: Tails in volo, in palla e ferito un pixel più giù
+    for (const [sprite, y] of [['tails_fly', 100], ['tails_fly_tired', 100], ['tails_spin', 100], ['tails_hurt', 100], ['tails_run', 99], ['tails_spin_dash', 99], ['sonic_spin', 99]] as const) {
+      draw(`spr_${sprite}`);
+      expect(seen.every((s) => s.y === y), sprite).toBe(true);
+    }
   });
 });

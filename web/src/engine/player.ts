@@ -797,6 +797,12 @@ export class Player {
     this.heightRadius = height;
   }
 
+  /** Perde la presa sulla liana, senza saltare: cade dritto. */
+  dropVine(): void {
+    this.vineHold = null;
+    this.vineCooldown = 24;
+  }
+
   die(): void {
     if (this.dead) return;
     this.dead = true;
