@@ -260,12 +260,13 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── campaignBadniks.ts # Dove compaiono i Badnik delle Zone nei 16 Act della campagna
 │   │   │   ├── zoneGimmicks.ts # I 5 gimmick plugin delle Zone (Pistone, Amaca, Zattera, Anello bussola, Aquilone)
 │   │   │   ├── stockGimmicks.ts # I 7 gimmick di serie (molla in 8 direzioni, piattaforma e tubo su un percorso, cavatappi, interruttore, porta, corrente)
-│   │   │   ├── demoLevels.ts   # Livelli di prova dell'editor, fuori dalla campagna: «Officina dei plugin» e il nuovo pilota
+│   │   │   ├── demoLevels.ts   # Livelli di prova dell'editor, fuori dalla campagna: «Il capo scavato», «Officina dei plugin» e il pilota
 │   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule (aggiornamento)
 │   │   │   ├── objectTypes.ts  # Tipi e costanti degli oggetti (ri-esportati da objects.ts)
 │   │   │   ├── levelEmeraldCoast.ts      # Tipi dei livelli (LevelData, LoopPlacement); riesporta il costruttore della Zone 1 Act 1
 │   │   │   ├── levelEmeraldCoastAct1.ts  # Zone 1 Act 1: livello pilota della Milestone 7 (tre strade vicine unite dagli aquiloni, quattro tempi)
 │   │   │   ├── levelCoastPilot.ts  # Nuovo pilota di Emerald Coast, rifatto un pezzo alla volta dopo lo studio dei riferimenti (pezzo 1: tre strade 20 tile l'una sopra l'altra); livello di prova
+│   │   │   ├── levelHollowCape.ts  # «Il capo scavato», primo luogo della nuova Emerald Coast: discesa, onda, grotta con soffione, trampolino sul mare; livello di prova
 │   │   │   ├── levelEmeraldCoastAct2.ts  # Zone 1 Act 2 (Tramonto + Laguna)
 │   │   │   ├── levelHydroRuins.ts        # Zone 2 Act 1 Hydro Ruins (Tempio Sommerso)
 │   │   │   ├── levelHydroRuinsAct2.ts    # Zone 2 Act 2 (Water Skimming + Boss Poseidon)
@@ -352,6 +353,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi e strade vicine, terreno vario, tratti piani, roccia sostenuta, crolli, ponti di assi senza nemici, pesci e cascate, strada alta più veloce, salto tra le scogliere, aquiloni, anello gigante, uscite dal mare senza colpi, Gabbiadroni, nemici per tempo e tre segnapunti, attraversamento dalla partenza e da ogni segnapunti con tre eroi (18 test)
 │       ├── coastPilot.test.ts     # Nuovo pilota, pezzo 1: tre strade 20 tile l'una sopra l'altra scelte con corsa e salto, finestra, aquiloni, varco, pozzo con la molla, monitor fuori dalla corsa ma raggiungibili, nessun nemico dove si atterra o si cade né sotto il salto del varco (in più fasi dei nemici), segnapunti toccato da ogni strada a ogni velocità, almeno sette tipi di nemici distribuiti sulle tre strade, acceleratore e molla di ritorno, roccia sostenuta, pesce sotto il ponte di tronchi, uscite dal mare, misure dentro gli obiettivi dello studio, attraversamento con tre eroi (37 test)
+│       ├── hollowCape.test.ts     # «Il capo scavato»: la velocità decide la strada, l'onda, il soffione, l'aquilone, la risacca, nessun nemico dove si atterra o si corre (27 test)
 │       ├── waterRules.test.ts     # Pesci e cascate: regole su lagune di prova e su tutti i 16 Act (eccezione scritta: gli acquedotti di Hydro Ruins) (10 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
 │       ├── editorRegion.test.ts   # Trascinamento, selezione, copia/incolla nell'editor (anche customTiles, strati A/B/FG e switcher) (36 test)
