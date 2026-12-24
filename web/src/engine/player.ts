@@ -2196,7 +2196,17 @@ export class Player {
         const other = winFloor === a ? b : a;
         if (lands(other)) winFloor = other;
       }
-      if (lands(winFloor)) {
+      // Volando basso contro una salita i piedi ci affondano, perché salendo il pavimento non si guarda, e poi sarebbero
+      // troppo sotto per atterrare. Se un pendio fino a 45° passa fra i piedi e il centro, sotto un piede e anche nella
+      // colonna di mezzo, l'eroe è affondato nel terreno e ci torna sopra. Accanto a uno spigolo in mezzo non c'è niente, e
+      // lungo una parete più ripida si scivola
+      if (winFloor && !lands(winFloor)) {
+        const sunk = (f: SensorResult): boolean =>
+          f.found && !f.isTopOnly && !f.isLrbOnly && f.distance < 0 && f.distance > -this.heightRadius && ((f.angle & 0xff) <= 32 || (f.angle & 0xff) >= 224);
+        const inGround = sunk(terrain.castSensor(this.x, this.y + this.heightRadius, SensorDir.DOWN, this.layer, false));
+        winFloor = inGround ? [a, b].filter(sunk).sort((f, g) => f.distance - g.distance)[0] ?? null : null;
+      }
+      if (winFloor) {
         this.y += winFloor.distance;
 
         if (this.bubbleDropping) {

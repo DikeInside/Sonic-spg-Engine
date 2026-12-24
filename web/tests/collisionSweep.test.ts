@@ -267,4 +267,24 @@ describe('collisione in aria: niente superfici attraversate nel passo (Milestone
       }
     }
   });
+
+  it('Tails, volando basso contro una salita, non affonda nel terreno', () => {
+    const sunk: string[] = [];
+    for (const slope of [0.2, 0.25, 0.3, 0.6, 0.85]) {
+      for (const dir of [1, -1] as const) {
+        const t = curve(-slope * dir);
+        for (let k = 0; k < 80; k++) {
+          const x = (60 - 12 * dir) * T + k * 0.9;
+          const p = new Player(x, 0, 'tails');
+          while (!inRock(t, x + 10 * dir, p.y)) p.y++;
+          p.y -= 16 + ((k * 7) % 40);
+          Object.assign(p, { grounded: false, flying: true, flyTimer: 400, xsp: 6 * dir, ysp: k % 2 ? -0.6 : -2 });
+          let f = 0;
+          for (; f < 260 && !p.grounded && !inRock(t, p.x, p.y + 2); f++) p.step({ ...NO_INPUT, right: dir > 0, left: dir < 0 }, t);
+          if (!p.grounded) sunk.push(`${slope}, ${dir}, ${k}, frame ${f}`);
+        }
+      }
+    }
+    expect(sunk).toEqual([]);
+  });
 });
