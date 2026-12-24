@@ -146,9 +146,26 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 
 ---
 
-## Milestone 7 — Zone vive e level design *(In pausa dal 20/12/2026: si lavora alla Milestone 9; il level design si riprende dopo, con un approccio diverso)*
+## Milestone 7 — Zone vive e level design *(In corso; ripresa il 24/12/2026 con un modo nuovo di disegnare: «luoghi, non corridoi»)*
 
 Il 20/12/2026, giocato il primo ritocco del pezzo 1 del nuovo pilota, il proprietario ha detto che il livello sembra ancora molto simile a prima e che il design non c'è ancora. I ritocchi dentro lo stesso schema (tre corridoi sovrapposti, oggetti aggiunti) cambiano poco quello che vede chi gioca. Il level design si ferma e si riprende dopo la Milestone 9, proponendo prima un modo diverso di disegnare e discutendolo con il proprietario.
+
+**Il modo nuovo, approvato dal proprietario il 24/12/2026: «luoghi, non corridoi».** Nei livelli di prima il terreno era fatto di lastre piane con pareti dritte, e le tre strade erano tre corridoi che facevano la stessa cosa. Ora si disegna prima la linea che percorre l'eroe, con curve larghe, e poi la roccia attorno. L'Act è una catena di luoghi, ognuno con una forma che si riconosce e un'azione sola, e la velocità decide la strada. Si fa un luogo alla volta: schizzo → sì o no del proprietario → luogo giocabile fra i livelli di prova → prova del proprietario → luogo seguente. La campagna non cambia finché il proprietario non dice di sì.
+
+I sei luoghi della nuova Emerald Coast, con la loro azione: 1. il capo scavato (lanciarsi) · 2. la grotta delle maree (farsi portare dall'acqua) · 3. il pontile che crolla (non fermarsi) · 4. il relitto di una nave (rimbalzare) · 5. il faro (salire) · 6. la discesa finale verso il boss.
+
+- [ ] **Luogo 1, «il capo scavato»** (`4e5f71c`; strumenti e correzioni in `e679379`, `c140f5b`, `b5f51e4`, `06fab01`): TEMPLATE → LIVELLI DI PROVA → IL CAPO SCAVATO (PROVA), anche sulla pagina della mappa. Si spunta dopo la prova del proprietario.
+  - *Come si gioca*: una discesa di quaranta tile lancia l'eroe verso un varco largo dieci. Chi ci arriva lanciato lo scavalca, risale una parete a forma d'onda, corre sul dorso del capo e dal trampolino vola sul mare fino alla spiaggia. Chi cammina o corre soltanto cade nella grotta sotto l'onda, che si apre in una sala tonda, l'occhio. Lì un getto d'aria (il soffione) riporta in alto, oppure porta al balcone dello scudo o alla nicchia con dodici anelli. Dalla bocca della grotta si esce con l'aquilone o sul ponte di tronchi. Chi cade in mare è riportato a riva dalla corrente.
+  - *Misure*: alto 70 tile dalla cima al fondale, 14 anelli e circa 2 nemici ogni 1000 px, un monitor e un segnapunti. Tenendo a destra dura circa 10 secondi in alto e 16 dalla grotta: è un sesto dell'Act.
+  - *Roccia a curve* (`web/src/engine/rockCanvas.ts`): si riempie e si scava una figura in pixel fra curve morbide, e ogni tile di bordo prende la sua maschera e il suo angolo. Il luogo usa meno di 600 tile proprie su 2048.
+  - *Trovato strada facendo, in tutti i livelli*: atterrando a palla ad alta velocità, circa una volta su sei l'eroe si fermava di colpo, perché il sensore del muro scambiava il pavimento per un muro. Tails, volando basso contro una salita dolce, affondava nel terreno e moriva. La corrente verso l'alto frenava chi lasciava subito il tasto del salto, e poteva tenere a galla per sempre chi era stato colpito o cadeva con lo scudo bolla. Sono tutti corretti, e l'erba dei pendii ora ha uno spessore regolare.
+  - *Confronto con il motore di prima*: su 128 partite casuali della campagna, 126 sono identiche; nelle altre due l'eroe, che scivolava su un pendio, tocca terra pochi fotogrammi prima.
+  - *Revisione indipendente*, due giri. Il primo ha trovato due difetti gravi, corretti prima di pubblicare: la prima versione della correzione all'atterraggio poteva spingere l'eroe nella roccia sulle salite di serie, e chi aveva lo scudo bolla restava intrappolato nel camino. Il secondo giro non ha trovato difetti gravi, ma due medi, corretti: Tails che volava dal soffione usciva dallo schermo, e il Newtron colpiva chi non poteva vederlo in tempo, sia nella grotta sia nella nicchia. Al suo posto c'è un Motobug nella discesa verso l'occhio.
+  - Test in `hollowCape.test.ts` (27), `rockCanvas.test.ts` (7), `collisionSweep.test.ts` (quattro nuovi), `stockGimmicks.test.ts` (uno nuovo).
+  - **Aperto**: manca la prova del proprietario. Tornando su da un pendio in cui era affondato, l'eroe sale di 14–19 px in un solo fotogramma. Due colpi del Crabmeat della grotta, in casi rari, si vedono solo per 1–2 fotogrammi.
+- [ ] **Luoghi 2–6**: uno alla volta, dopo il giudizio sul primo.
+
+*Quello che segue è la storia di prima della ripresa.*
 
 
 Ordine deciso con il proprietario del progetto il 09/12/2026; il 10/12/2026, dopo il livello pilota, ha deciso di passare prima all'infrastruttura del motore e di riprendere il level design dopo. Ogni punto finito si spunta qui, con il suo commit.
