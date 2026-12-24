@@ -1599,9 +1599,13 @@ export class PixelRenderer {
             drawH
           );
         } else {
+          const aboveId = ty > 0 ? terrain.solid[idx - terrain.width] : TILE.EMPTY;
+          const above = aboveId === TILE.EMPTY ? null : terrain.registry.get(aboveId);
           for (let px = 0; px < TILE_SIZE; px++) {
             const h = grassDef.heightFromBottom[px];
             if (h === 0) continue;
+            // Colonna piena sotto altra roccia: il terreno passa più in alto, l'erba la disegna la tile di sopra
+            if (h === TILE_SIZE && above?.heightFromBottom[px]) continue;
             const wx = tx * TILE_SIZE + px;
             const surfaceY = (ty + 1) * TILE_SIZE - h;
             const sx = wx & 127;

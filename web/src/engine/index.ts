@@ -9,6 +9,7 @@ export * from './constants';
 export * from './tiles';
 export * from './terrain';
 export * from './terrainShapes';
+export * from './rockCanvas';
 export * from './tileBlocks';
 export * from './player';
 export * from './camera';

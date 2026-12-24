@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1401 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1440 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1401 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1440 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -243,6 +243,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── tiles.ts        # Height-map 16x16, angoli 0..255, angolo segnalato, solidità lrb_only, tile capovolte e maschere hex
 │   │   │   ├── terrain.ts      # Sensori dual-plane A/B, strati e switcher manuali + stampLoop 360° multi-misura (5..16)
 │   │   │   ├── terrainShapes.ts # Generatori zero-DOM di curve di raggio qualsiasi, quarter-pipe, half-pipe e rampe di lancio
+│   │   │   ├── rockCanvas.ts   # Roccia disegnata a curve libere: figura in pixel riempita e scavata, poi tile con maschera e angolo esatti
 │   │   │   ├── tileBlocks.ts   # Libreria zero-DOM di blocchi di tile riusabili (cattura, specchiatura H/V, posa con rimappatura customTiles e strati A/B)
 │   │   │   ├── player.ts       # Fisica Sonic/Tails/Knuckles, Super Flight, climb_ledge, Acqua
 │   │   │   ├── sidekick.ts     # AI Tails Sidekick + Co-op Flight Carry + secondo giocatore (secondo gamepad o tastiera in due)
@@ -339,8 +340,9 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   └── tests/
 │       ├── physics.test.ts        # Fisica SPG, boss, badnik, gimmick, portale del bonus (33 test)
 │       ├── spg.test.ts            # Regole della SPG in tabelle numeriche, abilità, solidità lrb_only, aggancio al suolo, portata dei sensori, scivolata di Knuckles oltre un bordo, spinta del volo e trasporto di Tails, scatola dell'Insta-Shield e attacco di Tails in volo compresi (181 test)
-│       ├── collisionSweep.test.ts # Collisione in aria fino a 16 px per frame: muri, pavimenti e soffitti sottili mai attraversati, tile lrb_only aperte solo sopra (7 test)
+│       ├── collisionSweep.test.ts # Collisione in aria fino a 16 px per frame: muri, pavimenti e soffitti sottili mai attraversati, tile lrb_only aperte solo sopra, atterraggi veloci e voli bassi (11 test)
 │       ├── terrainShapes.test.ts  # Maschere custom in JSON, solidità lrb_only, curve/quarter-pipe/half-pipe/rampe/loop 5..16, strati A/B e switcher manuali (29 test)
+│       ├── rockCanvas.test.ts     # Roccia a curve: forma uguale pixel per pixel, angoli entro 3 gradi e mezzo, spigoli, erba in ogni colonna, corse su colline e onda (7 test)
 │       ├── blockMirror.test.ts    # Blocchi specchiati con i loro oggetti: ogni elenco del registro, blocco e specchio giocati a confronto, plugin di altri (24 test)
 │       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic, oggetti e loop nei blocchi (18 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
@@ -379,7 +381,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── campaignBadniks.test.ts # I Badnik delle Zone nella campagna: posti, trappole, difficoltà, mensole, sostituzioni, ritocchi, attraversamento dei 16 Act con tre ritardi di partenza e dei tratti con gli acceleratori spostati, colpi nuovi con il giocatore vulnerabile, getti di fiamma spostati (47 test)
 │       ├── zoneGimmicks.test.ts   # I 5 gimmick delle Zone (35 test)
 │       ├── seaKite.test.ts        # Aquilone: presa di corsa, rotta, Salto e fine rotta, ritorno al palo, velocità in fondo alla rotta, Tails, Tails del secondo giocatore, roccia, muri e bordo della mappa, colpi, errore del plugin, mosse da non interrompere, rinascita, determinismo (15 test)
-│       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (27 test)
+│       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (28 test)
 │       ├── springArt.test.ts      # Molle per bioma: misure e fotogrammi delle classiche, tinte, cuscinetto negli stessi punti, base sul pavimento, segno del bioma, spirale continua, plugin di bioma, gioco ed editor, molla in 8 direzioni (9 test)
 │       ├── heroRoll.test.ts       # Eroi sul cavatappi: disegni di ogni passo del giro, colori degli sprite, piedi sulla rotaia, da sopra e da sotto, passaggio dallo sprite al modello, Super Sonic, scie e altre pose nel gioco, il fantasma della prova a tempo (12 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
