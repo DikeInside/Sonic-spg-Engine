@@ -128,6 +128,8 @@ export class Player {
   pushing = false;
   balancing: 0 | 1 | 2 = 0;
   springing = false;
+  /** Sollevato da una corrente: fino alla cima della salita lasciare il tasto del salto non lo frena. */
+  lifted = false;
   hurt = false;
   dead = false;
   deathTimer = 0;
@@ -321,6 +323,7 @@ export class Player {
     this.pushing = false;
     this.balancing = 0;
     this.springing = false;
+    this.lifted = false;
     this.hurt = false;
     this.dead = false;
     this.deathTimer = 0;
@@ -886,6 +889,19 @@ export class Player {
     return true;
   }
 
+  /**
+   * Una corrente lo sta portando in alto: il salto corto non lo frena, e chi non aveva i comandi (colpito, o in caduta
+   * con lo scudo bolla) li riprende. Senza, non toccando mai terra, resterebbe a galleggiare per sempre.
+   */
+  liftByCurrent(): void {
+    this.lifted = true;
+    this.bubbleDropping = false;
+    if (this.hurt) {
+      this.hurt = false;
+      this.invulnTimer = PHYS.HURT_INVULN_FRAMES;
+    }
+  }
+
   launchFromSpring(vx: number, vy: number, lockFrames = 0): void {
     this.hurt = false;
     this.carriedByTails = false;
@@ -1214,6 +1230,7 @@ export class Player {
 
     this.skidding = false;
     this.springing = false;
+    this.lifted = false;
     this.flying = false;
     this.flyTired = false;
     this.superFlying = false;
@@ -1779,7 +1796,8 @@ export class Player {
 
     // 1. Variable jump height cut
     const jmpRelease = this.underwater ? PHYS.UNDERWATER_JMP_RELEASE : PHYS.JMP_RELEASE;
-    if (this.jumping && !input.jumpHeld && this.ysp < jmpRelease) {
+    if (this.ysp >= 0) this.lifted = false;
+    if (this.jumping && !this.lifted && !input.jumpHeld && this.ysp < jmpRelease) {
       this.ysp = jmpRelease;
     }
 
@@ -1856,7 +1874,8 @@ export class Player {
       if (this.character === 'tails' && !this.flying) {
         // TAILS HELICOPTER FLIGHT (1:1 Sonic 3 & Knuckles!)
         abilityConsumedJump = true;
-        // La velocità verticale non cambia (SPG): per premere di nuovo il salto lo si è lasciato, quindi è già ≥ −4
+        // La velocità verticale non cambia (SPG): per premere di nuovo il salto lo si è lasciato, quindi è già ≥ −4, tranne
+        // in una corrente verso l'alto, dove ci pensa la gravità qui sotto
         this.flying = true;
         this.flyTimer = PHYS.TAILS_FLY_FRAMES; // 8 secondi
         this.flyTired = false;
@@ -2054,7 +2073,9 @@ export class Player {
     if (this.superFlying) {
       // Zero gravity during Super Sonic free flight!
     } else if (this.flying) {
-      this.ysp += this.flyLift ? PHYS.TAILS_FLY_LIFT : PHYS.TAILS_FLY_GRV;
+      // Chi vola uscendo da una corrente sale più veloce di un salto: con la gravità leggera del volo andrebbe fuori schermo
+      if (this.lifted && this.ysp < PHYS.JMP_RELEASE) this.ysp += PHYS.GRV;
+      else this.ysp += this.flyLift ? PHYS.TAILS_FLY_LIFT : PHYS.TAILS_FLY_GRV;
       if (this.flyLift && (this.ysp < PHYS.TAILS_FLY_LIFT_UNTIL || ++this.flyLiftFrames >= PHYS.TAILS_FLY_LIFT_FRAMES)) {
         this.flyLift = false;
       }

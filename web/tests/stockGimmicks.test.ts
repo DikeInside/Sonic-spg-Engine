@@ -445,6 +445,55 @@ describe('Gimmick di serie: interruttore, porta, corrente, stelo del pistone', (
       top = Math.min(top, up.player.y);
     }
     expect(top).toBeLessThan(FLOOR_Y - 60);
+
+    // Saltandoci dentro si sale alla stessa velocità, anche lasciando subito il tasto del salto
+    const heights = [1, 30].map((held) => {
+      const jet = simWith((l) => l.objects.addPluginGimmick('water-current', 60 * T, FLOOR_Y - 160, { width: 4, height: 14, dir: 90, speed: 10 }), 60 * T);
+      let best = Infinity;
+      for (let f = 0; f < 90; f++) {
+        jet.step({ ...NO_INPUT, jumpPressed: f === 5, jumpHeld: f >= 5 && f < 5 + held });
+        best = Math.min(best, jet.player.y);
+      }
+      return best;
+    });
+    expect(Math.abs(heights[0] - heights[1])).toBeLessThan(24);
+    expect(heights[0]).toBeLessThan(FLOOR_Y - 330);
+  });
+
+  it('usciti dalla corrente in su restano il volo, la planata e l\'Insta-Shield, e nessuno ci resta a galleggiare senza comandi', () => {
+    const jet = (hero: 'sonic' | 'tails' | 'knuckles') => {
+      const sim = simWith((l) => l.objects.addPluginGimmick('water-current', 60 * T, FLOOR_Y - 160, { width: 4, height: 14, dir: 90, speed: 8 }), 60 * T);
+      const p = sim.player;
+      p.character = hero;
+      return { sim, p };
+    };
+    const used = { sonic: (p: Player) => p.instaShieldTimer > 0, tails: (p: Player) => p.flying, knuckles: (p: Player) => p.gliding };
+    for (const hero of ['sonic', 'tails', 'knuckles'] as const) {
+      const { sim, p } = jet(hero);
+      for (let f = 0; f < 40; f++) sim.step({ ...NO_INPUT, jumpPressed: f === 5, jumpHeld: f >= 5 && f < 8 });
+      expect(p.grounded, hero).toBe(false);
+      sim.step({ ...NO_INPUT, jumpPressed: true, jumpHeld: true });
+      expect(used[hero](p), hero).toBe(true);
+    }
+
+    // La caduta con lo scudo bolla e il colpo tolgono i comandi fino a terra: qui a terra non si arriva, li ridà la corrente
+    for (const how of ['bolla', 'colpito'] as const) {
+      const { sim, p } = jet('sonic');
+      for (let f = 0; f < 30; f++) sim.step({ ...NO_INPUT, jumpPressed: f === 5, jumpHeld: f >= 5 });
+      if (how === 'bolla') Object.assign(p, { bubbleDropping: true, xsp: 0, ysp: 8 });
+      else Object.assign(p, { hurt: true, jumping: false, xsp: 0, ysp: -4 });
+      let f = 0;
+      for (; f < 240 && (p.x < 63 * T || !p.grounded); f++) sim.step(RIGHT);
+      expect(f, how).toBeLessThan(240);
+    }
+
+    // Chi è stato colpito resta invulnerabile come dopo un atterraggio: se no il nemico accanto al getto lo riprende subito
+    const { sim, p } = jet('sonic');
+    for (let f = 0; f < 30; f++) sim.step({ ...NO_INPUT, jumpPressed: f === 5, jumpHeld: f >= 5 });
+    Object.assign(p, { hurt: true, jumping: false, ysp: -4, invulnTimer: 0 });
+    sim.step(NO_INPUT);
+    expect(p.hurt).toBe(false);
+    expect(p.invulnTimer).toBeGreaterThan(100);
   });
 
   it('lo stelo del pistone alzato è pieno: di lato ci si ferma', () => {

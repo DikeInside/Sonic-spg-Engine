@@ -752,6 +752,7 @@ export const waterCurrentPlugin: GimmickPlugin = {
           a.ysp = Math.min(a.ysp, -1);
         }
         if (!a.grounded) a.ysp = approach(a.ysp, target, CURRENT_PULL + (d.uy < 0 ? 0.25 : 0));
+        if (d.uy < 0 && !a.grounded && a.ysp < 0) a.liftByCurrent();
       }
     }
   },
