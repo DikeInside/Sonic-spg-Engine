@@ -1673,6 +1673,27 @@ export class Player {
     return { ...before, distance: before.distance - moved };
   }
 
+  /**
+   * L'altezza del centro nel momento in cui i piedi hanno toccato terra dall'alto in questo passo di volo, o `null` se
+   * non è successo. Nella colonna di ogni piede la superficie dev'essere fra i piedi di prima e quelli di adesso; se il
+   * pendio sale nel verso del moto (fino a 45°) può essere più in alto dei piedi di prima, di quanto sale nello spazio
+   * percorso. Se anche un piede solo ha la superficie più in alto di così, o su un pendio più ripido, quello è un muro a
+   * cui si arriva di lato: ci pensano i sensori dei muri dall'altezza di adesso.
+   */
+  private touchdownY(terrain: TerrainMap, preY: number): number | null {
+    let first: number | null = null;
+    for (const side of [-1, 1]) {
+      const top = terrain.castSensor(this.x + side * this.widthRadius, preY + this.heightRadius, SensorDir.DOWN, this.layer, true);
+      const angle = top.angle & 0xff;
+      if (!top.found || top.isLrbOnly || preY + top.distance >= this.y) continue;
+      if (angle > 32 && angle < 224) return null;
+      const climb = Math.max(0, Math.tan(byteAngleToRad(angle)) * this.xsp);
+      if (top.distance < -climb - 2) return null;
+      if (first === null || top.distance < first) first = top.distance;
+    }
+    return first === null ? null : preY + first;
+  }
+
   private snapToGround(terrain: TerrainMap): void {
     const w = this.widthRadius;
     const h = this.heightRadius;
@@ -2062,12 +2083,27 @@ export class Player {
     }
     const droppingThroughLrb = this.lrbDrop === true;
     const mostlyVertical = Math.abs(this.ysp) >= Math.abs(this.xsp);
+    const wallLeft = (): SensorResult => this.sweptSensor(
+      terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
+      () => terrain.castSensor(preX - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
+      preX - this.x
+    );
+    const wallRight = (): SensorResult => this.sweptSensor(
+      terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
+      () => terrain.castSensor(preX + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
+      this.x - preX
+    );
+    // Cadendo veloce, in un passo solo il centro può finire sotto la superficie (a palla è a 14 px dai piedi): i sensori
+    // dei muri si trovano dentro il pavimento e fermerebbero l'eroe di colpo. Se in questo passo i piedi hanno toccato
+    // terra dall'alto, i muri si guardano dall'altezza del contatto, dove l'eroe sta davvero.
+    if (this.ysp > 0) {
+      const inside = (r: SensorResult): boolean => r.found && r.distance < 0 && !r.isLrbOnly;
+      if (((this.xsp < 0 || mostlyVertical) && inside(wallLeft())) || ((this.xsp > 0 || mostlyVertical) && inside(wallRight()))) {
+        this.y = this.touchdownY(terrain, preY) ?? this.y;
+      }
+    }
     if (this.xsp < 0 || mostlyVertical) {
-      const e = this.sweptSensor(
-        terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
-        () => terrain.castSensor(preX - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
-        preX - this.x
-      );
+      const e = wallLeft();
       const validLrbHit = !e.isLrbOnly || prevX - PHYS.PUSH_RADIUS >= e.surfaceCoord - 1;
       if (e.found && e.distance < 0 && validLrbHit) {
         this.x -= e.distance;
@@ -2085,11 +2121,7 @@ export class Player {
       }
     }
     if (this.xsp > 0 || mostlyVertical) {
-      const f = this.sweptSensor(
-        terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
-        () => terrain.castSensor(preX + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
-        this.x - preX
-      );
+      const f = wallRight();
       const validLrbHit = !f.isLrbOnly || prevX + PHYS.PUSH_RADIUS <= f.surfaceCoord + 1;
       if (f.found && f.distance < 0 && validLrbHit) {
         this.x += f.distance;

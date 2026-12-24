@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
+import { RockCanvas } from '../src/engine/rockCanvas';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE, TileRegistry } from '../src/engine/tiles';
 import { NO_INPUT } from './kit';
@@ -149,6 +150,120 @@ describe('collisione in aria: niente superfici attraversate nel passo (Milestone
         expect(p.y + p.heightRadius, why).toBeCloseTo(50 * T, 0);
         expect(Math.abs(p.x - x0 - xsp * 46), why).toBeLessThan(12);
         expect(Math.abs(p.gsp), why).toBeCloseTo(Math.abs(xsp), 5);
+      }
+    }
+  });
+
+  /** Rampa di tile di serie che sale verso `up`, con il piano prima e dopo. */
+  const stockRamp = (ids: number[], up: 1 | -1): TerrainMap => {
+    const t = new TerrainMap(120, 90);
+    for (let x = 0; x < 120; x++) {
+      const k = Math.max(-1, Math.min(8 * ids.length, up === 1 ? x - 40 : 80 - x));
+      const ramp = k >= 0 && k < 8 * ids.length;
+      const y = 59 - (ramp ? Math.floor(k / ids.length) : k < 0 ? -1 : 7);
+      t.setTile(x, y, ramp ? ids[up === 1 ? k % ids.length : ids.length - 1 - (k % ids.length)] : TILE.GRASS_FLAT, 'solid');
+      for (let below = y + 1; below < 90; below++) t.setTile(x, below, TILE.DIRT_FULL, 'solid');
+    }
+    return t;
+  };
+  const curve = (slope: number): TerrainMap => {
+    const t = new TerrainMap(120, 90);
+    new RockCanvas(120, 90).fill(0, 120, (x) => 50 + slope * (x - 60)).stampTo(t);
+    return t;
+  };
+  const inRock = (t: TerrainMap, x: number, y: number): boolean => {
+    const d = t.getTileDefAt(Math.floor(x / T), Math.floor(y / T), 0);
+    return d.kind === 'solid' && d.mask[(Math.floor(y) & 15) * T + (Math.floor(x) & 15)] === 1;
+  };
+
+  it('chi atterra veloce continua a muoversi, e non finisce mai nella roccia: il pavimento raggiunto dall\'alto non è un muro', () => {
+    // A palla il centro è a 14 px dai piedi: a 16 px per frame finiva sotto la superficie e il sensore del muro fermava tutto
+    const grounds: [string, TerrainMap][] = [
+      ...[0, 0.1, -0.2, 0.35, -0.5, 0.75, -0.9, 1].map((k): [string, TerrainMap] => [`pendenza ${k}`, curve(k)]),
+      ['45° di serie', stockRamp([TILE.SLOPE_45_UP], 1)],
+      ['26° di serie a destra', stockRamp([TILE.SLOPE_26_UP_A, TILE.SLOPE_26_UP_B], 1)],
+      ['26° di serie a sinistra', stockRamp([TILE.SLOPE_26_DOWN_A, TILE.SLOPE_26_DOWN_B], -1)],
+      ['14° di serie a destra', stockRamp([TILE.SLOPE_14_UP_1, TILE.SLOPE_14_UP_2, TILE.SLOPE_14_UP_3, TILE.SLOPE_14_UP_4], 1)],
+      ['14° di serie a sinistra', stockRamp([TILE.SLOPE_14_DOWN_1, TILE.SLOPE_14_DOWN_2, TILE.SLOPE_14_DOWN_3, TILE.SLOPE_14_DOWN_4], -1)],
+    ];
+    const bad: string[] = [];
+    let k = 0;
+    for (const [name, t] of grounds) {
+      for (const xsp of [-11.3, -6.2, -1.7, 1.7, 6.2, 11.3]) {
+        for (const ysp of [10.4, 13.1, 15.7]) {
+          for (let i = 0; i < 40; i++, k++) {
+            const p = new Player(56 * T + (k * 7.31) % (7 * T), 0, 'sonic');
+            if (k % 2) Object.assign(p, { jumping: true, rolling: true, heightRadius: 14, widthRadius: 7 });
+            while (!inRock(t, p.x, p.y)) p.y++;
+            p.y -= 60 + ((k * 3.77) % 40);
+            Object.assign(p, { grounded: false, xsp, ysp });
+            let inside = 0;
+            for (let f = 0; f < 40 && !p.grounded; f++) {
+              p.step({ ...NO_INPUT, right: xsp > 0, left: xsp < 0 }, t);
+              if (inRock(t, p.x, p.y)) inside++;
+            }
+            if (!p.grounded || inside > 0 || Math.abs(p.gsp) < 1) bad.push(`${name}: ${xsp}, ${ysp}, x ${p.x.toFixed(1)}, dentro ${inside}, gsp ${p.gsp.toFixed(2)}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('il fianco di un gradino resta un muro anche cadendo veloce: ci sale solo chi ha i piedi, o il centro, sopra lo spigolo', () => {
+    let blocked = 0;
+    let landed = 0;
+    // La cima piana, e quella in discesa dalla parte opposta all'eroe: la pendenza non è una scusa per salire
+    for (const down of [0, 0.5, 1]) {
+      const t = new TerrainMap(80, 90);
+      new RockCanvas(80, 90).fill(0, 80, () => 80).fill(40, 80, (x) => 40 + down * (x - 40)).stampTo(t);
+      for (const xsp of [3, 6, 11, 16]) {
+        for (const ysp of [6, 10, 13, 15.5]) {
+          for (let k = 0; k < 40; k++) {
+            const p = new Player(40 * T - 40 - (k % 5), 40 * T - 60 + k * 1.7, 'sonic');
+            Object.assign(p, { grounded: false, jumping: true, rolling: true, heightRadius: 14, widthRadius: 7, xsp, ysp });
+            let before = 0;
+            for (let f = 0; f < 60 && !p.grounded && p.x < 41 * T && p.y < 42 * T; f++) {
+              // Sopra lo spigolo con i piedi all'inizio del passo, o con il centro alla fine (SPG: un gradino basso si sale)
+              before = Math.min(p.y + p.heightRadius, p.y + p.ysp);
+              p.step({ ...NO_INPUT, right: true }, t);
+            }
+            const where = `cima ${down}, ${xsp}, ${ysp}, ${k}: ${(before - 40 * T).toFixed(1)} px sotto lo spigolo`;
+            if (p.grounded) {
+              landed++;
+              // Se la cima scende dalla parte opposta, in un passo i piedi arrivano dove la superficie è già più in basso
+              expect(before, where).toBeLessThanOrEqual(40 * T + 2 + down * 13);
+            } else if (p.y > 40 * T && (down === 0 || p.x < 40 * T)) {
+              blocked++;
+              expect(p.x, where).toBeLessThanOrEqual(40 * T - 10);
+            } else {
+              // Passato sopra lo spigolo e ancora in aria, dove la cima scende
+              expect(inRock(t, p.x, p.y), where).toBe(false);
+            }
+          }
+        }
+      }
+    }
+    expect(Math.min(blocked, landed)).toBeGreaterThan(200);
+  });
+
+  it('un pendio più ripido di 45° resta una parete: cadendoci contro veloce non si è tirati in su', () => {
+    for (const slope of [-1.6, -2.2, -3.5]) {
+      const t = curve(slope);
+      for (const [xsp, ysp] of [[4, 10], [8, 10], [6, 13], [12, 13], [8, 15.5], [14, 15.5]]) {
+        for (let k = 0; k < 40; k++) {
+          const p = new Player(56 * T - (k % 7), 0, 'sonic');
+          Object.assign(p, { grounded: false, jumping: true, rolling: true, heightRadius: 14, widthRadius: 7 });
+          while (!inRock(t, p.x + 10, p.y)) p.y++;
+          p.y -= 40 + k * 2.3;
+          Object.assign(p, { xsp, ysp });
+          for (let f = 0; f < 30 && !p.grounded; f++) {
+            const before = p.y;
+            p.step({ ...NO_INPUT, right: true }, t);
+            // Il pavimento si prende al più a ysp + 8 px sopra i piedi (SPG)
+            expect(p.y - before, `pendenza ${slope}, ${xsp}, ${ysp}, ${k}, frame ${f}`).toBeGreaterThan(-9);
+          }
+        }
       }
     }
   });
