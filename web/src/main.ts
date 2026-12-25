@@ -17,6 +17,7 @@ import { BonusStage } from './game/bonusStage';
 import type { LevelEditor } from './game/editor';
 import { bindFullscreenButtons, toggleFullscreen } from './game/fullscreen';
 import { LazyLoader } from './game/lazyLoad';
+import { loadRecords, saveRecord } from './game/runRecords';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
@@ -96,14 +97,12 @@ import {
   PauseMenuState,
   PixelRenderer,
   SelectScreenState,
-  StageRecord,
   heroChoiceToChar,
   fitLevelSelectScroll,
   levelSelectRowY,
 } from './gfx/renderer';
 
 const SETTINGS_KEY = 'sonic3_settings_v2';
-const RECORDS_KEY = 'sonic3_records_v1';
 const CAMPAIGN_SAVE_KEY = 'sonic3_campaign_save_v1';
 const BOSS_RUSH_KEY = 'sonic3_boss_rush_v1';
 
@@ -135,8 +134,6 @@ interface SavedSettings {
   /** «Riduci lampi e scossoni»; null = segue l'impostazione del sistema. */
   reduceFlashes: boolean | null;
 }
-
-type SavedRecords = Partial<Record<BuiltInStageId, StageRecord>>;
 
 function loadSettings(): SavedSettings {
   try {
@@ -191,32 +188,6 @@ function saveSettings(s: SavedSettings): void {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   } catch {
     // ignore
-  }
-}
-
-function loadRecords(): SavedRecords {
-  try {
-    const raw = localStorage.getItem(RECORDS_KEY);
-    if (raw) return JSON.parse(raw) as SavedRecords;
-  } catch {
-    // ignore
-  }
-  return {};
-}
-
-function saveRecord(stageId: BuiltInStageId, score: number, timeFrames: number): void {
-  const recs = loadRecords();
-  const cur = recs[stageId];
-  if (!cur || score > cur.bestScore || (score === cur.bestScore && timeFrames < cur.bestTimeFrames)) {
-    recs[stageId] = {
-      bestScore: Math.max(score, cur?.bestScore ?? 0),
-      bestTimeFrames: cur ? Math.min(timeFrames, cur.bestTimeFrames) : timeFrames,
-    };
-    try {
-      localStorage.setItem(RECORDS_KEY, JSON.stringify(recs));
-    } catch {
-      // ignore
-    }
   }
 }
 
@@ -1605,11 +1576,6 @@ function stepPlaying(): void {
         actClearTally.totalAdded += rem;
         state.score += rem;
         actClearTally.done = true;
-        audio.play('tally_done');
-        if (!isCustomStage) {
-          saveRecord(currentStageId, state.score, state.timeFrames);
-          selectState.records = loadRecords();
-        }
       } else {
         // Progressive acceleration: starts crisp (100/f), ramps smoothly up to 2500/f so huge bonuses finish fast!
         const elapsed = actClearTally.timer - 125;
@@ -1633,11 +1599,13 @@ function stepPlaying(): void {
           if (actClearTally.timer % 3 === 0) audio.play('tally_tick');
         } else {
           actClearTally.done = true;
-          audio.play('tally_done');
-          if (!isCustomStage) {
-            saveRecord(currentStageId, state.score, state.timeFrames);
-            selectState.records = loadRecords();
-          }
+        }
+      }
+      if (actClearTally.done) {
+        audio.play('tally_done');
+        if (!isCustomStage) {
+          saveRecord(currentStageId, state.score, state.timeFrames);
+          selectState.records = loadRecords();
         }
       }
     } else if (actClearTally.done && (inp.startPressed || inp.jumpPressed)) {

@@ -297,6 +297,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── levelSlots.ts             # Slot di salvataggio multipli con miniatura
 │   │   │   ├── levelSerializer.ts        # Serializzazione portabile SonicLevelJSON + RLE (incluse phase/cloakAlpha dei nemici)
 │   │   │   ├── levelShare.ts             # Compressione URL #level=, Box Fill, Map Resize libero (W 40..2048, H 20..256)
+│   │   │   ├── runRecords.ts             # Punteggio massimo e tempo minimo per Act
 │   │   │   ├── ghost.ts                  # Time Attack Ghost Recorder & Playback
 │   │   │   ├── audio.ts                  # Gestore musica FM, SFX e Speed Shoes pitch (max 3 musiche in memoria), introduzioni e punti del loop (quelli delle tracce di Orbinaut Framework)
 │   │   │   ├── soundCheck.ts             # Schermata Sound Check (musiche ed effetti)
@@ -348,6 +349,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic, oggetti e loop nei blocchi (18 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
 │       ├── capsule.test.ts        # La capsula degli animali: tremito, rottura, pezzi che volano via, tre ondate di animali, sempre uguale (4 test)
+│       ├── runRecords.test.ts     # Record indipendenti e compatibilità dei salvataggi (3 test)
 │       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico, slot dell'editor e arrivo effettivo (9 test)
 │       ├── campaignJson.test.ts   # Campagna in file JSON (16 Act), phase/cloakAlpha dei nemici, resize libero W×H, validazione salvataggio dev, id dei tile in SONIC_LEVEL_JSON.md (10 test)
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)

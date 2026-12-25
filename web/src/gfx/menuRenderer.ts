@@ -5,6 +5,7 @@
  */
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../engine/constants';
 import { CharacterId } from '../engine/player';
+import type { StageRecord } from '../game/runRecords';
 import { BiomeId } from '../game/biome';
 import { BuiltInStageId, LEVEL_SELECT_ROWS, StageInfo, stageInfo } from '../game/stages';
 import { SoundCheckView, drawSoundCheck } from './soundCheckArt';
@@ -30,10 +31,7 @@ export function heroChoiceToChar(choice: HeroChoice): CharacterId {
   return choice === 'sonic_tails' ? 'sonic' : choice;
 }
 
-export interface StageRecord {
-  bestScore: number;
-  bestTimeFrames: number;
-}
+export type { StageRecord } from '../game/runRecords';
 
 export interface CampaignSavePreview {
   stageId: BuiltInStageId;
