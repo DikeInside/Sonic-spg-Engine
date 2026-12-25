@@ -27,7 +27,7 @@ export interface BotOptions {
   delay?: number;
   /** Punto di partenza (anche punto di rinascita); se manca, la partenza dell'Act. */
   from?: { x: number; y: number };
-  /** Arrivo; se manca, l'arena del boss (o 600 px prima della fine del livello). */
+  /** Arrivo esplicito. Altrimenti si cerca l'arena del boss, il fine Act o il bordo di una mappa senza obiettivi. */
   until?: (p: Player) => boolean;
   maxFrames?: number;
   /** Dopo tante morti il giro si ferma. */
@@ -71,8 +71,12 @@ export function runBot(level: LevelData, options: BotOptions = {}): BotRun {
   const sy = options.from?.y ?? level.spawnY;
   const p = new Player(sx, sy, options.character ?? 'sonic');
   const sim = new StageSim({ level, player: p, state: { ...freshState(rings, sx, sy) } });
-  const trigger = o.boss?.triggerX ?? level.terrain.pixelWidth - 600;
-  const until = options.until ?? ((q: Player) => q.x >= trigger);
+  const rightEdge = level.terrain.pixelWidth - 16; // limite del centro dell'eroe in Player.step
+  const until = options.until ?? ((q: Player) => {
+    if (o.boss) return q.x >= o.boss.triggerX;
+    if (o.signpost || o.capsule) return sim.state.actClear;
+    return q.x >= rightEdge;
+  });
   const maxFrames = options.maxFrames ?? 20000;
   const maxDeaths = options.maxDeaths ?? 5;
   const warpAfter = options.warpAfter ?? 8;
@@ -108,8 +112,7 @@ export function runBot(level: LevelData, options: BotOptions = {}): BotRun {
     if (p.dead) {
       run.deaths++;
       sim.respawn(rings);
-    }
-    if (until(p)) {
+    } else if (until(p)) {
       run.reached = true;
       break;
     }
@@ -117,8 +120,8 @@ export function runBot(level: LevelData, options: BotOptions = {}): BotRun {
       bestX = p.x;
       stuck = 0;
       attempt = 0;
-    } else if (attempt >= warpAfter && p.grounded) {
-      const nx = bestX + 256;
+    } else if (attempt >= warpAfter && p.grounded && bestX < rightEdge) {
+      const nx = Math.min(bestX + 256, rightEdge);
       p.x = nx;
       p.y = firstSolid(level, Math.floor(nx / 16)) * 16 - p.heightRadius - 1;
       p.xsp = p.ysp = p.gsp = 0;

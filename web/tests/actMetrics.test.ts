@@ -3,6 +3,7 @@ import { SCREEN_WIDTH } from '../src/engine/constants';
 import { TILE } from '../src/engine/tiles';
 import { columnFloors, measureAct, measureRoute, ringGroupSizes, ROUTE_SAMPLE_EVERY } from '../src/game/actMetrics';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
+import { buildHollowCape } from '../src/game/levelHollowCape';
 import { createBlankCustomLevel } from '../src/game/levelSerializer';
 import { buildMapLevel, mapLevelGroups, slotMapId } from '../src/game/mapLevels';
 import { saveLevelSlot } from '../src/game/levelSlots';
@@ -91,6 +92,49 @@ describe('misure di un Act (mappa intera)', () => {
       expect(p.y).toBeLessThanOrEqual(Math.ceil(r.bottomY));
     }
   }, 60000);
+
+  it('al Capo la mappa aspetta il cartello, anche oltre i 600 px finali', () => {
+    const level = buildHollowCape();
+    const short = runBot(buildHollowCape(), { maxFrames: 600, warpAfter: Infinity });
+    expect(short.sim.player.x).toBeGreaterThan(level.terrain.pixelWidth - 600);
+    expect(short.reached).toBe(false);
+    const route = measureRoute(level);
+    expect(route.reached).toBe(true);
+    expect(level.objects.signpost?.triggered).toBe(true);
+    expect(route.frames).toBeGreaterThan(short.frames);
+    expect(route.warps).toBe(0);
+  });
+
+  it('un arrivo esplicito ha la precedenza e un cartello anticipato chiude subito il giro', () => {
+    const level = createBlankCustomLevel();
+    level.objects.signpost!.x = 800;
+    const early = runBot(createBlankCustomLevel(), { until: (p) => p.x >= 300 });
+    expect(early.reached).toBe(true);
+    expect(early.sim.state.actClear).toBe(false);
+    const finish = runBot(level, { maxFrames: 300 });
+    expect(finish.reached).toBe(true);
+    expect(finish.sim.state.actClear).toBe(true);
+  });
+
+  it('una capsula va aperta, mentre un livello senza obiettivi si misura fino al bordo', () => {
+    const level = createBlankCustomLevel();
+    level.objects.signpost = null;
+    level.objects.capsule = { x: 1200, y: 80, opened: false, openTimer: 0 };
+    const missed = runBot(level, { maxFrames: 650 });
+    expect(missed.sim.player.x).toBeGreaterThan(1200);
+    expect(missed.reached).toBe(false);
+    const button = createBlankCustomLevel();
+    button.objects.signpost = null;
+    button.objects.capsule = { x: 1200, y: 492, opened: false, openTimer: 0 };
+    expect(runBot(button, { maxFrames: 300 }).reached).toBe(true);
+    expect(button.objects.capsule.opened).toBe(true);
+    const empty = createBlankCustomLevel();
+    empty.objects.signpost = null;
+    const edge = runBot(empty, { warpAfter: Infinity });
+    expect(edge.reached).toBe(true);
+    expect(edge.sim.player.x).toBe(level.terrain.pixelWidth - 16);
+    expect(edge.sim.state.actClear).toBe(false);
+  });
 
   it('la mappa elenca campagna, livelli di prova e slot dell\'editor, e di uno slot dà misure e percorso', () => {
     const data = new Map<string, string>();

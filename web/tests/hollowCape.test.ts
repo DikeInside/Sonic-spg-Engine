@@ -408,12 +408,14 @@ describe('Il capo scavato — i nemici', () => {
 
   it('il giocatore automatico arriva al cartello con i nemici, dalla partenza e dal segnapunti', () => {
     for (const hero of HEROES) {
-      const a = runBot(buildHollowCape(), { character: hero, until: atEnd, maxFrames: 6000 });
+      const a = runBot(buildHollowCape(), { character: hero, maxFrames: 6000, warpAfter: Infinity });
       expect([a.reached, a.deaths, a.warps], `${hero} ${a.stalls}`).toEqual([true, 0, 0]);
+      expect(a.sim.state.actClear).toBe(true);
       const level = buildHollowCape();
       const x = P.checkpoint * T;
-      const b = runBot(level, { character: hero, until: atEnd, from: { x, y: floorBelow(level, x, 0) - 20 }, maxFrames: 2000 });
+      const b = runBot(level, { character: hero, warpAfter: Infinity, from: { x, y: floorBelow(level, x, 0) - 20 }, maxFrames: 2000 });
       expect([b.reached, b.deaths, b.warps], hero).toEqual([true, 0, 0]);
+      expect(b.sim.state.actClear).toBe(true);
     }
   });
 });

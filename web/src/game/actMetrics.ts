@@ -271,7 +271,8 @@ export interface RouteMetrics {
 
 /**
  * Il percorso del giocatore automatico dei test (tiene destra, salta i monitor e dove si blocca), da Sonic, fino
- * all'arena del boss. Il giro consuma il livello (anelli presi, monitor rotti): passare una copia appena costruita.
+ * all'arena del boss, al fine Act o al bordo di una mappa senza obiettivi. Passare una copia appena costruita:
+ * il giro consuma anelli e monitor.
  */
 export function measureRoute(level: LevelData): RouteMetrics {
   const samples: RouteSample[] = [];
