@@ -17,7 +17,7 @@ import { BonusStage } from './game/bonusStage';
 import type { LevelEditor } from './game/editor';
 import { bindFullscreenButtons, toggleFullscreen } from './game/fullscreen';
 import { LazyLoader } from './game/lazyLoad';
-import { loadRecords, saveRecord } from './game/runRecords';
+import { loadRecords, runResults, saveRecord, type RunResults } from './game/runRecords';
 import { GhostRecorder } from './game/ghost';
 import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
@@ -263,6 +263,7 @@ const renderer = new PixelRenderer(atlas);
 const audio = new SoundManager();
 const input = new InputManager();
 const ghostRecorder = new GhostRecorder();
+let results: RunResults = { practice: true, stage: null, ghost: null };
 const specialStage = new SpecialStage();
 const bonusStage = new BonusStage();
 
@@ -461,10 +462,11 @@ interface StageEntry {
   /** L'Act dopo della stessa partita: l'eroe tiene scudo e potenziamenti. */
   keepPowers?: boolean;
   atBoss?: boolean;
+  practice?: boolean;
 }
 
 /** L'Act dopo della partita in corso. */
-const continuing = (): StageEntry => ({ progress: sim.state, keepPowers: true });
+const continuing = (): StageEntry => ({ progress: sim.state, keepPowers: true, practice: results.practice });
 
 function startStage(stageId: BuiltInStageId, entry: StageEntry = {}): void {
   editor?.close();
@@ -523,7 +525,15 @@ function enterAct(level: LevelData, entry: StageEntry, running: boolean): void {
   oneUpTimer = 0;
   seamlessTitleCard = running;
   titleCardTimer = 130;
-  ghostRecorder.startRun(isCustomStage ? 'custom' : currentStageId, character);
+  results = runResults(isCustomStage ? level : currentStageId, {
+    practice: entry.practice,
+    atBoss: currentStartAtBoss,
+    bossRush: bossRushActive,
+    superTest: superTestRun,
+    editor: returnToEditorAfterTest,
+    fromPoint: playtestFromPoint,
+  });
+  ghostRecorder.startRun(results.ghost, character);
   screen = 'playing';
 }
 
@@ -588,7 +598,7 @@ function respawnPlayer(fullReset = false): void {
     } else if (isCustomStage && customSourceTemplate) {
       startCustomStage(customSourceTemplate, playtestFromPoint);
     } else {
-      startStage(currentStageId, { atBoss: currentStartAtBoss });
+      startStage(currentStageId, { atBoss: currentStartAtBoss, practice: results.practice });
     }
     return;
   }
@@ -1308,9 +1318,11 @@ function stepSpecialStage(): void {
     audio.play('warp_exit');
     transitionTo(() => {
       if (res.won) {
-        settings.emeralds = Math.min(7, settings.emeralds + 1);
-        selectState.emeralds = settings.emeralds;
-        saveSettings(settings);
+        if (!superTestRun && (extraStageFromLevelSelect || !results.practice)) {
+          settings.emeralds = Math.min(7, settings.emeralds + 1);
+          selectState.emeralds = settings.emeralds;
+          saveSettings(settings);
+        }
         sim.state.rings += 50;
         sim.state.score += 2000;
       }
@@ -1603,8 +1615,8 @@ function stepPlaying(): void {
       }
       if (actClearTally.done) {
         audio.play('tally_done');
-        if (!isCustomStage) {
-          saveRecord(currentStageId, state.score, state.timeFrames);
+        if (results.stage !== null) {
+          saveRecord(results.stage, state.score, state.timeFrames);
           selectState.records = loadRecords();
         }
       }
@@ -1630,14 +1642,15 @@ function stepPlaying(): void {
         // Campaign order comes from the stage registry: Act 1 → Act 2 runs on seamlessly,
         // a new zone fades in, the last act (Orbital Fortress Act 2) leads to the ending.
         const step = nextCampaignStep(currentStageId);
+        if (results.stage !== null) {
+          if (step.kind === 'ending') clearCampaignSave();
+          else saveCampaignSave({ stageId: step.stage, score: state.score, lives: state.lives });
+        }
         if (step.kind === 'seamless') {
-          saveCampaignSave({ stageId: step.stage, score: state.score, lives: state.lives });
           startAct2Seamlessly(step.stage);
         } else if (step.kind === 'fade') {
-          saveCampaignSave({ stageId: step.stage, score: state.score, lives: state.lives });
           transitionTo(() => startStage(step.stage, continuing()));
         } else {
-          clearCampaignSave();
           transitionTo(() => {
             endingTimer = 0;
             screen = 'ending';

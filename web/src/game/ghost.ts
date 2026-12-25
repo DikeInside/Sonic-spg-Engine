@@ -38,18 +38,19 @@ export interface GhostRecording {
 export class GhostRecorder {
   private samples: GhostFrame[] = [];
   private activePlayback: GhostRecording | null = null;
-  private stageKey = 'act1';
+  private stageKey: string | null = null;
   private character: CharacterId = 'sonic';
 
-  startRun(stageKey: string, character: CharacterId): void {
+  /** null esclude la prova sia dalla registrazione sia dalla riproduzione. */
+  startRun(stageKey: string | null, character: CharacterId): void {
     this.stageKey = stageKey;
     this.character = character;
     this.samples = [];
-    this.activePlayback = loadGhost(stageKey);
+    this.activePlayback = stageKey === null ? null : loadGhost(stageKey);
   }
 
   recordFrame(timeFrames: number, x: number, y: number, facing: 1 | -1, sprite: string, frame: number, angle = 0, roll = 0): void {
-    if (timeFrames % 2 !== 0) return;
+    if (this.stageKey === null || timeFrames % 2 !== 0) return;
     if (this.samples.length > 7200) return; // cap at 4 minutes
     const sample: GhostFrame = [Math.round(x), Math.round(y), facing, sprite, frame];
     // Due decimali bastano: mezzo grado
@@ -73,7 +74,7 @@ export class GhostRecorder {
   }
 
   finishRunAndMaybeSave(totalFrames: number): boolean {
-    if (this.samples.length < 10) return false;
+    if (this.stageKey === null || this.samples.length < 10) return false;
     const existing = loadGhost(this.stageKey);
     if (existing && existing.totalFrames <= totalFrames) {
       return false;

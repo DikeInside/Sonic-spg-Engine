@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadRecords, saveRecord } from '../src/game/runRecords';
+import { GhostRecorder } from '../src/game/ghost';
+import { cloneLevelData, createBlankCustomLevel } from '../src/game/levelSerializer';
+import { loadRecords, runResults, saveRecord } from '../src/game/runRecords';
 
 const data = new Map<string, string>();
 beforeEach(() => {
@@ -37,5 +39,71 @@ describe('Record degli Act', () => {
       saveRecord('act1', 800, 900);
       expect(loadRecords().act1).toEqual({ bestScore: 800, bestTimeFrames: 900 });
     }
+  });
+});
+
+describe('Fantasmi e modalità di prova', () => {
+  function complete(rec: GhostRecorder, frames: number): boolean {
+    for (let f = 1; f <= frames; f++) rec.recordFrame(f, f, 100, 1, 'run', 0);
+    return rec.finishRunAndMaybeSave(frames);
+  }
+
+  it('Arena, Boss Rush, Super Test e prove editor non leggono né scrivono record normali', () => {
+    const rec = new GhostRecorder();
+    const normal = runResults('act1', {});
+    expect(normal.stage).toBe('act1');
+    rec.startRun(normal.ghost, 'sonic');
+    expect(complete(rec, 120)).toBe(true);
+    for (const mode of [{ atBoss: true }, { bossRush: true }, { superTest: true }, { practice: true }, { editor: true }, { fromPoint: true }]) {
+      const test = runResults('act1', mode);
+      expect(test).toEqual({ practice: true, stage: null, ghost: null });
+      rec.startRun(test.ghost, 'sonic');
+      expect(rec.hasGhost()).toBe(false);
+      expect(rec.getPlaybackSample(0)).toBeNull();
+      expect(complete(rec, 40)).toBe(false);
+    }
+    const next = new GhostRecorder();
+    next.startRun(normal.ghost, 'sonic');
+    expect(next.getBestGhostFrames()).toBe(120);
+    expect(data.size).toBe(1);
+  });
+
+  it('Arena resta una prova anche passando a un Act dalla partenza normale e riavviandolo', () => {
+    const arena = runResults('act1', { atBoss: true });
+    const next = runResults('act2', { practice: arena.practice });
+    const restart = runResults('act2', { practice: next.practice });
+    expect(next).toEqual(arena);
+    expect(restart).toEqual(arena);
+    expect(runResults('act2', {}).stage).toBe('act2');
+  });
+
+  it('i livelli omonimi hanno fantasmi distinti, stabili dopo il caricamento', () => {
+    const a = createBlankCustomLevel();
+    const b = cloneLevelData(a);
+    b.objects.signpost!.x -= 200;
+    const rec = new GhostRecorder();
+    expect(runResults(a, {}).stage).toBeNull();
+    expect(runResults(a, { editor: true }).ghost).toBeNull();
+    expect(runResults(b, { fromPoint: true }).ghost).toBeNull();
+    rec.startRun(runResults(a, {}).ghost, 'sonic');
+    expect(complete(rec, 100)).toBe(true);
+    rec.startRun(runResults(b, {}).ghost, 'sonic');
+    expect(rec.hasGhost()).toBe(false);
+    expect(complete(rec, 60)).toBe(true);
+    rec.startRun(runResults(cloneLevelData(a), {}).ghost, 'sonic');
+    expect(rec.getBestGhostFrames()).toBe(100);
+    expect(data.size).toBe(2);
+  });
+
+  it('i vecchi fantasmi di provenienza incerta restano intatti e non bloccano una nuova corsa', () => {
+    const old = new GhostRecorder();
+    old.startRun('act1', 'sonic');
+    expect(complete(old, 40)).toBe(true);
+    const fresh = new GhostRecorder();
+    fresh.startRun(runResults('act1', {}).ghost, 'sonic');
+    expect(fresh.hasGhost()).toBe(false);
+    expect(complete(fresh, 120)).toBe(true);
+    old.startRun('act1', 'sonic');
+    expect(old.getBestGhostFrames()).toBe(40);
   });
 });
