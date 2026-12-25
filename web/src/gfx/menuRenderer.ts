@@ -757,7 +757,7 @@ export class MenuRenderer {
           const secs = Math.floor(sl.record.bestTimeFrames / 60);
           const mm = Math.floor(secs / 60);
           const ss = (secs % 60).toString().padStart(2, '0');
-          this.atlas.drawSmallText(ctx, `HI ${sl.record.bestScore}`, cx, y + 125, '#90f8a0', 'center');
+          this.atlas.drawSmallText(ctx, `${sl.record.legacy ? 'OLD' : 'HI'} ${sl.record.bestScore}`, cx, y + 125, '#90f8a0', 'center');
           this.atlas.drawSmallText(ctx, `${mm}:${ss}`, cx, y + 137, '#c8e0ff', 'center');
         } else {
           this.atlas.drawSmallText(ctx, 'NEW RUN', cx, y + 131, '#7090c8', 'center');
@@ -974,7 +974,7 @@ export class MenuRenderer {
         prevZone = st.zone;
         this.atlas.drawSmallText(ctx, `ACT ${st.act}`, listX + 172, y - 6, active ? '#ffffff' : '#a8c8f8', 'left');
         const rec = state.records[st.id];
-        if (rec) {
+        if (rec && !rec.legacy) {
           this.atlas.drawSmallText(ctx, '*', listX + 224, y - 6, '#90f8a0', 'left');
         }
         return;
@@ -1042,7 +1042,7 @@ export class MenuRenderer {
       const rec = state.records[st.id];
       if (rec) {
         const secs = Math.floor(rec.bestTimeFrames / 60);
-        lines.push({ text: `HI ${rec.bestScore} ${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`, color: '#90f8a0' });
+        lines.push({ text: `${rec.legacy ? 'OLD' : 'HI'} ${rec.bestScore} ${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`, color: '#90f8a0' });
       } else {
         lines.push({ text: 'NO RECORD YET', color: '#7090c8' });
       }

@@ -3,7 +3,8 @@ import type { RunKind } from './stageSim';
 import type { LevelData } from './levelEmeraldCoast';
 import { serializeLevel } from './levelSerializer';
 
-const RECORDS_KEY = 'sonic3_records_v1';
+const RECORDS_KEY = 'sonic3_records_v2';
+const LEGACY_KEY = 'sonic3_records_v1';
 
 interface RunMode extends RunKind {
   atBoss?: boolean;
@@ -46,6 +47,8 @@ export function runResults(level: BuiltInStageId | LevelData, mode: RunMode): Ru
 export interface StageRecord {
   bestScore: number;
   bestTimeFrames: number;
+  /** Solo nei menu, per le vecchie corse di cui non si conosce il punto di partenza. */
+  legacy?: true;
 }
 
 type SavedRecords = Partial<Record<BuiltInStageId, StageRecord>>;
@@ -57,13 +60,20 @@ function isRecord(value: unknown): value is StageRecord {
     typeof r.bestTimeFrames === 'number' && Number.isSafeInteger(r.bestTimeFrames) && r.bestTimeFrames > 0;
 }
 
-export function loadRecords(): SavedRecords {
+function readTable(key: string): SavedRecords {
   try {
-    const raw = localStorage.getItem(RECORDS_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return Object.fromEntries(Object.entries(parsed).filter(([, value]) => isRecord(value)));
+      const entries = Object.entries(parsed).flatMap(([id, value]) => {
+        if (!isRecord(value)) return [];
+        const { bestScore, bestTimeFrames } = value;
+        const record: StageRecord = { bestScore, bestTimeFrames };
+        if (key === LEGACY_KEY) record.legacy = true;
+        return [[id, record] as const];
+      });
+      return Object.fromEntries(entries);
     }
   } catch {
     // Lo spazio del browser può essere disabilitato o contenere JSON incompleto.
@@ -71,10 +81,15 @@ export function loadRecords(): SavedRecords {
   return {};
 }
 
+/** Lo storico è visibile fino alla prima corsa completa per Act. La tabella v1 resta intatta. */
+export function loadRecords(): SavedRecords {
+  return { ...readTable(LEGACY_KEY), ...readTable(RECORDS_KEY) };
+}
+
 /** Il massimo dei punti e il minimo del tempo possono appartenere a due partite diverse. */
 export function saveRecord(stageId: BuiltInStageId, score: number, timeFrames: number): void {
   if (!isRecord({ bestScore: score, bestTimeFrames: timeFrames })) return;
-  const records = loadRecords();
+  const records = readTable(RECORDS_KEY);
   const old = records[stageId];
   if (old && score <= old.bestScore && timeFrames >= old.bestTimeFrames) return;
   records[stageId] = {

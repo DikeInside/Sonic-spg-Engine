@@ -23,19 +23,26 @@ describe('Record degli Act', () => {
     expect(loadRecords().act1).toEqual({ bestScore: 12000, bestTimeFrames: 3000 });
   });
 
-  it('conserva gli altri Act e aggiorna i record già salvati', () => {
-    data.set('sonic3_records_v1', JSON.stringify({ act1: { bestScore: 2000, bestTimeFrames: 1200 } }));
-    saveRecord('act2', 700, 2600);
-    saveRecord('act1', 2000, 1000);
+  it('i vecchi risultati di Arena restano nello storico senza battere un Act intero', () => {
+    const old = JSON.stringify({ act1: { bestScore: 20000, bestTimeFrames: 600 }, act2: { bestScore: 700, bestTimeFrames: 2600 } });
+    data.set('sonic3_records_v1', old);
+    expect(loadRecords().act1).toEqual({ bestScore: 20000, bestTimeFrames: 600, legacy: true });
+    saveRecord('act1', 15000, 3600);
+    saveRecord('act1', 25000, 4200);
     expect(loadRecords()).toEqual({
-      act1: { bestScore: 2000, bestTimeFrames: 1000 },
-      act2: { bestScore: 700, bestTimeFrames: 2600 },
+      act1: { bestScore: 25000, bestTimeFrames: 3600 },
+      act2: { bestScore: 700, bestTimeFrames: 2600, legacy: true },
     });
+    expect(data.get('sonic3_records_v1')).toBe(old);
+    expect(JSON.parse(data.get('sonic3_records_v2')!)).not.toHaveProperty('act2');
+    saveRecord('act2', 100, 4000);
+    expect(loadRecords().act2).toEqual({ bestScore: 100, bestTimeFrames: 4000 });
+    expect(loadRecords().act1?.bestTimeFrames).toBe(3600);
   });
 
   it('scarta le voci illeggibili senza bloccare il fine Act', () => {
     for (const raw of ['{', 'null', '[]', '{"act1":{"bestScore":500}}']) {
-      data.set('sonic3_records_v1', raw);
+      data.set('sonic3_records_v2', raw);
       saveRecord('act1', 800, 900);
       expect(loadRecords().act1).toEqual({ bestScore: 800, bestTimeFrames: 900 });
     }
