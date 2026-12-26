@@ -56,6 +56,43 @@ export function smoothCurve(points: readonly (readonly [number, number])[]): Cur
   };
 }
 
+/**
+ * Strada a tratti dritti con gli spigoli raccordati: `round` è mezza larghezza del raccordo. Prima del primo punto e
+ * dopo l'ultimo resta alla loro quota. A differenza di `smoothCurve` i pendii hanno una pendenza sola: l'eroe sente la
+ * discesa, poi il piano, poi la salita, e non un'onda continua.
+ */
+export function straightRoad(points: readonly (readonly [number, number])[], round = 2): Curve {
+  const n = points.length;
+  if (n === 0) throw new Error('straightRoad: serve almeno un punto');
+  for (let i = 1; i < n; i++) if (!(points[i][0] > points[i - 1][0])) throw new Error(`straightRoad: x non crescente al punto ${i}`);
+  if (n === 1) return flat(points[0][1]);
+  const slope = (i: number) => (points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]);
+  /** La parabola che raccorda i due tratti attorno al punto `k`, o null se `x` è fuori dal raccordo. */
+  const joint = (k: number, x: number): number | null => {
+    const [a, b] = [slope(k - 1), slope(k)];
+    const half = Math.min(round, (points[k][0] - points[k - 1][0]) / 2, (points[k + 1][0] - points[k][0]) / 2);
+    const d = x - points[k][0];
+    return Math.abs(d) < half ? points[k][1] + a * d + ((b - a) * (d + half) ** 2) / (4 * half) : null;
+  };
+  return (x) => {
+    if (x <= points[0][0]) return points[0][1];
+    if (x >= points[n - 1][0]) return points[n - 1][1];
+    let i = 0;
+    while (x > points[i + 1][0]) i++;
+    return (i > 0 ? joint(i, x) : null) ?? (i < n - 2 ? joint(i + 1, x) : null) ?? points[i][1] + slope(i) * (x - points[i][0]);
+  };
+}
+
+/**
+ * Curva di lancio: un quarto di cerchio che parte in piano al piede (colonna `x0`, riga `foot`) e finisce dritto in
+ * alto a `r` tile di distanza, a destra (`dir` 1) o a sinistra (−1). Chi ci arriva veloce vola su. Il raggio dev'essere
+ * almeno 3: su una curva più stretta, a certe velocità, l'eroe sbatte contro la parete invece di risalirla.
+ */
+export const launchCurve =
+  (x0: number, foot: number, r: number, dir: 1 | -1 = 1): Curve =>
+  (x) =>
+    foot - r + Math.sqrt(Math.max(0, r * r - Math.max(0, (x - x0) * dir) ** 2));
+
 export class RockCanvas {
   private readonly pw: number;
   private readonly ph: number;

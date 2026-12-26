@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Player, RockCanvas, TILE, TILE_SIZE, TerrainMap, flat, smoothCurve } from '../src/engine';
+import { Player, RockCanvas, TILE, TILE_SIZE, TerrainMap, flat, launchCurve, smoothCurve, straightRoad } from '../src/engine';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { LevelObjects } from '../src/game/objects';
 import { NO_INPUT, frame } from './kit';
@@ -32,6 +32,38 @@ describe('Curve morbide', () => {
     expect(smoothCurve([[3, 7]])(100)).toBe(7);
     expect(() => smoothCurve([[0, 1], [0, 2]])).toThrow(/x non crescente/);
     expect(() => smoothCurve([])).toThrow();
+  });
+});
+
+describe('Strade dritte e curve di lancio', () => {
+  it('fra un raccordo e l\'altro la pendenza è una sola, gli spigoli sono raccordati senza scalini', () => {
+    const points = [[0, 30], [14, 30], [30, 38], [53, 38], [66, 44.5], [77, 44.5]] as const;
+    const road = straightRoad(points, 2);
+    expect([road(-3), road(7), road(41), road(77), road(90)]).toEqual([30, 30, 38, 44.5, 44.5]);
+    for (const x of [17, 20, 22, 27]) expect(road(x)).toBeCloseTo(30 + (x - 14) / 2, 9);
+    let before = 0;
+    for (let x = 0.05; x < 77; x += 0.05) {
+      const slope = (road(x) - road(x - 0.05)) / 0.05;
+      // In un ventesimo di tile la pendenza cambia di poco: niente spigoli, mai più ripida del tratto dritto
+      expect(Math.abs(slope - before), `x ${x}`).toBeLessThan(0.02);
+      expect(slope).toBeGreaterThan(-1e-9);
+      expect(slope).toBeLessThan(0.5 + 1e-9);
+      before = slope;
+    }
+    // Punti più vicini del raccordo: i due raccordi si toccano ma non si accavallano
+    const tight = straightRoad([[0, 0], [1, 1], [2, 0], [3, 1]], 5);
+    for (let x = 0.01; x < 3; x += 0.01) expect(Math.abs(tight(x) - tight(x - 0.01))).toBeLessThan(0.0101);
+    expect(straightRoad([[3, 7]])(100)).toBe(7);
+    expect(() => straightRoad([[0, 1], [0, 2]])).toThrow(/x non crescente/);
+    expect(() => straightRoad([])).toThrow();
+  });
+
+  it('la curva di lancio parte in piano al piede e finisce dritta in alto, a destra e a sinistra', () => {
+    const [right, left] = [launchCurve(10, 20, 4), launchCurve(10, 20, 4, -1)];
+    for (const [c, dir] of [[right, 1], [left, -1]] as const) {
+      expect([c(10 - 5 * dir), c(10), c(10 + 4 * dir), c(10 + 9 * dir)]).toEqual([20, 20, 16, 16]);
+      for (const d of [1, 2, 3]) expect(Math.hypot(d, c(10 + d * dir) - 16)).toBeCloseTo(4, 9);
+    }
   });
 });
 
