@@ -211,6 +211,15 @@ export class TerrainMap {
     return this.registry.get(this.getTileIdAt(tx, ty, layer));
   }
 
+  /** Vero se in quel punto (pixel del mondo) c'è roccia piena: non contano le piattaforme `top_only` e le tile `lrb_only`. */
+  isSolidPixel(worldX: number, worldY: number, layer: 0 | 1): boolean {
+    const px = Math.floor(worldX);
+    const py = Math.floor(worldY);
+    const def = this.getTileDefAt(Math.floor(px / TILE_SIZE), Math.floor(py / TILE_SIZE), layer);
+    if (def.kind !== 'solid') return false;
+    return def.mask[(((py % TILE_SIZE) + TILE_SIZE) % TILE_SIZE) * TILE_SIZE + (((px % TILE_SIZE) + TILE_SIZE) % TILE_SIZE)] === 1;
+  }
+
   stampCurve(opts: CurveOptions): void {
     stampCurveShape(this, opts);
   }

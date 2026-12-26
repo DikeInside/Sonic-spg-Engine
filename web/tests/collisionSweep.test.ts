@@ -42,6 +42,14 @@ function slab(h: number, kind: Kind, ceiling = false): TerrainMap {
   return t;
 }
 
+/** Un pendio disegnato a pixel, di pendenza `slope`, che passa per la riga 50 alla colonna 60. */
+function curve(slope: number): TerrainMap {
+  const t = new TerrainMap(120, 90);
+  new RockCanvas(120, 90).fill(0, 120, (x) => 50 + slope * (x - 60)).stampTo(t);
+  return t;
+}
+const inRock = (t: TerrainMap, x: number, y: number): boolean => t.isSolidPixel(x, y, 0);
+
 describe('collisione in aria: niente superfici attraversate nel passo (Milestone 9, punto 1.1)', () => {
   for (const kind of ['solid', 'lrb_only'] as const) {
     it(`contro un muro ${kind} spesso da 1 a 16 px, da 4 a 16 px per frame, il centro resta prima della faccia`, () => {
@@ -166,16 +174,6 @@ describe('collisione in aria: niente superfici attraversate nel passo (Milestone
     }
     return t;
   };
-  const curve = (slope: number): TerrainMap => {
-    const t = new TerrainMap(120, 90);
-    new RockCanvas(120, 90).fill(0, 120, (x) => 50 + slope * (x - 60)).stampTo(t);
-    return t;
-  };
-  const inRock = (t: TerrainMap, x: number, y: number): boolean => {
-    const d = t.getTileDefAt(Math.floor(x / T), Math.floor(y / T), 0);
-    return d.kind === 'solid' && d.mask[(Math.floor(y) & 15) * T + (Math.floor(x) & 15)] === 1;
-  };
-
   it('chi atterra veloce continua a muoversi, e non finisce mai nella roccia: il pavimento raggiunto dall\'alto non è un muro', () => {
     // A palla il centro è a 14 px dai piedi: a 16 px per frame finiva sotto la superficie e il sensore del muro fermava tutto
     const grounds: [string, TerrainMap][] = [
@@ -286,6 +284,62 @@ describe('collisione in aria: niente superfici attraversate nel passo (Milestone
       }
     }
     expect(sunk).toEqual([]);
+  });
+});
+
+describe('una parete, o un soffitto, sta dalla parte del sensore (Milestone 7, «il capo scavato»)', () => {
+  /** Gioca finché atterra e dice se il centro dell'eroe è mai entrato nella roccia. */
+  const sinks = (p: Player, t: TerrainMap, keys: typeof NO_INPUT, frames: number): boolean => {
+    for (let f = 0; f < frames; f++) {
+      p.step(keys, t);
+      if (inRock(t, p.x, p.y)) return true;
+    }
+    return false;
+  };
+
+  it('un saltello basso in salita non finisce sotto il pavimento: la testa, arrivata nella salita, non la scambia per un soffitto', () => {
+    // Sott'acqua, spinti da una corrente: si sale più piano del pendio, e la testa ci arriva prima dei piedi
+    const bad: string[] = [];
+    for (const dir of [1, -1] as const) {
+      const t = curve(-0.4 * dir);
+      const keys = { ...NO_INPUT, right: dir > 0, left: dir < 0 };
+      for (const hero of ['sonic', 'tails', 'knuckles'] as const) {
+        for (let speed = 5; speed <= 7; speed += 0.5) {
+          for (let k = 0; k < 64; k++) {
+            const p = new Player((60 - 8 * dir) * T + k * dir, 0, hero);
+            while (!inRock(t, p.x, p.y)) p.y++;
+            p.y -= p.heightRadius;
+            Object.assign(p, { grounded: true, gsp: speed * dir, underwater: true });
+            p.step(keys, t);
+            p.step({ ...keys, jumpPressed: true, jumpHeld: true }, t);
+            p.xsp = speed * dir;
+            if (sinks(p, t, keys, 60)) bad.push(`${hero} ${dir} ${speed} ${k}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('cadendo veloce nell\'angolo fra una salita e una parete non si passa attraverso la parete', () => {
+    const bad: string[] = [];
+    for (const dir of [1, -1] as const) {
+      const rock = new RockCanvas(80, 40);
+      if (dir > 0) rock.fill(0, 34, flat(32)).fill(34, 40, launchCurve(34, 32, 6)).fill(40, 80, flat(16));
+      else rock.fill(46, 80, flat(32)).fill(40, 46, launchCurve(46, 32, 6, -1)).fill(0, 40, flat(16));
+      const t = new TerrainMap(80, 40);
+      rock.stampTo(t);
+      for (const hero of ['sonic', 'tails', 'knuckles'] as const) {
+        for (let xsp = 5; xsp <= 8; xsp += 0.25) {
+          for (let k = 0; k < 16; k++) {
+            const p = new Player((40 - 4 * dir) * T + k * dir, 20 * T + k * 5, hero);
+            Object.assign(p, { grounded: false, xsp: xsp * dir, ysp: 5.5 });
+            if (sinks(p, t, { ...NO_INPUT, right: dir > 0, left: dir < 0 }, 90)) bad.push(`${hero} ${dir} ${xsp} ${k}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
 

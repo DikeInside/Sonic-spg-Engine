@@ -1262,6 +1262,7 @@ export class Player {
         }
         this.xsp = this.gsp;
         this.ysp = 0;
+        this.checkGroundWalls(terrain, this.xsp);
         this.x += this.xsp;
         if (this.standingOnObject) {
           this.standingOnObject = false;
@@ -1674,6 +1675,11 @@ export class Player {
         this.pushing = true;
       }
     }
+  }
+
+  /** Scarta un urto con una superficie che sta dalla parte opposta dell'eroe (vedi `wasFree` in `stepAirborne`). */
+  private facingOnly(r: SensorResult, wasFree: boolean, facing: (r: SensorResult) => boolean): SensorResult {
+    return r.found && r.distance < 0 && wasFree && !facing(r) ? { ...r, found: false } : r;
   }
 
   /**
@@ -2108,16 +2114,22 @@ export class Player {
     }
     const droppingThroughLrb = this.lrbDrop === true;
     const mostlyVertical = Math.abs(this.ysp) >= Math.abs(this.xsp);
-    const wallLeft = (): SensorResult => this.sweptSensor(
+    // Un sensore finito nella roccia dalla parte opposta (nella salita sotto i piedi, o nella parete di fronte) la risale
+    // fino all'altra faccia e spingerebbe l'eroe dentro. Una parete o un soffitto veri stanno dalla parte del sensore
+    // rispetto al centro dell'eroe prima del passo, con un margine: lungo una parete inclinata (da 45° in su) la faccia si
+    // sposta al più di quanto si è scesi o saliti. Se il centro era già nella roccia vale tutto, per poterne uscire.
+    const wasFree = !terrain.isSolidPixel(preX, preY, this.layer);
+    const [fellBy, wentBy] = [Math.abs(this.y - preY), Math.abs(this.x - preX)];
+    const wallLeft = (): SensorResult => this.facingOnly(this.sweptSensor(
       terrain.castSensor(this.x - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
       () => terrain.castSensor(preX - PHYS.PUSH_RADIUS, this.y, SensorDir.LEFT, this.layer, true, droppingThroughLrb),
       preX - this.x
-    );
-    const wallRight = (): SensorResult => this.sweptSensor(
+    ), wasFree, (r) => r.surfaceCoord <= preX + fellBy);
+    const wallRight = (): SensorResult => this.facingOnly(this.sweptSensor(
       terrain.castSensor(this.x + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
       () => terrain.castSensor(preX + PHYS.PUSH_RADIUS, this.y, SensorDir.RIGHT, this.layer, true, droppingThroughLrb),
       this.x - preX
-    );
+    ), wasFree, (r) => r.surfaceCoord >= preX - fellBy);
     // Cadendo veloce, in un passo solo il centro può finire sotto la superficie (a palla è a 14 px dai piedi): i sensori
     // dei muri si trovano dentro il pavimento e fermerebbero l'eroe di colpo. Se in questo passo i piedi hanno toccato
     // terra dall'alto, i muri si guardano dall'altezza del contatto, dove l'eroe sta davvero.
@@ -2167,16 +2179,17 @@ export class Player {
     // Ceiling check
     if (this.ysp < 0) {
       const up = preY - this.y;
-      const c = this.sweptSensor(
+      const above = (r: SensorResult): boolean => r.surfaceCoord <= preY + wentBy;
+      const c = this.facingOnly(this.sweptSensor(
         terrain.castSensor(this.x - this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true),
         () => terrain.castSensor(this.x - this.widthRadius, preY - this.heightRadius, SensorDir.UP, this.layer, true),
         up
-      );
-      const d = this.sweptSensor(
+      ), wasFree, above);
+      const d = this.facingOnly(this.sweptSensor(
         terrain.castSensor(this.x + this.widthRadius, this.y - this.heightRadius, SensorDir.UP, this.layer, true),
         () => terrain.castSensor(this.x + this.widthRadius, preY - this.heightRadius, SensorDir.UP, this.layer, true),
         up
-      );
+      ), wasFree, above);
       const winCeil = c.found && (!d.found || c.distance <= d.distance) ? c : d.found ? d : null;
       if (winCeil && winCeil.distance < 0) {
         this.y -= winCeil.distance;
