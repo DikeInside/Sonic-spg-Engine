@@ -95,9 +95,10 @@ describe('misure di un Act (mappa intera)', () => {
 
   it('al Capo la mappa aspetta il cartello, anche oltre i 600 px finali', () => {
     const level = buildHollowCape();
-    const short = runBot(buildHollowCape(), { maxFrames: 600, warpAfter: Infinity });
-    expect(short.sim.player.x).toBeGreaterThan(level.terrain.pixelWidth - 600);
-    expect(short.reached).toBe(false);
+    const edge = level.terrain.pixelWidth - 600;
+    const short = runBot(buildHollowCape(), { until: (p) => p.x > edge, warpAfter: Infinity });
+    expect(short.reached).toBe(true);
+    expect(short.sim.state.actClear).toBe(false);
     const route = measureRoute(level);
     expect(route.reached).toBe(true);
     expect(level.objects.signpost?.triggered).toBe(true);
