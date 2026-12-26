@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import { Player } from '../src/engine/player';
-import { RockCanvas } from '../src/engine/rockCanvas';
+import { RockCanvas, flat, launchCurve } from '../src/engine/rockCanvas';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE, TileRegistry } from '../src/engine/tiles';
 import { NO_INPUT } from './kit';
@@ -286,5 +286,50 @@ describe('collisione in aria: niente superfici attraversate nel passo (Milestone
       }
     }
     expect(sunk).toEqual([]);
+  });
+});
+
+describe('in cima a una curva di lancio (Milestone 7, «il capo scavato»)', () => {
+  /** La curva fra un piano a riga `foot` e uno `r` tile più in alto, verso destra o verso sinistra. */
+  const lip = (foot: number, r: number, dir: 1 | -1): TerrainMap => {
+    const rock = new RockCanvas(80, 40);
+    if (dir > 0) rock.fill(0, 40, flat(foot)).fill(40, 40 + r, launchCurve(40, foot, r)).fill(40 + r, 80, flat(foot - r));
+    else rock.fill(40, 80, flat(foot)).fill(40 - r, 40, launchCurve(40, foot, r, -1)).fill(0, 40 - r, flat(foot - r));
+    const t = new TerrainMap(80, 40);
+    rock.stampTo(t);
+    return t;
+  };
+
+  it('chi arriva di corsa o in palla non resta mai fermo a mezza parete con la velocità addosso', () => {
+    // Prima, col ciglio a mezza tile, un arrivo su dieci si congelava: a pavimento, sulla parete, di nuovo a pavimento…
+    for (const hero of ['sonic', 'tails', 'knuckles'] as const) {
+      for (const dir of [1, -1] as const) {
+        for (const foot of [25, 25.5]) {
+          for (const r of [2, 3, 4, 6]) {
+            const t = lip(foot, r, dir);
+            for (const ball of [false, true]) {
+              for (let speed = 3; speed <= 15; speed += 0.25) {
+                const p = new Player((40 - 10 * dir) * T, 0, hero);
+                p.y = foot * T - p.heightRadius;
+                p.grounded = true;
+                p.gsp = p.xsp = speed * dir;
+                const keys = { ...NO_INPUT, right: !ball && dir > 0, left: !ball && dir < 0, down: ball };
+                let still = 0;
+                let up = false;
+                for (let f = 0; f < 260 && !up; f++) {
+                  const [x, y] = [p.x, p.y];
+                  p.step(keys, t);
+                  still = p.grounded && Math.abs(p.gsp) > 1 && Math.abs(p.x - x) + Math.abs(p.y - y) < 0.01 ? still + 1 : 0;
+                  expect(still, `${hero}, ciglio ${foot - r}, raggio ${r}, verso ${dir}, a ${speed}${ball ? ' in palla' : ''}`).toBeLessThan(3);
+                  up = p.grounded && (p.x - (40 + r * dir) * T) * dir > 8;
+                }
+                // Da 3 tile di raggio in su, con la velocità che serve per salire si finisce sul piano in alto
+                if (!ball && r >= 3 && speed >= 4 + r) expect(up, `${hero}, raggio ${r}, verso ${dir}, a ${speed}: in cima`).toBe(true);
+              }
+            }
+          }
+        }
+      }
+    }
   });
 });

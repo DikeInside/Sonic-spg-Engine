@@ -1784,7 +1784,11 @@ export class Player {
     }
 
     // Le tile segnalate arrivano già cardinali dal sensore (SPG); lo scatto oltre 45° è un'opzione spenta
-    this.angle = this.s3kAngleSnap && !win.flagged && angleDiff(win.angle, this.angle) >= 32 ? cardinalAngle(this.angle) : win.angle;
+    // Eccezione: chi risale una parete e legge la cima piatta dietro il ciglio resta sulla parete finché non la supera. Con
+    // l'angolo del pavimento tornerebbe a mezza parete, il passo dopo di nuovo su, e così via: fermo per sempre in corsa.
+    const wall = this.mode === CollisionMode.RIGHT_WALL || this.mode === CollisionMode.LEFT_WALL;
+    const lip = wall && this.ysp < 0 && angleToMode(win.angle) === CollisionMode.FLOOR;
+    this.angle = (this.s3kAngleSnap || lip) && !win.flagged && angleDiff(win.angle, this.angle) >= 32 ? cardinalAngle(this.angle) : win.angle;
     this.mode = angleToMode(this.angle);
   }
 
