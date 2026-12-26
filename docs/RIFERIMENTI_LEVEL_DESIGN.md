@@ -78,6 +78,34 @@ solo sono anelli disposti ad arco sopra un salto, lungo un loop o una diagonale.
    il suo modo di muoversi conta: sulle palme, in volo sopra i salti, nelle cascate, a terra.
 6. **La lunghezza va bene.** I 14.912 px del nostro Act 1 stanno nella fascia dei riferimenti (7.360–16.384).
 
+## Il ritmo: tre Act di Sonic 2 misurati correndo
+
+Il 25/12/2026, giocata la prima versione del «capo scavato», il proprietario ha detto che i livelli di Sonic hanno più
+dinamismo e verticalità. Le misure sopra guardano la mappa ferma e non lo spiegavano, quindi il 26/12/2026 si è misurata
+la corsa. Lo stesso giocatore automatico (tiene la destra, senza nemici né monitor) attraversa tre Act di Sonic 2 e le due
+versioni del Capo, con la nostra fisica. Le mappe sono servite solo per misurare, fuori dal repository: qui restano i
+numeri. Un «evento» è un cambio di quota di almeno 3 tile, uno stacco o un atterraggio, un giro della morte,
+un'inversione di direzione.
+
+| Misura | Emerald Hill 1 | Emerald Hill 2 | Aquatic Ruin 1 | Capo, prima versione | Capo, seconda versione |
+| --- | --- | --- | --- | --- | --- |
+| Voli ogni 10 s | 3,2 | 3,1 | 3,2 | 1,0 | 2,9 |
+| Tempo in aria | 32% | 47% | 32% | 19% | 31% |
+| Eventi ogni 10 s | 14,2 | 18,9 | 17,9 | 6,8 | 14,7 |
+| Inversioni di direzione ogni 10 s | 2,3 | 6,3 | 5,5 | 0 | 4,3 |
+| Tile fra il pavimento più alto e il più basso | 50 | 63 | 77 | 70 | 103 |
+
+In Emerald Hill 2 il giocatore automatico non arriva in fondo: i suoi numeri valgono per la parte percorsa. Le inversioni
+comprendono anche i passi indietro del giocatore automatico quando prende la rincorsa.
+
+Cosa insegna:
+
+- **Pezzi corti che si lanciano l'uno nell'altro.** Negli originali si vola tre volte ogni dieci secondi. Il Capo di prima
+  era una sola grande onda: bella da vedere, ma ci succedeva una cosa sola.
+- **Pendii dritti con tratti piani in mezzo**, non curve continue: è il cambio di pendenza che si sente correndo.
+- **Si torna anche indietro.** Un cambio di direzione dentro la roccia dà più strada nello stesso spazio, e fa girare lo sguardo.
+- **La strada alta è fatta di pezzi staccati.** Chi sbaglia non muore: cade sulla strada sotto.
+
 ## Obiettivi per il pilota rifatto
 
 Una proposta, da confermare giocando un pezzo alla volta. I numeri si controllano sulla pagina della mappa e, una
