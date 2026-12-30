@@ -82,18 +82,18 @@ solo sono anelli disposti ad arco sopra un salto, lungo un loop o una diagonale.
 
 Il 25/12/2026, giocata la prima versione del «capo scavato», il proprietario ha detto che i livelli di Sonic hanno più
 dinamismo e verticalità. Le misure sopra guardano la mappa ferma e non lo spiegavano, quindi il 26/12/2026 si è misurata
-la corsa. Lo stesso giocatore automatico (tiene la destra, senza nemici né monitor) attraversa tre Act di Sonic 2 e le due
+la corsa. Lo stesso giocatore automatico (tiene la destra, senza nemici né monitor) attraversa tre Act di Sonic 2 e le
 versioni del Capo, con la nostra fisica. Le mappe sono servite solo per misurare, fuori dal repository: qui restano i
 numeri. Un «evento» è un cambio di quota di almeno 3 tile, uno stacco o un atterraggio, un giro della morte,
 un'inversione di direzione.
 
-| Misura | Emerald Hill 1 | Emerald Hill 2 | Aquatic Ruin 1 | Capo, prima versione | Capo, seconda versione |
-| --- | --- | --- | --- | --- | --- |
-| Voli ogni 10 s | 3,2 | 3,1 | 3,2 | 1,0 | 2,9 |
-| Tempo in aria | 32% | 47% | 32% | 19% | 31% |
-| Eventi ogni 10 s | 14,2 | 18,9 | 17,9 | 6,8 | 14,7 |
-| Inversioni di direzione ogni 10 s | 2,3 | 6,3 | 5,5 | 0 | 4,3 |
-| Tile fra il pavimento più alto e il più basso | 50 | 63 | 77 | 70 | 103 |
+| Misura | Emerald Hill 1 | Emerald Hill 2 | Aquatic Ruin 1 | Capo, prima versione | Capo, seconda versione | Capo, terza versione |
+| --- | --- | --- | --- | --- | --- | --- |
+| Voli ogni 10 s | 3,2 | 3,1 | 3,2 | 1,0 | 2,9 | 4,7 |
+| Tempo in aria | 32% | 47% | 32% | 19% | 31% | 44% |
+| Eventi ogni 10 s | 14,2 | 18,9 | 17,9 | 6,8 | 14,7 | 18,5 |
+| Inversioni di direzione ogni 10 s | 2,3 | 6,3 | 5,5 | 0 | 4,3 | 3,6 |
+| Tile fra il pavimento più alto e il più basso | 50 | 63 | 77 | 70 | 103 | 103 |
 
 In Emerald Hill 2 il giocatore automatico non arriva in fondo: i suoi numeri valgono per la parte percorsa. Le inversioni
 comprendono anche i passi indietro del giocatore automatico quando prende la rincorsa.
@@ -118,13 +118,13 @@ Green Hill è la zona più vicina alla nostra e si è misurata con lo stesso rig
 dislivello fra una cella e l'altra non supera gli 8 px. Nelle mappe di Mania i pieni si riconoscono dal colore: qualche
 pezzetto è rumore, quindi i loro numeri vanno presi come ordine di grandezza. I giri della morte non contano.
 
-| Misura | Green Hill 1 | Green Hill 2 | Capo, seconda versione |
-| --- | --- | --- | --- |
-| Pezzi di pavimento ogni 1000 px | 15,6 | 12,5 | 3,7 |
-| Lunghezza di un pezzo, mediana | 96 px | 128 px | 428 px |
-| Strade una sopra l'altra, in media | 2,7 | 2,2 | 2,0 |
-| Pezzi visibili in una schermata, in media | 2,1 | 1,9 | 1,2 |
-| Schermate con uno o due pezzi soltanto | 69% | 75% | 99% |
+| Misura | Green Hill 1 | Green Hill 2 | Capo, seconda versione | Capo, terza versione |
+| --- | --- | --- | --- | --- |
+| Pezzi di pavimento ogni 1000 px | 15,6 | 12,5 | 3,7 | 9,2 |
+| Lunghezza di un pezzo, mediana | 96 px | 128 px | 428 px | 216 px |
+| Strade una sopra l'altra, in media | 2,7 | 2,2 | 2,0 | 2,8 |
+| Pezzi visibili in una schermata, in media | 2,1 | 1,9 | 1,2 | 1,7 |
+| Schermate con uno o due pezzi soltanto | 69% | 75% | 99% | 84% |
 
 Cosa insegna:
 
@@ -138,6 +138,9 @@ Cosa insegna:
   non è una punizione.
 - **I bivi si vedono.** In Hydrocity la strada si apre in due rampe nello stesso punto, una su e una giù. In Studiopolis le
   strade sono nastri sottili sospesi, che entrano ed escono dai palazzi: fra una strada e l'altra c'è aria, non roccia.
+
+La terza versione del Capo applica questi principi: i pezzi sono più del doppio e lunghi la metà. Resta sotto Green Hill, dove
+però il conto comprende qualche pezzetto di rumore.
 
 ## Obiettivi per il pilota rifatto
 
