@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TILE_SIZE } from '../src/engine/constants';
 import type { Player } from '../src/engine/player';
-import { measureAct } from '../src/game/actMetrics';
+import { columnFloors, measureAct } from '../src/game/actMetrics';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { DEMO_LEVELS } from '../src/game/demoLevels';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
@@ -13,9 +13,10 @@ import { fishProblems } from '../src/game/waterRules';
 import { NO_INPUT, runBot } from './kit';
 
 /**
- * «Il capo scavato», il primo luogo della nuova Emerald Coast (Milestone 7, «luoghi, non corridoi»), seconda versione. I
- * test provano che il disegno regga con la fisica vera: ogni pezzo lancia nel seguente, le strade restano una sopra
- * l'altra, non c'è posto da cui non si riparta, e un nemico si vede sempre prima di arrivarci addosso.
+ * «Il capo scavato», il primo luogo della nuova Emerald Coast (Milestone 7, «luoghi, non corridoi»), terza versione. I
+ * test provano che il disegno regga con la fisica vera: la roccia è fatta di pezzi corti, ogni pezzo lancia nel seguente,
+ * le strade restano una sopra l'altra e le spaccature le uniscono, le scale si salgono, non c'è posto da cui non si
+ * riparta, e un nemico si vede sempre prima di arrivarci addosso.
  */
 const T = TILE_SIZE;
 const P = HOLLOW_CAPE;
@@ -77,10 +78,11 @@ function play(hero: Hero, from: Place | null, enemies = false) {
 const right = (): Keys => ({ right: true });
 const feet = (p: Player) => (p.y + p.heightRadius) / T;
 const inside = (p: Player, [x0, x1]: readonly [number, number], y0: number, y1: number) => p.x >= x0 * T && p.x < x1 * T && feet(p) > y0 && feet(p) < y1;
-/** Le strade del capo, dall'alto in basso, e la stanza segreta. */
+/** Le strade del capo, dall'alto in basso. */
 const onRidge = (p: Player) => p.grounded && inside(p, P.cape, 36, 51);
 const inGallery = (p: Player) => p.grounded && inside(p, [P.cape[0], P.hall[0]], 58, 72);
-const onSlide = (p: Player) => p.grounded && inside(p, [P.cape[0], P.hall[1]], 76, 102);
+const inVault = (p: Player) => p.grounded && inside(p, [P.vault.x[0], 158], 79, 85);
+const onSlide = (p: Player) => p.grounded && inside(p, [P.cape[0], P.hall[1]], 76, 102) && !inVault(p);
 const inCave = (p: Player) => p.grounded && inside(p, [P.cape[0], P.cape[1]], 108, 118);
 /** Salta, tenendo premuto, quando `when` è vero e i piedi sono a terra. */
 const jumper = (when: (p: Player) => boolean) => {
@@ -107,15 +109,36 @@ describe('Il capo scavato — il disegno', () => {
     expect(serializeLevel(buildHollowCape())).toEqual(saved);
   });
 
+  it('la roccia è a pezzi corti: almeno otto tratti di pavimento ogni 1000 px, di solito più corti di uno schermo', () => {
+    const level = fresh();
+    let open: { row: number; length: number }[] = [];
+    const pieces: number[] = [];
+    for (let tx = 0; tx < P.width; tx++) {
+      const next: typeof open = [];
+      for (const row of columnFloors(level, tx)) {
+        const at = open.findIndex((o) => Math.abs(o.row - row) <= 1);
+        next.push({ row, length: at < 0 ? 1 : open.splice(at, 1)[0].length + 1 });
+      }
+      pieces.push(...open.map((o) => o.length));
+      open = next;
+    }
+    pieces.push(...open.map((o) => o.length));
+    const real = pieces.filter((n) => n >= 2).sort((a, b) => a - b);
+    // Le piattaforme delle scale sono pezzi anche loro
+    const count = real.length + P.stairs.flat().length;
+    expect((count / (P.width * T)) * 1000).toBeGreaterThanOrEqual(8);
+    expect(real[real.length >> 1]).toBeLessThan(24);
+  });
+
   it('misure: alto più di cento tile, strade sovrapposte, anelli e monitor con parsimonia', () => {
     const level = fresh();
     const m = measureAct(level);
     const per1000 = (n: number) => (n / (m.widthTiles * T)) * 1000;
     expect(m.floorBottom - m.floorTop).toBeGreaterThanOrEqual(95);
-    expect(m.screens.filter((s) => s.maxFloors >= 3).length).toBeGreaterThanOrEqual(6);
+    expect(m.screens.filter((s) => s.maxFloors >= 3).length).toBeGreaterThanOrEqual(10);
     expect(per1000(m.counts.rings)).toBeGreaterThanOrEqual(12);
     expect(per1000(m.counts.rings)).toBeLessThanOrEqual(18);
-    expect(per1000(m.counts.enemies)).toBeGreaterThanOrEqual(1.2);
+    expect(per1000(m.counts.enemies)).toBeGreaterThanOrEqual(1.7);
     expect(per1000(m.counts.enemies)).toBeLessThanOrEqual(3);
     expect(m.counts.monitors).toBe(3);
     expect(m.counts.checkpoints).toBe(2);
@@ -205,6 +228,102 @@ describe('Il capo scavato — le strade', () => {
     }
   });
 
+  /** Sale una scala: cammina fino al bordo, salta, e in aria si aggiusta verso la piattaforma dopo. */
+  const climb = (hero: Hero, k: number, late: number): [boolean, number] => {
+    const from = [{ tx: 52, row: 34 }, { tx: 145, row: 34 }, { tx: 216.5, row: 78 }][k];
+    const edge = [P.cracks[0][0], 151, P.outcrop[1]][k];
+    const goal = [P.skyIsle, P.balcony, P.middleIsle][k];
+    const stair = P.stairs[k];
+    const targets = [...stair, [goal[0] + 2.5, [27, 31, 85.7][k]] as const];
+    const g = play(hero, from);
+    const seen = new Set<number>();
+    let [at, hold] = [-1, 0];
+    const keys = (p: Player): Keys => {
+      const x = p.x / T;
+      if (p.grounded) {
+        const i = stair.findIndex(([sx, row]) => Math.abs(x - sx) < 2.8 && Math.abs(feet(p) - row) < 1);
+        if (i >= 0) seen.add((at = i));
+        if (x > (at < 0 ? edge : stair[at][0] + 2) - late) {
+          hold = 30;
+          return { right: true, jumpPressed: true, jumpHeld: true };
+        }
+        return { right: p.gsp < 2.4 };
+      }
+      const [tx, row] = targets[at + 1];
+      const time = Math.max(3, (-p.ysp + Math.sqrt(Math.max(0, p.ysp ** 2 + 2 * 0.21875 * (row * T - feet(p) * T)))) / 0.21875);
+      const want = (tx * T - p.x) / time;
+      return { right: p.xsp < want - 0.05, left: p.xsp > want + 0.25, jumpHeld: hold-- > 0 };
+    };
+    const up = g.run(900, keys, (p) => p.grounded && inside(p, goal, targets[4][1] - 2, targets[4][1] + 3));
+    return [up > 0, seen.size];
+  };
+
+  it('i tre giri della morte si completano tenendo solo a destra: in cima si passa a testa in giù, attaccati', () => {
+    for (const hero of HEROES) {
+      for (const [keys, loops] of [[right, [0, 1]], [jumper((p) => p.x > (P.shaft[0] - 2.5) * T && p.x < P.shaft[0] * T), [0, 2]]] as const) {
+        const done = new Set<number>();
+        play(hero, null).run(LONG, keys, undefined, (p) => {
+          P.loops.forEach(([cx, foot, r], i) => {
+            const top = p.grounded && Math.abs(p.x - cx * T) < 20 && p.y < (foot - r) * T && p.y > (foot - 2 * r - 1) * T;
+            if (top && Math.abs((p.angle & 255) - 128) < 14) done.add(i);
+          });
+        });
+        expect([...done], hero).toEqual(loops);
+      }
+    }
+  });
+
+  it('le tre scale di piattaforme si salgono saltando da ferme, con tutti e tre gli eroi, senza saltarne una', () => {
+    for (const hero of HEROES) {
+      for (let k = 0; k < P.stairs.length; k++) {
+        for (const late of [0.4, 0.8, 1.2]) expect(climb(hero, k, late), `${hero}, scala ${k + 1}, salto a ${late} dal bordo`).toEqual([true, 4]);
+      }
+    }
+  });
+
+  it('le spaccature: chi corre le salta senza accorgersene, chi va piano o si lascia cadere trova la strada sotto', () => {
+    const [first, vault, land] = P.cracks;
+    const reach = (hero: Hero, from: Place, ok: (p: Player) => boolean, keys = right) => play(hero, from).run(200, keys, ok) > 0;
+    for (const hero of HEROES) {
+      // La prima, con la velocità che si ha uscendo dal giro della morte, e al passo
+      const over = (p: Player) => p.grounded && p.x > first[1] * T && feet(p) < 46;
+      expect(reach(hero, { tx: 52.5, row: 34, speed: 7 }, over), `${hero}: prima, di corsa`).toBe(true);
+      expect(reach(hero, { tx: 52.5, row: 34, speed: 1 }, (p) => p.grounded && inside(p, P.quarry.x, 58, 66)), `${hero}: prima, piano`).toBe(true);
+      // Quella della galleria si passa sempre tenendo a destra; lasciandosi cadere si entra nella sala degli anelli
+      expect(reach(hero, { tx: 127, row: 56 }, (p) => p.grounded && inside(p, [vault[1], 145], 59, 65)), `${hero}: galleria`).toBe(true);
+      const drop = play(hero, { tx: 127, row: 56 });
+      expect(drop.run(300, (p) => ({ right: p.x < (vault[0] + 1.5) * T, left: p.x > (vault[0] + 2) * T }), inVault), `${hero}: sala`).toBeGreaterThan(0);
+      // La terza divide chi corre (scivolo coperto) da chi passeggia (grotta)
+      expect(reach(hero, { tx: 292, row: 76, speed: 5 }, (p) => p.grounded && inside(p, [land[1], 318], 80, 84)), `${hero}: terza, di corsa`).toBe(true);
+      expect(reach(hero, { tx: 292, row: 76, speed: 1 }, (p) => p.grounded && inside(p, [290, 340], 97, 105)), `${hero}: terza, piano`).toBe(true);
+    }
+  });
+
+  it('il ponte che cede: di corsa si passa, fermandosi sopra si cade nella finestra sul mare', () => {
+    const [x0, x1] = P.trapdoor.x;
+    for (const hero of HEROES) {
+      const fast = play(hero, { tx: 192, row: 38, speed: 5 });
+      expect(fast.run(200, right, (p) => p.grounded && p.x > (x1 + 1) * T && feet(p) < 50), hero).toBeGreaterThan(0);
+      const stay = play(hero, { tx: 192, row: 38, speed: 2 });
+      const middle = ((x0 + x1) / 2) * T;
+      expect(stay.run(400, (p) => ({ right: p.x < middle - 8, left: p.x > middle + 8 }), (p) => p.grounded && inside(p, [P.hall[1], P.cape[1]], 69, 75)), hero).toBeGreaterThan(0);
+    }
+  });
+
+  it('l\'ultima discesa: dal giro della morte si atterra su un gradone a ogni velocità; scivolo e grotta escono insieme', () => {
+    const onTerrace = (p: Player) => p.grounded && P.terraces.some(([x0, x1, row]) => p.x >= x0 * T && p.x < x1 * T + 8 && Math.abs(feet(p) - row) < 2);
+    for (const hero of HEROES) {
+      for (let speed = 4; speed <= 14; speed += 2) {
+        const top = play(hero, { tx: 319, row: 62, speed });
+        expect(top.run(200, right, onTerrace), `${hero} a ${speed}`).toBeGreaterThan(0);
+      }
+      for (const from of [{ tx: 308, row: 79, speed: 5 }, { tx: 300, row: 93 }]) {
+        const g = play(hero, from);
+        expect(g.run(900, right), `${hero} da ${from.tx},${from.row}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('non si finisce mai dentro la roccia: saltelli sul fondale, tuffi e planate in fondo alla galleria, comandi a caso', () => {
     const bad: string[] = [];
     const watch = (g: ReturnType<typeof play>, name: string, frames: number, keys: (p: Player, f: number) => Keys) => {
@@ -229,6 +348,8 @@ describe('Il capo scavato — le strade', () => {
           });
         }
       }
+      // Tornando a sinistra: dai gradoni dell'ultima discesa, dove fra una terrazza e l'altra non devono restare fessure
+      for (let tx = P.terraces[0][0]; tx < P.terraces[3][1] + 8; tx += 4) watch(play(hero, { tx, row: 60 }), `${hero}, a sinistra da ${tx}`, 260, () => ({ left: true }));
       // In cima al muro da rompere resta una tile di vuoto: chi ci arriva planando e scivolando si ferma contro la roccia
       for (let k = 0; hero === 'knuckles' && k < 6; k++) {
         const g = play(hero, { tx: 189, row: 62 });
@@ -239,7 +360,7 @@ describe('Il capo scavato — le strade', () => {
         let r = seed * 7919 + hero.length;
         const rnd = () => (r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
         let keys: Keys = {};
-        const from = [[4, 0], [130, 0], [130, 58], [140, 104], [226, 104], [290, 70]][seed % 6];
+        const from = [[4, 0], [130, 0], [127, 56], [140, 104], [226, 104], [290, 76], [64, 56], [68, 78], [142, 77], [326, 66], [306, 95], [189, 26]][seed % 12];
         watch(play(hero, { tx: from[0], row: from[1] }), `${hero}, a caso ${seed}`, 700, (_, f) => {
           if (f % 12) return { ...keys, jumpPressed: false };
           const [a, held] = [rnd(), keys.jumpHeld];
@@ -266,7 +387,7 @@ describe('Il capo scavato — le strade', () => {
     }
   });
 
-  it('in fondo allo scivolo si sceglie: chi corre va nella grotta, chi salta prende la corrente, verso la stanza segreta o di nuovo in alto', () => {
+  it('in fondo allo scivolo si sceglie: chi corre va nella grotta, chi salta prende la corrente, verso la cava o di nuovo in alto', () => {
     for (const hero of HEROES) {
       for (const at of [126, 129, 132]) {
         const slide = (then: (p: Player) => Keys) => {
@@ -282,12 +403,15 @@ describe('Il capo scavato — le strade', () => {
           };
         };
         const where = `${hero}, salto a ${at}`;
-        // Tenendo sempre a sinistra si entra nella stanza
-        const room = slide(() => ({ left: true }));
-        expect(room.g.run(600, room.keys, (p) => p.grounded && inside(p, P.secret.x, 66, 71)), `${where}: stanza segreta`).toBeGreaterThan(0);
+        // Tenendo sempre a sinistra si entra nel piano di sotto della cava
+        const quarry = slide(() => ({ left: true }));
+        expect(quarry.g.run(600, quarry.keys, (p) => p.grounded && inside(p, P.secret.x, 82, 90)), `${where}: cava`).toBeGreaterThan(0);
+        // Andando a sinistra quando si vede la bocca di sopra si entra nella stanza
+        const room = slide((p) => (feet(p) < 70 ? { left: true } : { left: p.x > (P.updraft.x + 0.5) * T, right: p.x < P.updraft.x * T }));
+        expect(room.g.run(600, room.keys, (p) => p.grounded && inside(p, P.secret.x, 66, 71)), `${where}: stanza`).toBeGreaterThan(0);
         // Restando in mezzo alla corrente si sale fino all'isola di roccia
         const top = slide((p) => (feet(p) < 42 ? { left: true } : { left: p.x > (P.updraft.x + 0.5) * T, right: p.x < P.updraft.x * T }));
-        expect(top.g.run(600, top.keys, (p) => p.grounded && inside(p, [P.shaft[0] - 6, P.shaft[0] + 1], 40, 45)), `${where}: in cima`).toBeGreaterThan(0);
+        expect(top.g.run(600, top.keys, (p) => p.grounded && inside(p, [P.shaft[0] - 6, P.shaft[0] + 1], 40, 46)), `${where}: in cima`).toBeGreaterThan(0);
       }
       const run = play(hero, { tx: 150, row: 97, speed: -6 });
       let turned = false;
@@ -341,7 +465,7 @@ describe('Il capo scavato — le strade', () => {
           visits.set(cell, (visits.get(cell) ?? 0) + 1);
           if (visits.get(cell)! > 150) {
             visits.clear();
-            back = 30;
+            back = 60;
             helped++;
           }
           return { right: true };
@@ -358,8 +482,10 @@ describe('Il capo scavato — i nemici', () => {
   it('chi corre senza saltare è colpito solo da nemici a schermo da almeno 22 frame', () => {
     // Partenze con la velocità che si ha davvero in quel punto: inizio, dorso, piede delle curve, finestra, isole, terra ferma
     const starts: Place[] = [
-      { tx: P.start.tx }, { tx: 126, speed: 8 }, { tx: 126, speed: 5 }, { tx: 126, row: 58 }, { tx: 176, row: 43, speed: 10 }, { tx: 176, row: 114, speed: 9 },
-      { tx: 205, row: 68, speed: 14 }, { tx: 212, row: 44, speed: 9 }, { tx: 210, row: 96, speed: 6 }, { tx: 252, row: 103, speed: 6 }, { tx: 264, row: 84, speed: 5 }, { tx: 286, row: 77, speed: 5 },
+      { tx: P.start.tx }, { tx: 58, row: 50 }, { tx: 85, row: 63, speed: 5 }, { tx: 30, row: 76, speed: 3 }, { tx: 80, row: 78, speed: 6 },
+      { tx: 126, speed: 8 }, { tx: 126, speed: 5 }, { tx: 126, row: 56 }, { tx: 126, row: 77, speed: 5 }, { tx: 176, row: 43, speed: 10 }, { tx: 176, row: 108, speed: 9 },
+      { tx: 206, row: 68, speed: 14 }, { tx: 212, row: 40, speed: 9 }, { tx: 210, row: 94, speed: 6 }, { tx: 217, row: 80, speed: 3 }, { tx: 252, row: 103, speed: 6 },
+      { tx: 264, row: 82, speed: 5 }, { tx: 286, row: 58, speed: 6 }, { tx: 285, row: 76, speed: 5 }, { tx: 299, row: 76, speed: 6 }, { tx: 300, row: 90, speed: 2 },
     ];
     for (const hero of HEROES) {
       for (const from of starts) {
@@ -386,12 +512,12 @@ describe('Il capo scavato — i nemici', () => {
     }
   });
 
-  it('nessun nemico dove si atterra o si corre più veloci: isola di roccia, dopo le curve di lancio, scivolo, grotta, isole sul mare', () => {
+  it('nessun nemico dove si atterra o si corre più veloci: isola di roccia, dopo le curve di lancio, stanza, scivolo, grotta, isole sul mare', () => {
     const level = fresh();
     const all = [...level.objects.enemies, ...level.objects.pluginBadniks].map((e) => [e.startX / T, e.startY / T]);
     for (const [x0, x1, y0, y1] of [
-      [80, 112, 20, 50], [P.lips[1][0] - 12, P.cape[1], 30, 55], [...P.cape, 74, 106], [P.shaft[0], P.lips[2][0] + 6, 104, 118],
-      [...P.highIsle, 55, 70], [...P.lowIsle, 95, 112], [...P.middleIsle, 75, 88], [320, P.signpost, 50, 110],
+      [54, 112, 20, 50], [152, P.cape[1], 24, 55], [...P.cape, 85, 104], [P.vault.x[0], 140, 72, 85], [...P.secret.x, 60, 72], [P.shaft[0], P.lips[2][0] + 6, 104, 118],
+      [...P.highIsle, 55, 70], [P.outcrop[0], P.middleIsle[1], 75, 90], [...P.lowIsle, 95, 112], [320, P.signpost, 50, 110],
     ]) {
       expect(all.filter(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1), `${x0}–${x1}, righe ${y0}–${y1}`).toEqual([]);
     }
