@@ -418,6 +418,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │   ├── SONIC_LEVEL_JSON.md     # Specifica formato livelli & URL #level=
 │   ├── PLUGINS.md              # Come si scrivono nemici e gimmick; plugin di serie
 │   ├── RIFERIMENTI_LEVEL_DESIGN.md # Tre primi Act dei Sonic classici misurati, confronto e obiettivi per il pilota
+│   ├── TAVOLO_CAPO.md      # Foglio comune (proprietario, Claude, Codex, Antigravity) sul pozzo del Capo scavato: fatti, alternative, domande
 │   └── DEPLOY_VPS.md           # Guida deploy statico VPS (Nginx / Caddy)
 ├── scripts/
 │   └── deploy-vps.sh           # Script one-command di aggiornamento & build su VPS
