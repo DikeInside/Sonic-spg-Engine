@@ -106,6 +106,39 @@ Cosa insegna:
 - **Si torna anche indietro.** Un cambio di direzione dentro la roccia dà più strada nello stesso spazio, e fa girare lo sguardo.
 - **La strada alta è fatta di pezzi staccati.** Chi sbaglia non muore: cade sulla strada sotto.
 
+## La forma della roccia: quattro Act di Sonic Mania
+
+Il 30/12/2026, provata la seconda versione del Capo, il proprietario ha detto che va meglio ma si può ancora migliorare, e
+ha chiesto di studiare Sonic Mania e Sonic Triple Trouble 16-bit. Si sono guardate le mappe intere di Green Hill 1 e 2,
+Studiopolis 1 e Hydrocity 1 (vgmaps.com), tenute solo in una cartella temporanea fuori dal repository. Di Triple Trouble
+16-bit non si è trovata, di nuovo, nessuna mappa intera.
+
+Green Hill è la zona più vicina alla nostra e si è misurata con lo stesso righello del Capo: la mappa ridotta a celle di
+8 px, piene o vuote. Un «pezzo» è un tratto di pavimento lungo almeno 32 px con 32 px liberi sopra, che continua finché il
+dislivello fra una cella e l'altra non supera gli 8 px. Nelle mappe di Mania i pieni si riconoscono dal colore: qualche
+pezzetto è rumore, quindi i loro numeri vanno presi come ordine di grandezza. I giri della morte non contano.
+
+| Misura | Green Hill 1 | Green Hill 2 | Capo, seconda versione |
+| --- | --- | --- | --- |
+| Pezzi di pavimento ogni 1000 px | 15,6 | 12,5 | 3,7 |
+| Lunghezza di un pezzo, mediana | 96 px | 128 px | 428 px |
+| Strade una sopra l'altra, in media | 2,7 | 2,2 | 2,0 |
+| Pezzi visibili in una schermata, in media | 2,1 | 1,9 | 1,2 |
+| Schermate con uno o due pezzi soltanto | 69% | 75% | 99% |
+
+Cosa insegna:
+
+- **La corsa era a posto, la roccia no.** Il ritmo del Capo è vicino a quello di Sonic 2 (vedi sopra), ma le strade sono
+  gallerie lunghe scavate in un blocco solo. In Green Hill la stessa corsa passa su pezzi corti: colonne, terrazze, tetti.
+- **Le curve sono riservate ai pezzi speciali** (giri della morte, tunnel a S, quarti di cerchio). Il resto è fatto di
+  colline basse, pareti dritte e pance a gradini. I nostri soffitti ondulati sembrano grotte disegnate a mano libera.
+- **Le sporgenze sono attaccate alle pareti**, e le mensole sospese vanno in file di tre o più a distanze uguali: sono una
+  strada, non briciole.
+- **I buchi uniscono le strade.** Una spaccatura nel pavimento si salta correndo; chi va piano cade su un'altra strada, e
+  non è una punizione.
+- **I bivi si vedono.** In Hydrocity la strada si apre in due rampe nello stesso punto, una su e una giù. In Studiopolis le
+  strade sono nastri sottili sospesi, che entrano ed escono dai palazzi: fra una strada e l'altra c'è aria, non roccia.
+
 ## Obiettivi per il pilota rifatto
 
 Una proposta, da confermare giocando un pezzo alla volta. I numeri si controllano sulla pagina della mappa e, una
