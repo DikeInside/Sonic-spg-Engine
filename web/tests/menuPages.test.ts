@@ -64,7 +64,7 @@ describe('Pagine del menu', () => {
   it('un livello di prova è a tre tocchi dal titolo del menu, e sono gli stessi dell editor', () => {
     expect(menuItems('home', menuData()).some((i) => i.id === 'levels')).toBe(true);
     expect(menuItems('levels', menuData()).some((i) => i.id === 'tests')).toBe(true);
-    expect(menuItems('tests', menuData())[0].id).toBe('demo:hollow-cape');
+    expect(menuItems('tests', menuData())[0].id).toBe('demo:coast-blocks');
     expect(TEST_LEVELS.map((t) => t.id).sort()).toEqual(DEMO_LEVELS.map((d) => d.id).sort());
   });
 

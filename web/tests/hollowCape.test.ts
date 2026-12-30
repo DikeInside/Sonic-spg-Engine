@@ -100,9 +100,8 @@ beforeAll(() => {
 });
 
 describe('Il capo scavato — il disegno', () => {
-  it('è il primo fra i livelli di prova dell\'editor (non nella campagna) e si salva e si ricarica uguale', () => {
-    expect(DEMO_LEVELS[0].id).toBe('demo:hollow-cape');
-    expect(DEMO_LEVELS[0].build).toBe(buildHollowCape);
+  it('è fra i livelli di prova dell\'editor (non nella campagna) e si salva e si ricarica uguale', () => {
+    expect(DEMO_LEVELS.find((d) => d.id === 'demo:hollow-cape')?.build).toBe(buildHollowCape);
     const clean = sanitizeLevelJSON(JSON.parse(JSON.stringify(saved)));
     expect(clean).not.toBeNull();
     expect(serializeLevel(deserializeLevel(clean!))).toEqual(saved);
