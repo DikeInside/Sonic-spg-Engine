@@ -1,63 +1,63 @@
-# Tavolo di lavoro: il pozzo del Capo scavato
+# Tavolo di lavoro: la nuova Emerald Coast
 
 Foglio comune per ragionare a più mani sul level design: il proprietario del progetto, Claude, Codex e Antigravity.
 Qui si discute e basta: **nessuno cambia il livello finché il proprietario non ha scelto**.
 
 ## Il giudizio da cui si parte
 
-Il 30/12/2026, provata la terza versione, il proprietario ha detto che il canalone fra l'isola di roccia e il capo «per
-esempio è esagerato». Quindi il pozzo è il primo caso, non l'unico possibile.
+Il 30/12/2026, provata la terza versione del Capo scavato, il proprietario ha detto:
+
+1. il canalone fra l'isola di roccia e il capo «per esempio è esagerato»;
+2. «ci sono anche troppe slope»: qualche rampa va bene, ma i livelli di Sonic sono più «quadrati»;
+3. «il livello nelle grotte sembra scavato»;
+4. «è troppo corto in orizzontale».
 
 ## Dove guardare
 
-- Il livello: [levelHollowCape.ts](../web/src/game/levelHollowCape.ts). Misure e posti sono nella costante `HOLLOW_CAPE`.
-- La mappa intera: `npm run dev` da `web/`, poi `map.html?act=demo:hollow-cape`. Si gioca da MENU → SCEGLI LIVELLO →
-  LIVELLI DI PROVA → IL CAPO SCAVATO.
-- I principi e le misure già raccolte: [RIFERIMENTI_LEVEL_DESIGN.md](RIFERIMENTI_LEVEL_DESIGN.md). Le regole del
-  progetto: [AGENTS.md](../AGENTS.md).
+- Il livello di adesso: [levelHollowCape.ts](../web/src/game/levelHollowCape.ts); la mappa intera con `npm run dev` da
+  `web/`, poi `map.html?act=demo:hollow-cape`.
+- Le misure già raccolte: [RIFERIMENTI_LEVEL_DESIGN.md](RIFERIMENTI_LEVEL_DESIGN.md). Le regole:
+  [AGENTS.md](../AGENTS.md).
 
 ## I fatti
 
-Un tile è 16 px, lo schermo è 424×240 px.
+Un tile è 16 px, lo schermo è 424×240 px. Le misure vengono dallo stesso righello su celle di 8 px.
 
-| | Il pozzo del Capo | Green Hill 1 e 2 di Sonic Mania |
-| --- | --- | --- |
-| Larghezza del vuoto | 192 px | 80–224 px |
-| Caduta più lunga senza niente in mezzo | 1120 px (4,7 schermate) | circa 600 px (2,5 schermate) |
-| Che cosa c'è in mezzo | niente | ponti di tronchi, sporgenze, piattaforme, acqua |
-| Che cosa c'è dietro | cielo e una corrente quasi invisibile | spesso una cascata |
+| | Green Hill 1 e 2 di Sonic Mania | Il Capo adesso | La proposta |
+| --- | --- | --- | --- |
+| Lunghezza | 16384 e 20096 px | 6976 px | 16384 px |
+| Lunghezza divisa per altezza | 8 e 13 | 3,2 | 9,8 |
+| Terreno in pendenza | 18% e 23% | 31% | 11% |
+| Pendio più alto | 112 px | 312 px | 112 px |
+| Pareti dritte, px per ogni px di lunghezza | 2,7 e 2,0 | 1,1 | 1,9 |
+| Pezzi di pavimento ogni 1000 px | 15,6 e 12,5 | 9,2 | 13,7 |
+| Caduta più lunga senza niente in mezzo | circa 600 px, a occhio | 1120 px | 704 px (il 90% sotto 400) |
 
-Nella colonna di Mania la larghezza viene dal nostro righello e la caduta dai dieci vuoti più profondi, guardati a occhio
-sulle mappe intere: sono ordini di grandezza. Il resto del Capo non è fuori scala: le grotte hanno soffitti anche più
-bassi di quelli di Green Hill (160 px liberi contro circa 200, mediana) e una schermata è vuota quanto le loro (64%
-contro 57–61%).
+L'errore di partenza: l'Act doveva avere sei luoghi, ma il primo da solo era lungo quasi metà di un livello intero e
+più alto di Green Hill. Inoltre la roccia era un pieno in cui si scavavano gallerie; in Green Hill si parte dal vuoto e
+si appoggiano blocchi, quindi sotto e dietro si vede il cielo.
 
-Le quote del pozzo, colonne 112–124: bordo in alto alla riga 42; a destra la galleria alla 60, la sala degli anelli alla
-84, l'uscita dello scivolo alla 101; a sinistra la stanza alla 69 e la cava di sotto alla 87; il fondo alla 112. La
-corrente (colonne 112–116, righe 43–97) riporta in alto chi esce dallo scivolo saltando.
+## La proposta: l'Act intero, a blocchi
 
-Altri due vuoti da guardare con lo stesso occhio: la scogliera della terra ferma (colonna 284, dalla riga 62 alla 109, 752
-px) e il ciglio del capo sopra la sporgenza sul mare (colonna 214, dalla 46 alla 83, 592 px).
+![Schizzo dell'Act a blocchi, da sinistra a destra in tre strisce](schizzi/emerald-coast-a-blocchi.png)
 
-## Tre alternative
+Lo schizzo misura 1024×104 tile, in tre strisce da leggere una dopo l'altra. È un disegno, non ancora provato con la fisica.
+Punti rossi: nemici. Quadratini: monitor. Bandierine blu: checkpoint. Blocchi scuri: torri a cui si passa davanti e su
+cui si salta. Condotti marroni: tubi a S dalla strada di mezzo a quella bassa.
 
-- **A. Due ponti.** Il pozzo resta largo così, ma un ponte di tronchi alla riga 60 lo collega alla galleria e un altro
-  alla riga 87 collega la cava di sotto alla sala degli anelli (che sta tre tile più su: serve un salto). Dietro, una cascata. Nessuna caduta supera 430 px. I
-  tronchi si attraversano da sotto, quindi la corrente continua a servire. Le strade restano quelle di adesso.
-- **B. Sporgenze a zig-zag.** Quattro sporgenze attaccate alle pareti, una a sinistra e una a destra, ogni 14 righe
-  circa. Si scende e si risale saltando; nessuna caduta supera 240 px. Il pozzo diventa un posto da scalare, più lento.
-- **C. Chiuso alla riga 60.** Il vuoto diventa una valle profonda 290 px: chi non salta corre dritto nella galleria. Alla
-  parte bassa si arriva solo dalla cava, dalle spaccature e dallo scivolo, e tutto quello che sta sotto va ridisegnato.
-
-La proposta di Claude è la **A**: è il modo in cui Green Hill risolve lo stesso vuoto, cambia poco e non tocca il
-percorso che il proprietario ha già approvato.
+1. **Il capo** (colonne 0–171): partenza, primo ponte sulla cascata, scalinata di blocchi al posto del canalone.
+2. **La grotta delle maree** (171–352): aperta sul cielo, con vasche d'acqua sotto i blocchi.
+3. **Il pontile che cede** (352–531): tre ponti sul mare aperto, poi un molo a gradoni.
+4. **Il relitto** (531–668): lo scafo con tre ponti; gli alberi fanno da strada alta.
+5. **Il faro** (668–818): una torre a gradoni da scalare; la strada bassa le passa sotto.
+6. **La discesa finale** (818–1024): gradoni in giù, dove le tre strade si riuniscono.
 
 ## Le domande
 
-1. Quale alternativa sceglieresti, o quale quarta proponi? Per quale motivo si gioca meglio?
-2. Che cosa succede a chi corre, a chi salta e a chi va piano, in ognuna? C'è un caso in cui ci si annoia o ci si blocca?
-3. Oltre al pozzo, quali altri due punti della mappa ti sembrano esagerati, vuoti o ripetitivi? Indica colonna e riga.
-4. Un'idea originale per dare al pozzo un'azione sua, in una frase.
+1. Questa forma risponde ai quattro giudizi del proprietario? Quale luogo è il più debole, e perché?
+2. Quali due punti dello schizzo ti sembrano noiosi, bloccanti o ripetitivi? Indica colonna e riga.
+3. Dove cambieresti l'incontro fra le tre strade, per dare più motivi di salire o scendere?
+4. Un'idea originale per dare al luogo più debole un'azione sua, in una frase.
 
 Regole per rispondere: al massimo 300 parole, con colonne e righe; niente codice, niente immagini o copie di mappe di
 giochi esistenti. Ognuno scrive **solo nella propria sezione** qui sotto e non cambia nessun altro file.
