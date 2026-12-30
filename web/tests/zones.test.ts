@@ -139,10 +139,6 @@ describe('Zones 4–8 — campaign registration', () => {
       expect(biomes.has(s.biome)).toBe(false);
       expect(s.boss).toBe(ZONE_BOSS_INFO[spec.boss].name);
       expect(s.music).toBe(s.id);
-      // The Data Select card prints at most 10 characters on the title row and 11 on the subtitle row
-      expect(s.card.title.length).toBeLessThanOrEqual(10);
-      expect(s.card.sub.length).toBeLessThanOrEqual(11);
-      expect(s.card.accent).toMatch(/^#[0-9a-f]{6}$/);
     }
     // Each zone has its own boss for each act: ten different bosses
     expect(new Set(zones.map((s) => ZONE_COURSES[s.id as ZoneCourseId].boss)).size).toBe(10);
@@ -888,45 +884,5 @@ describe('Editor — Zone 4–8 gimmicks in the Inspector', () => {
     expect(fortress.objects.flameJets[laserIdx].laser).toBeUndefined();
     expect(applyInspectorField(fortress, jSel, 'jetKind', 'laser')).toBe(true);
     expect(fortress.objects.flameJets[laserIdx].laser).toBe(true);
-  });
-});
-
-describe('Menus with 16 acts', () => {
-  it('Data Select: Tab walks the zones 2→8 and back, Up/Down switches act inside the zone', async () => {
-    const { nextZonePick, otherActPick, zonePickStages } = await import('../src/game/stages');
-    expect(zonePickStages().length).toBe(14);
-    let id = zonePickStages()[0];
-    const seen: number[] = [];
-    for (let i = 0; i < 7; i++) {
-      seen.push(stageInfo(id).zoneNumber);
-      id = nextZonePick(id);
-    }
-    expect(seen).toEqual([2, 3, 4, 5, 6, 7, 8]);
-    expect(stageInfo(id).zoneNumber).toBe(2);
-    // The act is kept when moving to another zone
-    expect(nextZonePick('glacier2')).toBe('jungle2');
-    expect(otherActPick('desert')).toBe('desert2');
-    expect(otherActPick('desert2')).toBe('desert');
-  });
-
-  it('Level Select: the list scrolls so the highlighted act is always on screen', async () => {
-    const { LEVEL_SELECT_ROWS } = await import('../src/game/stages');
-    const { LEVEL_SELECT_VISIBLE, fitLevelSelectScroll, levelSelectRowY } = await import('../src/gfx/renderer');
-    expect(LEVEL_SELECT_ROWS.length).toBeGreaterThan(LEVEL_SELECT_VISIBLE);
-    let scroll = 0;
-    // Down through every row and back up again
-    const order = [...LEVEL_SELECT_ROWS.keys(), ...[...LEVEL_SELECT_ROWS.keys()].reverse()];
-    for (const i of order) {
-      scroll = fitLevelSelectScroll(i, scroll);
-      const y = levelSelectRowY(i, scroll);
-      expect(y, `row ${i}`).not.toBeNull();
-      expect(y!).toBeGreaterThanOrEqual(52);
-      expect(y!).toBeLessThan(240);
-    }
-    // Rows never overlap: visible rows are at distinct heights
-    for (let s = 0; s <= 12; s++) {
-      const ys = LEVEL_SELECT_ROWS.map((_, i) => levelSelectRowY(i, s)).filter((y): y is number => y !== null);
-      expect(new Set(ys).size).toBe(ys.length);
-    }
   });
 });

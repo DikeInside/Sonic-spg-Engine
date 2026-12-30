@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INTRO_END, INTRO_FLASH, INTRO_TEXT, LOAD_WAIT_MAX, MENU_SPRITES, SPLASH_SPRITES, loadGroups, nextIntroFrame, titleSprites } from '../src/game/loadOrder';
-import type { HeroChoice } from '../src/gfx/menuRenderer';
+import type { HeroChoice } from '../src/game/menuPages';
 
 /**
  * La schermata d'apertura si vede intera anche con la rete lenta: le sue immagini arrivano prima delle altre e

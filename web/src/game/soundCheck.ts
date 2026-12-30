@@ -30,7 +30,7 @@ export const SOUND_CHECK_VISIBLE = 10;
 
 const SPECIAL_TRACK_LABELS: Record<string, string> = {
   title: 'SCHERMATA DEL TITOLO',
-  select: 'DATA SELECT E MENU',
+  select: 'MENU',
   boss: 'BOSS',
   special: 'SPECIAL STAGE',
   bonus: 'BONUS STAGE',

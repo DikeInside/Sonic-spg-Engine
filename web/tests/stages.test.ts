@@ -4,7 +4,7 @@ import { Player } from '../src/engine/player';
 import { TailsSidekick } from '../src/engine/sidekick';
 import { TerrainMap } from '../src/engine/terrain';
 import { TILE } from '../src/engine/tiles';
-import { LEVEL_SELECT_ROWS, STAGES, bossStartPoint, buildStage, moveSpawnToBoss, nextCampaignStep } from '../src/game/stages';
+import { STAGES, bossStartPoint, buildStage, moveSpawnToBoss, nextCampaignStep } from '../src/game/stages';
 import { StageSim } from '../src/game/stageSim';
 import { NO_INPUT } from './kit';
 
@@ -35,9 +35,6 @@ describe('Level Select — stage registry', () => {
     expect(new Set(STAGES.map((s) => s.zoneNumber)).size).toBe(8);
     expect(new Set(STAGES.map((s) => s.biome)).size).toBe(8);
     for (let z = 1; z <= 8; z++) expect(STAGES.filter((s) => s.zoneNumber === z).map((s) => s.act)).toEqual([1, 2]);
-    const stageRows = LEVEL_SELECT_ROWS.filter((r) => r.kind === 'stage');
-    expect(stageRows.length).toBe(STAGES.length);
-    expect(LEVEL_SELECT_ROWS.slice(STAGES.length).map((r) => r.kind)).toEqual(['special', 'bonus', 'hero', 'start', 'super']);
   });
 
   it('chains the campaign: seamless into each Act 2, fade into a new zone, ending after Zone 8 Act 2', () => {

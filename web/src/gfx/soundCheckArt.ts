@@ -206,7 +206,7 @@ export function drawSoundCheck(ctx: CanvasRenderingContext2D, atlas: SpriteAtlas
   drawList(ctx, atlas, tick, view);
   drawInfoPanel(ctx, atlas, tick, view);
   const hint1 = 'SU GIU O TOCCO: SCEGLI * SINISTRA DESTRA: CAMBI ELENCO';
-  const hint2 = 'ENTER O SECONDO TOCCO: SUONI O FERMI * ESC O INDIETRO: ESCI';
+  const hint2 = 'INVIO O SECONDO TOCCO: SUONA O FERMA * ESC O INDIETRO: ESCI';
   atlas.drawSmallText(ctx, hint1, SCREEN_WIDTH / 2, 222, '#a8c8f8', 'center');
   atlas.drawSmallText(ctx, hint2, SCREEN_WIDTH / 2, 231, '#a8c8f8', 'center');
 }

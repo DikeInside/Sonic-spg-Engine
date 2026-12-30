@@ -64,6 +64,7 @@ import { drawZoneBackdrop } from './zoneBackdrop';
 const isZoneBiome = (b: BiomeId | undefined): b is ZoneBiome => (ZONE_BIOMES as readonly string[]).includes(b ?? '');
 import { SpriteAtlas } from './pixelAtlas';
 import { accessibility, blinkOn, hitFlashOn, strobeOn } from '../game/accessibility';
+import { PAUSE_LAYOUT, PAUSE_MENU_ITEMS, PauseMenuItem } from '../game/menuPages';
 import { MenuRenderer } from './menuRenderer';
 // Tipi e misure dei menu: stanno in menuRenderer.ts, qui si riesportano per chi li importava dal renderer.
 export * from './menuRenderer';
@@ -101,15 +102,13 @@ export interface PauseMenuState {
   selectedIndex: number;
 }
 
-export type PauseMenuItem = 'resume' | 'restart' | 'level_select' | 'editor' | 'music' | 'data_select';
-export const PAUSE_MENU_ITEMS: readonly PauseMenuItem[] = ['resume', 'restart', 'level_select', 'editor', 'music', 'data_select'];
 const PAUSE_MENU_LABELS: Record<PauseMenuItem, string> = {
-  resume: 'RESUME',
-  restart: 'RESTART ACT',
-  level_select: 'LEVEL SELECT (L)',
-  editor: 'LEVEL EDITOR (F2)',
-  music: 'MUSIC',
-  data_select: 'DATA SELECT',
+  resume: 'RIPRENDI',
+  restart: "RICOMINCIA L'ACT",
+  music: 'SUONO',
+  editor: "APRI NELL'EDITOR",
+  levels: 'SCEGLI LIVELLO',
+  menu: 'TORNA AL MENU',
 };
 
 export interface BossRushHudInfo {
@@ -3153,15 +3152,17 @@ export class PixelRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(cx - 104, 44, 208, 152);
 
-    this.drawGenesisLargeText(ctx, 'PAUSED', cx, 63, 0.85);
+    this.drawGenesisLargeText(ctx, 'PAUSA', cx, 61, 0.85);
 
-    const items = PAUSE_MENU_ITEMS.map((it) => (it === 'music' ? `MUSIC: ${muted ? 'OFF' : 'ON'}` : PAUSE_MENU_LABELS[it]));
+    const items = PAUSE_MENU_ITEMS.map((it) => (it === 'music' ? `SUONO: ${muted ? 'NO' : 'SI'}` : PAUSE_MENU_LABELS[it]));
     const ringFrame = Math.floor(tick / 6) % 4;
     ctx.textAlign = 'center';
     items.forEach((label, i) => {
-      const y = 88 + i * 17;
+      const y = PAUSE_LAYOUT.y + 12 + i * PAUSE_LAYOUT.step;
       const active = i === selectedIndex;
       if (active) {
+        ctx.fillStyle = 'rgba(40, 100, 230, 0.4)';
+        ctx.fillRect(PAUSE_LAYOUT.x + 6, y - 12, PAUSE_LAYOUT.w - 12, PAUSE_LAYOUT.step - 1);
         this.atlas.draw(ctx, 'spr_ring', ringFrame, cx - 80, y - 3);
         this.atlas.draw(ctx, 'spr_ring', ringFrame, cx + 80, y - 3);
       }
@@ -3255,10 +3256,10 @@ export class PixelRenderer {
     ctx.restore();
 
     if (tally.done && Math.floor(tick / 24) % 2 === 0) {
-      const prompt = actNumber === 1 ? 'PRESS ENTER TO CONTINUE!' : 'ZONE CLEAR! PRESS ENTER!';
+      const prompt = actNumber === 1 ? 'SALTO O INVIO PER CONTINUARE!' : 'ZONA FINITA! SALTO O INVIO';
       this.atlas.drawSmallText(ctx, prompt, cx, 181, '#ffd820', 'center');
     } else if (!tally.done && overlayT >= 26) {
-      this.atlas.drawSmallText(ctx, 'JUMP / ENTER: FAST FINISH', cx, 181, '#88d8ff', 'center');
+      this.atlas.drawSmallText(ctx, 'SALTO O INVIO: CONTA SUBITO', cx, 181, '#88d8ff', 'center');
     }
   }
 

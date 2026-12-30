@@ -3,7 +3,7 @@
  *
  * - Ogni azione ha una lista di tasti (codici `KeyboardEvent.code`). Rimappare mette il tasto scelto
  *   al primo posto e lo toglie dalle altre azioni; i tasti di prima restano come alternativa.
- * - Alcuni tasti sono riservati (F1, F2, R, M, F, L, T, B, Invio, Esc, Tab…): fanno già altro nel gioco.
+ * - Alcuni tasti sono riservati (F1, F2, R, M, F, L, T, Invio, Esc, Tab…): fanno già altro nel gioco.
  *   Anche Ctrl e Alt: con le lettere fanno partire le scorciatoie del browser (Ctrl+W chiude la scheda).
  *   Invio ed Esc funzionano sempre nei menu (conferma e indietro/pausa), qualunque sia la mappatura.
  * - «Riduci lampi e scossoni»: niente tremolio della camera, dissolvenze nere invece che bianche,
@@ -35,12 +35,12 @@ export const ACTION_LABELS: Readonly<Record<BindableAction, string>> = {
 };
 
 /**
- * Tasti che fanno già altro (editor, debug, respawn, muto, schermo intero, menu, Boss Rush) o che
+ * Tasti che fanno già altro (editor, debug, respawn, muto, schermo intero, menu) o che
  * insieme ad altri tasti aprono le scorciatoie del browser: non si assegnano.
  */
 export const RESERVED_CODES: ReadonlySet<string> = new Set([
   'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
-  'KeyR', 'KeyM', 'KeyF', 'KeyL', 'KeyT', 'KeyB', 'Tab', 'Enter', 'NumpadEnter', 'Escape',
+  'KeyR', 'KeyM', 'KeyF', 'KeyL', 'KeyT', 'Tab', 'Enter', 'NumpadEnter', 'Escape',
   'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ContextMenu', 'CapsLock',
 ]);
 

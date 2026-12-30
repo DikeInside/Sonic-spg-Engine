@@ -448,6 +448,11 @@
       color: #081228;
     }
 
+    /* I comandi di gioco servono solo giocando: nei menu si tocca la voce, in pausa resta il tasto della pausa.
+       `visibility` e non `display`: un dito già sulla croce non deve perdere il suo posto. */
+    body[data-mode="menu"] :is(.touch-dpad, .touch-jump, .touch-pause),
+    body[data-mode="paused"] :is(.touch-dpad, .touch-jump) { visibility: hidden; pointer-events: none; }
+
     /* Nell'editor la croce sposta la vista; salto e pausa non servono, e il salto coprirebbe la minimappa */
     #editor-bar:not([hidden]) ~ #stage-wrap :is(.touch-jump, .touch-pause) { display: none; }
 
@@ -478,7 +483,7 @@
     }
   </style>
 </head>
-<body>
+<body data-mode="menu">
   <div id="editor-bar" hidden aria-label="Level Editor Toolbar"></div>
   <div id="stage-wrap">
     <div id="stage-frame">
@@ -491,13 +496,13 @@
         <span>◄</span><span>●</span><span>►</span>
         <span></span><span>▼</span><span></span>
       </div>
-      <button type="button" class="touch-jump" data-touch="jump" aria-label="Jump">JUMP</button>
+      <button type="button" class="touch-jump" data-touch="jump" aria-label="Salto">SALTO</button>
       <div class="touch-top">
         <button type="button" class="touch-fs" data-fullscreen aria-label="Schermo intero" aria-pressed="false">
           <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
           <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg>
         </button>
-        <button type="button" class="touch-pause" data-touch="pause" aria-label="Pause">PAUSE</button>
+        <button type="button" class="touch-pause" data-touch="pause" aria-label="Pausa">PAUSA</button>
       </div>
     </div>
   </div>

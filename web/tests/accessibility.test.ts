@@ -273,8 +273,8 @@ describe('Tasti riservati', () => {
     for (const file of ['main.ts', 'game/input.ts']) {
       for (const m of read(file).matchAll(/'(Key[A-Z]|F\d{1,2}|Tab|Escape|Enter|NumpadEnter|Digit\d)'/g)) fixed.add(m[1]);
     }
-    // Il Boss Rush della selezione livelli (B) c'era e non era riservato.
-    expect(fixed.has('KeyB')).toBe(true);
+    // La ricerca le trova davvero: L porta a SCEGLI LIVELLO
+    expect(fixed.has('KeyL')).toBe(true);
     for (const code of fixed) {
       expect(RESERVED_CODES.has(code), code).toBe(true);
       expect(rebind(DEFAULT_BINDINGS, 'jump', code).ok, code).toBe(false);

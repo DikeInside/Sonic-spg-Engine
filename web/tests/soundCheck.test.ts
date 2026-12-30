@@ -22,7 +22,6 @@ import {
   switchSoundCheckTab,
   wrapTwoLines,
 } from '../src/game/soundCheck';
-import { OPTIONS_ROWS, OPTIONS_ROW_STEP, OPTIONS_VOLUME_BAR, optionsRowAt, optionsVolumeTap } from '../src/gfx/renderer';
 
 const FONT_SAFE = /^[A-Z0-9 *.:!+-]+$/;
 const audio = new SoundManager();
@@ -308,31 +307,5 @@ describe('Tocco sullo schermo con le bande del 4:3', () => {
     const box = { left: 0, top: 0, width: 1000, height: 240 };
     expect(clientToScreen(500, 120, box, 424, 240)).toEqual({ x: 212, y: 120 });
     expect(clientToScreen((1000 - 424) / 2, 0, box, 424, 240).x).toBeCloseTo(0, 5);
-  });
-});
-
-describe('Opzioni', () => {
-  it('Sound Check sta subito prima di Indietro', () => {
-    expect(OPTIONS_ROWS.indexOf('soundCheck')).toBe(OPTIONS_ROWS.length - 2);
-    expect(OPTIONS_ROWS[OPTIONS_ROWS.length - 1]).toBe('back');
-  });
-
-  it('un tocco su una riga sceglie quella riga', () => {
-    OPTIONS_ROWS.forEach((_, i) => {
-      const y = 54 + i * OPTIONS_ROW_STEP;
-      expect(optionsRowAt(y - 3), String(i)).toBe(i);
-    });
-    expect(optionsRowAt(20)).toBe(-1);
-    expect(optionsRowAt(235)).toBe(-1);
-  });
-
-  it('il volume si regola solo toccando la barra', () => {
-    const { x, w } = OPTIONS_VOLUME_BAR;
-    expect(optionsVolumeTap(x + 2)).toBe(-1);
-    expect(optionsVolumeTap(x + w - 2)).toBe(1);
-    expect(optionsVolumeTap(x + w / 2 - 1)).toBe(-1);
-    expect(optionsVolumeTap(x + w / 2 + 1)).toBe(1);
-    expect(optionsVolumeTap(100)).toBe(0);
-    expect(optionsVolumeTap(x + w + 30)).toBe(0);
   });
 });

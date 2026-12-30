@@ -92,6 +92,8 @@ const EGGMOBILE_HULL_COLORS: Record<EggmobileTint, readonly [number, number, num
 
 /** Crisp 5x7 16-bit mini-glyphs for punctuation absent from `spr_font_small` (< > % & ( ) / ?). */
 const EXTRA_SMALL_GLYPHS: Record<string, readonly string[]> = {
+  ',': ['.....', '.....', '.....', '.....', '.##..', '.##..', '.#...'],
+  "'": ['.##..', '.##..', '.#...', '.....', '.....', '.....', '.....'],
   '<': ['...#.', '..##.', '.##..', '##...', '.##..', '..##.', '...#.'],
   '>': ['.#...', '.##..', '..##.', '...##', '..##.', '.##..', '.#...'],
   '%': ['##..#', '##.#.', '..#..', '.#...', '#..##', '...##', '.....'],
@@ -425,7 +427,7 @@ export class SpriteAtlas {
       else if (code >= 49 && code <= 57) frame = 26 + (code - 49); // 1..9 -> 26..34
       else if (ch === '0') frame = 35;
       else if (ch === '*') frame = 36;
-      else if (ch === '.' || ch === ',') frame = 37;
+      else if (ch === '.') frame = 37;
       else if (ch === ':') frame = 38;
       else if (ch === '!') frame = 39;
       else if (ch === '-') frame = 40;

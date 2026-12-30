@@ -375,7 +375,7 @@ allo stesso modo, in `MUSIC_LOOPS` ([web/src/game/audio.ts](../web/src/game/audi
 ## Plugin di serie
 
 I due esempi (Hopbot e Ventola), gli otto nemici di zona (uno per bioma) e i cinque gimmick di zona.
-Il livello di prova «Officina dei plugin» (nell'editor: TEMPLATE → LIVELLI DI PROVA → OFFICINA DEI PLUGIN (PROVA)) mette in fila
+Il livello di prova «Officina dei plugin» (menu → SCEGLI LIVELLO → LIVELLI DI PROVA → OFFICINA DEI PLUGIN, o TEMPLATE nell'editor) mette in fila
 gli otto nemici e i cinque gimmick di zona.
 
 ### Badnik

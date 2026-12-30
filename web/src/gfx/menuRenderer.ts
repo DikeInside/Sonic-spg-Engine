@@ -1,13 +1,14 @@
 /**
- * Schermate dei menu (titolo, Data Select, Level Select, opzioni, comandi, Sound Check, finale), separate dal
+ * Schermate dei menu (titolo, pagine del menu, comandi, brani ed effetti, finale), separate dal
  * disegno del mondo (Milestone 8, punto 13). Del mondo usano solo lo sfondo a parallasse, il testo grande e la
  * dissolvenza, che il renderer del gioco offre con `MenuWorld`.
  */
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../engine/constants';
 import { CharacterId } from '../engine/player';
-import type { StageRecord } from '../game/runRecords';
 import { BiomeId } from '../game/biome';
-import { BuiltInStageId, LEVEL_SELECT_ROWS, StageInfo, stageInfo } from '../game/stages';
+import type { StageInfo } from '../game/stages';
+import { HeroChoice, Rect } from '../game/menuPages';
+import { MenuPageView, drawBackButton, drawMenuPage } from './menuPagesArt';
 import { SoundCheckView, drawSoundCheck } from './soundCheckArt';
 import { ZONE_BIOMES, ZoneBiome } from './zoneArt';
 import { drawZoneThumb } from './zoneBackdrop';
@@ -26,140 +27,8 @@ export interface MenuWorld {
   renderFadeOverlay(ctx: CanvasRenderingContext2D, alpha: number, color?: 'black' | 'white'): void;
 }
 
-export type HeroChoice = 'sonic_tails' | 'sonic' | 'tails' | 'knuckles';
-
 export function heroChoiceToChar(choice: HeroChoice): CharacterId {
   return choice === 'sonic_tails' ? 'sonic' : choice;
-}
-
-export type { StageRecord } from '../game/runRecords';
-
-export interface CampaignSavePreview {
-  stageId: BuiltInStageId;
-  score: number;
-  lives: number;
-}
-
-export interface SelectScreenState {
-  selectedSlot: number; // 0 = Campaign/Continue, 1 = All Stages/Boss Rush, 2 = Quick Stage Pick, 3 = Editor/Custom, 4 = Options
-  /** Stage shown in slot 2 (Tab / click on the card header cycles it). */
-  zonePick: ZonePick;
-  heroChoice: HeroChoice;
-  campaignSubMode: 'continue' | 'new';
-  campaignSave: CampaignSavePreview | null;
-  slot1SubMode: 'all' | 'boss_rush';
-  bestBossRushFrames: number | null;
-  customSubMode: 'editor' | 'play';
-  hasCustomLevel: boolean;
-  emeralds: number; // 0..7
-  timeAttackGhost: boolean;
-  records: Partial<Record<BuiltInStageId, StageRecord>>;
-}
-
-/** Stage shown on the Data Select zone card (any act from Zone 2 on). */
-export type ZonePick = BuiltInStageId;
-
-export interface LevelSelectState {
-  /** Row index into LEVEL_SELECT_ROWS. */
-  index: number;
-  heroChoice: HeroChoice;
-  startAtBoss: boolean;
-  superTest: boolean;
-  emeralds: number;
-  records: SelectScreenState['records'];
-  /** First visible row of the scrolling stage list. */
-  scroll: number;
-}
-
-/** Rows of the scrolling part of the Level Select (stages + Special/Bonus) visible at once. */
-export const LEVEL_SELECT_VISIBLE = 8;
-const LEVEL_SELECT_STEP = 13;
-const LEVEL_SELECT_FIRST_OPTION = Math.max(0, LEVEL_SELECT_ROWS.findIndex((r) => r.kind === 'hero'));
-
-/**
- * Baseline Y of a Level Select row, or null when it is scrolled out of view.
- * Stage rows scroll in a window of LEVEL_SELECT_VISIBLE rows; the run options stay fixed below.
- */
-export function levelSelectRowY(i: number, scroll = 0): number | null {
-  if (i >= LEVEL_SELECT_FIRST_OPTION) {
-    return 52 + LEVEL_SELECT_VISIBLE * LEVEL_SELECT_STEP + 10 + (i - LEVEL_SELECT_FIRST_OPTION) * 14;
-  }
-  if (i < scroll || i >= scroll + LEVEL_SELECT_VISIBLE) return null;
-  return 52 + (i - scroll) * LEVEL_SELECT_STEP;
-}
-
-/** Scroll offset that keeps the highlighted row visible. */
-export function fitLevelSelectScroll(index: number, scroll: number): number {
-  const maxScroll = Math.max(0, LEVEL_SELECT_FIRST_OPTION - LEVEL_SELECT_VISIBLE);
-  let s = scroll;
-  if (index < LEVEL_SELECT_FIRST_OPTION) {
-    if (index < s) s = index;
-    if (index >= s + LEVEL_SELECT_VISIBLE) s = index - LEVEL_SELECT_VISIBLE + 1;
-  }
-  return Math.max(0, Math.min(maxScroll, s));
-}
-
-export const HERO_LABELS: Record<HeroChoice, string> = {
-  sonic_tails: 'SONIC & TAILS',
-  sonic: 'SONIC',
-  tails: 'TAILS',
-  knuckles: 'KNUCKLES',
-};
-
-/** Righe del menu Opzioni, nell'ordine in cui appaiono. */
-export const OPTIONS_ROWS = [
-  'music',
-  'sfx',
-  'dropDash',
-  'peelOut',
-  'coyote',
-  'jumpBuffer',
-  'ghost',
-  'crt',
-  'aspect',
-  'reduceFlash',
-  'debug',
-  'controls',
-  'soundCheck',
-  'back',
-] as const;
-export type OptionsRow = (typeof OPTIONS_ROWS)[number];
-/** Distanza fra le righe delle Opzioni (la prima è a quota 54). */
-export const OPTIONS_ROW_STEP = 11;
-
-/** Riga delle Opzioni sotto un tocco a quota `py` (coordinate schermo), o -1. */
-export function optionsRowAt(py: number): number {
-  const i = Math.floor((py - 54 + 8) / OPTIONS_ROW_STEP);
-  return i >= 0 && i < OPTIONS_ROWS.length ? i : -1;
-}
-
-/** Barra del volume nelle Opzioni: 10 blocchi da 7 px ogni 9 px. */
-export const OPTIONS_VOLUME_BAR = { x: 220, w: 88 } as const;
-
-/**
- * Tocco su una barra del volume: -1 sulla metà sinistra (abbassa), +1 sulla
- * destra (alza), 0 fuori dalla barra. Si lascia qualche pixel di margine.
- */
-export function optionsVolumeTap(px: number): -1 | 0 | 1 {
-  const { x, w } = OPTIONS_VOLUME_BAR;
-  if (px < x - 6 || px > x + w + 6) return 0;
-  return px < x + w / 2 ? -1 : 1;
-}
-
-export interface OptionsScreenState {
-  selectedIndex: number;
-  musicVolume: number;
-  sfxVolume: number;
-  dropDash: boolean;
-  peelOut: boolean;
-  /** Coyote time e buffer del salto: aggiunte moderne, attive di serie. */
-  coyote: boolean;
-  jumpBuffer: boolean;
-  timeAttackGhost: boolean;
-  crtScanlines: boolean;
-  aspect43: boolean;
-  debugMode: boolean;
-  reduceFlashes: boolean;
 }
 
 export class MenuRenderer {
@@ -194,7 +63,8 @@ export class MenuRenderer {
     introTimer: number,
     heroChoice: HeroChoice,
     audioSuspended = false,
-    loading: number | null = null
+    loading: number | null = null,
+    touch = false
   ): void {
     ctx.imageSmoothingEnabled = false;
     const cx = Math.floor(SCREEN_WIDTH / 2);
@@ -362,20 +232,22 @@ export class MenuRenderer {
 
     // 4. High-contrast Blinking PRESS START Prompt with crisp 16-bit bitmap lettering!
     if (postIntro > 14 && Math.floor(tick / 22) % 2 === 0) {
-      this.world.drawGenesisLargeText(ctx, 'PRESS START', cx, 194, 0.62);
+      this.world.drawGenesisLargeText(ctx, touch ? 'TOCCA PER GIOCARE' : 'PREMI INVIO', cx, 194, touch ? 0.54 : 0.62);
     }
 
-    // Sleek Genesis dark ribbon behind bottom prompt
-    ctx.fillStyle = 'rgba(4, 12, 36, 0.84)';
-    ctx.fillRect(cx - 144, 207, 288, 14);
-    ctx.strokeStyle = '#3870d8';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx - 144, 207, 288, 14);
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('◄ ► EROE  •  ENTER  •  L LEVEL SELECT  •  F2 EDITOR', cx, 217);
-    ctx.textAlign = 'left';
+    // Con la tastiera, una riga con le scorciatoie; col dito basta toccare
+    if (!touch) {
+      ctx.fillStyle = 'rgba(4, 12, 36, 0.84)';
+      ctx.fillRect(cx - 144, 207, 288, 14);
+      ctx.strokeStyle = '#3870d8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - 144, 207, 288, 14);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 8px "Courier New", monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('◄ ► EROE  •  INVIO MENU  •  L SCEGLI LIVELLO  •  F2 EDITOR', cx, 217);
+      ctx.textAlign = 'left';
+    }
 
     if (audioSuspended && postIntro > 14 && Math.floor(tick / 28) % 2 === 0) {
       ctx.fillStyle = 'rgba(4, 12, 36, 0.8)';
@@ -383,7 +255,7 @@ export class MenuRenderer {
       ctx.strokeStyle = '#ffd820';
       ctx.lineWidth = 1;
       ctx.strokeRect(SCREEN_WIDTH - 154, 6, 148, 13);
-      this.atlas.drawSmallText(ctx, 'AUDIO: KEY / CLICK', SCREEN_WIDTH - 80, 9, '#ffe848', 'center');
+      this.atlas.drawSmallText(ctx, touch ? 'TOCCA PER L\'AUDIO' : 'AUDIO: PREMI UN TASTO', SCREEN_WIDTH - 80, 9, '#ffe848', 'center');
     }
 
     if (postIntro < 16) {
@@ -391,427 +263,8 @@ export class MenuRenderer {
     }
   }
 
-  /**
-   * Authentic Sonic 3 & Knuckles Data / Character / Zone Select Screen
-   * Includes Sonic & Tails Duo, Chaos Emeralds shelf, Best Records & Time Attack indicator!
-   */
-  renderSelectScreen(ctx: CanvasRenderingContext2D, tick: number, state: SelectScreenState): void {
-    ctx.imageSmoothingEnabled = false;
-
-    ctx.fillStyle = '#082068';
-    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-    const scroll = Math.floor(tick * 0.5) & 31;
-    ctx.fillStyle = '#0e3088';
-    for (let y = -32; y < SCREEN_HEIGHT + 32; y += 32) {
-      for (let x = -32; x < SCREEN_WIDTH + 32; x += 32) {
-        ctx.fillRect(x + scroll, y + scroll, 16, 16);
-        ctx.fillRect(x + 16 + scroll, y + 16 + scroll, 16, 16);
-      }
-    }
-    ctx.fillStyle = 'rgba(0, 12, 48, 0.45)';
-    ctx.fillRect(0, 36, SCREEN_WIDTH, 168);
-
-    // Top Header Bar + Shimmering Chaos Emeralds Shelf!
-    ctx.fillStyle = '#041038';
-    ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
-    ctx.fillStyle = '#ffd820';
-    ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
-    this.world.drawGenesisLargeText(ctx, 'DATA SELECT', 120, 16, 0.78);
-
-    // Chaos Emeralds progress display (top-right!)
-    for (let e = 0; e < 7; e++) {
-      const ex = 276 + e * 20;
-      const ey = 15;
-      if (e < state.emeralds) {
-        this.atlas.draw(ctx, 'spr_gui_emerald', e, ex, ey);
-      } else {
-        ctx.fillStyle = '#182858';
-        ctx.fillRect(ex - 4, ey - 5, 8, 10);
-        ctx.strokeStyle = '#304888';
-        ctx.strokeRect(ex - 4, ey - 5, 8, 10);
-      }
-    }
-    if (state.emeralds >= 3 && Math.floor(tick / 16) % 2 === 0) {
-      this.atlas.drawSmallText(ctx, 'SUPER READY!', 198, 12, '#ffe848', 'left');
-    }
-
-    const cardW = 76;
-    const cardH = 152;
-    const gap = 6;
-    const startX = Math.floor((SCREEN_WIDTH - (cardW * 5 + gap * 4)) / 2);
-    const cardY = 42;
-
-    const pickInfo = stageInfo(state.zonePick);
-    const hasSave = state.campaignSave !== null && state.campaignSave.stageId !== 'act1';
-    const isContinue = hasSave && state.campaignSubMode === 'continue';
-    const saveStage = isContinue ? stageInfo(state.campaignSave!.stageId) : null;
-    const isBossRush = state.slot1SubMode === 'boss_rush';
-    const slots = [
-      {
-        title: isContinue ? 'CONTINUE' : 'CAMPAIGN',
-        sub: saveStage ? `Z${saveStage.zoneNumber} ACT ${saveStage.act}` : 'ZONE 1-8',
-        accent: isContinue ? '#20a878' : '#2088ff',
-        record: state.records[saveStage ? saveStage.id : 'act1'],
-        isStage: true,
-        isAllStages: false,
-      },
-      {
-        title: isBossRush ? 'BOSS RUSH' : 'ALL STAGE',
-        sub: isBossRush ? '8 ACT2 BOSS' : '8 ZONE/16',
-        accent: isBossRush ? '#d82038' : '#f06820',
-        record: undefined,
-        isStage: false,
-        isAllStages: true,
-      },
-      {
-        ...pickInfo.card,
-        sub: `Z${pickInfo.zoneNumber} ACT ${pickInfo.act}`,
-        record: state.records[state.zonePick],
-        isStage: true,
-        isAllStages: false,
-      },
-      {
-        title: state.customSubMode === 'play' && state.hasCustomLevel ? 'CUSTOM' : 'EDITOR',
-        sub: state.customSubMode === 'play' && state.hasCustomLevel ? 'PLAY MAP' : 'BUILD+URL',
-        accent: '#28c870',
-        record: undefined,
-        isStage: state.customSubMode === 'play' && state.hasCustomLevel,
-        isAllStages: false,
-      },
-      { title: 'OPTIONS', sub: 'CRT/MANIA', accent: '#c048f0', record: undefined, isStage: false, isAllStages: false },
-    ];
-
-    const heroLabel =
-      state.heroChoice === 'sonic_tails'
-        ? 'S & T'
-        : state.heroChoice === 'tails'
-          ? 'TAILS'
-          : state.heroChoice === 'knuckles'
-            ? 'KNUX'
-            : 'SONIC';
-
-    for (let i = 0; i < slots.length; i++) {
-      const sl = slots[i];
-      const active = i === state.selectedSlot;
-      const x = startX + i * (cardW + gap);
-      const y = active ? cardY - 4 : cardY;
-      const cx = x + Math.floor(cardW / 2);
-
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-      ctx.fillRect(x + 3, y + 3, cardW, cardH);
-
-      ctx.fillStyle = active ? '#102460' : '#0a1640';
-      ctx.fillRect(x, y, cardW, cardH);
-
-      ctx.fillStyle = active ? sl.accent : '#1e3068';
-      ctx.fillRect(x + 2, y + 2, cardW - 4, 24);
-
-      ctx.strokeStyle = active ? (Math.floor(tick / 10) % 2 === 0 ? '#ffd820' : '#fff8a0') : '#3858a8';
-      ctx.lineWidth = active ? 2 : 1;
-      ctx.strokeRect(x, y, cardW, cardH);
-
-      this.atlas.drawSmallText(ctx, sl.title, cx, y + 5, '#ffffff', 'center');
-      this.atlas.drawSmallText(ctx, sl.sub, cx, y + 16, '#e8f4ff', 'center');
-
-      const winX = x + 6;
-      const winY = y + 31;
-      const winW = cardW - 12;
-      const winH = 54;
-      if (i === 0) {
-        if (saveStage) {
-          this.drawLevelSelectPreview(ctx, saveStage, 'stage', winX, winY, winW, winH, tick);
-        } else {
-          ctx.fillStyle = '#0048e8';
-          ctx.fillRect(winX, winY, winW, 30);
-          ctx.fillStyle = '#20a820';
-          ctx.fillRect(winX, winY + 30, winW, 8);
-          ctx.fillStyle = '#984810';
-          ctx.fillRect(winX, winY + 38, winW, 16);
-        }
-      } else if (i === 1 && isBossRush) {
-        // Fiery Boss Rush Gauntlet preview!
-        const bg = ctx.createLinearGradient(0, winY, 0, winY + winH);
-        bg.addColorStop(0, '#200414');
-        bg.addColorStop(1, '#701020');
-        ctx.fillStyle = bg;
-        ctx.fillRect(winX, winY, winW, winH);
-        this.atlas.drawEggmobileTinted(ctx, Math.floor(tick / 12) % 2, cx, winY + 26, 'omega', 1, false);
-        ctx.fillStyle = '#ffd820';
-        ctx.fillRect(winX, winY + winH - 6, winW, 2);
-      } else if (i === 1) {
-        // 4-Biome pixel mosaic preview for direct ALL STAGES Level Select access!
-        const halfW = Math.floor(winW / 2);
-        const halfH = Math.floor(winH / 2);
-        // Top-left: Emerald Coast
-        ctx.fillStyle = '#0058f0';
-        ctx.fillRect(winX, winY, halfW, halfH);
-        ctx.fillStyle = '#20a820';
-        ctx.fillRect(winX, winY + halfH - 8, halfW, 4);
-        ctx.fillStyle = '#984810';
-        ctx.fillRect(winX, winY + halfH - 4, halfW, 4);
-        // Top-right: Frost Glacier
-        ctx.fillStyle = '#1850a0';
-        ctx.fillRect(winX + halfW, winY, winW - halfW, halfH);
-        ctx.fillStyle = '#88e8ff';
-        ctx.fillRect(winX + halfW, winY + halfH - 7, winW - halfW, 7);
-        // Bottom-left: Volcano Foundry
-        ctx.fillStyle = '#501014';
-        ctx.fillRect(winX, winY + halfH, halfW, winH - halfH);
-        ctx.fillStyle = '#ff6814';
-        ctx.fillRect(winX, winY + winH - 8, halfW, 8);
-        // Bottom-right: Neon Metropolis
-        ctx.fillStyle = '#140834';
-        ctx.fillRect(winX + halfW, winY + halfH, winW - halfW, winH - halfH);
-        ctx.fillStyle = Math.floor(tick / 12) % 2 === 0 ? '#ff48d8' : '#38f0ff';
-        ctx.fillRect(winX + halfW + 4, winY + halfH + 8, winW - halfW - 8, 3);
-        ctx.fillStyle = '#302068';
-        ctx.fillRect(winX + halfW, winY + winH - 7, winW - halfW, 7);
-        // Crisp mosaic divider cross
-        ctx.fillStyle = '#ffd820';
-        ctx.fillRect(winX + halfW - 1, winY, 2, winH);
-        ctx.fillRect(winX, winY + halfH - 1, winW, 2);
-      } else if (i === 2) {
-        // Quick Stage Pick preview: supports ALL 16 stages across all 8 Zones!
-        const pick = stageInfo(state.zonePick);
-        if (state.zonePick === 'act1') {
-          ctx.fillStyle = '#0048e8';
-          ctx.fillRect(winX, winY, winW, 30);
-          ctx.fillStyle = '#20a820';
-          ctx.fillRect(winX, winY + 30, winW, 8);
-          ctx.fillStyle = '#984810';
-          ctx.fillRect(winX, winY + 38, winW, 16);
-        } else if (state.zonePick === 'act2') {
-          ctx.fillStyle = '#a02850';
-          ctx.fillRect(winX, winY, winW, 14);
-          ctx.fillStyle = '#f07828';
-          ctx.fillRect(winX, winY + 14, winW, 16);
-          ctx.fillStyle = '#ffe068';
-          ctx.beginPath();
-          ctx.arc(cx, winY + 26, 8, Math.PI, 0);
-          ctx.fill();
-          ctx.fillStyle = '#289020';
-          ctx.fillRect(winX, winY + 30, winW, 8);
-          ctx.fillStyle = '#1878b8';
-          ctx.fillRect(winX, winY + 38, winW, 16);
-        } else if (isZoneBiome(pick.biome)) {
-          drawZoneThumb(ctx, pick.biome, pick.act, winX, winY, winW, winH, tick);
-        } else if (state.zonePick === 'foundry') {
-          const sky = ctx.createLinearGradient(0, winY, 0, winY + 30);
-          sky.addColorStop(0, '#1a060a');
-          sky.addColorStop(1, '#a02a0c');
-          ctx.fillStyle = sky;
-          ctx.fillRect(winX, winY, winW, 30);
-          // Volcano with glowing crater
-          ctx.fillStyle = '#3a0e14';
-          ctx.beginPath();
-          ctx.moveTo(winX + 8, winY + 30);
-          ctx.lineTo(cx - 6, winY + 8);
-          ctx.lineTo(cx + 6, winY + 8);
-          ctx.lineTo(winX + winW - 8, winY + 30);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = blinkOn(tick, 16, 8) ? '#ffc838' : '#ff8c18';
-          ctx.fillRect(cx - 6, winY + 7, 12, 2);
-          ctx.fillStyle = '#ff5010';
-          ctx.fillRect(cx - 2, winY + 9, 2, 12);
-          // Steel walkway + hazard stripe
-          ctx.fillStyle = '#8c92a4';
-          ctx.fillRect(winX, winY + 30, winW, 3);
-          for (let hx = winX; hx < winX + winW; hx += 8) {
-            ctx.fillStyle = '#f0b818';
-            ctx.fillRect(hx, winY + 33, 4, 3);
-            ctx.fillStyle = '#1c1a1e';
-            ctx.fillRect(hx + 4, winY + 33, 4, 3);
-          }
-          ctx.fillStyle = '#2c1a1e';
-          ctx.fillRect(winX, winY + 36, winW, 6);
-          ctx.fillStyle = '#ff7a14';
-          ctx.fillRect(winX, winY + 42, winW, 12);
-          ctx.fillStyle = '#ffd860';
-          ctx.fillRect(winX + ((tick >> 2) % 20), winY + 44, 6, 1);
-          ctx.fillRect(winX + 30 + ((tick >> 3) % 16), winY + 48, 5, 1);
-        } else if (state.zonePick === 'foundry2') {
-          this.drawLavaShaftPreview(ctx, winX, winY, winW, winH, tick);
-        } else if (state.zonePick === 'ruins2') {
-          ctx.fillStyle = '#0e3268';
-          ctx.fillRect(winX, winY, winW, 24);
-          ctx.fillStyle = '#247898';
-          ctx.fillRect(winX + 6, winY + 6, 10, 18);
-          ctx.fillRect(winX + winW - 16, winY + 4, 10, 20);
-          ctx.fillStyle = '#ffd858';
-          ctx.fillRect(winX, winY + 24, winW, 5);
-          ctx.fillStyle = '#20989c';
-          ctx.fillRect(winX, winY + 29, winW, 11);
-          ctx.fillStyle = '#18a8d8';
-          ctx.fillRect(winX, winY + 40, winW, 14);
-        } else {
-          ctx.fillStyle = '#180c42';
-          ctx.fillRect(winX, winY, winW, 24);
-          ctx.fillStyle = '#502890';
-          ctx.fillRect(winX + 6, winY + 6, 10, 18);
-          ctx.fillRect(winX + winW - 16, winY + 4, 10, 20);
-          ctx.fillStyle = '#e8b840';
-          ctx.fillRect(winX, winY + 24, winW, 5);
-          ctx.fillStyle = '#207880';
-          ctx.fillRect(winX, winY + 29, winW, 11);
-          ctx.fillStyle = '#1460a8';
-          ctx.fillRect(winX, winY + 40, winW, 14);
-        }
-      } else if (i === 3) {
-        ctx.fillStyle = '#0c2838';
-        ctx.fillRect(winX, winY, winW, winH);
-        ctx.strokeStyle = 'rgba(56, 224, 160, 0.28)';
-        for (let gx = winX + 10; gx < winX + winW; gx += 10) {
-          ctx.beginPath();
-          ctx.moveTo(gx, winY);
-          ctx.lineTo(gx, winY + winH);
-          ctx.stroke();
-        }
-        for (let gy = winY + 10; gy < winY + winH; gy += 10) {
-          ctx.beginPath();
-          ctx.moveTo(winX, gy);
-          ctx.lineTo(winX + winW, gy);
-          ctx.stroke();
-        }
-        if (state.customSubMode === 'editor' || !state.hasCustomLevel) {
-          ctx.strokeStyle = '#ffd820';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(cx, winY + 27, 13, 0, Math.PI * 2);
-          ctx.stroke();
-          this.atlas.draw(ctx, 'spr_ring', Math.floor(tick / 8) % 4, cx, winY + 27);
-        }
-      } else {
-        ctx.fillStyle = '#181030';
-        ctx.fillRect(winX, winY, winW, winH);
-        ctx.strokeStyle = '#d888ff';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(winX + 11, winY + 10, winW - 22, 32);
-        ctx.fillStyle = '#48a8ff';
-        for (let sy = winY + 14; sy < winY + 38; sy += 4) {
-          ctx.fillRect(winX + 15, sy, winW - 30, 2);
-        }
-      }
-      ctx.strokeStyle = '#6898e8';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(winX, winY, winW, winH);
-
-      if (sl.isStage) {
-        const py = winY + 34;
-        if (state.heroChoice === 'sonic_tails') {
-          this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx - 10, py + 3);
-          this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx - 10, py + 3);
-          this.atlas.draw(ctx, 'spr_sonic_idle', 0, cx + 8, py - 1);
-        } else if (state.heroChoice === 'tails') {
-          this.atlas.draw(ctx, 'spr_tails_tail_idle', Math.floor(tick / 6) % 5, cx, py + 3);
-          this.atlas.draw(ctx, 'spr_tails_idle', Math.floor(tick / 6) % 31, cx, py + 3);
-        } else if (state.heroChoice === 'knuckles') {
-          this.atlas.draw(ctx, 'spr_knuckles_idle', 0, cx, py - 1);
-        } else {
-          this.atlas.draw(ctx, 'spr_sonic_idle', 0, cx, py - 1);
-        }
-      }
-
-      if (sl.isStage || sl.isAllStages) {
-        const iconY = y + 100;
-        const spinF = active ? Math.floor(tick / 8) % 3 : 0;
-        if (state.heroChoice === 'sonic_tails') {
-          this.atlas.draw(ctx, 'spr_gui_save_sonic', spinF, x + 13, iconY);
-          this.atlas.draw(ctx, 'spr_gui_save_tails', spinF, x + 25, iconY);
-          this.atlas.drawSmallText(ctx, heroLabel, x + 53, iconY - 4, active ? '#ffd820' : '#c0d8ff', 'center');
-        } else {
-          const saveIconSpr =
-            state.heroChoice === 'tails'
-              ? 'spr_gui_save_tails'
-              : state.heroChoice === 'knuckles'
-                ? 'spr_gui_save_knuckles'
-                : 'spr_gui_save_sonic';
-          this.atlas.draw(ctx, saveIconSpr, spinF, x + 16, iconY);
-          this.atlas.drawSmallText(ctx, heroLabel, x + 48, iconY - 4, active ? '#ffd820' : '#c0d8ff', 'center');
-        }
-
-        if (active) {
-          const hint =
-            i === 2
-              ? 'TAB ZONA'
-              : i === 1
-                ? 'TAB: RUSH'
-                : hasSave
-                  ? isContinue
-                    ? 'TAB: NEW'
-                    : 'TAB: CONT'
-                  : 'UP/DN EROE';
-          this.atlas.drawSmallText(ctx, hint, cx, y + 111, '#68e8ff', 'center');
-        }
-
-        if (sl.isAllStages) {
-          if (isBossRush) {
-            if (state.bestBossRushFrames) {
-              const s = Math.floor(state.bestBossRushFrames / 60);
-              const tStr = `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
-              this.atlas.drawSmallText(ctx, 'BEST TIME', cx, y + 125, '#ffd820', 'center');
-              this.atlas.drawSmallText(ctx, tStr, cx, y + 137, '#90f8a0', 'center');
-            } else {
-              this.atlas.drawSmallText(ctx, '8 BOSSES', cx, y + 125, '#ff8890', 'center');
-              this.atlas.drawSmallText(ctx, 'TIMED RUN', cx, y + 137, '#ffd820', 'center');
-            }
-          } else {
-            this.atlas.drawSmallText(ctx, '16 STAGES', cx, y + 125, '#ffd820', 'center');
-            this.atlas.drawSmallText(ctx, 'BOSS+SUPER', cx, y + 137, '#90f8a0', 'center');
-          }
-        } else if (i === 0 && isContinue && state.campaignSave) {
-          this.atlas.drawSmallText(ctx, `SC ${state.campaignSave.score}`, cx, y + 125, '#90f8a0', 'center');
-          this.atlas.drawSmallText(ctx, `LIVES ${state.campaignSave.lives}`, cx, y + 137, '#c8e0ff', 'center');
-        } else if (sl.record) {
-          const secs = Math.floor(sl.record.bestTimeFrames / 60);
-          const mm = Math.floor(secs / 60);
-          const ss = (secs % 60).toString().padStart(2, '0');
-          this.atlas.drawSmallText(ctx, `${sl.record.legacy ? 'OLD' : 'HI'} ${sl.record.bestScore}`, cx, y + 125, '#90f8a0', 'center');
-          this.atlas.drawSmallText(ctx, `${mm}:${ss}`, cx, y + 137, '#c8e0ff', 'center');
-        } else {
-          this.atlas.drawSmallText(ctx, 'NEW RUN', cx, y + 131, '#7090c8', 'center');
-        }
-      } else if (i === 3) {
-        this.atlas.drawSmallText(ctx, 'STUDIO', cx, y + 98, '#78ffb8', 'center');
-        this.atlas.drawSmallText(ctx, state.hasCustomLevel ? 'UP/DN PLAY' : 'BUILD MAP', cx, y + 114, '#c8e4ff', 'center');
-        this.atlas.drawSmallText(ctx, 'F2 IN GAME', cx, y + 132, '#ffd820', 'center');
-      } else {
-        this.atlas.drawSmallText(ctx, 'OPTIONS', cx, y + 98, '#e8b0ff', 'center');
-        this.atlas.drawSmallText(ctx, 'PEEL-OUT', cx, y + 114, '#c8e4ff', 'center');
-        this.atlas.drawSmallText(ctx, 'CRT+AUDIO', cx, y + 132, '#c8e4ff', 'center');
-      }
-    }
-
-    ctx.fillStyle = '#041038';
-    ctx.fillRect(0, SCREEN_HEIGHT - 30, SCREEN_WIDTH, 30);
-    ctx.fillStyle = '#3870d8';
-    ctx.fillRect(0, SCREEN_HEIGHT - 30, SCREEN_WIDTH, 2);
-
-    const abilityDesc =
-      state.heroChoice === 'sonic_tails'
-        ? 'SONIC & TAILS: CO-OP CARRY + PEEL-OUT + SUPER FLIGHT'
-        : state.heroChoice === 'tails'
-          ? 'TAILS: HELICOPTER FLIGHT (8S) + TAIL ATTACK'
-          : state.heroChoice === 'knuckles'
-            ? 'KNUCKLES: GLIDE + WALL CLIMB + WALL SMASH'
-            : 'SONIC: PEEL-OUT + DROP DASH + INSTA-SHIELD + SUPER';
-
-    this.atlas.drawSmallText(ctx, abilityDesc, Math.floor(SCREEN_WIDTH / 2), SCREEN_HEIGHT - 24, '#ffd820', 'center');
-    this.atlas.drawSmallText(
-      ctx,
-      '< > SLOT * UP/DN EROE/ACT * TAB MODO * ENTER START',
-      Math.floor(SCREEN_WIDTH / 2),
-      SCREEN_HEIGHT - 12,
-      '#a8c8f8',
-      'center'
-    );
-  }
-
-  /**
-   * Classic 16-bit Genesis Options Screen (Audio, Drop Dash, Time Attack Ghost, CRT, 4:3, Debug)
-   */
   /** Sfondo a scacchi che scorre e intestazione dei menu (Opzioni, Sound Check). */
-  private drawMenuBackdrop(ctx: CanvasRenderingContext2D, tick: number, title: string, scale: number): void {
+  private drawMenuBackdrop(ctx: CanvasRenderingContext2D, tick: number, title = '', scale = 1): void {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#081848';
     ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -827,272 +280,43 @@ export class MenuRenderer {
     ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
     ctx.fillStyle = '#ffd820';
     ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
-    this.world.drawGenesisLargeText(ctx, title, Math.floor(SCREEN_WIDTH / 2), 16, scale);
+    if (!title) return;
+    this.world.drawGenesisLargeText(ctx, title, 224, 16, scale);
+    drawBackButton(ctx, this.atlas);
+  }
+
+  /** Una pagina del menu: le voci vengono da `game/menuPages.ts`. */
+  renderMenu(ctx: CanvasRenderingContext2D, tick: number, view: MenuPageView): void {
+    this.drawMenuBackdrop(ctx, tick);
+    const clipped = (r: Rect, draw: () => void): void => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip();
+      draw();
+      ctx.restore();
+    };
+    drawMenuPage(ctx, this.atlas, {
+      largeText: (text, x, y, scale) => this.world.drawGenesisLargeText(ctx, text, x, y, scale),
+      // Le vedute sono pensate alte 54 pixel: nei riquadri più bassi se ne vede la parte di mezzo
+      stage: (stage, r) => clipped(r, () => {
+        const h = Math.max(54, r.h);
+        this.drawStageThumb(ctx, stage, r.x, r.y - Math.floor((h - r.h) / 2), r.w, h, tick);
+      }),
+      extra: (kind, r) => clipped(r, () => this.drawExtraStageThumb(ctx, kind, r, tick)),
+    }, tick, view);
   }
 
   /** TASTI: rimappare i comandi della tastiera. */
   renderControls(ctx: CanvasRenderingContext2D, tick: number, state: ControlsState, bindings: KeyBindings, player2: Player2Keys): void {
-    this.drawMenuBackdrop(ctx, tick, 'TASTI', 0.85);
+    this.drawMenuBackdrop(ctx, tick, 'COMANDI', 0.72);
     drawControls(ctx, this.atlas, tick, state, bindings, player2);
   }
 
   /** Sound Check: elenco di musiche ed effetti da ascoltare uno per uno. */
   renderSoundCheck(ctx: CanvasRenderingContext2D, tick: number, view: SoundCheckView): void {
-    this.drawMenuBackdrop(ctx, tick, 'SOUND CHECK', 0.8);
+    this.drawMenuBackdrop(ctx, tick, 'BRANI ED EFFETTI', 0.72);
     drawSoundCheck(ctx, this.atlas, tick, view);
-  }
-
-  renderOptionsScreen(ctx: CanvasRenderingContext2D, tick: number, opts: OptionsScreenState): void {
-    this.drawMenuBackdrop(ctx, tick, 'OPTIONS', 0.85);
-    const cx = Math.floor(SCREEN_WIDTH / 2);
-
-    ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
-    ctx.fillRect(46, 40, SCREEN_WIDTH - 92, 174);
-    ctx.strokeStyle = '#ffd820';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(46, 40, SCREEN_WIDTH - 92, 174);
-
-    const onOff = (on: boolean) => (on ? '< ON >' : '< OFF >');
-    const byRow: Record<OptionsRow, { label: string; value: string; bar?: number }> = {
-      music: { label: 'MUSIC VOLUME', value: `${Math.round(opts.musicVolume * 100)}%`, bar: opts.musicVolume },
-      sfx: { label: 'SFX VOLUME', value: `${Math.round(opts.sfxVolume * 100)}%`, bar: opts.sfxVolume },
-      dropDash: { label: 'MANIA DROP DASH', value: onOff(opts.dropDash) },
-      peelOut: { label: 'MANIA PEEL-OUT', value: onOff(opts.peelOut) },
-      coyote: { label: 'COYOTE TIME', value: onOff(opts.coyote) },
-      jumpBuffer: { label: 'BUFFER DEL SALTO', value: onOff(opts.jumpBuffer) },
-      ghost: { label: 'TIME ATTACK GHOST', value: onOff(opts.timeAttackGhost) },
-      crt: { label: 'CRT SCANLINES', value: onOff(opts.crtScanlines) },
-      aspect: { label: 'ASPECT RATIO', value: opts.aspect43 ? '< 4:3 GENESIS >' : '< 16:9 WIDE >' },
-      debug: { label: 'DEBUG SPG HUD', value: onOff(opts.debugMode) },
-      reduceFlash: { label: 'RIDUCI LAMPI E SCOSSONI', value: onOff(opts.reduceFlashes) },
-      controls: { label: 'TASTI', value: '>' },
-      soundCheck: { label: 'SOUND CHECK', value: '>' },
-      back: { label: 'BACK TO SELECT', value: '' },
-    };
-    const rows = OPTIONS_ROWS.map((r) => byRow[r]);
-
-    const ringFrame = Math.floor(tick / 6) % 4;
-    rows.forEach((row, i) => {
-      const y = 54 + i * OPTIONS_ROW_STEP;
-      const active = i === opts.selectedIndex;
-      if (active) {
-        ctx.fillStyle = 'rgba(40, 100, 230, 0.35)';
-        ctx.fillRect(52, y - 8, SCREEN_WIDTH - 104, OPTIONS_ROW_STEP);
-        this.atlas.draw(ctx, 'spr_ring', ringFrame, 64, y - 3);
-      }
-
-      this.atlas.drawSmallText(ctx, row.label, 80, y - 6, active ? '#ffd820' : '#d0e2ff', 'left');
-
-      if (row.bar !== undefined) {
-        const barX = OPTIONS_VOLUME_BAR.x;
-        const blocks = 10;
-        const filled = Math.round(row.bar * blocks);
-        for (let b = 0; b < blocks; b++) {
-          ctx.fillStyle = b < filled ? (active ? '#ffd820' : '#40d0ff') : '#243458';
-          ctx.fillRect(barX + b * 9, y - 7, 7, 8);
-        }
-        this.atlas.drawSmallText(ctx, row.value, barX + 96, y - 6, '#ffffff', 'left');
-      } else if (row.value) {
-        this.atlas.drawSmallText(ctx, row.value, SCREEN_WIDTH - 60, y - 6, active ? '#80ff98' : '#a8c8f8', 'right');
-      }
-    });
-
-    this.atlas.drawSmallText(ctx, 'UP/DN VOCE * < > REGOLA * ENTER/ESC BACK', cx, 222, '#a8c8f8', 'center');
-    this.atlas.drawSmallText(ctx, 'TOCCO: SCEGLI E USI * VOLUME: TOCCA I LATI DELLA BARRA', cx, 231, '#7890c0', 'center');
-  }
-
-  /**
-   * Sonic 2-style LEVEL SELECT: every built-in Act (from the STAGES registry), Special & Bonus Stage,
-   * plus run options (hero, start at the boss arena, Super Sonic test).
-   */
-  renderLevelSelect(ctx: CanvasRenderingContext2D, tick: number, state: LevelSelectState): void {
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#081848';
-    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-    const scroll = Math.floor(tick * 0.4) & 31;
-    ctx.fillStyle = '#102868';
-    for (let y = -32; y < SCREEN_HEIGHT + 32; y += 32) {
-      for (let x = -32; x < SCREEN_WIDTH + 32; x += 32) {
-        ctx.fillRect(x + scroll, y + scroll, 16, 16);
-        ctx.fillRect(x + 16 + scroll, y + 16 + scroll, 16, 16);
-      }
-    }
-
-    // Header + Chaos Emerald shelf
-    ctx.fillStyle = '#041038';
-    ctx.fillRect(0, 0, SCREEN_WIDTH, 32);
-    ctx.fillStyle = '#ffd820';
-    ctx.fillRect(0, 30, SCREEN_WIDTH, 2);
-    this.world.drawGenesisLargeText(ctx, 'LEVEL SELECT', 132, 16, 0.78);
-    const shownEmeralds = state.superTest ? 7 : state.emeralds;
-    for (let e = 0; e < 7; e++) {
-      const ex = 276 + e * 20;
-      if (e < shownEmeralds) {
-        this.atlas.draw(ctx, 'spr_gui_emerald', e, ex, 15);
-      } else {
-        ctx.fillStyle = '#182858';
-        ctx.fillRect(ex - 4, 10, 8, 10);
-        ctx.strokeStyle = '#304888';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(ex - 4, 10, 8, 10);
-      }
-    }
-
-    // Left panel: stage list + run options
-    const listX = 10;
-    const listW = 258;
-    ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
-    ctx.fillRect(listX, 38, listW, 178);
-    ctx.strokeStyle = '#ffd820';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(listX, 38, listW, 178);
-
-    const ringFrame = Math.floor(tick / 6) % 4;
-    let prevZone = '';
-    const listScroll = fitLevelSelectScroll(state.index, state.scroll);
-    if (Math.floor(tick / 14) % 2 === 0) {
-      ctx.fillStyle = '#ffd820';
-      ctx.font = 'bold 8px "Courier New", monospace';
-      ctx.textAlign = 'right';
-      if (listScroll > 0) ctx.fillText('▲', listX + listW - 8, 48);
-      if (listScroll + LEVEL_SELECT_VISIBLE < LEVEL_SELECT_FIRST_OPTION) {
-        ctx.fillText('▼', listX + listW - 8, 52 + (LEVEL_SELECT_VISIBLE - 1) * LEVEL_SELECT_STEP + 8);
-      }
-      ctx.textAlign = 'left';
-    }
-    LEVEL_SELECT_ROWS.forEach((row, i) => {
-      const yy = levelSelectRowY(i, listScroll);
-      if (yy === null) return;
-      const y = yy;
-      const active = i === state.index;
-      if (row.kind === 'hero') {
-        ctx.fillStyle = '#3858a8';
-        ctx.fillRect(listX + 10, y - 12, listW - 20, 1);
-      }
-      if (active) {
-        ctx.fillStyle = 'rgba(40, 100, 230, 0.4)';
-        ctx.fillRect(listX + 6, y - 9, listW - 12, 13);
-        this.atlas.draw(ctx, 'spr_ring', ringFrame, listX + 16, y - 3);
-      }
-      const labelX = listX + 26;
-      if (row.kind === 'stage') {
-        const st = row.stage;
-        if (st.zone !== prevZone || active) {
-          this.atlas.drawSmallText(ctx, st.zone, labelX, y - 6, active ? '#ffd820' : '#d0e2ff', 'left');
-        }
-        prevZone = st.zone;
-        this.atlas.drawSmallText(ctx, `ACT ${st.act}`, listX + 172, y - 6, active ? '#ffffff' : '#a8c8f8', 'left');
-        const rec = state.records[st.id];
-        if (rec && !rec.legacy) {
-          this.atlas.drawSmallText(ctx, '*', listX + 224, y - 6, '#90f8a0', 'left');
-        }
-        return;
-      }
-      prevZone = '';
-      const label =
-        row.kind === 'special'
-          ? 'SPECIAL STAGE'
-          : row.kind === 'bonus'
-            ? 'BONUS STAGE'
-            : row.kind === 'hero'
-              ? 'HERO'
-              : row.kind === 'start'
-                ? 'START'
-                : 'SUPER TEST';
-      this.atlas.drawSmallText(
-        ctx,
-        label,
-        labelX,
-        y - 6,
-        active ? '#ffd820' : row.kind === 'special' || row.kind === 'bonus' ? '#d0e2ff' : '#b8c8e8',
-        'left'
-      );
-      let value = '';
-      if (row.kind === 'hero') value = HERO_LABELS[state.heroChoice];
-      else if (row.kind === 'start') value = state.startAtBoss ? 'BOSS ARENA' : 'ACT START';
-      else if (row.kind === 'super') value = state.superTest ? 'ON' : 'OFF';
-      if (value) {
-        this.atlas.drawSmallText(
-          ctx,
-          `<${value}>`,
-          listX + listW - 10,
-          y - 6,
-          active ? '#80ff98' : row.kind === 'super' && state.superTest ? '#ffe848' : '#a8c8f8',
-          'right'
-        );
-      }
-    });
-
-    // Right panel: preview + details of the highlighted row
-    const px = 276;
-    const pw = SCREEN_WIDTH - px - 10;
-    ctx.fillStyle = 'rgba(6, 14, 42, 0.92)';
-    ctx.fillRect(px, 38, pw, 178);
-    ctx.strokeStyle = '#3870d8';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(px, 38, pw, 178);
-
-    const row = LEVEL_SELECT_ROWS[state.index] ?? LEVEL_SELECT_ROWS[0];
-    const winX = px + 8;
-    const winY = 46;
-    const winW = pw - 16;
-    const winH = 56;
-    this.drawLevelSelectPreview(ctx, row.kind === 'stage' ? row.stage : null, row.kind, winX, winY, winW, winH, tick);
-    ctx.strokeStyle = '#6898e8';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(winX, winY, winW, winH);
-
-    const lines: Array<{ text: string; color: string }> = [];
-    if (row.kind === 'stage') {
-      const st = row.stage;
-      lines.push({ text: `ZONE ${st.zoneNumber} ACT ${st.act}`, color: '#ffffff' });
-      lines.push({ text: 'BOSS:', color: '#ff8090' });
-      lines.push({ text: st.boss.slice(0, 17), color: '#ffc0c8' });
-      const rec = state.records[st.id];
-      if (rec) {
-        const secs = Math.floor(rec.bestTimeFrames / 60);
-        lines.push({ text: `${rec.legacy ? 'OLD' : 'HI'} ${rec.bestScore} ${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`, color: '#90f8a0' });
-      } else {
-        lines.push({ text: 'NO RECORD YET', color: '#7090c8' });
-      }
-      lines.push({ text: state.startAtBoss ? 'START: BOSS' : 'START: ACT 1', color: '#68e8ff' });
-    } else if (row.kind === 'special') {
-      lines.push({ text: 'EMERALD RUSH', color: '#ffffff' });
-      lines.push({ text: '7 UNIQUE STAGES', color: '#c8e0ff' });
-      lines.push({ text: 'WIN = EMERALD!', color: '#90f8a0' });
-      lines.push({ text: `EMERALDS: ${state.emeralds}/7`, color: '#ffd820' });
-    } else if (row.kind === 'bonus') {
-      lines.push({ text: 'PINBALL BONUS', color: '#ffffff' });
-      lines.push({ text: 'JUMP ON PAD =', color: '#68e8ff' });
-      lines.push({ text: 'SUPER LAUNCH!', color: '#ffe848' });
-      lines.push({ text: 'RINGS + SHIELD', color: '#90f8a0' });
-    } else if (row.kind === 'hero') {
-      lines.push({ text: '< > PICK HERO', color: '#ffffff' });
-      lines.push({ text: 'SUPER FLIGHT:', color: '#ffe848' });
-      lines.push({ text: 'SONIC OR S&T', color: '#c8e0ff' });
-    } else if (row.kind === 'start') {
-      lines.push({ text: 'BOSS ARENA:', color: '#ffffff' });
-      lines.push({ text: 'SPAWN IN FRONT', color: '#c8e0ff' });
-      lines.push({ text: 'OF ACT BOSS!', color: '#c8e0ff' });
-    } else {
-      lines.push({ text: '7 EMERALDS +50R', color: '#ffffff' });
-      lines.push({ text: 'AIR JUMP =', color: '#ffe848' });
-      lines.push({ text: 'SUPER SONIC!', color: '#ffe848' });
-      lines.push({ text: 'AIR JUMP AGAIN', color: '#68e8ff' });
-      lines.push({ text: '= FREE FLIGHT!', color: '#68e8ff' });
-    }
-    lines.forEach((ln, i) => {
-      this.atlas.drawSmallText(ctx, ln.text, px + 8, 112 + i * 13, ln.color, 'left');
-    });
-
-    this.atlas.drawSmallText(
-      ctx,
-      'UP/DN PICK * < > OPT * ENTER PLAY * B BOSS RUSH * ESC',
-      Math.floor(SCREEN_WIDTH / 2),
-      222,
-      '#a8c8f8',
-      'center'
-    );
   }
 
   /** Volcano Foundry Act 2 thumbnail: escape shaft with ledges and the lava climbing it. */
@@ -1149,46 +373,24 @@ export class MenuRenderer {
     ctx.restore();
   }
 
-  private drawLevelSelectPreview(
-    ctx: CanvasRenderingContext2D,
-    stage: StageInfo | null,
-    kind: string,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    tick: number
-  ): void {
-    const cx = x + Math.floor(w / 2);
-    if (!stage) {
-      if (kind === 'special') {
-        ctx.fillStyle = '#101860';
-        ctx.fillRect(x, y, w, h);
-        for (let r = 0; r < 5; r++) {
-          const ry = y + 22 + r * 7;
-          const half = 10 + r * 12;
-          ctx.fillStyle = r % 2 === 0 ? '#3068f0' : '#f0f0f8';
-          ctx.fillRect(cx - half, ry, half * 2, 7);
-        }
-        this.atlas.draw(ctx, 'spr_gui_emerald', Math.floor(tick / 20) % 7, cx, y + 12);
-      } else if (kind === 'bonus') {
-        ctx.fillStyle = '#281040';
-        ctx.fillRect(x, y, w, h);
-        for (let i = 0; i < 5; i++) {
-          this.atlas.draw(ctx, 'spr_bumper', 0, x + 14 + i * 24, y + 16 + (i % 2) * 22);
-        }
-      } else {
-        ctx.fillStyle = '#0c2838';
-        ctx.fillRect(x, y, w, h);
-        ctx.font = 'bold 9px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#68e8ff';
-        ctx.fillText('OPZIONI PROVA', cx, y + h / 2 + 3);
-        ctx.textAlign = 'left';
+  private drawExtraStageThumb(ctx: CanvasRenderingContext2D, kind: 'special' | 'bonus', r: Rect, tick: number): void {
+    const cx = r.x + Math.floor(r.w / 2);
+    ctx.fillStyle = kind === 'special' ? '#101860' : '#281040';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    if (kind === 'special') {
+      for (let i = 0; i < 6; i++) {
+        const half = 10 + i * 12;
+        ctx.fillStyle = i % 2 === 0 ? '#3068f0' : '#f0f0f8';
+        ctx.fillRect(cx - half, r.y + 22 + i * 7, half * 2, 7);
       }
-      return;
+      this.atlas.draw(ctx, 'spr_gui_emerald', Math.floor(tick / 20) % 7, cx, r.y + 12);
+    } else {
+      for (let i = 0; i < 5; i++) this.atlas.draw(ctx, 'spr_bumper', 0, r.x + 14 + i * 24, r.y + 16 + (i % 2) * 22);
     }
+  }
 
+  private drawStageThumb(ctx: CanvasRenderingContext2D, stage: StageInfo, x: number, y: number, w: number, h: number, tick: number): void {
+    const cx = x + Math.floor(w / 2);
     if (isZoneBiome(stage.biome)) {
       drawZoneThumb(ctx, stage.biome, stage.act, x, y, w, h, tick);
       return;
@@ -1258,7 +460,6 @@ export class MenuRenderer {
       ctx.fillStyle = '#984810';
       ctx.fillRect(x, y + 40, w, h - 40);
     }
-    this.atlas.draw(ctx, 'spr_sonic_idle', 0, cx, y + 22);
   }
 
   /**
@@ -1385,7 +586,7 @@ export class MenuRenderer {
       'center'
     );
     if (Math.floor(tick / 20) % 2 === 0) {
-      this.atlas.drawSmallText(ctx, 'PRESS ENTER FOR DATA SELECT', cx, 211, '#ffd820', 'center');
+      this.atlas.drawSmallText(ctx, 'PREMI INVIO O TOCCA: MENU', cx, 211, '#ffd820', 'center');
     }
   }
 }

@@ -20,6 +20,8 @@ export interface FullInputState extends InputState {
   downPressed: boolean;
   startPressed: boolean;
   pausePressed: boolean;
+  /** Tornare indietro nei menu: Esc, il tasto della pausa o B del gamepad (Start conferma). */
+  backPressed: boolean;
   tabPressed: boolean;
   /** `L` key or the gamepad Select/Back button: open the Level Select. */
   levelSelectPressed: boolean;
@@ -42,6 +44,7 @@ export class InputManager {
   private prevDown = false;
   private prevStart = false;
   private prevPause = false;
+  private prevBack = false;
   private prevTab = false;
   private prevLevelSelect = false;
   /** Salto del secondo giocatore nel fotogramma prima (vedi `pollPlayer2`). */
@@ -359,6 +362,8 @@ export class InputManager {
     let pauseHeld = this.keys.has('Escape') || this.held('pause') || this.touchState.pause;
     const tabHeld = this.keys.has('Tab') || this.keys.has('KeyT');
     let levelSelectHeld = this.keys.has('KeyL');
+    // Nei menu: Esc, il tasto della pausa o B del gamepad. Start del gamepad conferma, non torna indietro
+    let backHeld = pauseHeld;
 
     // Senza `navigator` (Node 20, nei test della CI) non ci sono gamepad
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
@@ -382,6 +387,7 @@ export class InputManager {
       ) {
         jumpHeld = true;
         startHeld = true;
+        if (pad.buttons[1]?.pressed) backHeld = true;
         this.onAnyKey?.();
       }
       if (pad.buttons[8]?.pressed) {
@@ -403,6 +409,7 @@ export class InputManager {
     const downPressed = down && !this.prevDown;
     const startPressed = startHeld && !this.prevStart;
     const pausePressed = pauseHeld && !this.prevPause;
+    const backPressed = backHeld && !this.prevBack;
     const tabPressed = tabHeld && !this.prevTab;
     const levelSelectPressed = levelSelectHeld && !this.prevLevelSelect;
     const leftRepeat = this.repeat.left.step(left);
@@ -417,6 +424,7 @@ export class InputManager {
     this.prevDown = down;
     this.prevStart = startHeld;
     this.prevPause = pauseHeld;
+    this.prevBack = backHeld;
     this.prevTab = tabHeld;
     this.prevLevelSelect = levelSelectHeld;
 
@@ -433,6 +441,7 @@ export class InputManager {
       downPressed,
       startPressed,
       pausePressed,
+      backPressed,
       tabPressed,
       levelSelectPressed,
       leftRepeat,

@@ -1,14 +1,14 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1454 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1463 test automatizzati**.
 
 ---
 
 ## Screenshot
 
-| Title Screen (Busti 16-bit Animati) | Data Select (UI Bitmap + Salvataggi + Boss Rush) |
+| Title Screen (Busti 16-bit Animati) | Menu a pagine (Avventura, Livelli, Sfide, Editor, Opzioni) |
 | :---: | :---: |
-| ![Title Screen](docs/screenshots/01_title_screen.png) | ![Data Select](docs/screenshots/02_data_select.png) |
+| ![Title Screen](docs/screenshots/01_title_screen.png) | ![Menu](docs/screenshots/02_menu.png) |
 
 | Emerald Coast Zone (Sonic & Tails) | Super Sonic Flight — Neon Metropolis |
 | :---: | :---: |
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1454 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1463 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -152,7 +152,7 @@ Originali, scritti solo con la Plugin API:
 ### Gimmick di serie
 Per ogni Zona, nella scheda GIMMICK dell'editor ([docs/PLUGINS.md](docs/PLUGINS.md)): **molla in 8 direzioni** solida, **piattaforma su un percorso**, **tubo** con un percorso (porta l'eroe in palla anche dentro il terreno), **cavatappi** per chi corre veloce, **interruttore** e **porta** collegati da un canale (nell'editor una linea gialla li unisce), **corrente** che trascina o solleva.
 
-Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVELLI DI PROVA», fuori dalla campagna) presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro e poi con una variante.
+Il livello di prova **Officina dei plugin** (menu → SCEGLI LIVELLO → LIVELLI DI PROVA, o TEMPLATE nell'editor; fuori dalla campagna) presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro e poi con una variante.
 
 ### Pinball Bonus Stage
 - Toccando uno **Starpost con ≥ 50 Ring** appare per alcuni secondi il cerchio di stelle, in alto, all'altezza di un salto pieno fatto accanto al palo: chi passa correndo non ci entra per caso. Entrandoci si accede alla **camera bonus a Bumper** (una volta per Starpost) per guadagnare Ring e Scudi Elementali.
@@ -160,7 +160,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 - **Bumper Combo**: ogni 3 colpi consecutivi sui bumper regala **+1 Ring**; rompere capsule scudo extra regala **+8 Ring**; svuotare l'intera stanza assegna un **Perfect Bonus (+15 Ring)**.
 
 ### Special Stage ("Emerald Rush")
-- Accessibile entrando nel **Giant Ring** nascosto di un livello (o dal Level Select).
+- Accessibile entrando nel **Giant Ring** nascosto di un livello (o dal menu SFIDE).
 - Corsa pseudo-3D su pista a scacchi **curva** con **7 palette uniche** (una per ogni Chaos Emerald), **sprite di schiena dedicati** (`spr_*_back`), **Jump Buffer** istantaneo e **3 livelli di velocità (MACH 1 → 2 → 3)** con target scalato (`35..53` Ring).
 - **8 ondate coreografate**: muri di bombe da saltare, archi di Ring aerei, **Sfere Blu (+3 Ring)**, **Bumper** rimbalzanti e **Boost Pad (+2 Ring)** che attivano il **Turbo Smash** per distruggere le bombe attraversandole (+1 Ring!).
 
@@ -181,20 +181,20 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 
 ### Menu, Boss Rush, Salvataggi & Audio 16-bit
 - Intro cinematografica 16-bit + Title Screen con emblema alato, **grandi busti pixel-art Mega Drive animati a 3 frame** (`Sonic`, `Tails`, `Knuckles`, `Sonic & Tails`) e musica del Title Screen immediata.
-- **Data Select a 5 slot** in font bitmap 16-bit:
-  - **Slot 0 (`CAMPAIGN` / `CONTINUE`)**: campagna completa Zone 1–8 con **salvataggio automatico persistente** (`Tab` alterna `CONTINUE` / `NEW`).
-  - **Slot 1 (`ALL STAGE` / `BOSS RUSH`)**: accesso diretto al Level Select completo di tutti i 16 Act oppure, con `Tab`, alla **Boss Rush cronometrata** (tutti gli 8 boss Act 2 di fila con record migliore).
-  - **Slot 2 (`STAGE PICK`)**: selettore rapido di tutti i 16 stage (`▲ ▼`) e salto tra le 8 Zone (`Tab`).
-  - **Slot 3 (`EDITOR` / `CUSTOM`)** e **Slot 4 (`OPTIONS`)**.
-- **Level Select** (`L` dal Title Screen o dal Data Select, voce `LEVEL SELECT (L)` nel menu di pausa, tasto Select del gamepad): elenco a scorrimento dei 16 Act ufficiali (8 righe visibili, frecce ▲ ▼) con anteprima del bioma, nome del boss e record, più Special Stage e Bonus Stage. Con `◄ ►` si sceglie il personaggio, la partenza (`INIZIO ATTO` o **`ARENA BOSS`**, davanti al boss) e **`SUPER TEST`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le Zone aggiunte al registro `web/src/game/stages.ts` compaiono automaticamente.
-- **Record degli Act**. Il gioco conserva separatamente il punteggio più alto e il tempo più breve. `OLD` indica lo storico delle vecchie versioni fino alla prima corsa completa in quell'Act. `HI` indica il nuovo record. I fantasmi ripartono dalla prima corsa valida.
-- **Partite di prova**. Arena Boss, Super Test e prove dell'editor lasciano invariati i record, i fantasmi e il salvataggio della campagna. Boss Rush ha il suo cronometro. Due livelli personalizzati diversi possono avere lo stesso nome e mantenere fantasmi distinti quando si gioca dallo slot o da un link.
-- **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Coyote Time** e **Buffer del salto** ON/OFF (aggiunte moderne, non nei giochi originali; attive di serie), **Time Attack Ghost Replay** traslucido, filtro **CRT Scanlines**, **Aspect Ratio `4:3` Genesis / `16:9` Wide**, **Debug SPG HUD (`F1`)**.
-- **Sound Check** (nelle Opzioni): ascolto di tutte le musiche (26) e di tutti gli effetti (51), con spettro dell'audio in uscita, durata e loop; funziona anche al tocco.
-- **Tasti rimappabili** (Opzioni → `TASTI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `B`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti. Una seconda pagina, `TAILS IN DUE`, divide la tastiera fra due giocatori: accesa, giocando con Sonic e Tails i tasti di Tails (di serie `WASD` e `G`, si cambiano) guidano lui e l'eroe tiene gli altri suoi.
-- **Riduci lampi e scossoni** (Opzioni): segue la preferenza di sistema «riduci movimento» finché non si sceglie. Niente tremolio della telecamera, dissolvenze nere invece che bianche, nessun lampeggio più veloce di 3 al secondo.
+- **Un solo menu a pagine** in font bitmap 16-bit, tutto in italiano: un tocco (o un clic) sceglie e usa la voce, con i tasti le frecce scelgono, `Invio` usa ed `Esc` torna indietro; `INDIETRO` è sempre in alto a sinistra. Sul telefono i comandi di gioco sullo schermo compaiono solo giocando. Ogni pagina ricorda l'ultima voce, e uscendo da un livello si torna alla pagina da cui si era partiti.
+  - **AVVENTURA**: continua la partita salvata (il gioco salva da solo a ogni Act) o nuova partita, che chiede conferma se ce n'è una salvata.
+  - **SCEGLI LIVELLO** (`L` dal titolo, dal menu e dalla pausa; Select del gamepad): i 16 Act in una griglia con veduta e tempo migliore, i **livelli di prova**, l'eroe, la partenza dall'inizio o **dal boss**, e **`SUPER: SI`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato).
+  - **SFIDE**: **Boss Rush cronometrata** (tutti gli 8 boss Act 2 di fila con record migliore), stage speciale, stage bonus, fantasma del record.
+  - **EDITOR**: apre l'editor o gioca l'ultimo livello salvato.
+  - **OPZIONI**: `AUDIO`, `SCHERMO`, `COMANDI`, `MOSSE E AIUTI`.
+- **Record degli Act**. Il gioco conserva separatamente il punteggio più alto e il tempo più breve. Il tempo in grigio è lo storico delle vecchie versioni (`MAPPA VECCHIA`), fino alla prima corsa completa in quell'Act; in verde è il nuovo record. I fantasmi ripartono dalla prima corsa valida.
+- **Partite di prova**. Partenza dal boss, Super Sonic di prova e prove dell'editor lasciano invariati i record, i fantasmi e il salvataggio della campagna. Boss Rush ha il suo cronometro. Due livelli personalizzati diversi possono avere lo stesso nome e mantenere fantasmi distinti quando si gioca dallo slot o da un link.
+- **Opzioni persistenti**: Volume Musica/SFX, Drop Dash ON/OFF, Peel-Out ON/OFF, **Coyote Time** e **Buffer del salto** ON/OFF (aggiunte moderne, non nei giochi originali; attive di serie), **fantasma del record** traslucido, **righe da televisore** (CRT), **formato `4:3` / `16:9`**, **dati tecnici in gioco (`F1`)**.
+- **Ascolto di brani ed effetti** (Opzioni → `AUDIO`): ascolto di tutte le musiche (26) e di tutti gli effetti (51), con spettro dell'audio in uscita, durata e loop; funziona anche al tocco.
+- **Tasti rimappabili** (Opzioni → `COMANDI`): sinistra, destra, su, giù, salto e pausa, fino a 6 tasti per azione. Le scorciatoie riservate (`F1`–`F12`, `R`, `M`, `F`, `L`, `T`, `Tab`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Win`/`Cmd`, `Menu`, `Bloc Maiusc`) non si assegnano e l'ultimo tasto di un'azione non si toglie. I suggerimenti sotto lo schermo seguono i tasti scelti. Una seconda pagina, `TAILS IN DUE`, divide la tastiera fra due giocatori: accesa, giocando con Sonic e Tails i tasti di Tails (di serie `WASD` e `G`, si cambiano) guidano lui e l'eroe tiene gli altri suoi.
+- **Meno lampi e scossoni** (Opzioni → `SCHERMO`): segue la preferenza di sistema «riduci movimento» finché non si sceglie. Niente tremolio della telecamera, dissolvenze nere invece che bianche, nessun lampeggio più veloce di 3 al secondo.
 - **Gioco offline**: il sito pubblicato installa un service worker (`sw.js`, generato al build) che salva i file del gioco, poi scarica in sottofondo musiche ed effetti. Senza connessione il gioco si apre e si gioca; dopo un aggiornamento le schede già aperte restano sulla versione precedente.
-- **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per Data Select, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.ogg` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
+- **Colonna sonora 16-bit per ogni schermata**: tracce dedicate per il menu, ciascuno Stage, Boss, Special Stage, Bonus Stage, Super Sonic, Annegamento, Act Clear, Game Over e Smeraldi (`.ogg` in `assets/orbinaut_audio/` + tracce FM originali `*_fm.ogg` in `assets/music/`), più SFX dedicati (`bumper`, `push`, `water_trail`, ecc.).
 - **Controlli touch per mobile/tablet**: D-Pad grande (40% del lato corto dello schermo, il dito può uscire dal bordo senza perdere la direzione), Salto, Pausa e **Schermo intero** traslucidi, mostrati solo sui dispositivi touch. Su Android lo schermo intero gira il gioco in orizzontale; su iPhone, dove il browser non lo consente, il gioco si apre senza barre se aggiunto alla schermata Home.
 - **Nemici e gimmick come plugin**: un nemico nuovo si scrive in un file a parte con `registerBadnikPlugin` (`create`, `step`, `draw`, parametri per l'Inspector) e un oggetto interattivo con `registerGimmickPlugin`. Una volta registrati compaiono nelle schede **NEMICI** e **GIMMICK** dell'editor, si muovono e colpiscono in gioco con le stesse regole dei badnik classici (chi arriva in attacco li distrugge, gli altri si fanno male), si salvano nei livelli e nei link condivisi. Un plugin che va in errore si spegne senza fermare il gioco. Esempi pronti da copiare in [`web/src/game/builtinPlugins.ts`](web/src/game/builtinPlugins.ts): **Hopbot**, robot a molla che salta verso l'eroe, e **Ventola**, corrente d'aria che spinge in alto. Guida completa in [`docs/PLUGINS.md`](docs/PLUGINS.md).
 - **Installabile come web app**: manifest (`assets/manifest.webmanifest`) con icone normali e maskable, schermata di avvio e screenshot per la finestra di installazione. Su Android (Chrome, Edge, Samsung Internet) si installa dal menu del browser con **Installa app** / **Aggiungi a schermata Home** e si apre a tutto schermo in orizzontale, senza barre del browser; anche Chrome ed Edge su computer mostrano l'icona di installazione. Le icone sono disegnate da codice: per rigenerarle `node web/scripts/make-app-icons.mjs`.
@@ -209,13 +209,12 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 | Salto / Spindash / Drop Dash / Volo / Planata / Scudi / Pad-Flipper Bonus | `Spazio` / `Z` / `X` / `K` / `J` | A / B |
 | Super Peel-Out (Sonic, da fermo) | `Su` + `Salto` (tieni `Su` 0.5s, rilascia) | Su + A |
 | Tails Co-op Carry (Duo Sonic & Tails, in aria) | `Su` + `Salto` (rilascio: `Giù` + `Salto`) | Su + A |
-| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | `W A S D` + `G`, se accesi in Opzioni → `TASTI` → `TAILS IN DUE` | Secondo gamepad, qualunque comando |
+| **Secondo giocatore** (Duo Sonic & Tails): guida Tails; dopo 10 secondi senza comandi torna il computer | `W A S D` + `G`, se accesi in Opzioni → `COMANDI` → `TAILS IN DUE` | Secondo gamepad, qualunque comando |
 | Trasformazione Super Sonic (≥ 3 Smeraldi, ≥ 50 Ring) | `Salto` due volte in aria | A × 2 in aria |
 | **Volo Super Sonic (8 direzioni) & Super Dash** | `Salto` in aria da Super (`Salto` = Super Dash, `Giù + Salto` = esci / Drop Dash) | A in aria |
 | Pausa / Conferma Menu / **Salta Conteggio Act Clear** | `Esc` / `P` / `Enter` (`Salto` o `Enter` sull'Act Clear) | Start / A |
-| Level Select (Title, Data Select, Pausa) | `L` | Select / Back |
-| **Boss Rush rapida** (dal Level Select) | `B` | — |
-| Cambia modo Slot Data Select (`CONTINUE`/`NEW`, `ALL STAGE`/`BOSS RUSH`, salto Zona 1–8) | `Tab` | — |
+| Indietro nei menu | `Esc` / `P` | B / Cerchio |
+| Scegli livello (titolo, menu, pausa) | `L` | Select / Back |
 | Respawn rapido | `R` | — |
 | Toggle Debug SPG (sensori, hitbox, stato) | `F1` | — |
 | Apri / Chiudi Level Editor | `F2` | — |
@@ -226,7 +225,7 @@ Il livello di prova **Officina dei plugin** (editor → menu TEMPLATE → «LIVE
 | Muta / Riattiva Musica | `M` | — |
 | Schermo intero (anche pulsante ⛶ touch e nella barra comandi) | `F` | — |
 
-Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia solo `P`: `Esc` mette sempre in pausa, `Enter` conferma sempre nei menu.
+Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia solo `P`: `Esc` mette sempre in pausa, `Enter` conferma sempre nei menu.
 
 ---
 
@@ -308,6 +307,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │   │   ├── accessibility.ts          # Tasti salvati e opzione «riduci lampi e scossoni»
 │   │   │   ├── offline.ts                # Registrazione del service worker
 │   │   │   ├── loadOrder.ts              # Ordine di caricamento delle immagini: prima la schermata d'apertura, poi i menu, poi il resto; l'introduzione aspetta le sue
+│   │   │   ├── menuPages.ts              # Pagine del menu senza grafica: voci, posti, frecce, tocchi; anche le voci della pausa
 │   │   │   ├── lazyLoad.ts               # Caricamento alla prima richiesta (l'editor)
 │   │   │   ├── fullscreen.ts             # Schermo intero e orientamento
 │   │   │   ├── keyRepeat.ts              # Ripetizione del tasto tenuto premuto nei menu (scatta subito, poi dopo 20 fotogrammi ogni 6)
@@ -337,7 +337,8 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
 │   │       ├── zoneBossArt.ts  # Sprite e segnali d'attacco dei 10 boss nuovi
 │   │       ├── omegaBossArt.ts # Il telaio del boss finale (cresta ad arco, gondole, mascella, ali della Fase 2)
-│   │       ├── menuRenderer.ts # Schermate dei menu (titolo, Data Select, Level Select, opzioni, finale), separate dal mondo
+│   │       ├── menuRenderer.ts # Schermate dei menu (titolo, pagine del menu, comandi, brani, finale), separate dal mondo
+│   │       ├── menuPagesArt.ts # Disegno delle pagine del menu (elenchi, griglia degli Act, riquadro con la spiegazione)
 │   │       └── renderer.ts     # Renderer 16-bit pixel-art del mondo (biomi, lava, HUD)
 │   ├── scripts/
 │   │   ├── pick-masonry-seeds.ts  # Sceglie il seme delle murature delle Zone 4–6
@@ -368,11 +369,11 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── editorPreview.test.ts  # Zoom dell'editor, traiettorie di salto con molle e oggetti, percorso automatico, tasti su tastiere diverse (15 test)
 │       ├── volcanoFoundry.test.ts # Zona 3: lava, nastri, getti, boss Inferno, editor (15 test)
 │       ├── volcanoFoundryAct2.test.ts # Zona 3 Act 2: pozzo, lava che sale, boss Vulcan (15 test)
-│       ├── stages.test.ts         # Level Select, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
+│       ├── stages.test.ts         # Elenco degli Act, campagna, segnapunti e monitor per Act, partenza dal boss, Super Sonic e Tails (21 test)
 │       ├── camera.test.ts         # Camera: confini per zona, distanze dello sguardo e altezza dell'eroe, disegno interpolato oltre 60 Hz anche su piattaforme mobili, ponti, particelle e lava che sale, strumento e salvataggio dei confini (19 test)
 │       ├── stageSim.test.ts       # Passo di gioco senza grafica: determinismo, seme, niente Math.random, morte e rinascita, anelli e protezione di partenza, eventi da morti, comandi bloccati, fermo sui colpi, boss, Tails, camera, passaggio da un Act all'altro (18 test)
 │       ├── secondPlayer.test.ts   # Secondo giocatore: il secondo gamepad prende Tails e lo guida senza ritardo, ritorno al computer dopo 10 secondi, fuori schermo per 5 secondi, volo con l'eroe, comandi bloccati, i due gamepad, la tastiera in due, oggetti, nemici e boss che lo toccano senza costare anelli o vite, acqua e ritorno in volo, camera per due (38 test)
-│       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (152 test)
+│       ├── zones.test.ts          # Zone 4–8: percorsi, attraversamento, gimmick, boss e disegno del boss finale, editor, menu (150 test)
 │       ├── superAndPolish.test.ts # Super Flight, Coyote/Jump Buffer (anche spenti), climb_ledge, Special/Bonus, Boss Ph2 (16 test)
 │       ├── milestone5.test.ts     # Core engine zero-DOM barrel & Plugin API (4 test)
 │       ├── biomeLooks.test.ts     # Scenografie, cascate, nemici, colpi, respingenti e sbuffi di un plugin di bioma, nel gioco e nell'editor (17 test)
@@ -395,11 +396,12 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `TASTI`. Della Pausa si cambia s
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
 │       ├── zoneArt.test.ts        # Texture delle Zone 3–8: piani, giunti, contorni, cuciture, pannelli (29 test)
 │       ├── qualityFixes.test.ts   # Correzioni del motore (spine, oggetti contro i muri) (13 test)
-│       ├── soundCheck.test.ts     # Sound Check (28 test)
+│       ├── soundCheck.test.ts     # Sound Check (25 test)
 │       ├── accessibility.test.ts  # Tasti rimappabili e riduci lampi (33 test)
 │       ├── keyRepeat.test.ts      # Ripetizione del tasto tenuto premuto nei menu, anche da InputManager (4 test)
 │       ├── offline.test.ts        # Service worker e gioco offline (27 test)
 │       ├── loadOrder.test.ts      # Immagini scaricate a gruppi, introduzione che aspetta la schermata d'apertura, attesa massima di dieci secondi (5 test)
+│       ├── menuPages.test.ts      # Pagine del menu: tutto raggiungibile col dito e con le frecce, voci che non si coprono, scritte che ci stanno, doppi tocchi innocui (14 test)
 │       ├── codeSplit.test.ts      # Editor caricato a richiesta, motore a parte, tipi degli oggetti (5 test)
 │       ├── lazyLoad.test.ts       # Caricamento dell'editor: aperture ripetute, uscita, nuovo tentativo (5 test)
 │       ├── docs.test.ts           # Link e file citati nella documentazione, cartelle dell'albero (5 test)

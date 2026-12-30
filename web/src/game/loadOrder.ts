@@ -1,4 +1,4 @@
-import type { HeroChoice } from '../gfx/menuRenderer';
+import type { HeroChoice } from './menuPages';
 
 /**
  * In che ordine arrivano le immagini e quanto si aspettano. Il gioco ne ha più di duecento: scaricate tutte insieme, su

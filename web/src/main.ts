@@ -23,8 +23,6 @@ import { InputManager } from './game/input';
 import { LevelData } from './game/levelEmeraldCoast';
 import {
   BuiltInStageId,
-  LEVEL_SELECT_ROWS,
-  LevelSelectRow,
   STAGES,
   buildStage,
   moveSpawnToBoss,
@@ -84,24 +82,32 @@ import { clientToScreen } from './engine/screenCoords';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
 import { INTRO_END, INTRO_FLASH, LOAD_WAIT_MAX, MENU_SPRITES, SPLASH_SPRITES, nextIntroFrame, titleSprites } from './game/loadOrder';
 import { heroRoll, heroTilt } from './gfx/heroRollArt';
+import { ActClearTallyState, PauseMenuState, PixelRenderer, heroChoiceToChar } from './gfx/renderer';
 import {
-  ActClearTallyState,
   CampaignSavePreview,
+  HERO_ORDER,
   HeroChoice,
-  LevelSelectState,
-  OptionsScreenState,
-  OPTIONS_ROWS,
-  OptionsRow,
-  optionsRowAt,
-  optionsVolumeTap,
+  MENU_PARENT,
+  MenuData,
+  MenuItem,
+  MenuItemId,
+  MenuPage,
   PAUSE_MENU_ITEMS,
-  PauseMenuState,
-  PixelRenderer,
-  SelectScreenState,
-  heroChoiceToChar,
-  fitLevelSelectScroll,
-  levelSelectRowY,
-} from './gfx/renderer';
+  PauseMenuItem,
+  TEST_LEVELS,
+  backButtonHit,
+  chooseItem,
+  confirmed,
+  chosenIndex,
+  createMenuState,
+  menuHit,
+  menuItems,
+  moveChoice,
+  openPage,
+  pauseItemAt,
+  resumableSave,
+  tapAllowed,
+} from './game/menuPages';
 
 const SETTINGS_KEY = 'sonic3_settings_v2';
 const CAMPAIGN_SAVE_KEY = 'sonic3_campaign_save_v1';
@@ -216,7 +222,7 @@ function saveCampaignSave(save: CampaignSavePreview): void {
   } catch {
     // ignore
   }
-  selectState.campaignSave = save;
+  menuData.save = save;
 }
 
 function clearCampaignSave(): void {
@@ -225,7 +231,7 @@ function clearCampaignSave(): void {
   } catch {
     // ignore
   }
-  selectState.campaignSave = null;
+  menuData.save = null;
 }
 
 function loadBestBossRush(): number | null {
@@ -246,7 +252,7 @@ function saveBestBossRush(frames: number): void {
     } catch {
       // ignore
     }
-    selectState.bestBossRushFrames = Math.floor(frames);
+    menuData.bestBossRushFrames = Math.floor(frames);
   }
 }
 
@@ -274,8 +280,6 @@ let results: RunResults = { practice: true, stage: null, ghost: null };
 const specialStage = new SpecialStage();
 const bonusStage = new BonusStage();
 
-const records = loadRecords();
-
 function applyVisualSettings(): void {
   audio.setMusicVolume(settings.musicVolume);
   audio.setSfxVolume(settings.sfxVolume);
@@ -288,9 +292,7 @@ applyVisualSettings();
 
 type GameScreen =
   | 'title'
-  | 'select'
-  | 'levelselect'
-  | 'options'
+  | 'menu'
   | 'soundcheck'
   | 'controls'
   | 'editor'
@@ -306,60 +308,31 @@ let loadWait = 0;
 const loadingShown = (names: readonly string[]): number | null => (loadWait > 20 ? atlas.progress(names) : null);
 let endingTimer = 0;
 
-const HERO_ORDER: HeroChoice[] = ['sonic_tails', 'sonic', 'tails', 'knuckles'];
-
-const selectState: SelectScreenState = {
-  selectedSlot: 0,
-  zonePick: 'ruins',
-  heroChoice: settings.heroChoice,
-  campaignSubMode: 'continue',
-  campaignSave: loadCampaignSave(),
-  slot1SubMode: 'all',
+/** Pagina del menu aperta e voce scelta; che voci ci sono lo dice `game/menuPages.ts`. */
+const menu = createMenuState();
+const menuData: MenuData = {
+  settings,
+  reduceFlashes: false,
+  save: loadCampaignSave(),
+  records: loadRecords(),
   bestBossRushFrames: loadBestBossRush(),
-  customSubMode: 'editor',
   hasCustomLevel: hasCustomLevelInStorage(),
-  emeralds: settings.emeralds,
-  timeAttackGhost: settings.timeAttackGhost,
-  records,
+  startAtBoss: false,
+  superTest: false,
 };
 
 let bossRushActive = false;
 let bossRushIndex = 0;
 let bossRushFrames = 0;
 
-const levelSelectState: LevelSelectState = {
-  index: 0,
-  heroChoice: settings.heroChoice,
-  startAtBoss: false,
-  superTest: false,
-  emeralds: settings.emeralds,
-  records,
-  scroll: 0,
-};
-let levelSelectReturn: 'title' | 'select' = 'select';
-/** Super Sonic test picked in the Level Select: 7 emeralds + 50 rings for this run only (never saved). */
+/** Super Sonic test picked in SCEGLI LIVELLO: 7 emeralds + 50 rings for this run only (never saved). */
 let superTestRun = false;
-/** Special/Bonus Stage launched from the Level Select: return there instead of to a level. */
-let extraStageFromLevelSelect = false;
+/** Special/Bonus Stage launched from the menu: return there instead of to a level. */
+let extraStageFromMenu = false;
 
 function effectiveEmeralds(): number {
   return superTestRun ? 7 : settings.emeralds;
 }
-
-const optionsState: OptionsScreenState = {
-  selectedIndex: 0,
-  musicVolume: settings.musicVolume,
-  sfxVolume: settings.sfxVolume,
-  dropDash: settings.dropDash,
-  peelOut: settings.peelOut,
-  coyote: settings.coyote,
-  jumpBuffer: settings.jumpBuffer,
-  timeAttackGhost: settings.timeAttackGhost,
-  crtScanlines: settings.crtScanlines,
-  aspect43: settings.aspect43,
-  debugMode: settings.debugMode,
-  reduceFlashes: false,
-};
 
 const fadeState: {
   phase: 'none' | 'out' | 'in';
@@ -386,7 +359,7 @@ function transitionTo(action: () => void, color: 'black' | 'white' = 'black', ne
 }
 
 let currentStageId: BuiltInStageId = 'act1';
-/** Current act was started in front of its boss (Level Select): RESTART ACT keeps that. */
+/** Current act was started in front of its boss (SCEGLI LIVELLO): RESTART ACT keeps that. */
 let currentStartAtBoss = false;
 let isCustomStage = false;
 let customSourceTemplate: LevelData | null = null;
@@ -401,7 +374,7 @@ function stageTrackFor(lvl: LevelData): MusicTrack {
 /** Un Act pronto prima di cominciare: ci sono sempre un livello e un eroe, anche nei menu. */
 function idleStageSim(): StageSim {
   const level = buildStage('act1');
-  const player = new Player(level.spawnX, level.spawnY, heroChoiceToChar(selectState.heroChoice));
+  const player = new Player(level.spawnX, level.spawnY, heroChoiceToChar(settings.heroChoice));
   return new StageSim({ level, player, emeralds: effectiveEmeralds });
 }
 
@@ -417,7 +390,7 @@ let currentAnim: { sprite: SonicAnimName; frame: number } = { sprite: 'spr_sonic
 /** «Riduci lampi e scossoni»: la scelta del giocatore o, se non l'ha mai fatta, quella del sistema. */
 function applyAccessibility(): void {
   accessibility.reduceFlashes = settings.reduceFlashes ?? systemPrefersReducedMotion();
-  optionsState.reduceFlashes = accessibility.reduceFlashes;
+  menuData.reduceFlashes = accessibility.reduceFlashes;
   const { camera } = sim;
   camera.shakeEnabled = !accessibility.reduceFlashes;
   if (!camera.shakeEnabled) {
@@ -465,9 +438,7 @@ const editorLoader = new LazyLoader<LevelEditor>(() =>
       },
       onExitToMenu: () => {
         created.close();
-        selectState.hasCustomLevel = hasCustomLevelInStorage();
-        screen = 'select';
-        audio.playMusic('select');
+        openMenu();
       },
       onPlaySfx: (name) => audio.play(name),
     });
@@ -527,10 +498,10 @@ function currentRunStart(): RunStart {
 
 /** Passa all'Act dato (`sim` diventa quello nuovo) e rimette da capo cartello del titolo, pausa e conteggi. */
 function enterAct(level: LevelData, entry: StageEntry, running: boolean): void {
-  const character = heroChoiceToChar(selectState.heroChoice);
+  const character = heroChoiceToChar(settings.heroChoice);
   sim = sim.nextAct(level, {
     character,
-    sidekick: selectState.heroChoice === 'sonic_tails',
+    sidekick: settings.heroChoice === 'sonic_tails',
     start: running ? undefined : currentRunStart(),
     progress: entry.progress,
     keepPowers: entry.keepPowers,
@@ -636,7 +607,7 @@ function desiredInitialTrackForScreen(): MusicTrack {
   if (screen === 'playing') return stageTrackFor(sim.level);
   // Nel Sound Check la musica la sceglie l'utente: lo sblocco dell'audio non ne fa partire nessuna.
   if (screen === 'soundcheck') return SOUND_CHECK_UNLOCK_TRACK;
-  if (screen === 'select' || screen === 'levelselect' || screen === 'options' || screen === 'controls' || screen === 'editor') return 'select';
+  if (screen === 'menu' || screen === 'controls' || screen === 'editor') return 'select';
   if (screen === 'special') return 'special';
   if (screen === 'bonus') return 'bonus';
   if (screen === 'ending') return settings.emeralds >= 7 ? 'emerald' : 'act_clear';
@@ -648,27 +619,18 @@ input.onAnyKey = () => audio.unlock(desiredInitialTrackForScreen());
 // Start loading & playing Title Screen music immediately on open (and wake instantly on first gesture if autoplay-blocked!)
 audio.unlock('title');
 window.addEventListener('pointerdown', () => audio.unlock(desiredInitialTrackForScreen()), { passive: true });
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyB' && screen === 'levelselect') {
-    audio.play('menu_confirm');
-    transitionTo(() => startBossRush());
-  }
-});
 window.addEventListener('pagehide', () => audio.dispose());
 window.addEventListener('beforeunload', () => audio.dispose());
 
 input.onToggleDebug = () => {
   settings.debugMode = !settings.debugMode;
-  optionsState.debugMode = settings.debugMode;
   saveSettings(settings);
 };
 
 input.onToggleEditor = () => {
   if (screen === 'editor') {
     editor?.close();
-    selectState.hasCustomLevel = hasCustomLevelInStorage();
-    screen = 'select';
-    audio.playMusic('select');
+    openMenu();
   } else if (screen === 'playing') {
     openEditorFromPlay();
   } else if (screen !== 'special' && screen !== 'bonus' && screen !== 'ending') {
@@ -685,6 +647,17 @@ input.onToggleMute = () => audio.toggleMute();
 input.onToggleFullscreen = toggleFullscreen;
 bindFullscreenButtons();
 
+/** Si gioca con le dita: cambia le scritte che spiegano i comandi. */
+const coarsePointer = window.matchMedia('(hover: none) and (pointer: coarse)');
+const usingTouch = (): boolean => coarsePointer.matches || document.body.classList.contains('touch-active');
+
+/** I comandi sullo schermo ci sono solo mentre si gioca: nei menu coprirebbero le voci (vedi `data-mode` in index.html). */
+function updateBodyMode(): void {
+  const inGame = screen === 'playing' || screen === 'special' || screen === 'bonus';
+  const mode = screen === 'editor' ? 'editor' : !inGame ? 'menu' : screen === 'playing' && pauseState.active ? 'paused' : 'play';
+  if (document.body.dataset.mode !== mode) document.body.dataset.mode = mode;
+}
+
 /** Punto cliccato → pixel dello schermo di gioco, tenendo conto delle bande del 4:3. */
 function eventToScreen(e: MouseEvent): { cx: number; cy: number } {
   const p = clientToScreen(e.clientX, e.clientY, canvas.getBoundingClientRect(), SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -693,6 +666,12 @@ function eventToScreen(e: MouseEvent): { cx: number; cy: number } {
 
 canvas.addEventListener('click', (e) => {
   audio.unlock(desiredInitialTrackForScreen());
+  // Mentre la schermata cambia un secondo tocco non deve scegliere niente
+  if (fadeState.phase === 'out') return;
+  if (crashMessage !== null) {
+    leaveCrashScreen();
+    return;
+  }
   if (screen === 'title') {
     if (titleIntroTimer < INTRO_END) {
       skipIntro();
@@ -700,52 +679,27 @@ canvas.addEventListener('click', (e) => {
       return;
     }
     audio.play('menu_confirm');
-    transitionTo(() => {
-      selectState.hasCustomLevel = hasCustomLevelInStorage();
-      selectState.records = loadRecords();
-      selectState.emeralds = settings.emeralds;
-      screen = 'select';
-      audio.playMusic('select');
-    }, 'black', MENU_SPRITES);
-  } else if (screen === 'select') {
+    transitionTo(() => openMenu('home'), 'black', MENU_SPRITES);
+  } else if (screen === 'menu') {
+    if (!tapAllowed(menu, tick)) return;
     const { cx, cy } = eventToScreen(e);
-    if (cy >= 36 && cy <= 200) {
-      const slotIdx = Math.max(0, Math.min(4, Math.floor(((cx - 10) / 404) * 5)));
-      if (slotIdx === 0 && selectState.selectedSlot === 0 && cy <= 66 && selectState.campaignSave && selectState.campaignSave.stageId !== 'act1') {
-        selectState.campaignSubMode = selectState.campaignSubMode === 'continue' ? 'new' : 'continue';
-        audio.play('menu_move');
-      } else if (slotIdx === 1 && selectState.selectedSlot === 1 && cy <= 66) {
-        selectState.slot1SubMode = selectState.slot1SubMode === 'all' ? 'boss_rush' : 'all';
-        audio.play('menu_move');
-      } else if (slotIdx === 2 && selectState.selectedSlot === 2 && cy <= 66) {
-        cycleZonePick();
-      } else if (slotIdx === selectState.selectedSlot) {
-        confirmSelectSlot();
-      } else {
-        selectState.selectedSlot = slotIdx;
-        audio.play('menu_move');
-      }
-    }
-  } else if (screen === 'options') {
-    const { cx, cy } = eventToScreen(e);
-    const row = optionsRowAt(cy);
-    if (row < 0 || cx < 46 || cx > SCREEN_WIDTH - 46) return;
-    if (row !== optionsState.selectedIndex) {
-      optionsState.selectedIndex = row;
-      audio.play('menu_move');
-    } else if (OPTIONS_ROWS[row] === 'music' || OPTIONS_ROWS[row] === 'sfx') {
-      // Volume: tocco sulla metà sinistra della barra abbassa, sulla destra alza.
-      const delta = optionsVolumeTap(cx);
-      if (delta !== 0) adjustOption(OPTIONS_ROWS[row], delta);
-    } else {
-      activateOption(OPTIONS_ROWS[row]);
-    }
+    const hit = menuHit(menuItems(menu.page, menuData), cx, cy);
+    if (!hit) return;
+    chooseItem(menu, hit.item);
+    if (hit.item.kind === 'choice' || hit.item.kind === 'bar') {
+      if (hit.dir === 0) audio.play('menu_move');
+      else adjustMenuItem(hit.item.id, hit.dir);
+    } else useMenuItem(hit.item);
   } else if (screen === 'controls') {
     const { cx, cy } = eventToScreen(e);
     // Un tocco mentre si aspetta un tasto annulla l'attesa (senza tastiera non si resta bloccati).
     if (controlsState.capturing) {
       cancelKeyCapture();
       audio.play('menu_move');
+      return;
+    }
+    if (backButtonHit(cx, cy)) {
+      leaveControls();
       return;
     }
     const tab = controlsTabAt(cx, cy);
@@ -760,6 +714,10 @@ canvas.addEventListener('click', (e) => {
     }
   } else if (screen === 'soundcheck') {
     const { cx, cy } = eventToScreen(e);
+    if (backButtonHit(cx, cy)) {
+      leaveSoundCheck();
+      return;
+    }
     const st = soundCheckState;
     const total = st.tab === 'music' ? soundCheckMusic.length : soundCheckSfx.length;
     const hit = hitSoundCheck(st, total, cx, cy);
@@ -770,104 +728,36 @@ canvas.addEventListener('click', (e) => {
     } else if (hit.kind === 'page') pageSoundCheck(st, total, hit.dir);
     else if (hit.index === st.index[st.tab]) playSoundCheckEntry(st, soundCheckMusic, soundCheckSfx, audio, tick);
     else st.index[st.tab] = hit.index;
-  } else if (screen === 'levelselect') {
+  } else if (screen === 'playing') {
     const { cx, cy } = eventToScreen(e);
-    if (cx < 10 || cx > 268) return;
-    const rowIdx = LEVEL_SELECT_ROWS.findIndex((_, i) => {
-      const ry = levelSelectRowY(i, levelSelectState.scroll);
-      return ry !== null && cy >= ry - 10 && cy <= ry + 4;
-    });
-    if (rowIdx < 0) return;
-    if (rowIdx === levelSelectState.index) {
-      confirmLevelSelectRow();
-    } else {
-      levelSelectState.index = rowIdx;
-      audio.play('menu_move');
-    }
+    if (pauseState.active) {
+      const i = pauseItemAt(cx, cy);
+      if (i < 0) return;
+      pauseState.selectedIndex = i;
+      usePauseItem(PAUSE_MENU_ITEMS[i]);
+    } else if (gameOverTimer > 0 || actClearTally) tapped = true;
   } else if (screen === 'ending' && endingTimer > 45) {
     audio.play('menu_confirm');
-    transitionTo(() => {
-      selectState.hasCustomLevel = hasCustomLevelInStorage();
-      selectState.records = loadRecords();
-      selectState.emeralds = settings.emeralds;
-      screen = 'select';
-      audio.playMusic('select');
-    });
+    transitionTo(() => openMenu('home'));
   }
 });
 
-function cycleZonePick(): void {
-  const curZone = STAGES.find((s) => s.id === selectState.zonePick)?.zoneNumber ?? 1;
-  const nextZone = (curZone % 8) + 1;
-  const target = STAGES.find((s) => s.zoneNumber === nextZone && s.act === 1);
-  selectState.zonePick = target ? target.id : 'act1';
-  audio.play('menu_move');
-}
-
-function cycleStagePick(dir: 1 | -1): void {
-  const idx = STAGES.findIndex((s) => s.id === selectState.zonePick);
-  const nextIdx = ((idx < 0 ? 0 : idx) + dir + STAGES.length) % STAGES.length;
-  selectState.zonePick = STAGES[nextIdx].id;
-  audio.play('menu_move');
-}
-
 function cycleHero(dir: 1 | -1): void {
-  const idx = HERO_ORDER.indexOf(selectState.heroChoice);
-  selectState.heroChoice = HERO_ORDER[(idx + dir + HERO_ORDER.length) % HERO_ORDER.length];
-  levelSelectState.heroChoice = selectState.heroChoice;
-  settings.heroChoice = selectState.heroChoice;
+  const idx = HERO_ORDER.indexOf(settings.heroChoice);
+  settings.heroChoice = HERO_ORDER[(idx + dir + HERO_ORDER.length) % HERO_ORDER.length];
   saveSettings(settings);
   audio.play('menu_move');
 }
 
-function confirmSelectSlot(): void {
-  audio.play('menu_confirm');
-  superTestRun = false;
-  bossRushActive = false;
-  if (selectState.selectedSlot === 0) {
-    const save = selectState.campaignSave;
-    if (save && save.stageId !== 'act1' && selectState.campaignSubMode === 'continue') {
-      transitionTo(() => startStage(save.stageId, { progress: save }));
-    } else {
-      transitionTo(() => {
-        clearCampaignSave();
-        startStage('act1');
-      });
-    }
-  } else if (selectState.selectedSlot === 1) {
-    if (selectState.slot1SubMode === 'boss_rush') {
-      transitionTo(() => startBossRush());
-    } else {
-      openLevelSelect('select');
-    }
-  } else if (selectState.selectedSlot === 2) {
-    const target: BuiltInStageId = selectState.zonePick;
-    transitionTo(() => startStage(target));
-  } else if (selectState.selectedSlot === 3) {
-    if (selectState.customSubMode === 'play' && selectState.hasCustomLevel) {
-      const saved = loadCustomLevelFromStorage();
-      if (saved) {
-        returnToEditorAfterTest = false;
-        transitionTo(() => startCustomStage(saved));
-        return;
-      }
-    }
-    transitionTo(() => openEditorOn());
-  } else if (selectState.selectedSlot === 4) {
-    optionsState.selectedIndex = 0;
-    screen = 'options';
-  }
-}
-
 /** Salta l'introduzione; se la schermata d'apertura non è ancora arrivata, va al punto in cui la si aspetta. */
 function skipIntro(): void {
-  titleIntroTimer = atlas.progress(titleSprites(selectState.heroChoice)) === 1 ? INTRO_END + 2 : INTRO_FLASH - 1;
+  titleIntroTimer = atlas.progress(titleSprites(settings.heroChoice)) === 1 ? INTRO_END + 2 : INTRO_FLASH - 1;
 }
 
 function stepTitle(): void {
   if (titleIntroTimer < INTRO_END) {
     const frame = titleIntroTimer;
-    titleIntroTimer = nextIntroFrame(frame, atlas.progress(SPLASH_SPRITES) === 1, atlas.progress(titleSprites(selectState.heroChoice)) === 1, loadWait);
+    titleIntroTimer = nextIntroFrame(frame, atlas.progress(SPLASH_SPRITES) === 1, atlas.progress(titleSprites(settings.heroChoice)) === 1, loadWait);
     if (titleIntroTimer === frame) loadWait++;
   } else titleIntroTimer++;
   const inp = input.poll();
@@ -884,7 +774,7 @@ function stepTitle(): void {
   if (inp.levelSelectPressed) {
     audio.unlock('select');
     audio.play('menu_confirm');
-    openLevelSelect('title');
+    openMenu('levels');
     return;
   }
   if (inp.leftRepeat) cycleHero(-1);
@@ -892,133 +782,223 @@ function stepTitle(): void {
   if (inp.startPressed && titleIntroTimer > 58) {
     audio.unlock('select');
     audio.play('menu_confirm');
-    transitionTo(() => {
-      selectState.hasCustomLevel = hasCustomLevelInStorage();
-      selectState.records = loadRecords();
-      selectState.emeralds = settings.emeralds;
-      screen = 'select';
-      audio.playMusic('select');
-    }, 'black', MENU_SPRITES);
+    transitionTo(() => openMenu('home'), 'black', MENU_SPRITES);
   }
 }
 
-function stepSelect(): void {
+/** Apre il menu con i dati aggiornati: sulla pagina data, o su quella da cui si era partiti. */
+function openMenu(page: MenuPage = menu.page): void {
+  editor?.close();
+  bossRushActive = false;
+  extraStageFromMenu = false;
+  pauseState.active = false;
+  sim.bossActive = false;
+  audio.setSpeedShoesRate(false);
+  menuData.save = loadCampaignSave();
+  menuData.records = loadRecords();
+  menuData.bestBossRushFrames = loadBestBossRush();
+  menuData.hasCustomLevel = hasCustomLevelInStorage();
+  // Tornando da una partita la prima voce è CONTINUA: mai NUOVA PARTITA, che cancellerebbe il salvataggio
+  delete menu.chosen.adventure;
+  openPage(menu, page, tick);
+  screen = 'menu';
+  audio.playMusic('select');
+}
+
+function backToTitle(): void {
+  titleIntroTimer = 78;
+  screen = 'title';
+  audio.playMusic('title');
+}
+
+/** INDIETRO: la pagina sopra, e dal menu principale il titolo. */
+function menuBack(): void {
+  audio.play('menu_move');
+  const parent = MENU_PARENT[menu.page];
+  if (parent) openPage(menu, parent, tick);
+  else transitionTo(backToTitle);
+}
+
+function stepMenu(): void {
   const inp = input.poll();
   if (gamepadEl) {
     gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
   }
-  if (inp.leftRepeat) {
-    selectState.selectedSlot = (selectState.selectedSlot + 4) % 5;
+  const items = menuItems(menu.page, menuData);
+  const item = items[chosenIndex(menu, items)];
+  if (inp.backPressed) {
+    menuBack();
+  } else if (inp.levelSelectPressed) {
     audio.play('menu_move');
-  } else if (inp.rightRepeat) {
-    selectState.selectedSlot = (selectState.selectedSlot + 1) % 5;
+    openPage(menu, menu.page === 'levels' ? 'home' : 'levels', tick);
+  } else if (inp.upRepeat || inp.downRepeat) {
+    moveChoice(menu, items, inp.downRepeat ? 'down' : 'up');
     audio.play('menu_move');
-  }
-
-  if (inp.upRepeat || inp.downRepeat) {
-    const dir: 1 | -1 = inp.downRepeat ? 1 : -1;
-    if (selectState.selectedSlot === 2) {
-      // Quick Stage Pick card: Up/Down steps through ALL 16 stages across all 8 Zones!
-      cycleStagePick(dir);
-    } else if (selectState.selectedSlot < 2) {
-      cycleHero(dir);
-    } else if (selectState.selectedSlot === 3 && selectState.hasCustomLevel) {
-      selectState.customSubMode = selectState.customSubMode === 'editor' ? 'play' : 'editor';
+  } else if (inp.leftRepeat || inp.rightRepeat) {
+    const right = inp.rightRepeat;
+    if (item.kind === 'choice' || item.kind === 'bar') adjustMenuItem(item.id, right ? 1 : -1);
+    else if (item.kind === 'act') {
+      moveChoice(menu, items, right ? 'right' : 'left');
       audio.play('menu_move');
     }
-  }
-
-  if (inp.tabPressed) {
-    if (selectState.selectedSlot === 0 && selectState.campaignSave && selectState.campaignSave.stageId !== 'act1') {
-      selectState.campaignSubMode = selectState.campaignSubMode === 'continue' ? 'new' : 'continue';
-      audio.play('menu_move');
-    } else if (selectState.selectedSlot === 1) {
-      selectState.slot1SubMode = selectState.slot1SubMode === 'all' ? 'boss_rush' : 'all';
-      audio.play('menu_move');
-    } else if (selectState.selectedSlot === 2) {
-      cycleZonePick();
-    }
-  }
-
-  if (inp.levelSelectPressed) {
-    audio.play('menu_confirm');
-    openLevelSelect('select');
-    return;
-  }
-
-  if (inp.pausePressed) {
-    audio.play('menu_move');
-    transitionTo(() => {
-      titleIntroTimer = 78;
-      screen = 'title';
-      audio.playMusic('title');
-    });
-    return;
-  }
-
-  if (inp.startPressed) {
-    confirmSelectSlot();
+  } else if (inp.startPressed) {
+    useMenuItem(item);
   }
 }
 
-function goToDataSelect(): void {
-  bossRushActive = false;
-  selectState.hasCustomLevel = hasCustomLevelInStorage();
-  selectState.records = loadRecords();
-  selectState.campaignSave = loadCampaignSave();
-  selectState.bestBossRushFrames = loadBestBossRush();
-  selectState.emeralds = settings.emeralds;
-  screen = 'select';
-  audio.playMusic('select');
-}
-
-function openLevelSelect(returnTo: 'title' | 'select'): void {
-  bossRushActive = false;
-  levelSelectReturn = returnTo;
-  levelSelectState.heroChoice = selectState.heroChoice;
-  levelSelectState.emeralds = settings.emeralds;
-  levelSelectState.records = loadRecords();
-  pauseState.active = false;
-  sim.bossActive = false;
-  audio.setSpeedShoesRate(false);
-  screen = 'levelselect';
-  audio.playMusic('select');
-}
-
-function changeLevelSelectRow(row: LevelSelectRow, dir: 1 | -1): void {
-  if (row.kind === 'hero') {
+/** Volume, eroe e voci SI/NO: `dir` dice da che parte girare. */
+function adjustMenuItem(id: MenuItemId, dir: 1 | -1): void {
+  const volume = (v: number): number => Math.round(Math.max(0, Math.min(1, v + dir * 0.1)) * 10) / 10;
+  let sound = 'menu_move';
+  if (id === 'hero') {
     cycleHero(dir);
-  } else if (row.kind === 'start' || row.kind === 'stage') {
-    levelSelectState.startAtBoss = !levelSelectState.startAtBoss;
+    return;
+  } else if (id === 'music') settings.musicVolume = volume(settings.musicVolume);
+  else if (id === 'sfx') {
+    settings.sfxVolume = volume(settings.sfxVolume);
+    sound = 'ring';
+  } else if (id === 'dropDash') settings.dropDash = !settings.dropDash;
+  else if (id === 'peelOut') settings.peelOut = !settings.peelOut;
+  else if (id === 'coyote') settings.coyote = !settings.coyote;
+  else if (id === 'jumpBuffer') settings.jumpBuffer = !settings.jumpBuffer;
+  else if (id === 'ghost') settings.timeAttackGhost = !settings.timeAttackGhost;
+  else if (id === 'crt') settings.crtScanlines = !settings.crtScanlines;
+  else if (id === 'aspect') settings.aspect43 = !settings.aspect43;
+  else if (id === 'debug') settings.debugMode = !settings.debugMode;
+  // Da qui in poi vale la scelta del giocatore, non più quella del sistema.
+  else if (id === 'reduceFlash') settings.reduceFlashes = !accessibility.reduceFlashes;
+  else if (id === 'start') menuData.startAtBoss = !menuData.startAtBoss;
+  else if (id === 'super') {
+    menuData.superTest = !menuData.superTest;
+    if (menuData.superTest) sound = 'ring';
+  } else return;
+  applyVisualSettings();
+  applyAccessibility();
+  applyHeroOptions();
+  saveSettings(settings);
+  audio.play(sound);
+}
+
+/** Invio, o un tocco, su una voce del menu. */
+function useMenuItem(item: MenuItem): void {
+  if (item.kind === 'back') {
+    menuBack();
+    return;
+  }
+  if (item.kind === 'choice') {
+    adjustMenuItem(item.id, 1);
+    return;
+  }
+  if (item.kind === 'bar') return;
+  if (item.disabled) {
     audio.play('menu_move');
-  } else if (row.kind === 'super') {
-    levelSelectState.superTest = !levelSelectState.superTest;
-    audio.play(levelSelectState.superTest ? 'ring' : 'menu_move');
+    return;
+  }
+  if (item.kind === 'act') {
+    const id = item.stage!.id;
+    const atBoss = menuData.startAtBoss;
+    launch(() => startStage(id, { atBoss }), menuData.superTest);
+    return;
+  }
+  const save = resumableSave(menuData);
+  switch (item.id) {
+    case 'adventure':
+    case 'levels':
+    case 'tests':
+    case 'challenges':
+    case 'editor':
+    case 'options':
+    case 'audio':
+    case 'screen':
+    case 'moves':
+      audio.play('menu_confirm');
+      openPage(menu, item.id, tick);
+      return;
+    case 'continue':
+      if (save) launch(() => startStage(save.stageId, { progress: save }));
+      return;
+    case 'new':
+      // Con una partita salvata serve un secondo sì
+      if (save && !confirmed(menu, 'new', tick)) {
+        audio.play('menu_move');
+        return;
+      }
+      launch(() => {
+        clearCampaignSave();
+        startStage('act1');
+      });
+      return;
+    case 'bossRush':
+      launch(() => startBossRush());
+      return;
+    case 'special':
+    case 'bonus':
+      startExtraStage(item.id);
+      return;
+    case 'create':
+      launch(() => openEditorOn());
+      return;
+    case 'play': {
+      const saved = loadCustomLevelFromStorage();
+      if (saved) launch(() => startCustomStage(saved));
+      else menu.notice = "Il livello salvato non si legge: controllalo nell'editor.";
+      return;
+    }
+    case 'controls':
+      openControls();
+      return;
+    case 'soundCheck':
+      openSoundCheck();
+      return;
+    default:
+      if (TEST_LEVELS.some((t) => t.id === item.id)) openTestLevel(item.id);
   }
 }
 
-function confirmLevelSelectRow(): void {
-  const row = LEVEL_SELECT_ROWS[levelSelectState.index];
-  if (!row) return;
-  if (row.kind === 'hero' || row.kind === 'start' || row.kind === 'super') {
-    changeLevelSelectRow(row, 1);
-    return;
-  }
+/** Dal menu si parte sempre puliti: niente resti di Boss Rush, prove dell'editor o prova di Super Sonic. */
+function launch(start: () => void, superTest = false): void {
   audio.play('menu_confirm');
-  superTestRun = levelSelectState.superTest;
-  if (row.kind === 'stage') {
+  transitionTo(() => {
+    superTestRun = superTest;
     bossRushActive = false;
-    const id = row.stage.id;
-    const atBoss = levelSelectState.startAtBoss;
-    transitionTo(() => startStage(id, { atBoss }));
-    return;
-  }
-  const charId = heroChoiceToChar(selectState.heroChoice);
+    returnToEditorAfterTest = false;
+    start();
+  });
+}
+
+/** I livelli di prova stanno in un file a parte, che si scarica la prima volta che se ne apre uno. */
+let testLevelWanted: string | null = null;
+function openTestLevel(id: string): void {
+  audio.play('menu_move');
+  menu.notice = 'Carico il livello...';
+  // Se si sta già scaricando, si apre l'ultimo scelto
+  const waiting = testLevelWanted !== null;
+  testLevelWanted = id;
+  if (waiting) return;
+  const tooLong = new Promise<never>((_, fail) => setTimeout(() => fail(new Error('rete ferma')), (LOAD_WAIT_MAX / 60) * 1000));
+  // Chi intanto ha cambiato pagina o voce non vuole più il livello
+  const stillWanted = (): boolean => screen === 'menu' && menu.page === 'tests' && menu.chosen.tests === testLevelWanted;
+  Promise.race([import('./game/demoLevels'), tooLong])
+    .then(({ DEMO_LEVELS }) => {
+      const demo = stillWanted() ? DEMO_LEVELS.find((d) => d.id === testLevelWanted) : undefined;
+      if (demo) launch(() => startCustomStage(demo.build()));
+    })
+    .catch(() => {
+      if (stillWanted()) menu.notice = 'Il livello non si scarica: controlla la rete e riprova.';
+    })
+    .finally(() => {
+      testLevelWanted = null;
+    });
+}
+
+function startExtraStage(kind: 'special' | 'bonus'): void {
+  const charId = heroChoiceToChar(settings.heroChoice);
   audio.play('warp_enter');
   transitionTo(() => {
+    superTestRun = false;
     sim.player.character = charId;
-    extraStageFromLevelSelect = true;
-    if (row.kind === 'special') {
+    extraStageFromMenu = true;
+    if (kind === 'special') {
       specialStage.start(charId, settings.emeralds);
       screen = 'special';
       audio.playMusic('special');
@@ -1028,71 +1008,6 @@ function confirmLevelSelectRow(): void {
       audio.playMusic('bonus');
     }
   }, 'white');
-}
-
-/** Sonic 2-style Level Select: every Act from the STAGES registry, Special/Bonus Stage and test options. */
-function stepLevelSelect(): void {
-  const inp = input.poll();
-  const n = LEVEL_SELECT_ROWS.length;
-  if (inp.upRepeat) {
-    levelSelectState.index = (levelSelectState.index + n - 1) % n;
-    audio.play('menu_move');
-  } else if (inp.downRepeat) {
-    levelSelectState.index = (levelSelectState.index + 1) % n;
-    audio.play('menu_move');
-  }
-  levelSelectState.scroll = fitLevelSelectScroll(levelSelectState.index, levelSelectState.scroll);
-  const row = LEVEL_SELECT_ROWS[levelSelectState.index];
-  if (inp.leftRepeat) changeLevelSelectRow(row, -1);
-  else if (inp.rightRepeat) changeLevelSelectRow(row, 1);
-
-  if (inp.pausePressed || inp.levelSelectPressed) {
-    audio.play('menu_move');
-    if (levelSelectReturn === 'title') {
-      titleIntroTimer = 78;
-      screen = 'title';
-      audio.playMusic('title');
-    } else {
-      goToDataSelect();
-    }
-    return;
-  }
-  if (inp.startPressed) confirmLevelSelectRow();
-}
-
-function stepOptions(): void {
-  const inp = input.poll();
-  const totalRows = OPTIONS_ROWS.length;
-  if (inp.upRepeat) {
-    optionsState.selectedIndex = (optionsState.selectedIndex + totalRows - 1) % totalRows;
-    audio.play('menu_move');
-  } else if (inp.downRepeat) {
-    optionsState.selectedIndex = (optionsState.selectedIndex + 1) % totalRows;
-    audio.play('menu_move');
-  }
-
-  const current = OPTIONS_ROWS[optionsState.selectedIndex];
-  if (inp.rightRepeat) adjustOption(current, 1);
-  else if (inp.leftRepeat) adjustOption(current, -1);
-
-  if (inp.pausePressed) {
-    leaveOptions();
-  } else if (inp.startPressed) {
-    activateOption(current);
-  }
-}
-
-function leaveOptions(): void {
-  audio.play('menu_move');
-  screen = 'select';
-}
-
-/** Enter (o tocco sulla riga già scelta) su una riga delle Opzioni. */
-function activateOption(row: OptionsRow): void {
-  if (row === 'back') leaveOptions();
-  else if (row === 'soundCheck') openSoundCheck();
-  else if (row === 'controls') openControls();
-  else if (row !== 'music' && row !== 'sfx') adjustOption(row, 1);
 }
 
 /** Le abilità e gli aiuti scelti nelle Opzioni, sull'eroe. */
@@ -1105,75 +1020,6 @@ function applyHeroOptions(): void {
 }
 
 /** Frecce sinistra/destra su una riga delle Opzioni: regola il volume o cambia l'interruttore. */
-function adjustOption(row: OptionsRow, delta: number): void {
-  if (row === 'music') {
-    optionsState.musicVolume = Math.round(Math.max(0, Math.min(1, optionsState.musicVolume + delta * 0.1)) * 10) / 10;
-    settings.musicVolume = optionsState.musicVolume;
-    applyVisualSettings();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'sfx') {
-    optionsState.sfxVolume = Math.round(Math.max(0, Math.min(1, optionsState.sfxVolume + delta * 0.1)) * 10) / 10;
-    settings.sfxVolume = optionsState.sfxVolume;
-    applyVisualSettings();
-    saveSettings(settings);
-    audio.play('ring');
-  } else if (row === 'dropDash') {
-    optionsState.dropDash = !optionsState.dropDash;
-    settings.dropDash = optionsState.dropDash;
-    applyHeroOptions();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'peelOut') {
-    optionsState.peelOut = !optionsState.peelOut;
-    settings.peelOut = optionsState.peelOut;
-    applyHeroOptions();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'coyote') {
-    optionsState.coyote = !optionsState.coyote;
-    settings.coyote = optionsState.coyote;
-    applyHeroOptions();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'jumpBuffer') {
-    optionsState.jumpBuffer = !optionsState.jumpBuffer;
-    settings.jumpBuffer = optionsState.jumpBuffer;
-    applyHeroOptions();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'ghost') {
-    optionsState.timeAttackGhost = !optionsState.timeAttackGhost;
-    settings.timeAttackGhost = optionsState.timeAttackGhost;
-    selectState.timeAttackGhost = settings.timeAttackGhost;
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'crt') {
-    optionsState.crtScanlines = !optionsState.crtScanlines;
-    settings.crtScanlines = optionsState.crtScanlines;
-    applyVisualSettings();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'aspect') {
-    optionsState.aspect43 = !optionsState.aspect43;
-    settings.aspect43 = optionsState.aspect43;
-    applyVisualSettings();
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'debug') {
-    optionsState.debugMode = !optionsState.debugMode;
-    settings.debugMode = optionsState.debugMode;
-    saveSettings(settings);
-    audio.play('menu_move');
-  } else if (row === 'reduceFlash') {
-    // Da qui in poi vale la scelta del giocatore, non più quella del sistema.
-    settings.reduceFlashes = !accessibility.reduceFlashes;
-    applyAccessibility();
-    saveSettings(settings);
-    audio.play('menu_move');
-  }
-}
-
 // --- TASTI: rimappare i comandi della tastiera ---
 const controlsState = createControlsState();
 let keyBindings: KeyBindings = loadBindings();
@@ -1233,8 +1079,8 @@ function cancelKeyCapture(): void {
 function leaveControls(): void {
   cancelKeyCapture();
   audio.play('menu_move');
-  optionsState.selectedIndex = OPTIONS_ROWS.indexOf('controls');
-  screen = 'options';
+  openPage(menu, 'options', tick);
+  screen = 'menu';
 }
 
 /** Invio (o tocco sulla riga già scelta) nella schermata TASTI. */
@@ -1299,7 +1145,7 @@ function stepControls(): void {
   } else if (inp.leftPressed || inp.rightPressed) {
     if (showControlsPage(controlsState, inp.rightPressed ? 'tails' : 'hero')) audio.play('menu_move');
   }
-  if (inp.pausePressed) leaveControls();
+  if (inp.backPressed) leaveControls();
   else if (inp.startPressed) activateControls();
 }
 
@@ -1316,8 +1162,8 @@ function openSoundCheck(): void {
 
 function leaveSoundCheck(): void {
   exitSoundCheck(audio);
-  optionsState.selectedIndex = OPTIONS_ROWS.indexOf('soundCheck');
-  screen = 'options';
+  openPage(menu, 'audio', tick);
+  screen = 'menu';
 }
 
 function stepSoundCheck(): void {
@@ -1328,7 +1174,7 @@ function stepSoundCheck(): void {
   if (inp.upRepeat) moveSoundCheck(st, total, -1);
   else if (inp.downRepeat) moveSoundCheck(st, total, 1);
   if (inp.leftPressed || inp.rightPressed || inp.tabPressed) switchSoundCheckTab(st);
-  if (inp.pausePressed) leaveSoundCheck();
+  if (inp.backPressed) leaveSoundCheck();
   else if (inp.startPressed) playSoundCheckEntry(st, soundCheckMusic, soundCheckSfx, audio, tick);
 }
 
@@ -1348,17 +1194,16 @@ function stepSpecialStage(): void {
     audio.play('warp_exit');
     transitionTo(() => {
       if (res.won) {
-        if (!superTestRun && (extraStageFromLevelSelect || !results.practice)) {
+        if (!superTestRun && (extraStageFromMenu || !results.practice)) {
           settings.emeralds = Math.min(7, settings.emeralds + 1);
-          selectState.emeralds = settings.emeralds;
           saveSettings(settings);
         }
         sim.state.rings += 50;
         sim.state.score += 2000;
       }
-      if (extraStageFromLevelSelect) {
-        extraStageFromLevelSelect = false;
-        openLevelSelect(levelSelectReturn);
+      if (extraStageFromMenu) {
+        extraStageFromMenu = false;
+        openMenu();
         return;
       }
       screen = 'playing';
@@ -1385,9 +1230,9 @@ function stepBonusStage(): void {
     const res = bonusStage.result;
     audio.play('warp_exit');
     transitionTo(() => {
-      if (extraStageFromLevelSelect) {
-        extraStageFromLevelSelect = false;
-        openLevelSelect(levelSelectReturn);
+      if (extraStageFromMenu) {
+        extraStageFromMenu = false;
+        openMenu();
         return;
       }
       const { level, player, camera, state } = sim;
@@ -1414,13 +1259,7 @@ function stepEnding(): void {
   const inp = input.poll();
   if (endingTimer > 45 && (inp.startPressed || inp.pausePressed)) {
     audio.play('menu_confirm');
-    transitionTo(() => {
-      selectState.hasCustomLevel = hasCustomLevelInStorage();
-      selectState.records = loadRecords();
-      selectState.emeralds = settings.emeralds;
-      screen = 'select';
-      audio.playMusic('select');
-    });
+    transitionTo(() => openMenu('home'));
   }
 }
 
@@ -1429,7 +1268,22 @@ function canOpenPauseMenu(): boolean {
   return !sim.state.actClear && !sim.player.dead && gameOverTimer === 0 && titleCardTimer <= 95;
 }
 
+/** Sceglie una voce del menu di pausa. */
+function usePauseItem(item: PauseMenuItem): void {
+  audio.play(item === 'resume' || item === 'music' ? 'menu_move' : 'menu_confirm');
+  if (item === 'resume') pauseState.active = false;
+  else if (item === 'restart') respawnPlayer(true);
+  else if (item === 'editor') openEditorFromPlay();
+  else if (item === 'music') audio.toggleMute();
+  else transitionTo(() => openMenu(item === 'levels' ? 'levels' : undefined));
+}
+
+/** Tocco sullo schermo di gioco quando si aspetta una conferma (fine Act, Game Over). */
+let tapped = false;
+
 function stepPlaying(): void {
+  const confirmTap = tapped;
+  tapped = false;
   // La tastiera si divide solo mentre si gioca: in pausa e a fine partita ogni tasto serve a scegliere
   input.playingDuo = sim.sidekick !== null && !pauseState.active && gameOverTimer === 0;
   const inp = input.poll();
@@ -1464,44 +1318,21 @@ function stepPlaying(): void {
 
   if (pauseState.active) {
     const n = PAUSE_MENU_ITEMS.length;
-    const item = inp.levelSelectPressed ? 'level_select' : inp.startPressed ? PAUSE_MENU_ITEMS[pauseState.selectedIndex] : null;
     if (inp.upRepeat) {
       pauseState.selectedIndex = (pauseState.selectedIndex + n - 1) % n;
       audio.play('menu_move');
     } else if (inp.downRepeat) {
       pauseState.selectedIndex = (pauseState.selectedIndex + 1) % n;
       audio.play('menu_move');
-    } else if (item === 'resume') {
-      pauseState.active = false;
-      audio.play('menu_move');
-    } else if (item === 'restart') {
-      audio.play('menu_confirm');
-      respawnPlayer(true);
-    } else if (item === 'level_select') {
-      audio.play('menu_confirm');
-      pauseState.active = false;
-      sim.bossActive = false;
-      audio.setSpeedShoesRate(false);
-      transitionTo(() => openLevelSelect('select'));
-    } else if (item === 'editor') {
-      audio.play('menu_confirm');
-      openEditorFromPlay();
-    } else if (item === 'music') {
-      audio.toggleMute();
-      audio.play('menu_move');
-    } else if (item === 'data_select') {
-      pauseState.active = false;
-      sim.bossActive = false;
-      audio.setSpeedShoesRate(false);
-      transitionTo(() => goToDataSelect());
-    }
+    } else if (inp.levelSelectPressed) usePauseItem('levels');
+    else if (inp.startPressed) usePauseItem(PAUSE_MENU_ITEMS[pauseState.selectedIndex]);
     return;
   }
 
   if (gameOverTimer > 0) {
     gameOverTimer--;
-    if (gameOverTimer === 0 || inp.startPressed) {
-      transitionTo(() => goToDataSelect());
+    if (gameOverTimer === 0 || inp.startPressed || confirmTap) {
+      transitionTo(() => openMenu());
     }
     return;
   }
@@ -1647,10 +1478,10 @@ function stepPlaying(): void {
         audio.play('tally_done');
         if (results.stage !== null) {
           saveRecord(results.stage, state.score, state.timeFrames);
-          selectState.records = loadRecords();
+          menuData.records = loadRecords();
         }
       }
-    } else if (actClearTally.done && (inp.startPressed || inp.jumpPressed)) {
+    } else if (actClearTally.done && (inp.startPressed || inp.jumpPressed || confirmTap)) {
       audio.play('menu_confirm');
       if (returnToEditorAfterTest && customSourceTemplate) {
         transitionTo(() => openEditorOn(customSourceTemplate!, true));
@@ -1688,7 +1519,7 @@ function stepPlaying(): void {
           }, 'white');
         }
       } else {
-        transitionTo(() => goToDataSelect());
+        transitionTo(() => openMenu());
       }
       return;
     }
@@ -1759,12 +1590,8 @@ function stepFixed(): void {
 
   if (screen === 'title') {
     stepTitle();
-  } else if (screen === 'select') {
-    stepSelect();
-  } else if (screen === 'levelselect') {
-    stepLevelSelect();
-  } else if (screen === 'options') {
-    stepOptions();
+  } else if (screen === 'menu') {
+    stepMenu();
   } else if (screen === 'soundcheck') {
     stepSoundCheck();
   } else if (screen === 'controls') {
@@ -1859,14 +1686,15 @@ function handleLoopError(err: unknown): void {
   }
 }
 
-/** Invio, Salto o Pausa riportano al Data Select. */
+/** Invio, Salto, Pausa o un tocco riportano al menu. */
 function stepCrashScreen(): void {
   const inp = input.poll();
-  if (!inp.startPressed && !inp.jumpPressed && !inp.pausePressed) return;
+  if (inp.startPressed || inp.jumpPressed || inp.pausePressed) leaveCrashScreen();
+}
+
+function leaveCrashScreen(): void {
   crashMessage = null;
-  if (screen === 'editor') editor?.close();
-  sim.bossActive = false;
-  goToDataSelect();
+  openMenu();
 }
 
 function renderCrashScreen(message: string): void {
@@ -1886,7 +1714,7 @@ function renderCrashScreen(message: string): void {
   ctx.font = '9px "Courier New", monospace';
   ctx.fillText(text, SCREEN_WIDTH / 2, 116);
   ctx.fillStyle = '#7dd3fc';
-  ctx.fillText('INVIO, SALTO O PAUSA: TORNA AL MENU', SCREEN_WIDTH / 2, 144);
+  ctx.fillText('INVIO O UN TOCCO: TORNA AL MENU', SCREEN_WIDTH / 2, 144);
   ctx.restore();
 }
 
@@ -1908,6 +1736,7 @@ function frame(now: number): void {
         accumulator -= FIXED_DT;
       }
     }
+    updateBodyMode();
     if (crashMessage !== null) renderCrashScreen(crashMessage);
     else renderScreen();
   } catch (err) {
@@ -1932,14 +1761,18 @@ function renderScreen(): void {
 
 function drawScreen(): void {
   if (screen === 'title') {
-    const loading = titleIntroTimer < INTRO_END ? loadingShown(titleSprites(selectState.heroChoice)) : null;
-    renderer.menus.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended(), loading);
-  } else if (screen === 'select') {
-    renderer.menus.renderSelectScreen(ctx, tick, selectState);
-  } else if (screen === 'levelselect') {
-    renderer.menus.renderLevelSelect(ctx, tick, levelSelectState);
-  } else if (screen === 'options') {
-    renderer.menus.renderOptionsScreen(ctx, tick, optionsState);
+    const loading = titleIntroTimer < INTRO_END ? loadingShown(titleSprites(settings.heroChoice)) : null;
+    renderer.menus.renderTitleScreen(ctx, tick, titleIntroTimer, settings.heroChoice, audio.isSuspended(), loading, usingTouch());
+  } else if (screen === 'menu') {
+    const items = menuItems(menu.page, menuData);
+    renderer.menus.renderMenu(ctx, tick, {
+      page: menu.page,
+      items,
+      chosen: chosenIndex(menu, items),
+      data: menuData,
+      touch: usingTouch(),
+      notice: menu.confirming ? 'Sicuro? La partita salvata si perde. Scegli di nuovo per cominciare da capo.' : menu.notice,
+    });
   } else if (screen === 'controls') {
     renderer.menus.renderControls(ctx, tick, controlsState, keyBindings, player2Keys);
   } else if (screen === 'soundcheck') {
@@ -1967,7 +1800,7 @@ function drawScreen(): void {
       editor.camX,
       editor.camY,
       tick,
-      heroChoiceToChar(selectState.heroChoice),
+      heroChoiceToChar(settings.heroChoice),
       editor.zoom
     );
     editor.renderOverlay(ctx, atlas, tick);
@@ -1979,7 +1812,7 @@ function drawScreen(): void {
     renderer.menus.renderEndingScreen(
       ctx,
       tick,
-      heroChoiceToChar(selectState.heroChoice),
+      heroChoiceToChar(settings.heroChoice),
       sim.state.score,
       settings.emeralds
     );

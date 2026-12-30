@@ -34,8 +34,6 @@ export interface StageInfo {
   boss: string;
   /** Background music of the act. */
   music: MusicTrack;
-  /** Data Select card: short title, subtitle and accent colour. */
-  card: { title: string; sub: string; accent: string };
   build: () => LevelData;
 }
 
@@ -84,67 +82,67 @@ if (import.meta.hot) {
 export const STAGES: readonly StageInfo[] = [
   {
     id: 'act1', zone: 'EMERALD COAST', zoneNumber: 1, act: 1, biome: 'emerald', boss: 'EGGMOBILE WRECKER', music: 'stage',
-    card: { title: 'ACT 1', sub: 'EMERALD', accent: '#2088ff' }, build: () => buildStage('act1'),
+    build: () => buildStage('act1'),
   },
   {
     id: 'act2', zone: 'EMERALD COAST', zoneNumber: 1, act: 2, biome: 'emerald', boss: 'GIGANORBI MK.II', music: 'stage2',
-    card: { title: 'ACT 2', sub: 'SUNSET+H2O', accent: '#f06820' }, build: () => buildStage('act2'),
+    build: () => buildStage('act2'),
   },
   {
     id: 'ruins', zone: 'HYDRO RUINS', zoneNumber: 2, act: 1, biome: 'ruins', boss: 'EGGMOBILE HYDRO-MK.II', music: 'ruins',
-    card: { title: 'RUINS 1', sub: 'ZONE 2 H2O', accent: '#8040e8' }, build: () => buildStage('ruins'),
+    build: () => buildStage('ruins'),
   },
   {
     id: 'ruins2', zone: 'HYDRO RUINS', zoneNumber: 2, act: 2, biome: 'ruins', boss: 'EGGMOBILE POSEIDON', music: 'ruins2',
-    card: { title: 'RUINS 2', sub: 'SKIM+LASER', accent: '#18a8b8' }, build: () => buildStage('ruins2'),
+    build: () => buildStage('ruins2'),
   },
   {
     id: 'foundry', zone: 'VOLCANO FOUNDRY', zoneNumber: 3, act: 1, biome: 'foundry', boss: 'EGGMOBILE INFERNO', music: 'foundry',
-    card: { title: 'FOUNDRY', sub: 'ZONE 3 LAVA', accent: '#e85010' }, build: () => buildStage('foundry'),
+    build: () => buildStage('foundry'),
   },
   {
     id: 'foundry2', zone: 'VOLCANO FOUNDRY', zoneNumber: 3, act: 2, biome: 'foundry', boss: 'EGGMOBILE VULCAN', music: 'foundry',
-    card: { title: 'FOUNDRY 2', sub: 'LAVA RISE', accent: '#c02840' }, build: () => buildStage('foundry2'),
+    build: () => buildStage('foundry2'),
   },
   {
     id: 'glacier', zone: 'FROST GLACIER', zoneNumber: 4, act: 1, biome: 'ice', boss: 'EGGMOBILE FROST', music: 'glacier',
-    card: { title: 'GLACIER 1', sub: 'ZONE 4 ICE', accent: '#58c8f0' }, build: () => buildStage('glacier'),
+    build: () => buildStage('glacier'),
   },
   {
     id: 'glacier2', zone: 'FROST GLACIER', zoneNumber: 4, act: 2, biome: 'ice', boss: 'EGGMOBILE BLIZZARD', music: 'glacier2',
-    card: { title: 'GLACIER 2', sub: 'BLIZZARD', accent: '#3080d0' }, build: () => buildStage('glacier2'),
+    build: () => buildStage('glacier2'),
   },
   {
     id: 'jungle', zone: 'VERDANT JUNGLE', zoneNumber: 5, act: 1, biome: 'jungle', boss: 'EGGMOBILE THORN', music: 'jungle',
-    card: { title: 'JUNGLE 1', sub: 'ZONE 5 VINE', accent: '#3fa040' }, build: () => buildStage('jungle'),
+    build: () => buildStage('jungle'),
   },
   {
     id: 'jungle2', zone: 'VERDANT JUNGLE', zoneNumber: 5, act: 2, biome: 'jungle', boss: 'EGGMOBILE MANTIS', music: 'jungle2',
-    card: { title: 'JUNGLE 2', sub: 'MANTIS', accent: '#2f7a38' }, build: () => buildStage('jungle2'),
+    build: () => buildStage('jungle2'),
   },
   {
     id: 'desert', zone: 'MIRAGE DESERT', zoneNumber: 6, act: 1, biome: 'desert', boss: 'EGGMOBILE DRILL', music: 'desert',
-    card: { title: 'DESERT 1', sub: 'ZONE 6 SAND', accent: '#e0a040' }, build: () => buildStage('desert'),
+    build: () => buildStage('desert'),
   },
   {
     id: 'desert2', zone: 'MIRAGE DESERT', zoneNumber: 6, act: 2, biome: 'desert', boss: 'EGGMOBILE PHARAOH', music: 'desert2',
-    card: { title: 'DESERT 2', sub: 'PHARAOH', accent: '#c07828' }, build: () => buildStage('desert2'),
+    build: () => buildStage('desert2'),
   },
   {
     id: 'neon', zone: 'NEON METROPOLIS', zoneNumber: 7, act: 1, biome: 'neon', boss: 'EGGMOBILE DISCO', music: 'neon',
-    card: { title: 'NEON 1', sub: 'ZONE 7 CITY', accent: '#ff4ad8' }, build: () => buildStage('neon'),
+    build: () => buildStage('neon'),
   },
   {
     id: 'neon2', zone: 'NEON METROPOLIS', zoneNumber: 7, act: 2, biome: 'neon', boss: 'EGGMOBILE PINBALL', music: 'neon2',
-    card: { title: 'NEON 2', sub: 'PINBALL', accent: '#8a40ff' }, build: () => buildStage('neon2'),
+    build: () => buildStage('neon2'),
   },
   {
     id: 'fortress', zone: 'ORBITAL FORTRESS', zoneNumber: 8, act: 1, biome: 'fortress', boss: 'EGGMOBILE GUARDIAN', music: 'fortress',
-    card: { title: 'FORTRESS 1', sub: 'ZONE 8 ORB', accent: '#7a8094' }, build: () => buildStage('fortress'),
+    build: () => buildStage('fortress'),
   },
   {
     id: 'fortress2', zone: 'ORBITAL FORTRESS', zoneNumber: 8, act: 2, biome: 'fortress', boss: 'EGGMOBILE OMEGA', music: 'fortress2',
-    card: { title: 'FORTRESS 2', sub: 'FINAL BOSS', accent: '#c02020' }, build: () => buildStage('fortress2'),
+    build: () => buildStage('fortress2'),
   },
 ];
 
@@ -180,51 +178,11 @@ export function musicForBiome(biome: BiomeKey | undefined, act: number, theme?: 
   return (same.find((s) => s.act === act) ?? same[0])?.music ?? 'stage';
 }
 
-/** Stages offered by the zone card of the Data Select (every act after Emerald Coast). */
-export function zonePickStages(): BuiltInStageId[] {
-  return STAGES.filter((s) => s.zoneNumber >= 2).map((s) => s.id);
-}
-
-/** Data Select zone card: Tab jumps to the next zone (same act when it exists). */
-export function nextZonePick(id: BuiltInStageId): BuiltInStageId {
-  const picks = STAGES.filter((s) => s.zoneNumber >= 2);
-  const cur = stageInfo(id);
-  const zones = [...new Set(picks.map((s) => s.zoneNumber))];
-  const nextZone = zones[(zones.indexOf(cur.zoneNumber) + 1) % zones.length];
-  const inZone = picks.filter((s) => s.zoneNumber === nextZone);
-  return (inZone.find((s) => s.act === cur.act) ?? inZone[0]).id;
-}
-
-/** Data Select zone card: Up/Down switches between Act 1 and Act 2 of the same zone. */
-export function otherActPick(id: BuiltInStageId): BuiltInStageId {
-  const cur = stageInfo(id);
-  const other = STAGES.find((s) => s.zoneNumber === cur.zoneNumber && s.act !== cur.act);
-  return other ? other.id : id;
-}
-
 /** Costruisce un Act della campagna caricandolo dal suo file JSON in `web/src/game/levels/<id>.json`. */
 export function buildStage(id: BuiltInStageId): LevelData {
   const info = stageInfo(id);
   return deserializeLevel(getStageJSON(info.id));
 }
-
-export type LevelSelectRow =
-  | { kind: 'stage'; stage: StageInfo }
-  | { kind: 'special' }
-  | { kind: 'bonus' }
-  | { kind: 'hero' }
-  | { kind: 'start' }
-  | { kind: 'super' };
-
-/** Rows of the Level Select screen: every stage, the two extra stages, then the run options. */
-export const LEVEL_SELECT_ROWS: readonly LevelSelectRow[] = [
-  ...STAGES.map((stage): LevelSelectRow => ({ kind: 'stage', stage })),
-  { kind: 'special' },
-  { kind: 'bonus' },
-  { kind: 'hero' },
-  { kind: 'start' },
-  { kind: 'super' },
-];
 
 /** Same offset the hand-built acts use between the floor surface and the spawn point. */
 const SPAWN_ABOVE_FLOOR = 22;
