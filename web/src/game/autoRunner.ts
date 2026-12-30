@@ -61,8 +61,9 @@ export interface BotRun {
 /**
  * Il giocatore automatico dei test: tiene destra, salta i monitor che ha davanti, si stacca dalle liane quando oscillano
  * in avanti; salta solo da terra (non vola e non plana). Se resta fermo 45 fotogrammi prova a turno lo spindash, il
- * salto e una rincorsa all'indietro; dopo otto tentativi (`warpAfter`) salta avanti di 256 px (e lo conta). I tentativi
- * ripartono se la strada lo ha riportato indietro di due schermi: uno scivolo verso un pozzo non è un blocco. Gli anelli non finiscono;
+ * salto e una rincorsa all'indietro; dopo otto tentativi (`warpAfter`) salta avanti di 256 px (e lo conta). Se la strada lo
+ * riporta indietro di due schermi (uno scivolo verso un pozzo) non è un blocco: per tre volte riparte da lì come se niente
+ * fosse, poi ricomincia solo il conto dei tentativi, così un giro senza uscita si vede dai blocchi. Gli anelli non finiscono;
  * se muore (cadendo, schiacciato, o colpito senza anelli) rinasce al segnapunti e lo conta.
  */
 export function runBot(level: LevelData, options: BotOptions = {}): BotRun {
@@ -88,6 +89,7 @@ export function runBot(level: LevelData, options: BotOptions = {}): BotRun {
   let stuck = 0;
   let attempt = 0;
   let carriedBack = 0; // tentativi già fatti l'ultima volta che era due schermi indietro
+  let freshStarts = 3; // volte in cui, riportato indietro, può ripartire da capo
   for (let f = 0; f < maxFrames && run.deaths <= maxDeaths; f++) {
     run.frames = f;
     if (options.invulnerable) p.invulnTimer = Math.max(p.invulnTimer, 2);
@@ -118,7 +120,14 @@ export function runBot(level: LevelData, options: BotOptions = {}): BotRun {
       run.reached = true;
       break;
     }
-    if (bestX - p.x > 848 && !p.dead) carriedBack = run.stalls.length;
+    if (bestX - p.x > 848 && !p.dead) {
+      carriedBack = run.stalls.length;
+      if (freshStarts > 0) {
+        freshStarts--;
+        bestX = p.x;
+        stuck = attempt = 0;
+      }
+    }
     if (p.x > bestX + 4) {
       bestX = p.x;
       stuck = 0;

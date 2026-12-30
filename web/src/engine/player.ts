@@ -1184,6 +1184,12 @@ export class Player {
         this.gsp = 0;
         return;
       }
+      // Un soffitto sopra la testa ferma la salita: la parete può finire contro la roccia (sporgenze, pance a gradini)
+      const roof = terrain.castSensor(this.x, this.y - this.heightRadius, SensorDir.UP, this.layer, true);
+      if (roof.found && roof.distance < 0) {
+        this.y -= roof.distance;
+        this.climbMoving = false;
+      }
     } else if (input.down) {
       this.y += 1.5;
       this.climbMoving = true;

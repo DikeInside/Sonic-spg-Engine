@@ -106,6 +106,29 @@ describe('misure di un Act (mappa intera)', () => {
     expect(route.warps).toBe(0);
   });
 
+  it('chi è riportato indietro di due schermi riparte come se niente fosse; un giro senza uscita non arriva mai', () => {
+    const lap = (times: number) => {
+      const level = createBlankCustomLevel();
+      level.objects.signpost = null;
+      let back = 0;
+      return runBot(level, {
+        maxFrames: 3000,
+        until: (p) => p.x >= 1500,
+        beforeStep: ({ player: p }) => {
+          if (p.x < 1200 || back >= times) return;
+          back++;
+          p.x = 200;
+          p.xsp = p.gsp = 0;
+        },
+      });
+    };
+    const once = lap(1);
+    expect([once.reached, once.stalls, once.warps]).toEqual([true, [], 0]);
+    const forever = lap(Infinity);
+    expect(forever.reached).toBe(false);
+    expect(forever.stalls.length).toBeGreaterThan(0);
+  });
+
   it('un arrivo esplicito ha la precedenza e un cartello anticipato chiude subito il giro', () => {
     const level = createBlankCustomLevel();
     level.objects.signpost!.x = 800;

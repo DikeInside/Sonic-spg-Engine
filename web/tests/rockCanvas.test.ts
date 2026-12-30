@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Player, RockCanvas, TILE, TILE_SIZE, TerrainMap, flat, launchCurve, smoothCurve, straightRoad } from '../src/engine';
+import { Player, RockCanvas, TILE, TILE_SIZE, TerrainMap, flat, launchCurve, smoothCurve, steps, straightRoad } from '../src/engine';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { LevelObjects } from '../src/game/objects';
 import { NO_INPUT, frame } from './kit';
@@ -32,6 +32,41 @@ describe('Curve morbide', () => {
     expect(smoothCurve([[3, 7]])(100)).toBe(7);
     expect(() => smoothCurve([[0, 1], [0, 2]])).toThrow(/x non crescente/);
     expect(() => smoothCurve([])).toThrow();
+  });
+});
+
+describe('Profili a gradini', () => {
+  it('ogni quota vale dal suo punto fino al seguente, e i bordi cadono su quelli delle tile: solo blocchi interi', () => {
+    const ceiling = steps([[4, 3], [8, 5], [12, 2]]);
+    expect([0, 4, 7.99, 8, 11.99, 12, 40].map(ceiling)).toEqual([3, 3, 3, 5, 5, 2, 2]);
+    const terrain = terrainOf(new RockCanvas(16, 12).fill(0, 16, flat(0), ceiling));
+    for (let tx = 0; tx < 16; tx++) {
+      for (let ty = 0; ty < 12; ty++) {
+        const tile = terrain.getTileDefAt(tx, ty, 0);
+        const full = ty < ceiling(tx);
+        expect(tile.mask.every((m) => (m !== 0) === full), `${tx},${ty}`).toBe(true);
+      }
+    }
+  });
+
+  it('Knuckles che si arrampica si ferma sotto un gradino del soffitto, e non ci entra dentro', () => {
+    // Una parete a destra; il soffitto ha un gradino, alto quattro tile sopra la testa di chi sta appeso alla parete
+    const rock = new RockCanvas(40, 40).fill(0, 40, flat(30)).fill(20, 40, flat(0)).fill(10, 20, flat(0), flat(12));
+    const terrain = terrainOf(rock);
+    const p = new Player(19 * T, 20 * T, 'knuckles');
+    p.grounded = false;
+    p.climbing = true;
+    p.climbDir = 1;
+    let top = Infinity;
+    for (let f = 0; f < 240; f++) {
+      p.step({ ...NO_INPUT, up: true }, terrain);
+      top = Math.min(top, p.y - p.heightRadius);
+    }
+    expect(p.climbing).toBe(true);
+    // La testa tocca il soffitto, al pixel
+    expect(top).toBeGreaterThanOrEqual(12 * T - 1);
+    expect(top).toBeLessThanOrEqual(12 * T + 1);
+    expect(terrain.isSolidPixel(p.x, p.y, p.layer)).toBe(false);
   });
 });
 

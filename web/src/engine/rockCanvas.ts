@@ -84,6 +84,18 @@ export function straightRoad(points: readonly (readonly [number, number])[], rou
 }
 
 /**
+ * Profilo a gradini: da ogni punto in poi vale la sua quota, fino al punto seguente. Con colonne e righe intere i bordi
+ * cadono sui bordi delle tile. È la forma di soffitti, pance delle isole e terrazze; le curve restano ai pezzi speciali.
+ */
+export const steps =
+  (points: readonly (readonly [number, number])[]): Curve =>
+  (x) => {
+    let y = points[0][1];
+    for (const [from, row] of points) if (x >= from) y = row;
+    return y;
+  };
+
+/**
  * Curva di lancio: un quarto di cerchio che parte in piano al piede (colonna `x0`, riga `foot`) e finisce dritto in
  * alto a `r` tile di distanza, a destra (`dir` 1) o a sinistra (−1). Chi ci arriva veloce vola su. Il raggio dev'essere
  * almeno 3: su una curva più stretta, a certe velocità, l'eroe sbatte contro la parete invece di risalirla.
