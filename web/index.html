@@ -14,6 +14,11 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <!-- La schermata d'apertura si scarica insieme al codice del gioco, non dopo (il resto: src/game/loadOrder.ts). -->
+  <link rel="preload" href="/orbinaut/manifest.json" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="/orbinaut/spr_font_large.png" as="image" />
+  <link rel="preload" href="/orbinaut/spr_title_emblem.png" as="image" />
+  <link rel="preload" href="/orbinaut/spr_title_bust_sonic_tails.png" as="image" />
   <title>Sonic 3 &amp; K Engine — 1:1 SPG + Level Editor</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }

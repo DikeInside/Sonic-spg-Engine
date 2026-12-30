@@ -268,6 +268,13 @@ export class SoundManager {
 
   readonly musicFiles: Readonly<Record<Exclude<BuiltinMusicTrack, 'none'>, string>> = MUSIC_FILES;
 
+  /** Se ci sono, la musica e gli effetti si scaricano dopo di loro: all'avvio la rete serve prima alle immagini. */
+  downloadsAfter: { music: Promise<unknown>; sfx: Promise<unknown> } | null = null;
+
+  private download(kind: 'music' | 'sfx', url: string): Promise<Response> {
+    return this.downloadsAfter ? this.downloadsAfter[kind].then(() => fetch(url)) : fetch(url);
+  }
+
   unlock(desiredTrack?: MusicTrack): void {
     if (this.initialized) {
       if (this.ctx?.state === 'suspended') {
@@ -298,24 +305,24 @@ export class SoundManager {
     this.bgmGain.gain.value = this.muted ? 0 : this.musicVolume;
     this.bgmGain.connect(this.master);
 
+    // Lazy-load the pending BGM track immediately (and prefetch other tracks on demand to keep RAM lean!)
+    if (this.pendingTrack !== 'none') {
+      this.ensureTrackLoaded(this.pendingTrack);
+    }
+
     // Alcuni effetti condividono lo stesso file: lo scarichiamo e decodifichiamo una volta sola.
     const keysByUrl = new Map<string, string[]>();
     for (const [key, url] of Object.entries(this.sfxFiles)) {
       keysByUrl.set(url, [...(keysByUrl.get(url) ?? []), key]);
     }
     for (const [url, keys] of keysByUrl) {
-      fetch(assetUrl(url))
+      this.download('sfx', assetUrl(url))
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
         .then((decoded) => {
           if (decoded) for (const key of keys) this.buffers.set(key, decoded);
         })
         .catch(() => {});
-    }
-
-    // Lazy-load the pending BGM track immediately (and prefetch other tracks on demand to keep RAM lean!)
-    if (this.pendingTrack !== 'none') {
-      this.ensureTrackLoaded(this.pendingTrack);
     }
   }
 
@@ -325,7 +332,7 @@ export class SoundManager {
     if (!url) return;
     this.bgmLoading.add(track);
     // Indirizzi completi (https:, data:, //host…) così come sono; gli altri sono file del sito.
-    fetch(/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url) ? url : assetUrl(url))
+    this.download('music', /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(url) ? url : assetUrl(url))
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
       .then((decoded) => {

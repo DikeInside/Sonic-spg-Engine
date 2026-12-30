@@ -15,6 +15,7 @@ import { SpriteAtlas } from './pixelAtlas';
 import { KeyBindings, Player2Keys, blinkOn } from '../game/accessibility';
 import { ControlsState } from '../game/controlsScreen';
 import { drawControls } from './controlsArt';
+import { INTRO_END, INTRO_FLASH, INTRO_TEXT, bustSprite } from '../game/loadOrder';
 
 const isZoneBiome = (b: BiomeId | undefined): b is ZoneBiome => (ZONE_BIOMES as readonly string[]).includes(b ?? '');
 
@@ -167,24 +168,39 @@ export class MenuRenderer {
     private readonly world: MenuWorld
   ) {}
 
+  /** Barra di caricamento: solo rettangoli, perché si vede quando mancano ancora le immagini. */
+  drawLoadingBar(ctx: CanvasRenderingContext2D, cx: number, y: number, part: number): void {
+    const w = 120;
+    const x = Math.round(cx - w / 2);
+    ctx.fillStyle = '#ffd820';
+    ctx.fillRect(x - 2, y - 2, w + 4, 8);
+    ctx.fillStyle = '#04081c';
+    ctx.fillRect(x - 1, y - 1, w + 2, 6);
+    ctx.fillStyle = '#38a8ff';
+    ctx.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, part))), 4);
+  }
+
   /**
    * Authentic 16-bit Pixel-Art Sonic 3 / Sonic Mania Cinematic Boot Intro + Title Screen!
    * - Phase 1 (frames 0..52): Sleek Sega/Mania metallic-sheen "16-BIT SPG ENGINE" splash + white flash!
    * - Phase 2 (frames 52+): Live scrolling Emerald Coast vista with swaying Palm Trees, winged golden emblem,
    *   Sonic & Tails rhythm finger-wag & blinking PRESS START!
+   *
+   * `loading` (da 0 a 1) mostra la barra di caricamento sotto la scritta, se la rete è lenta.
    */
   renderTitleScreen(
     ctx: CanvasRenderingContext2D,
     tick: number,
     introTimer: number,
     heroChoice: HeroChoice,
-    audioSuspended = false
+    audioSuspended = false,
+    loading: number | null = null
   ): void {
     ctx.imageSmoothingEnabled = false;
     const cx = Math.floor(SCREEN_WIDTH / 2);
 
     // Phase 1: Authentic Genesis / Mania Cinematic Splash Intro (frames 0..52)
-    if (introTimer < 52) {
+    if (introTimer < INTRO_END) {
       const grad = ctx.createLinearGradient(0, 0, 0, SCREEN_HEIGHT);
       grad.addColorStop(0, '#04081c');
       grad.addColorStop(0.5, '#0a1c52');
@@ -194,13 +210,13 @@ export class MenuRenderer {
 
       // Subtle diagonal speed-lines
       ctx.fillStyle = 'rgba(56, 168, 255, 0.14)';
-      const stripeShift = Math.floor(introTimer * 8) % 48;
+      const stripeShift = Math.floor(tick * 8) % 48;
       for (let sx = -48 + stripeShift; sx < SCREEN_WIDTH + 48; sx += 48) {
         ctx.fillRect(sx, 0, 2, SCREEN_HEIGHT);
       }
 
-      // Blue Genesis ribbon bar behind main title
-      const barW = Math.min(SCREEN_WIDTH, Math.floor(introTimer * 18));
+      // Blue Genesis ribbon bar behind main title (con le lettere: finché mancano c'è solo la barra di caricamento)
+      const barW = Math.min(SCREEN_WIDTH, Math.floor(Math.max(0, introTimer - INTRO_TEXT + 1) * 18));
       ctx.fillStyle = '#0c2878';
       ctx.fillRect(Math.floor(cx - barW / 2), 86, barW, 64);
       ctx.fillStyle = '#ffd820';
@@ -208,7 +224,7 @@ export class MenuRenderer {
       ctx.fillRect(Math.floor(cx - barW / 2), 148, barW, 2);
 
       // Main 16-bit Genesis text + animated metallic sheen sweep!
-      if (introTimer >= 6) {
+      if (introTimer >= INTRO_TEXT) {
         this.world.drawGenesisLargeText(ctx, 'SPG ENGINE', cx, 108, 1.05);
         ctx.font = 'bold 9px "Courier New", monospace';
         ctx.textAlign = 'center';
@@ -217,7 +233,7 @@ export class MenuRenderer {
         ctx.textAlign = 'left';
 
         // Metallic light glint sweeping left-to-right across the logo
-        const sheenX = Math.floor(-60 + ((introTimer - 6) / 34) * (SCREEN_WIDTH + 120));
+        const sheenX = Math.floor(-60 + ((introTimer - INTRO_TEXT) / 34) * (SCREEN_WIDTH + 120));
         ctx.save();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
         ctx.beginPath();
@@ -231,11 +247,11 @@ export class MenuRenderer {
       }
 
       // Spinning golden ring orbiting the badge
-      const ringA = introTimer * 0.22;
+      const ringA = tick * 0.22;
       this.atlas.draw(
         ctx,
         'spr_ring',
-        Math.floor(introTimer / 3) % 4,
+        Math.floor(tick / 3) % 4,
         Math.round(cx + Math.cos(ringA) * 124),
         Math.round(118 + Math.sin(ringA) * 26)
       );
@@ -243,13 +259,14 @@ export class MenuRenderer {
       // Fade in (frames 0..8) and dramatic white flash into Title Screen (frames 44..52)
       if (introTimer < 8) {
         this.world.renderFadeOverlay(ctx, 1 - introTimer / 8, 'black');
-      } else if (introTimer >= 44) {
-        this.world.renderFadeOverlay(ctx, (introTimer - 44) / 8, 'white');
+      } else if (introTimer >= INTRO_FLASH) {
+        this.world.renderFadeOverlay(ctx, (introTimer - INTRO_FLASH) / (INTRO_END - INTRO_FLASH), 'white');
       }
+      if (loading !== null && introTimer < INTRO_FLASH) this.drawLoadingBar(ctx, cx, introTimer < INTRO_TEXT ? 116 : 162, loading);
       return;
     }
 
-    const postIntro = introTimer - 52;
+    const postIntro = introTimer - INTRO_END;
     this.world.renderParallaxBackground(ctx, tick * 1.4, 24, tick, 'morning', 'emerald');
 
     // Live foreground coastal ridge + swaying 16-bit Palm Trees!
@@ -278,14 +295,6 @@ export class MenuRenderer {
     this.atlas.draw(ctx, 'spr_title_emblem', 0, cx, ey);
 
     // 2. Authentic 16-bit Mega Drive Hero Bust rising out of the golden ring behind the crimson ribbon!
-    const bustSprite =
-      heroChoice === 'sonic_tails'
-        ? 'spr_title_bust_sonic_tails'
-        : heroChoice === 'tails'
-          ? 'spr_title_bust_tails'
-          : heroChoice === 'knuckles'
-            ? 'spr_title_bust_knuckles'
-            : 'spr_title_bust_sonic';
     const riseT = Math.max(0, Math.min(1, (postIntro - 10) / 18));
     const riseOffset = riseT < 1 ? Math.round((1 - riseT) * (1 - riseT) * 68) : 0;
     const breatheY = riseT >= 1 && Math.sin(tick * 0.06) > 0.35 ? -1 : 0;
@@ -305,7 +314,7 @@ export class MenuRenderer {
     ctx.beginPath();
     ctx.rect(0, 0, SCREEN_WIDTH, Math.round(ey + 24));
     ctx.clip();
-    this.atlas.draw(ctx, bustSprite, bustFrame, cx, ey + 23 + riseOffset + breatheY);
+    this.atlas.draw(ctx, bustSprite(heroChoice), bustFrame, cx, ey + 23 + riseOffset + breatheY);
     ctx.restore();
 
     // Redraw lower crimson ribbon & lower ring rim OVER the bust base so the hero emerges from INSIDE the ring!

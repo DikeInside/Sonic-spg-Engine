@@ -82,6 +82,7 @@ import {
 } from './game/soundCheck';
 import { clientToScreen } from './engine/screenCoords';
 import { createSpriteAtlas } from './gfx/pixelAtlas';
+import { INTRO_END, INTRO_FLASH, LOAD_WAIT_MAX, MENU_SPRITES, SPLASH_SPRITES, nextIntroFrame, titleSprites } from './game/loadOrder';
 import { heroRoll, heroTilt } from './gfx/heroRollArt';
 import {
   ActClearTallyState,
@@ -258,16 +259,21 @@ ctx.imageSmoothingEnabled = false;
 
 const gamepadEl = document.getElementById('gamepad-status');
 
-const atlas = createSpriteAtlas();
+const settings = loadSettings();
+// Prima la schermata d'apertura, poi i menu, poi tutto il resto (vedi loadOrder.ts)
+const atlas = createSpriteAtlas([titleSprites(settings.heroChoice), MENU_SPRITES]);
 const renderer = new PixelRenderer(atlas);
 const audio = new SoundManager();
+// I suoni pesano il doppio delle immagini: la musica aspetta la schermata d'apertura e gli effetti tutte le immagini, ma
+// non oltre l'attesa massima
+const waitedEnough = new Promise((done) => setTimeout(done, (LOAD_WAIT_MAX / 60) * 1000));
+audio.downloadsAfter = { music: Promise.race([atlas.firstSettled, waitedEnough]), sfx: Promise.race([atlas.settled, waitedEnough]) };
 const input = new InputManager();
 const ghostRecorder = new GhostRecorder();
 let results: RunResults = { practice: true, stage: null, ghost: null };
 const specialStage = new SpecialStage();
 const bonusStage = new BonusStage();
 
-const settings = loadSettings();
 const records = loadRecords();
 
 function applyVisualSettings(): void {
@@ -294,6 +300,10 @@ type GameScreen =
   | 'playing';
 let screen: GameScreen = 'title';
 let titleIntroTimer = 0;
+/** Fotogrammi passati ad aspettare le immagini: nell'introduzione e a schermo nero fra due schermate. */
+let loadWait = 0;
+/** La barra di caricamento compare solo se l'attesa si sente (un terzo di secondo). */
+const loadingShown = (names: readonly string[]): number | null => (loadWait > 20 ? atlas.progress(names) : null);
 let endingTimer = 0;
 
 const HERO_ORDER: HeroChoice[] = ['sonic_tails', 'sonic', 'tails', 'knuckles'];
@@ -351,14 +361,24 @@ const optionsState: OptionsScreenState = {
   reduceFlashes: false,
 };
 
-const fadeState: { phase: 'none' | 'out' | 'in'; alpha: number; color: 'black' | 'white'; onMid?: () => void } = {
+const fadeState: {
+  phase: 'none' | 'out' | 'in';
+  alpha: number;
+  color: 'black' | 'white';
+  onMid?: () => void;
+  /** Le immagini che servono alla schermata nuova; null: tutte. */
+  needs: readonly string[] | null;
+} = {
   phase: 'none',
   alpha: 0,
   color: 'black',
+  needs: null,
 };
 
-function transitionTo(action: () => void, color: 'black' | 'white' = 'black'): void {
+function transitionTo(action: () => void, color: 'black' | 'white' = 'black', needs: readonly string[] | null = null): void {
   if (fadeState.phase === 'out') return;
+  fadeState.needs = needs;
+  loadWait = 0;
   fadeState.phase = 'out';
   fadeState.alpha = 0;
   fadeState.color = color;
@@ -426,7 +446,8 @@ let respawnRequested = false;
 // Nemici e gimmick di esempio della Plugin API: prima dell'editor, così compaiono nella tavolozza.
 registerBuiltinPlugins();
 // Gioco offline (solo nella versione pubblicata).
-registerOfflineSupport();
+// Dopo le immagini: la copia offline scarica tutto il gioco, e prima toglierebbe la rete alla schermata d'apertura.
+void atlas.settled.then(registerOfflineSupport);
 
 /**
  * L'editor si scarica solo la prima volta che serve (è un file a parte): il gioco parte più leggero.
@@ -673,8 +694,8 @@ function eventToScreen(e: MouseEvent): { cx: number; cy: number } {
 canvas.addEventListener('click', (e) => {
   audio.unlock(desiredInitialTrackForScreen());
   if (screen === 'title') {
-    if (titleIntroTimer < 52) {
-      titleIntroTimer = 54;
+    if (titleIntroTimer < INTRO_END) {
+      skipIntro();
       audio.play('menu_move');
       return;
     }
@@ -685,7 +706,7 @@ canvas.addEventListener('click', (e) => {
       selectState.emeralds = settings.emeralds;
       screen = 'select';
       audio.playMusic('select');
-    });
+    }, 'black', MENU_SPRITES);
   } else if (screen === 'select') {
     const { cx, cy } = eventToScreen(e);
     if (cy >= 36 && cy <= 200) {
@@ -838,16 +859,25 @@ function confirmSelectSlot(): void {
   }
 }
 
+/** Salta l'introduzione; se la schermata d'apertura non è ancora arrivata, va al punto in cui la si aspetta. */
+function skipIntro(): void {
+  titleIntroTimer = atlas.progress(titleSprites(selectState.heroChoice)) === 1 ? INTRO_END + 2 : INTRO_FLASH - 1;
+}
+
 function stepTitle(): void {
-  titleIntroTimer++;
+  if (titleIntroTimer < INTRO_END) {
+    const frame = titleIntroTimer;
+    titleIntroTimer = nextIntroFrame(frame, atlas.progress(SPLASH_SPRITES) === 1, atlas.progress(titleSprites(selectState.heroChoice)) === 1, loadWait);
+    if (titleIntroTimer === frame) loadWait++;
+  } else titleIntroTimer++;
   const inp = input.poll();
   if (gamepadEl) {
     gamepadEl.textContent = input.gamepadConnected ? 'Gamepad: CONNESSO' : 'Gamepad: pronto';
   }
-  if (titleIntroTimer < 52) {
+  if (titleIntroTimer < INTRO_END) {
     if (inp.startPressed) {
       audio.unlock('title');
-      titleIntroTimer = 54;
+      skipIntro();
     }
     return;
   }
@@ -868,7 +898,7 @@ function stepTitle(): void {
       selectState.emeralds = settings.emeralds;
       screen = 'select';
       audio.playMusic('select');
-    });
+    }, 'black', MENU_SPRITES);
   }
 }
 
@@ -1711,6 +1741,8 @@ function stepFixed(): void {
     fadeState.alpha += 0.08;
     if (fadeState.alpha >= 1) {
       fadeState.alpha = 1;
+      // Con la rete lenta si aspetta qui, a schermo coperto, che arrivino le immagini della schermata nuova
+      if ((fadeState.needs ? atlas.progress(fadeState.needs) < 1 : !atlas.ready) && ++loadWait < LOAD_WAIT_MAX) return;
       fadeState.phase = 'in';
       const cb = fadeState.onMid;
       fadeState.onMid = undefined;
@@ -1900,7 +1932,8 @@ function renderScreen(): void {
 
 function drawScreen(): void {
   if (screen === 'title') {
-    renderer.menus.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended());
+    const loading = titleIntroTimer < INTRO_END ? loadingShown(titleSprites(selectState.heroChoice)) : null;
+    renderer.menus.renderTitleScreen(ctx, tick, titleIntroTimer, selectState.heroChoice, audio.isSuspended(), loading);
   } else if (screen === 'select') {
     renderer.menus.renderSelectScreen(ctx, tick, selectState);
   } else if (screen === 'levelselect') {
@@ -1989,6 +2022,8 @@ function drawScreen(): void {
 
   if (fadeState.phase !== 'none') {
     renderer.renderFadeOverlay(ctx, fadeState.alpha, fadeState.color);
+    const loading = fadeState.phase === 'out' && fadeState.alpha >= 1 ? loadingShown(fadeState.needs ?? atlas.names()) : null;
+    if (loading !== null) renderer.menus.drawLoadingBar(ctx, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2, loading);
   }
 }
 

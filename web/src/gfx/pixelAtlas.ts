@@ -2,6 +2,7 @@
 import { registerFoundryArt } from './foundryArt';
 import { registerSpringArt } from './springArt';
 import { registerZoneArt } from './zoneArt';
+import { loadGroups } from '../game/loadOrder';
 
 export interface SpriteMeta {
   file: string;
@@ -107,8 +108,19 @@ export class SpriteAtlas {
   private eggmobileCache = new Map<string, HTMLCanvasElement>();
   private fontCache = new Map<string, HTMLCanvasElement>();
   ready = false;
+  /** Si risolve quando il primo gruppo è arrivato (o si è perso). */
+  readonly firstSettled: Promise<void>;
+  private settleFirst: () => void = () => {};
+  /** Si risolve quando ogni immagine è arrivata o si è persa. */
+  readonly settled: Promise<void>;
+  private readonly arrived = new Set<string>();
+  private manifestNames: string[] = [];
+  private settle: () => void = () => {};
 
-  constructor() {
+  /** `first`: i gruppi di immagini da scaricare prima delle altre, uno dopo l'altro. */
+  constructor(private readonly first: ReadonlyArray<readonly string[]> = []) {
+    this.firstSettled = new Promise((done) => (this.settleFirst = done));
+    this.settled = new Promise((done) => (this.settle = done));
     registerFoundryArt(this);
     registerZoneArt(this);
     registerSpringArt(this);
@@ -148,29 +160,49 @@ export class SpriteAtlas {
 
   private loadManifest(): void {
     if (typeof fetch === 'undefined' || typeof Image === 'undefined') return;
-    const assetUrl = siteUrl;
-    fetch(assetUrl('/orbinaut/manifest.json'))
+    fetch(siteUrl('/orbinaut/manifest.json'))
       .then((r) => r.json())
-      .then((manifest: Record<string, SpriteMeta>) => {
-        const entries = Object.entries(manifest);
-        let remaining = entries.length;
-        for (const [name, meta] of entries) {
-          const img = new Image();
-          const entry: LoadedSprite = { ...meta, img, loaded: false };
-          this.sprites.set(name, entry);
-          img.onload = () => {
-            entry.loaded = true;
-            remaining--;
-            if (remaining <= 0) this.ready = true;
-          };
-          img.onerror = () => {
-            remaining--;
-            if (remaining <= 0) this.ready = true;
-          };
-          img.src = assetUrl(meta.file);
+      .then(async (manifest: Record<string, SpriteMeta>) => {
+        this.manifestNames = Object.keys(manifest);
+        for (const group of loadGroups(this.manifestNames, this.first)) {
+          await Promise.all(group.map((name) => this.loadSprite(name, manifest[name])));
+          this.settleFirst();
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        this.ready = true;
+        this.settleFirst();
+        this.settle();
+      });
+  }
+
+  /** Scarica un'immagine; la promessa si risolve anche se si perde. */
+  private loadSprite(name: string, meta: SpriteMeta): Promise<void> {
+    return new Promise((done) => {
+      const img = new Image();
+      const entry: LoadedSprite = { ...meta, img, loaded: false };
+      this.sprites.set(name, entry);
+      const end = (loaded: boolean) => () => {
+        entry.loaded = loaded;
+        this.arrived.add(name);
+        done();
+      };
+      img.onload = end(true);
+      img.onerror = end(false);
+      img.src = siteUrl(meta.file);
+    });
+  }
+
+  /** Tutte le immagini dell'elenco. */
+  names(): readonly string[] {
+    return this.manifestNames;
+  }
+
+  /** Quanta parte di queste immagini è arrivata, da 0 a 1 (quelle perse contano come arrivate: non le si aspetta). */
+  progress(names: readonly string[]): number {
+    if (this.ready) return 1;
+    return names.filter((n) => this.arrived.has(n)).length / Math.max(1, names.length);
   }
 
   get(name: string): LoadedSprite | undefined {
@@ -711,6 +743,6 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, ctx];
 }
 
-export function createSpriteAtlas(): SpriteAtlas {
-  return new SpriteAtlas();
+export function createSpriteAtlas(first?: ReadonlyArray<readonly string[]>): SpriteAtlas {
+  return new SpriteAtlas(first);
 }

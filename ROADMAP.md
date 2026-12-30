@@ -405,3 +405,10 @@ Piano approvato dal proprietario del progetto il 20/12/2026, quando ha messo in 
   **Aperto**: se lo spazio del browser è finito, il record nuovo del fantasma si vede fino alla ricarica e poi si perde senza un avviso.
 
 **Resta aperto nel motore**: ~~scenografie e aspetto dei nemici propri nei plugin di bioma~~ (fatti al punto 3.5); le pagine «Camera» e «Slope Collision» della SPG da incollare per il riscontro; prove su uno schermo a 120/144 Hz e con due gamepad veri; un passo di più di 24 px (oggetti di plugin che spingono così forte). Le altre note «Aperto» qui sopra sono differenze volute, dettagli minori o level design (Milestone 7).
+
+## Milestone 10 — Apertura e menu *(In corso, dal 30/12/2026)*
+
+Chiesta dal proprietario il 30/12/2026, giocando dal telefono: la schermata d'apertura non si carica bene subito, e i menu vanno riorganizzati in modo più sensato.
+
+- [x] 10.1 **La schermata d'apertura si vede sempre intera** (`@@`). Con una rete da telefono (4 Mbit/s) per quasi 5 secondi si vedevano pezzi: cielo e strisce bianche, il titolo senza emblema, Sonic per ultimo. All'avvio partivano insieme 227 immagini, 50 effetti sonori e la musica, e l'introduzione finiva dopo 0,9 secondi comunque. Ora (`web/src/game/loadOrder.ts`) si scaricano prima le immagini dell'apertura, poi quelle dei menu, poi le altre; la musica viene dopo l'apertura, gli effetti e la copia offline dopo tutte le immagini. L'introduzione aspetta la schermata d'apertura, e ogni cambio di schermata aspetta a schermo nero le immagini che gli servono, con una barra se l'attesa si sente; dopo 10 secondi si va avanti comunque. Misurato dalla versione pubblicabile: schermata intera dopo circa 2,5 secondi (prima 6,4), e circa 4 con una rete da 1 Mbit/s. Test in `loadOrder.test.ts` (5).
+- [ ] 10.2 **Menu riorganizzati**.
