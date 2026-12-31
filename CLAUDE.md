@@ -10,6 +10,7 @@ Il proprietario ha apprezzato la Baia e ha chiesto di ripensare tutti gli Act. L
 - **Aspetto**. I 16 [decori animati](web/src/gfx/campaignArt.ts) hanno otto fotogrammi e un punto di appoggio al centro della base (`a7ab1ce`). Sono selezionabili nell'editor. Con Riduci lampi restano fermi.
 - **Compatibilità**. L'ordine della campagna e gli id non cambiano. Le classi di record e fantasmi sono separate per tracciato (`a973713`). I risultati precedenti rimangono nello storico. Continua e gli slot dell'editor conservano i loro dati.
 - **Prove**. [campaignRoutes](web/tests/campaignRoutes.test.ts) impone partenza senza anelli, una sola vita, nessun salto avanti del bot, tre segnapunti e attivazione del boss con ogni personaggio. [wildRoutes](web/tests/wildRoutes.test.ts) controlla i quattro accessi segreti con i tre eroi (`137f8bf`). La corsa di riferimento finisce all'attivazione del boss.
+- **Due accorgimenti per le prove**. Chiamare `registerBuiltinPlugins()` prima di simulare un Act, altrimenti mancano anche gli aquiloni. [stageSim](web/tests/stageSim.test.ts) verifica il recupero del compagno a ±6 e ±12 px per passo. Nella Fortezza il campo gravitazionale può essere largo al massimo 512 px (32 tile). In `orbit` indicare il centro, così i segnali restano sui bordi anche dopo un salvataggio nell'editor.
 
 Dalla cartella `web/`, il comando seguente **sovrascrive soltanto il JSON di Neon 2**. Verificare prima le modifiche locali. Usare `all` solo se si stanno ricostruendo tutti gli Act.
 
