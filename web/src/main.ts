@@ -276,7 +276,7 @@ const waitedEnough = new Promise((done) => setTimeout(done, (LOAD_WAIT_MAX / 60)
 audio.downloadsAfter = { music: Promise.race([atlas.firstSettled, waitedEnough]), sfx: Promise.race([atlas.settled, waitedEnough]) };
 const input = new InputManager();
 const ghostRecorder = new GhostRecorder();
-let results: RunResults = { practice: true, stage: null, ghost: null };
+let results: RunResults = { adventure: false, practice: true, stage: null, ghost: null };
 const specialStage = new SpecialStage();
 const bonusStage = new BonusStage();
 
@@ -454,11 +454,15 @@ interface StageEntry {
   /** L'Act dopo della stessa partita: l'eroe tiene scudo e potenziamenti. */
   keepPowers?: boolean;
   atBoss?: boolean;
+  adventure?: boolean;
   practice?: boolean;
 }
 
+/** Ripartire o passare all'Act seguente conserva la modalità scelta nel menu. */
+const sameMode = () => ({ adventure: results.adventure, practice: results.practice });
+
 /** L'Act dopo della partita in corso. */
-const continuing = (): StageEntry => ({ progress: sim.state, keepPowers: true, practice: results.practice });
+const continuing = (): StageEntry => ({ ...sameMode(), progress: sim.state, keepPowers: true });
 
 function startStage(stageId: BuiltInStageId, entry: StageEntry = {}): void {
   editor?.close();
@@ -518,6 +522,7 @@ function enterAct(level: LevelData, entry: StageEntry, running: boolean): void {
   seamlessTitleCard = running;
   titleCardTimer = 130;
   results = runResults(isCustomStage ? level : currentStageId, {
+    adventure: entry.adventure,
     practice: entry.practice,
     atBoss: currentStartAtBoss,
     bossRush: bossRushActive,
@@ -590,7 +595,7 @@ function respawnPlayer(fullReset = false): void {
     } else if (isCustomStage && customSourceTemplate) {
       startCustomStage(customSourceTemplate, playtestFromPoint);
     } else {
-      startStage(currentStageId, { atBoss: currentStartAtBoss, practice: results.practice });
+      startStage(currentStageId, { ...sameMode(), atBoss: currentStartAtBoss });
     }
     return;
   }
@@ -915,7 +920,7 @@ function useMenuItem(item: MenuItem): void {
       openPage(menu, item.id, tick);
       return;
     case 'continue':
-      if (save) launch(() => startStage(save.stageId, { progress: save }));
+      if (save) launch(() => startStage(save.stageId, { adventure: true, progress: save }));
       return;
     case 'new':
       // Con una partita salvata serve un secondo sì
@@ -925,7 +930,7 @@ function useMenuItem(item: MenuItem): void {
       }
       launch(() => {
         clearCampaignSave();
-        startStage('act1');
+        startStage('act1', { adventure: true });
       });
       return;
     case 'bossRush':
@@ -1503,7 +1508,7 @@ function stepPlaying(): void {
         // Campaign order comes from the stage registry: Act 1 → Act 2 runs on seamlessly,
         // a new zone fades in, the last act (Orbital Fortress Act 2) leads to the ending.
         const step = nextCampaignStep(currentStageId);
-        if (results.stage !== null) {
+        if (results.adventure) {
           if (step.kind === 'ending') clearCampaignSave();
           else saveCampaignSave({ stageId: step.stage, score: state.score, lives: state.lives });
         }

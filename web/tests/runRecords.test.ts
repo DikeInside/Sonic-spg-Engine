@@ -14,6 +14,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Record degli Act', () => {
+  it('Scegli livello mantiene record e fantasmi, solo Avventura aggiorna o chiude la partita salvata', () => {
+    for (const adventure of [false, true]) {
+      let run = runResults('act1', adventure ? { adventure: true } : {});
+      for (const stage of ['act1', 'act2', 'ruins', 'fortress2'] as const) {
+        run = runResults(stage, { practice: run.practice, adventure: run.adventure });
+        expect(run).toEqual({ adventure, practice: false, stage, ghost: `full:${stage}` });
+      }
+    }
+    expect(runResults(createBlankCustomLevel(), { adventure: true }).adventure).toBe(false);
+  });
+
   it('un tempo più breve vale anche con meno punti e viceversa', () => {
     saveRecord('act1', 10000, 3600);
     saveRecord('act1', 9000, 3000);
@@ -63,7 +74,8 @@ describe('Fantasmi e modalità di prova', () => {
     expect(complete(rec, 120)).toBe(true);
     for (const mode of [{ atBoss: true }, { bossRush: true }, { superTest: true }, { practice: true }, { editor: true }, { fromPoint: true }]) {
       const test = runResults('act1', mode);
-      expect(test).toEqual({ practice: true, stage: null, ghost: null });
+      expect(test).toEqual({ adventure: false, practice: true, stage: null, ghost: null });
+      expect(runResults('act1', { ...mode, adventure: true }).adventure).toBe(false);
       rec.startRun(test.ghost, 'sonic');
       expect(rec.hasGhost()).toBe(false);
       expect(rec.getPlaybackSample(0)).toBeNull();

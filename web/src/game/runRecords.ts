@@ -7,6 +7,8 @@ const RECORDS_KEY = 'sonic3_records_v2';
 const LEGACY_KEY = 'sonic3_records_v1';
 
 interface RunMode extends RunKind {
+  /** Solo NUOVA PARTITA e CONTINUA possono scrivere il salvataggio di Avventura. */
+  adventure?: boolean;
   atBoss?: boolean;
   editor?: boolean;
   /** Prova iniziata in un altro Act della stessa partita. */
@@ -14,6 +16,7 @@ interface RunMode extends RunKind {
 }
 
 export interface RunResults {
+  adventure: boolean;
   practice: boolean;
   stage: BuiltInStageId | null;
   ghost: string | null;
@@ -37,11 +40,11 @@ function customGhostKey(level: LevelData): string {
 /** Si decide una volta all'ingresso, prima che cambino anelli, oggetti e terreno. */
 export function runResults(level: BuiltInStageId | LevelData, mode: RunMode): RunResults {
   if (mode.practice || mode.atBoss || mode.bossRush || mode.superTest || mode.editor || mode.fromPoint) {
-    return { practice: true, stage: null, ghost: null };
+    return { adventure: false, practice: true, stage: null, ghost: null };
   }
   // Le vecchie chiavi senza prefisso potevano contenere anche partenze davanti al boss.
-  if (typeof level === 'string') return { practice: false, stage: level, ghost: `full:${level}` };
-  return { practice: false, stage: null, ghost: customGhostKey(level) };
+  if (typeof level === 'string') return { adventure: mode.adventure === true, practice: false, stage: level, ghost: `full:${level}` };
+  return { adventure: false, practice: false, stage: null, ghost: customGhostKey(level) };
 }
 
 export interface StageRecord {
