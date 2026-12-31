@@ -105,6 +105,7 @@ import {
   moveChoice,
   openPage,
   pauseItemAt,
+  requestTestLevel,
   resumableSave,
   tapAllowed,
 } from './game/menuPages';
@@ -956,7 +957,7 @@ function useMenuItem(item: MenuItem): void {
       openSoundCheck();
       return;
     default:
-      if (TEST_LEVELS.some((t) => t.id === item.id)) openTestLevel(item.id);
+      if (TEST_LEVELS.some((t) => t.id === item.id)) openTestLevel(item);
   }
 }
 
@@ -972,28 +973,31 @@ function launch(start: () => void, superTest = false): void {
 }
 
 /** I livelli di prova stanno in un file a parte, che si scarica la prima volta che se ne apre uno. */
-let testLevelWanted: string | null = null;
-function openTestLevel(id: string): void {
+let loadingTests = false;
+async function openTestLevel(item: MenuItem): Promise<void> {
   audio.play('menu_move');
-  menu.notice = 'Carico il livello...';
+  requestTestLevel(menu, item);
   // Se si sta già scaricando, si apre l'ultimo scelto
-  const waiting = testLevelWanted !== null;
-  testLevelWanted = id;
-  if (waiting) return;
-  const tooLong = new Promise<never>((_, fail) => setTimeout(() => fail(new Error('rete ferma')), (LOAD_WAIT_MAX / 60) * 1000));
-  // Chi intanto ha cambiato pagina o voce non vuole più il livello
-  const stillWanted = (): boolean => screen === 'menu' && menu.page === 'tests' && menu.chosen.tests === testLevelWanted;
-  Promise.race([import('./game/demoLevels'), tooLong])
-    .then(({ DEMO_LEVELS }) => {
-      const demo = stillWanted() ? DEMO_LEVELS.find((d) => d.id === testLevelWanted) : undefined;
-      if (demo) launch(() => startCustomStage(demo.build()));
-    })
-    .catch(() => {
-      if (stillWanted()) menu.notice = 'Il livello non si scarica: controlla la rete e riprova.';
-    })
-    .finally(() => {
-      testLevelWanted = null;
-    });
+  if (loadingTests) return;
+  loadingTests = true;
+  let timer: number | undefined;
+  const tooLong = new Promise<never>((_, fail) => {
+    timer = window.setTimeout(() => fail(new Error('rete ferma')), (LOAD_WAIT_MAX / 60) * 1000);
+  });
+  const stillWanted = (): boolean => screen === 'menu' && menu.page === 'tests' && !!menu.pendingTest;
+  try {
+    const { DEMO_LEVELS } = await Promise.race([import('./game/demoLevels'), tooLong]);
+    if (!stillWanted()) return;
+    const demo = DEMO_LEVELS.find((d) => d.id === menu.pendingTest);
+    if (demo) launch(() => startCustomStage(demo.build()));
+    else menu.notice = 'Livello di prova non disponibile.';
+  } catch {
+    if (stillWanted()) menu.notice = 'Il livello non si scarica: controlla la rete e riprova.';
+  } finally {
+    window.clearTimeout(timer);
+    loadingTests = false;
+    menu.pendingTest = undefined;
+  }
 }
 
 function startExtraStage(kind: 'special' | 'bonus'): void {
@@ -1776,7 +1780,8 @@ function drawScreen(): void {
       chosen: chosenIndex(menu, items),
       data: menuData,
       touch: usingTouch(),
-      notice: menu.confirming ? 'Sicuro? La partita salvata si perde. Scegli di nuovo per cominciare da capo.' : menu.notice,
+      notice: menu.confirming ? 'Sicuro? La partita salvata si perde. Scegli di nuovo per cominciare da capo.'
+        : menu.pendingTest ? 'Carico il livello...' : menu.notice,
     });
   } else if (screen === 'controls') {
     renderer.menus.renderControls(ctx, tick, controlsState, keyBindings, player2Keys);

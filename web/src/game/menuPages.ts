@@ -145,6 +145,8 @@ export interface MenuState {
   confirming: MenuItemId | null;
   /** Avviso al posto della nota, finché non si sceglie altro. */
   notice: string | null;
+  /** Solo una conferma chiede di aprire un livello appena finito lo scaricamento. */
+  pendingTest?: MenuItemId;
   /** Fotogramma in cui si è aperta la pagina, e in cui si è chiesta la conferma. */
   openedAt: number;
   askedAt: number;
@@ -344,13 +346,21 @@ export function chosenIndex(state: MenuState, items: readonly MenuItem[]): numbe
 
 export function chooseItem(state: MenuState, item: MenuItem): void {
   if (state.confirming !== item.id) state.confirming = null;
+  state.pendingTest = undefined;
   state.notice = null;
   state.chosen[state.page] = item.id;
+}
+
+/** Anche con Invio sulla prima voce, senza aver mosso la selezione. */
+export function requestTestLevel(state: MenuState, item: MenuItem): void {
+  chooseItem(state, item);
+  state.pendingTest = item.id;
 }
 
 export function openPage(state: MenuState, page: MenuPage, tick: number): void {
   state.openedAt = tick;
   state.confirming = null;
+  state.pendingTest = undefined;
   state.notice = null;
   // INDIETRO non si ricorda: riaprendo la pagina si riparte da una voce vera
   if (state.chosen[page] === 'back') delete state.chosen[page];

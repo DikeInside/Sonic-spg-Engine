@@ -4,7 +4,7 @@ import { DEMO_LEVELS } from '../src/game/demoLevels';
 import { InputManager } from '../src/game/input';
 import {
   HERO_ORDER, MENU_LAYOUT, MENU_PARENT, MENU_TITLES, type MenuData, type MenuItem, type MenuPage, PAUSE_LAYOUT, PAUSE_MENU_ITEMS, type Rect,
-  TEST_LEVELS, CONFIRM_WAIT, TAP_SETTLE, chooseItem, chosenIndex, confirmed, createMenuState, menuHit, menuItems, moveChoice, openPage, pauseItemAt, tapAllowed, valueRect,
+  TEST_LEVELS, CONFIRM_WAIT, TAP_SETTLE, chooseItem, chosenIndex, confirmed, createMenuState, menuHit, menuItems, moveChoice, openPage, pauseItemAt, requestTestLevel, tapAllowed, valueRect,
 } from '../src/game/menuPages';
 import { STAGES } from '../src/game/stages';
 import { smallTextWidth, wrapSmall } from '../src/gfx/menuPagesArt';
@@ -66,6 +66,27 @@ describe('Pagine del menu', () => {
     expect(menuItems('levels', menuData()).some((i) => i.id === 'tests')).toBe(true);
     expect(menuItems('tests', menuData())[0].id).toBe('demo:coast-blocks');
     expect(TEST_LEVELS.map((t) => t.id).sort()).toEqual(DEMO_LEVELS.map((d) => d.id).sort());
+  });
+
+  it('Invio apre la prima prova anche senza frecce e un cambio di voce o pagina annulla la richiesta', () => {
+    const state = createMenuState();
+    const items = menuItems('tests', menuData());
+    openPage(state, 'tests', 0);
+    const enter = () => requestTestLevel(state, items[chosenIndex(state, items)]);
+    enter();
+    expect(state.chosen.tests).toBe(items[0].id);
+    expect(state.pendingTest).toBe(items[0].id);
+    moveChoice(state, items, 'down');
+    moveChoice(state, items, 'up');
+    expect(state.pendingTest).toBeUndefined();
+    enter();
+    moveChoice(state, items, 'down');
+    enter();
+    expect(state.pendingTest).toBe(items[1].id);
+    openPage(state, 'levels', 1);
+    openPage(state, 'tests', 2);
+    expect(state.chosen.tests).toBe(items[1].id);
+    expect(state.pendingTest).toBeUndefined();
   });
 
   it('con le sole frecce si raggiunge ogni voce di ogni pagina', () => {
