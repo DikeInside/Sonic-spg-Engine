@@ -1,3 +1,4 @@
+import { placeCampaignBadniks } from './campaignBadniks';
 import type { LevelData } from './levelEmeraldCoast';
 import { buildEmeraldCoastAct1 } from './levelEmeraldCoastAct1';
 import { buildEmeraldCoastAct2 } from './levelEmeraldCoastAct2';
@@ -5,6 +6,8 @@ import { buildHydroRuinsAct1 } from './levelHydroRuins';
 import { buildHydroRuinsAct2 } from './levelHydroRuinsAct2';
 import { buildVolcanoFoundryAct1 } from './levelVolcanoFoundry';
 import { buildVolcanoFoundryAct2 } from './levelVolcanoFoundryAct2';
+import { deserializeLevel, serializeLevel, type SonicLevelJSON } from './levelSerializer';
+import { sanitizeLevelJSON } from './levelValidation';
 import {
   buildDesertAct1,
   buildDesertAct2,
@@ -42,3 +45,20 @@ export const RAW_STAGE_BUILDERS: Record<BuiltInStageId, () => LevelData> = {
   fortress: buildFortressAct1,
   fortress2: buildFortressAct2,
 };
+
+// Come per i JSON correnti, ogni simulazione parte da una copia indipendente.
+const campaignV2 = new Map<BuiltInStageId, SonicLevelJSON>();
+
+/** Ricostruisce la campagna v2 per le prove legate alle coordinate dei vecchi percorsi. */
+export function buildCampaignV2Stage(id: BuiltInStageId): LevelData {
+  let json = campaignV2.get(id);
+  if (!json) {
+    const level = RAW_STAGE_BUILDERS[id]();
+    placeCampaignBadniks(id, level);
+    const validated = sanitizeLevelJSON(serializeLevel(level));
+    if (!validated) throw new Error(`Act non valido nella campagna v2: ${id}`);
+    json = validated;
+    campaignV2.set(id, json);
+  }
+  return deserializeLevel(structuredClone(json));
+}

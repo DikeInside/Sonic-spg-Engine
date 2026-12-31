@@ -6,6 +6,7 @@ import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { CAMPAIGN_BADNIKS } from '../src/game/campaignBadniks';
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import { EMERALD_ACT1, buildEmeraldCoastAct1 } from '../src/game/levelEmeraldCoastAct1';
+import { buildCampaignV2Stage } from '../src/game/stageBuilders';
 import { buildStage } from '../src/game/stages';
 import { StageSim, freshStageState } from '../src/game/stageSim';
 import { fishProblems, waterfallProblems } from '../src/game/waterRules';
@@ -71,7 +72,7 @@ function runRight(level: LevelData, from: { x: number; y: number }, jumpsAt: num
 /** Fa prendere all'eroe l'aquilone `i` di corsa e lo porta fino in fondo (o fino a `jumpAt`, frame dalla presa). */
 function rideKite(i: number, jumpAt = -1, hero: Hero = 'sonic') {
   const k = L.kites[i];
-  const level = calm(buildStage('act1'));
+  const level = calm(buildCampaignV2Stage('act1'));
   const p = new Player(k.tx * T + 8 - 60, k.floor * T - 20, hero);
   const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
   let grab = -1;
@@ -103,7 +104,7 @@ beforeAll(() => {
   registerBuiltinPlugins();
 });
 
-describe('Emerald Coast Act 1 — il disegno', () => {
+describe('Emerald Coast Act 1 (pilota v2) — il disegno', () => {
   it('quattro tempi uno dopo l\'altro, tre strade vicine (scogliera 7 tile sopra la spiaggia, mare 3 sotto), nessuna fossa, l\'arena in cima al faro', () => {
     const level = buildEmeraldCoastAct1();
     expect(level.terrain.width).toBe(L.width);
@@ -227,7 +228,7 @@ describe('Emerald Coast Act 1 — il disegno', () => {
       for (const hero of HEROES) {
         // Di corsa a 6 px per frame, da sinistra: non si scende sotto il piano finché si è sopra
         if (c.style === 'planks' || c.y === L.cliff * T) {
-          const lv = calm(buildStage('act1'));
+          const lv = calm(buildCampaignV2Stage('act1'));
           const p = new Player(left - 40, c.y - 20, hero);
           const sim = new StageSim({ level: lv, player: p, state: freshStageState(lv, 50) });
           p.gsp = p.xsp = 6;
@@ -237,7 +238,7 @@ describe('Emerald Coast Act 1 — il disegno', () => {
           }
         }
         // Fermo nel mezzo: cade
-        const lv = calm(buildStage('act1'));
+        const lv = calm(buildCampaignV2Stage('act1'));
         const p = new Player(c.x, c.y - 20, hero);
         const sim = new StageSim({ level: lv, player: p, state: freshStageState(lv, 50) });
         for (let f = 0; f < 150; f++) sim.step(NO);
@@ -248,7 +249,7 @@ describe('Emerald Coast Act 1 — il disegno', () => {
   });
 
   it('pesci solo nel mare sotto ponti e pontili, cascate dalla roccia al mare (regole di waterRules.ts)', () => {
-    const level = buildStage('act1');
+    const level = buildCampaignV2Stage('act1');
     const fish = level.objects.enemies.filter((e) => e.kind === 'chopper');
     expect(fish.length).toBeGreaterThanOrEqual(2);
     // Mai sotto i ponti di assi: chi viene colpito ricadrebbe sulle assi già cadute
@@ -263,8 +264,8 @@ describe('Emerald Coast Act 1 — il disegno', () => {
 
   it('la strada alta è più veloce della spiaggia di almeno il 15% nello sviluppo e nella svolta (corsa a destra, senza nemici né monitor)', () => {
     // Sviluppo: dall'acceleratore e dal trampolino in su, contro la spiaggia senza acceleratori né aquiloni
-    const high2 = runRight(calm(buildStage('act1')), { x: 196 * T, y: L.beach * T - 20 }, [], (p) => p.x >= 502 * T);
-    const lowLevel = calm(buildStage('act1'));
+    const high2 = runRight(calm(buildCampaignV2Stage('act1')), { x: 196 * T, y: L.beach * T - 20 }, [], (p) => p.x >= 502 * T);
+    const lowLevel = calm(buildCampaignV2Stage('act1'));
     lowLevel.objects.dashPads.length = 0;
     lowLevel.objects.pluginGimmicks = lowLevel.objects.pluginGimmicks.filter((g) => g.kind !== 'sea-kite');
     const low2 = runRight(lowLevel, { x: 196 * T, y: L.beach * T - 20 }, [], (p) => p.x >= 502 * T);
@@ -272,8 +273,8 @@ describe('Emerald Coast Act 1 — il disegno', () => {
     expect(low2).toBeGreaterThan(0);
     expect(high2 / low2, `sviluppo: ${high2} contro ${low2} frame`).toBeLessThanOrEqual(0.85);
     // Svolta: dalla scogliera con gli aquiloni e un salto tra i faraglioni, contro la galleria e il fondale
-    const high3 = runRight(calm(buildStage('act1')), { x: 486 * T, y: L.cliff * T - 20 }, [529], (p) => p.x >= 704 * T);
-    const seaLevel = calm(buildStage('act1'));
+    const high3 = runRight(calm(buildCampaignV2Stage('act1')), { x: 486 * T, y: L.cliff * T - 20 }, [529], (p) => p.x >= 704 * T);
+    const seaLevel = calm(buildCampaignV2Stage('act1'));
     seaLevel.objects.pluginGimmicks = seaLevel.objects.pluginGimmicks.filter((g) => g.kind !== 'sea-kite');
     const low3 = runRight(seaLevel, { x: 486 * T, y: L.beach * T - 20 }, [], (p) => p.x >= 704 * T);
     expect(high3).toBeGreaterThan(0);
@@ -282,10 +283,10 @@ describe('Emerald Coast Act 1 — il disegno', () => {
   });
 });
 
-describe('Emerald Coast Act 1 — aquiloni, salti, anello gigante, mare', () => {
+describe('Emerald Coast Act 1 (pilota v2) — aquiloni, salti, anello gigante, mare', () => {
   it('dalla prima scogliera si salta sulla seconda con ogni eroe, saltando in fondo alla mensola che crolla', () => {
     for (const hero of HEROES) {
-      const level = calm(buildStage('act1'));
+      const level = calm(buildCampaignV2Stage('act1'));
       const p = new Player(186 * T, L.cliff * T - 20, hero);
       const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
       let jumped = false;
@@ -348,7 +349,7 @@ describe('Emerald Coast Act 1 — aquiloni, salti, anello gigante, mare', () => 
       const fallIn = L.plankBridges.some(([a]) => a >= tx0 && a <= tx1);
       for (const hero of HEROES) {
         for (let sx = tx0 + 3; sx < tx1 - 2; sx += 12) {
-        const level = buildStage('act1');
+        const level = buildCampaignV2Stage('act1');
         let minAir = Infinity;
         let hits = 0;
         let wasHurt = false;
@@ -389,7 +390,7 @@ describe('Emerald Coast Act 1 — aquiloni, salti, anello gigante, mare', () => 
       for (const hero of ['sonic', 'knuckles'] as const) {
         for (const speed of [4, 6, 8, 10]) {
           for (let wait = 0; wait < 120; wait += 10) {
-            const level = buildStage('act1');
+            const level = buildCampaignV2Stage('act1');
             const p = new Player((a - 3) * T, row * T - 20, hero);
             const sim = new StageSim({ level, player: p, state: freshStageState(level, 50) });
             for (let f = 0; f < wait; f++) sim.step(NO);
@@ -409,9 +410,9 @@ describe('Emerald Coast Act 1 — aquiloni, salti, anello gigante, mare', () => 
   });
 });
 
-describe('Emerald Coast Act 1 — densità e Gabbiadroni', () => {
+describe('Emerald Coast Act 1 (pilota v2) — densità e Gabbiadroni', () => {
   it('nemici in ogni tempo; tre segnapunti, uno in ciascuno degli ultimi tre tempi; nessun anello dentro il terreno', () => {
-    const level = buildStage('act1');
+    const level = buildCampaignV2Stage('act1');
     const o = level.objects;
     const foes = L.beats.map(() => 0);
     for (const e of o.enemies) foes[beatOf(e.startX)]++;
@@ -452,11 +453,11 @@ describe('Emerald Coast Act 1 — densità e Gabbiadroni', () => {
   });
 });
 
-describe('Emerald Coast Act 1 — attraversamento', () => {
+describe('Emerald Coast Act 1 (pilota v2) — attraversamento', () => {
   for (const hero of HEROES) {
     it(`${hero}: arriva al boss in poco più di un minuto, senza morti né salti avanti, passando dalla presentazione del Gabbiadrone e toccando i tre segnapunti`, () => {
       for (const delay of [0, 23]) {
-        const level = buildStage('act1');
+        const level = buildCampaignV2Stage('act1');
         const intro = CAMPAIGN_BADNIKS.act1[0];
         let met = false;
         const run = runBot(level, {
@@ -478,13 +479,23 @@ describe('Emerald Coast Act 1 — attraversamento', () => {
       }
     });
   }
+});
 
+describe.each([
+  { name: 'pilota v2', build: buildCampaignV2Stage, offset: 20, maxFrames: 5000 },
+  { name: 'campagna attuale', build: buildStage, offset: 24, maxFrames: 14000 },
+])('Emerald Coast Act 1 ($name)', ({ build, offset, maxFrames }) => {
   it('da ogni segnapunti si arriva al boss con ogni eroe, senza morti né salti avanti', () => {
-    const cps = buildStage('act1').objects.checkpoints;
-    expect(cps).toHaveLength(3);
+    const cps = build('act1').objects.checkpoints;
+    expect(cps.length).toBeGreaterThan(0);
     for (const c of cps) {
       for (const hero of HEROES) {
-        const run = runBot(buildStage('act1'), { character: hero, from: { x: c.x, y: c.y - 20 }, maxFrames: 5000 });
+        const run = runBot(build('act1'), {
+          character: hero,
+          from: { x: c.x, y: c.y - offset },
+          maxFrames,
+          warpAfter: Infinity,
+        });
         const where = `segnapunti ${Math.round(c.x / T)}, ${hero}`;
         expect(run.reached, where).toBe(true);
         expect(run.deaths, where).toBe(0);

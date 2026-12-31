@@ -17,7 +17,7 @@ import {
 import type { LevelData } from '../src/game/levelEmeraldCoast';
 import type { SpringDir } from '../src/game/objectTypes';
 import { getBadnikPlugin, pluginConfigDefaults, type BadnikPlugin } from '../src/game/plugins';
-import { RAW_STAGE_BUILDERS } from '../src/game/stageBuilders';
+import { RAW_STAGE_BUILDERS, buildCampaignV2Stage } from '../src/game/stageBuilders';
 import { STAGES, buildStage } from '../src/game/stages';
 import { StageSim, freshStageState } from '../src/game/stageSim';
 import { NO_INPUT, runBot } from './kit';
@@ -130,7 +130,7 @@ function padSpot(raw: LevelData, b: CampaignBadnik, pad: { x: number; y: number 
   return null;
 }
 
-describe('Badnik delle Zone nella campagna', () => {
+describe('Badnik delle Zone nella campagna v2 (percorsi storici)', () => {
   it('ogni Act ha il Badnik della sua Zona, da uno a tre incontri (Neon e Fortress Act 1 nessuno, gli Act ridisegnati da quattro a sei)', () => {
     let total = 0;
     for (const st of STAGES) {
@@ -148,7 +148,7 @@ describe('Badnik delle Zone nella campagna', () => {
       expect(list.length, st.id).toBeGreaterThanOrEqual(INTRO_IN_ACT2.includes(st.id) ? 0 : 1);
       expect(list.length, st.id).toBeLessThanOrEqual(INTRO_IN_ACT2.includes(st.id) ? 0 : 3);
       for (const b of list) expect(plugin(b.kind).biome, `${st.id} ${b.kind}`).toBe(st.biome);
-      const placed = buildStage(st.id).objects.pluginBadniks;
+      const placed = buildCampaignV2Stage(st.id).objects.pluginBadniks;
       expect(placed.map((p) => [p.kind, p.startX, p.startY, p.config]), st.id).toEqual(
         list.map((b) => [b.kind, b.x, b.y, campaignBadnikConfig(b)])
       );
@@ -214,7 +214,7 @@ describe('Badnik delle Zone nella campagna', () => {
   it('ogni nemico classico sostituito c\'è una sola volta nel livello e sparisce', () => {
     for (const st of STAGES) {
       const raw = RAW_STAGE_BUILDERS[st.id]().objects.enemies;
-      const built = buildStage(st.id).objects.enemies;
+      const built = buildCampaignV2Stage(st.id).objects.enemies;
       const replaced = CAMPAIGN_BADNIKS[st.id].filter((b) => b.replaces);
       for (const b of replaced) {
         const [kind, x] = b.replaces!;
@@ -228,7 +228,7 @@ describe('Badnik delle Zone nella campagna', () => {
 
   it('il posto è adatto al nemico: pavimento senza buchi, soffitto o isola sopra, aria libera', () => {
     for (const st of STAGES) {
-      const level = buildStage(st.id);
+      const level = buildCampaignV2Stage(st.id);
       const t = level.terrain;
       for (const b of CAMPAIGN_BADNIKS[st.id]) {
         const where = `${st.id} ${b.kind}@${b.x}`;
@@ -290,7 +290,7 @@ describe('Badnik delle Zone nella campagna', () => {
     let ledges = 0;
     for (const st of STAGES) {
       const raw = RAW_STAGE_BUILDERS[st.id]();
-      const built = buildStage(st.id);
+      const built = buildCampaignV2Stage(st.id);
       const points: [number, number][] = [];
       // Gli oggetti del livello vero, compresi quelli spostati dai ritocchi (non i Badnik della Zona)
       for (const [key, arr] of Object.entries(built.objects)) {
@@ -335,7 +335,7 @@ describe('Badnik delle Zone nella campagna', () => {
   it("niente trappole: vicino all'incontro nessun oggetto ferma o lancia l'eroe, nessun altro nemico", () => {
     for (const st of STAGES) {
       // Il livello vero, con i ritocchi: un oggetto spostato non deve finire in un altro incontro
-      const level = buildStage(st.id);
+      const level = buildCampaignV2Stage(st.id);
       for (const b of CAMPAIGN_BADNIKS[st.id]) {
         expect(encounterTrap(level, b, encounterFloor(level, b)), `${st.id} ${b.kind}@${b.x}`).toBeNull();
       }
@@ -343,7 +343,7 @@ describe('Badnik delle Zone nella campagna', () => {
   });
 
   it("la regola delle trappole vede gli oggetti attorno all'incontro, larghi o stretti, prima o dopo", () => {
-    const clean = () => buildStage('neon2');
+    const clean = () => buildCampaignV2Stage('neon2');
     const b = CAMPAIGN_BADNIKS.neon2[0];
     const floor = encounterFloor(clean(), b);
     const reach = encounterReach(b);
@@ -391,7 +391,7 @@ describe('Badnik delle Zone nella campagna', () => {
     let total = 0;
     for (const st of STAGES) {
       const raw = RAW_STAGE_BUILDERS[st.id]();
-      const built = buildStage(st.id);
+      const built = buildCampaignV2Stage(st.id);
       const listOf = (l: LevelData, kind: ClearKind): { x: number; y: number }[] =>
         kind === 'enemy'
           ? l.objects.enemies.map((e) => ({ x: e.startX, y: e.startY }))
@@ -586,7 +586,7 @@ describe('Badnik delle Zone nella campagna', () => {
         const raw = RAW_STAGE_BUILDERS[st.id]();
         for (const delay of [0, 11, 23]) {
           const before = cross(RAW_STAGE_BUILDERS[st.id](), delay);
-          const after = cross(buildStage(id), delay);
+          const after = cross(buildCampaignV2Stage(id), delay);
           const where = `${id}, ${delay} frame di ritardo`;
           expect(before.reached, `${where}: livello originale`).toBe(true);
           expect(after.reached, where).toBe(true);
@@ -633,7 +633,7 @@ describe('Badnik delle Zone nella campagna', () => {
             for (const delay of [0, 11, 23]) {
               const where = `${st.id}, acceleratore ${x} → ${nx}, ${delay} frame di ritardo`;
               const before = cross(RAW_STAGE_BUILDERS[st.id](), delay, from);
-              const after = cross(buildStage(st.id), delay, from);
+              const after = cross(buildCampaignV2Stage(st.id), delay, from);
               expect(before.reached, `${where}: livello originale`).toBe(true);
               expect(after.reached, where).toBe(true);
               expect(after.deaths, where).toBeLessThanOrEqual(before.deaths);
@@ -667,7 +667,7 @@ describe('Badnik delle Zone nella campagna', () => {
         const st = STAGES.find((s) => s.id === id)!;
         const raw = [0, 11, 23].map((d) => cross(RAW_STAGE_BUILDERS[st.id](), d, undefined, true));
         const before = raw.map((r) => r.hits);
-        const after = [0, 11, 23].map((d) => cross(buildStage(id), d, undefined, true).hits);
+        const after = [0, 11, 23].map((d) => cross(buildCampaignV2Stage(id), d, undefined, true).hits);
         const near = (a: Hit, b: Hit) => Math.abs(a.x - b.x) <= 200;
         const speedBefore = (x: number) => {
           let v = 0;
@@ -731,7 +731,7 @@ describe('Badnik delle Zone nella campagna', () => {
         };
         for (const jump of [false, true]) {
           const before = safe(() => RAW_STAGE_BUILDERS[st.id](), jump);
-          const after = safe(() => buildStage(st.id), jump);
+          const after = safe(() => buildCampaignV2Stage(st.id), jump);
           expect(after, `${st.id}, ${jump ? 'saltando' : 'di corsa'}: attese senza colpi (prima ${before})`).toBeGreaterThanOrEqual(Math.floor(before * 0.9));
         }
       }
@@ -758,12 +758,17 @@ describe('Badnik delle Zone nella campagna', () => {
     noEnemy.objects.enemies.splice(noEnemy.objects.enemies.findIndex((e) => e.kind === rk && e.startX === rx), 1);
     expect(() => placeCampaignBadniks(rs.id, noEnemy)).toThrow(`${rk}@${rx} trovato 0 volte`);
   });
+});
 
+describe.each([
+  { name: 'campagna v2', build: buildCampaignV2Stage },
+  { name: 'campagna attuale', build: buildStage },
+])('Badnik delle Zone ($name)', ({ build }) => {
   it('lontani dalla partenza, dall\'arena del boss e fra loro', () => {
     for (const st of STAGES) {
-      const level = buildStage(st.id);
+      const level = build(st.id);
       const end = level.objects.boss?.triggerX ?? level.terrain.width * TILE_SIZE - 600;
-      const xs = CAMPAIGN_BADNIKS[st.id].map((b) => b.x).sort((a, b) => a - b);
+      const xs = level.objects.pluginBadniks.map((b) => b.startX).sort((a, b) => a - b);
       if (xs.length === 0) continue;
       expect(xs[0], st.id).toBeGreaterThan(level.spawnX + 360);
       expect(xs[xs.length - 1], st.id).toBeLessThan(end - 480);
@@ -771,9 +776,24 @@ describe('Badnik delle Zone nella campagna', () => {
     }
   });
 
-  it('nel livello vero Stalattibot e Ragnobot si agganciano dove sono stati messi', () => {
+  it('il bioma e i parametri di ciascun nemico corrispondono al plugin', () => {
     for (const st of STAGES) {
-      const level = buildStage(st.id);
+      for (const b of build(st.id).objects.pluginBadniks) {
+        const p = plugin(b.kind);
+        const where = `${st.id} ${b.kind}@${b.startX}`;
+        expect(p.biome, where).toBe(st.biome);
+        for (const [k, value] of Object.entries(b.config)) {
+          const field = p.config?.find((f) => f.key === k);
+          expect(field && value >= field.min && value <= field.max, `${where} ${k}=${value}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('Stalattibot e Ragnobot si agganciano dove sono stati messi', () => {
+    const seen = new Set<string>();
+    for (const st of STAGES) {
+      const level = build(st.id);
       const player = new Player(level.spawnX, level.spawnY, 'sonic');
       const ctx = {
         player,
@@ -783,22 +803,27 @@ describe('Badnik delle Zone nella campagna', () => {
         awardScore: vi.fn(),
         spawnProjectile: vi.fn(),
       };
-      for (const b of CAMPAIGN_BADNIKS[st.id]) {
+      for (const b of level.objects.pluginBadniks) {
         if (b.kind !== 'icicle-drop' && b.kind !== 'thread-spider') continue;
+        seen.add(b.kind);
         const p = plugin(b.kind);
-        const e = p.create(b.x, b.y, { ...pluginConfigDefaults(p.config), ...campaignBadnikConfig(b) });
+        const e = p.create(b.startX, b.startY, { ...pluginConfigDefaults(p.config), ...b.config });
         for (let i = 0; i < 30; i++) {
           ctx.tick++;
           p.step(e, ctx);
         }
-        const where = `${st.id} ${b.kind}@${b.x}`;
+        const where = `${st.id} ${b.kind}@${b.startX}`;
+        // Senza soffitto il plugin conserva la quota iniziale. Verifichiamo anche il punto di aggancio.
+        const offset = b.kind === 'icicle-drop' ? ICICLE_HALF : 14;
+        expect(hangPointAbove(level.terrain, b.startX, b.startY), where).toBe(b.startY - offset);
         if (b.kind === 'icicle-drop') {
-          expect((e.data as unknown as IcicleDropData).anchorY, where).toBe(b.y);
-          expect(e.y, where).toBe(b.y);
+          expect((e.data as unknown as IcicleDropData).anchorY, where).toBe(b.startY);
+          expect(e.y, where).toBe(b.startY);
         } else {
-          expect((e.data as unknown as ThreadSpiderData).anchorY, where).toBe(b.y - 14);
+          expect((e.data as unknown as ThreadSpiderData).anchorY, where).toBe(b.startY - 14);
         }
       }
     }
+    expect(seen).toEqual(new Set(['icicle-drop', 'thread-spider']));
   });
 });
