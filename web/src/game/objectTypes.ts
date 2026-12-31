@@ -642,6 +642,7 @@ export interface SceneryProp {
 /** Zone 4–8 background props (drawn behind the terrain edge like the others). */
 export const ZONE_SCENERY_KINDS = [
   'ice_crystal', 'pine_snow', 'jungle_fern', 'jungle_totem', 'cactus', 'obelisk', 'neon_sign', 'neon_lamp', 'fortress_pylon', 'fortress_antenna',
+  'harbor_sail',
 ] as const;
 export type ZoneSceneryKind = (typeof ZONE_SCENERY_KINDS)[number];
 

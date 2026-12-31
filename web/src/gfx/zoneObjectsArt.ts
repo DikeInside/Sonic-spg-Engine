@@ -400,6 +400,42 @@ export function drawBiomeBumper(
 
 export function drawZoneScenery(ctx: Ctx, kind: ZoneSceneryKind, sx: number, sy: number, tick: number): void {
   switch (kind) {
+    case 'harbor_sail': {
+      // I due ferzi stanno dietro al passaggio. Il rombo riprende il segnale di salto in volo.
+      const ink = '#29204c';
+      const draw = (c: string, x: number, y: number, w: number, h: number) => px(ctx, c, sx + x, sy + y, w, h);
+      draw(ink, -3, -95, 6, 95);
+      draw('#d27440', -2, -93, 4, 91);
+      draw('#ffd27c', -2, -92, 1, 90);
+      draw(ink, -6, -8, 12, 8);
+      draw('#df8651', -5, -7, 10, 2);
+      draw('#ffda6b', -3, -97, 6, 5);
+      // Vela arancio e fiocco turchese, con cuciture sulle diagonali.
+      for (let i = 0; i < 32; i++) {
+        const w = 3 + Math.floor(i * 1.25);
+        const y = -82 + i * 2;
+        draw(ink, 4, y, w, 2);
+        draw(i < 6 || (i >= 21 && i < 25) ? '#fff1be' : '#f35742', 5, y, w - 2, 2);
+        if (w > 9) draw('#ffaf56', w - 2, y, 4, 2);
+        if (i >= 8) {
+          const jib = i - 5;
+          draw(ink, -4 - jib, y, jib, 2);
+          draw(i < 14 || i >= 28 ? '#a4f5ea' : '#189ba6', -3 - jib, y, jib - 2, 2);
+        }
+      }
+      for (let y = -7; y <= 7; y++) {
+        const r = 7 - Math.abs(y);
+        draw(ink, 15 - r, -47 + y, 2 * r + 1, 1);
+        if (r >= 2) draw('#ffe888', 17 - r, -47 + y, 2 * r - 3, 1);
+      }
+      draw(ink, -32, -18, 79, 3);
+      draw('#e29958', -31, -18, 77, 1);
+      for (let i = 0; i < 12; i++) {
+        const y = -92 + Math.round(2 * Math.sin(i * 0.6 - tick * 0.14));
+        draw(i < 4 ? '#ffda6b' : '#ec3952', 3 + i * 2, y, 2, 7 - Math.floor(i / 2));
+      }
+      break;
+    }
     case 'ice_crystal': {
       // Faceted crystalline ice cluster with deep indigo 1px outline, cyan-cobalt facets & animated glint
       const shards: Array<[number, number, number]> = [

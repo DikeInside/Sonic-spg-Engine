@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1497 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 520–932 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1520 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1497 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1520 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -152,6 +152,10 @@ Originali, scritti solo con la Plugin API:
 ### Gimmick di serie
 Per ogni Zona, nella scheda GIMMICK dell'editor ([docs/PLUGINS.md](docs/PLUGINS.md)): **molla in 8 direzioni** solida, **piattaforma su un percorso**, **tubo** con un percorso (porta l'eroe in palla anche dentro il terreno), **cavatappi** per chi corre veloce, **interruttore** e **porta** collegati da un canale (nell'editor una linea gialla li unisce), **corrente** che trascina o solleva.
 
+**Baia degli Aquiloni** è un livello originale di 576×64 tile ambientato al tramonto. Apri **EDITOR → APRI L’EDITOR** e scegli **TEMPLATE → LIVELLI DI PROVA → BAIA DEGLI AQUILONI (PROVA)**. Premi **F5** o **PLAYTEST** per partire e **F2** per tornare alla modifica. Il template apre una copia. **SALVA** la registra in uno slot nuovo. La vela bicolore si può posare con lo strumento **Decoro** nel bioma Emerald.
+
+Per giocare direttamente scegli **SCEGLI LIVELLO → LIVELLI DI PROVA → BAIA DEGLI AQUILONI**. Corri verso la prima maniglia e lasciati portare fino al molo. Al giro successivo premi salto quando attraversi il rombo di anelli per raggiungere il tetto. Più avanti lo stesso gesto porta a un secondo aquilone in quota. Per passare sotto i moli salta prima della maniglia. [Apri la mappa della baia](https://dikeinside.github.io/Sonic-spg-Engine/map.html?act=demo:kite-bay).
+
 Il livello di prova **Officina dei plugin** (menu → SCEGLI LIVELLO → LIVELLI DI PROVA, o TEMPLATE nell'editor; fuori dalla campagna) presenta i nuovi nemici e gimmick una cosa alla volta, prima in un punto sicuro e poi con una variante.
 
 ### Pinball Bonus Stage
@@ -183,7 +187,7 @@ Il livello di prova **Officina dei plugin** (menu → SCEGLI LIVELLO → LIVELLI
 - Intro cinematografica 16-bit + Title Screen con emblema alato, **grandi busti pixel-art Mega Drive animati a 3 frame** (`Sonic`, `Tails`, `Knuckles`, `Sonic & Tails`) e musica del Title Screen immediata.
 - **Un solo menu a pagine** in font bitmap 16-bit, tutto in italiano: un tocco (o un clic) sceglie e usa la voce, con i tasti le frecce scelgono, `Invio` usa ed `Esc` torna indietro; `INDIETRO` è sempre in alto a sinistra. Sul telefono i comandi di gioco sullo schermo compaiono solo giocando. Ogni pagina ricorda l'ultima voce, e uscendo da un livello si torna alla pagina da cui si era partiti.
   - **AVVENTURA**: continua la partita salvata (il gioco salva da solo a ogni Act) o nuova partita, che chiede conferma se ce n'è una salvata.
-  - **SCEGLI LIVELLO** (`L` dal titolo, dal menu e dalla pausa; Select del gamepad): i 16 Act in una griglia con veduta e tempo migliore, i **livelli di prova**, l'eroe, la partenza dall'inizio o **dal boss**, e **`SUPER: SI`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato).
+  - **SCEGLI LIVELLO** (`L` dal titolo, dal menu e dalla pausa; Select del gamepad): i 16 Act in una griglia con veduta e tempo migliore, i **livelli di prova**, l'eroe, la partenza dall'inizio o **dal boss**, e **`SUPER: SI`** (7 smeraldi e 50 Ring solo per la partita in corso, nulla viene salvato). Le corse normali dall’inizio valgono per record e fantasmi. Solo Avventura modifica la partita di Continua.
   - **SFIDE**: **Boss Rush cronometrata** (tutti gli 8 boss Act 2 di fila con record migliore), stage speciale, stage bonus, fantasma del record.
   - **EDITOR**: apre l'editor o gioca l'ultimo livello salvato.
   - **OPZIONI**: `AUDIO`, `SCHERMO`, `COMANDI`, `MOSSE E AIUTI`.
@@ -262,12 +266,13 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │   │   │   ├── campaignBadniks.ts # Dove compaiono i Badnik delle Zone nei 16 Act della campagna
 │   │   │   ├── zoneGimmicks.ts # I 5 gimmick plugin delle Zone (Pistone, Amaca, Zattera, Anello bussola, Aquilone)
 │   │   │   ├── stockGimmicks.ts # I 7 gimmick di serie (molla in 8 direzioni, piattaforma e tubo su un percorso, cavatappi, interruttore, porta, corrente)
-│   │   │   ├── demoLevels.ts   # Livelli di prova dell'editor, fuori dalla campagna: «Il capo scavato», «Officina dei plugin» e il pilota
+│   │   │   ├── demoLevels.ts   # Registro dei livelli di prova condiviso da editor e mappa
 │   │   │   ├── objects.ts      # Ring, Molle, Dash Pad, Monitor, Ponti, Badnik, Boss, Capsule (aggiornamento)
 │   │   │   ├── objectTypes.ts  # Tipi e costanti degli oggetti (ri-esportati da objects.ts)
 │   │   │   ├── levelEmeraldCoast.ts      # Tipi dei livelli (LevelData, LoopPlacement); riesporta il costruttore della Zone 1 Act 1
 │   │   │   ├── levelEmeraldCoastAct1.ts  # Zone 1 Act 1: livello pilota della Milestone 7 (tre strade vicine unite dagli aquiloni, quattro tempi)
 │   │   │   ├── levelCoastPilot.ts  # Nuovo pilota di Emerald Coast, rifatto un pezzo alla volta dopo lo studio dei riferimenti (pezzo 1: tre strade 20 tile l'una sopra l'altra); livello di prova
+│   │   │   ├── levelKiteBay.ts     # Baia degli Aquiloni, rotte in volo e recuperi sotto i moli
 │   │   │   ├── levelCoastBlocks.ts # La nuova Emerald Coast a blocchi: il terreno dell'Act intero in sei luoghi, tre strade, torri da scalare, ponti di assi che cedono, relitto e faro; livello di prova senza nemici
 │   │   │   ├── levelHollowCape.ts  # «Il capo scavato», primo luogo della nuova Emerald Coast: roccia a pezzi corti, scale di piattaforme, spaccature che uniscono le strade, cava a due piani, pozzo con la corrente, isole sul mare, gradoni; livello di prova
 │   │   │   ├── levelEmeraldCoastAct2.ts  # Zone 1 Act 2 (Tramonto + Laguna)
@@ -361,6 +366,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
 │       ├── emeraldCoastAct1.test.ts # Emerald Coast Act 1: tempi e strade vicine, terreno vario, tratti piani, roccia sostenuta, crolli, ponti di assi senza nemici, pesci e cascate, strada alta più veloce, salto tra le scogliere, aquiloni, anello gigante, uscite dal mare senza colpi, Gabbiadroni, nemici per tempo e tre segnapunti, attraversamento dalla partenza e da ogni segnapunti con tre eroi (18 test)
 │       ├── coastPilot.test.ts     # Nuovo pilota, pezzo 1: tre strade 20 tile l'una sopra l'altra scelte con corsa e salto, finestra, aquiloni, varco, pozzo con la molla, monitor fuori dalla corsa ma raggiungibili, nessun nemico dove si atterra o si cade né sotto il salto del varco (in più fasi dei nemici), segnapunti toccato da ogni strada a ogni velocità, almeno sette tipi di nemici distribuiti sulle tre strade, acceleratore e molla di ritorno, roccia sostenuta, pesce sotto il ponte di tronchi, uscite dal mare, misure dentro gli obiettivi dello studio, attraversamento con tre eroi (37 test)
+│       ├── kiteBay.test.ts        # Salvataggio, vela e tre itinerari con i tre personaggi
 │       ├── coastBlocks.test.ts    # Emerald Coast a blocchi: lunghezza, poche rampe basse, cadute, tre strade, giri della morte, molle, torri, uscita dal mare, ponti che cedono, da ogni pavimento si riparte (25 test)
 │       ├── hollowCape.test.ts     # «Il capo scavato»: lunghezza dei pezzi, le strade dei tre eroi, scale, spaccature, ponte che cede, curve di lancio, muro da rompere, corrente del pozzo, uscita dal mare, da ogni pavimento si riparte, nemici sempre visibili in tempo (27 test)
 │       ├── waterRules.test.ts     # Pesci e cascate: regole su lagune di prova e su tutti i 16 Act (eccezione scritta: gli acquedotti di Hydro Ruins) (10 test)

@@ -4,6 +4,7 @@ import { TILE } from '../engine/tiles';
 import { buildCoastBlocks } from './levelCoastBlocks';
 import { buildCoastPilot } from './levelCoastPilot';
 import { buildHollowCape } from './levelHollowCape';
+import { buildKiteBay } from './levelKiteBay';
 import type { LevelData } from './levelEmeraldCoast';
 import { LevelObjects } from './objects';
 import { kiteRouteConfig } from './zoneGimmicks';
@@ -193,6 +194,7 @@ export function buildPluginWorkshop(): LevelData {
 /** Livelli di prova offerti dal menu TEMPLATE dell'editor. */
 export const DEMO_LEVELS: readonly DemoLevelInfo[] = [
   { id: 'demo:coast-blocks', label: 'EMERALD COAST A BLOCCHI (PROVA)', build: buildCoastBlocks },
+  { id: 'demo:kite-bay', label: 'BAIA DEGLI AQUILONI (PROVA)', build: buildKiteBay },
   { id: 'demo:hollow-cape', label: 'IL CAPO SCAVATO (PROVA)', build: buildHollowCape },
   { id: 'demo:plugin-workshop', label: 'OFFICINA DEI PLUGIN (PROVA)', build: buildPluginWorkshop },
   { id: 'demo:coast-pilot', label: 'PILOTA EMERALD COAST, PEZZO 1 (PROVA)', build: buildCoastPilot },

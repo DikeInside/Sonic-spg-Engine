@@ -32,7 +32,7 @@ import {
 } from './levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { slotMapId } from './mapLevels';
-import { BADNIK_KINDS, MonitorKind, SCENERY_KINDS, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZoneSceneryKind } from './objects';
+import { BADNIK_KINDS, MonitorKind, SCENERY_KINDS, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZONE_SCENERY_KINDS, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
 import { drawClipGhost, drawFlaggedMarks, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
@@ -188,7 +188,7 @@ const ZONE_PROPS: Partial<Record<BiomeId, ZoneSceneryKind[]>> = {
   neon: ['neon_sign', 'neon_lamp'],
   fortress: ['fortress_pylon', 'fortress_antenna'],
 };
-const ALL_ZONE_PROPS: ZoneSceneryKind[] = Object.values(ZONE_PROPS).flat() as ZoneSceneryKind[];
+const ALL_ZONE_PROPS: ZoneSceneryKind[] = [...ZONE_SCENERY_KINDS];
 
 /**
  * I decori che lo strumento «Decoro» propone per un bioma: quelli che il suo plugin ridisegna, altrimenti quelli del
@@ -210,6 +210,7 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   neon_lamp: 'Lampione',
   fortress_pylon: 'Pilone',
   fortress_antenna: 'Antenna',
+  harbor_sail: 'Vela del porto',
 };
 
 /** Strumenti che posano un oggetto che un bioma può ridisegnare: il loro id è il tipo dell'oggetto. */
@@ -952,6 +953,8 @@ export class LevelEditor {
       const value = tplSelect.value;
       tplSelect.value = '';
       if (!value) return;
+      // Restituisce F5 e Annulla all'editor appena si chiude il selettore.
+      tplSelect.blur();
       const demo = DEMO_LEVELS.find((d) => d.id === value);
       if (demo) {
         this.loadTemplate(demo.build(), `CARICATO ${demo.label} - PREMI PLAYTEST`, null);

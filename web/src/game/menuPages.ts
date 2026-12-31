@@ -62,6 +62,7 @@ export const MENU_PARENT: Record<MenuPage, MenuPage | null> = {
 /** Livelli di prova offerti dal menu: gli stessi del menu TEMPLATE dell'editor (`demoLevels.ts`, scaricato solo quando serve). */
 export const TEST_LEVELS = [
   { id: 'demo:coast-blocks', label: 'EMERALD COAST A BLOCCHI', note: "Il terreno dell'Act intero, senza nemici: da provare.", picture: 'heroes' },
+  { id: 'demo:kite-bay', label: 'BAIA DEGLI AQUILONI', note: 'Premi salto in volo al rombo di anelli per salire sui tetti.', picture: 'heroes' },
   { id: 'demo:hollow-cape', label: 'IL CAPO SCAVATO', note: 'La terza versione del primo luogo, per confronto.', picture: 'heroes' },
   { id: 'demo:coast-pilot', label: 'PILOTA EMERALD COAST', note: 'Un pezzo della prima prova, prima dei luoghi.', picture: 'heroes' },
   { id: 'demo:plugin-workshop', label: 'OFFICINA DEI PLUGIN', note: 'Nemici e meccanismi nuovi, uno alla volta.', picture: 'editor' },
