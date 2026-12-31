@@ -148,6 +148,9 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 
 ## Milestone 7 — Zone vive e level design *(In corso; ripresa il 24/12/2026 con un modo nuovo di disegnare: «luoghi, non corridoi»)*
 
+- [x] **Grotta delle maree** · [#6](https://github.com/DikeInside/Sonic-spg-Engine/issues/6), 31/12/2026. Fra il primo e il secondo segnapunti di Emerald Coast 1 si può lasciare il molo, esplorare dietro la cascata e tornare verso la costa o raggiungere il belvedere dal basso (`76b6348`). Conchiglie e coralli nell'editor (`da793bf`). Record e fantasmi distinti per questo Act (`d224c37`). [24 prove](web/tests/tideCave.test.ts) e [due giri alla cieca](docs/REVISIONE_CAMPAGNA.md#grotta-delle-maree).
+- [ ] **Prova del proprietario**. Verificare se viene voglia di fermarsi al molo e se alla seconda partita si sceglie una strada diversa. Annotare l'esito sulla #6 prima di estendere il lavoro agli altri Act con la [#5](https://github.com/DikeInside/Sonic-spg-Engine/issues/5).
+
 - [x] **Campagna v3, 31/12/2026**. Dopo la prova della Baia il proprietario ha chiesto di ridisegnare l'intera campagna. Tutti i 16 Act sono attivi anche nell'editor (`0006860`). Da 18.176 a 22.272 px, 78 bivi principali, tre segnapunti e un anello gigante per Act. La [revisione indipendente](docs/REVISIONE_CAMPAGNA.md) confronta la geometria con i tre riferimenti, riporta le pagelle e le ragioni dei dieci rinvii.
   - **Biomi** (`a7ab1ce`). Due elementi animati nuovi per zona, selezionabili nell'editor. [Tavola degli sprite](docs/screenshots/07_campaign_biomes.png).
   - **Continuità** (`a973713`). I record e i fantasmi dei tracciati precedenti rimangono separati. Gli slot e l'avanzamento conservano gli stessi id.

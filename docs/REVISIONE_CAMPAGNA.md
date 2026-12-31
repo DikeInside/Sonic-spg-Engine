@@ -4,6 +4,21 @@
 
 ![I sedici nuovi elementi dei biomi](screenshots/07_campaign_biomes.png)
 
+## Grotta delle maree
+
+Il giocatore ha trovato i livelli troppo simili a corridoi. Nella [#6](https://github.com/DikeInside/Sonic-spg-Engine/issues/6) la domanda è se un luogo inviti a fermarsi, tornare sui propri passi e scoprire un altro accesso. I voti qui sotto riguardano il solo tratto fra i primi due segnapunti di Emerald Coast 1. Le tabelle successive descrivono la campagna v3 prima della grotta.
+
+| Prova del revisore in Chromium | Esplorazione | Divertimento | Leggibilità |
+| --- | ---: | ---: | ---: |
+| Prima versione | 7/10 | 6/10 | 7/10 |
+| Seconda versione | 8/10 | 8/10 | 7/10 |
+
+Un subagente ha giocato con i comandi e l'immagine del gioco, senza mappa, codice o indicazioni sul segreto. Gli anelli che scendevano sotto il molo lo hanno fatto frenare. La curva della scia verso sinistra lo ha convinto a voltarsi. Ha trovato lo scudo, ma al ritorno è scivolato quattro volte prima di uscire con uno Spin Dash.
+
+Sul nuovo fondale si riparte da fermi. Al secondo giro lo stesso revisore ha scoperto la camera asciutta e il getto che sbuca sopra la strada. Correggendo in volo ha trovato un altro appoggio ed è riuscito a conservare lo scudo. La parete accanto al premio gli sembrava ancora piena. Dopo il voto è stata aperta una finestra di cielo in corrispondenza della corrente e la balconata è stata allungata per accogliere anche chi tiene premuta la destra.
+
+I [test con i tre personaggi](../web/tests/tideCave.test.ts) controllano separatamente la corsa sul molo, lo sgancio tardivo, l'uscita in corrente, la rinuncia da fermi, la secca, il percorso dallo scudo alla balconata e i due accessi allo stesso anello gigante. Resta la prova del proprietario, soprattutto sulla voglia di rientrare nella grotta quando conosce già il premio.
+
 ## Confronto
 
 | Misura | [Tre Act originali](RIFERIMENTI_LEVEL_DESIGN.md) | Vecchia campagna | Ridisegno |

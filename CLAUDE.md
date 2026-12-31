@@ -1,5 +1,21 @@
 @AGENTS.md
 
+## Grotta delle maree · [#6](https://github.com/DikeInside/Sonic-spg-Engine/issues/6)
+
+Primo intervento sull'esplorazione dopo il riscontro sui corridoi. In [tides.ts](web/scripts/tides.ts) cerca `tideCave` e la seconda traiettoria di `act1` (`76b6348`). Il tratto è compreso fra i segnapunti 320 e 564. Per provarlo nell'editor apri il template Z1 Emerald Coast Act 1, clicca a un terzo della minimappa, riporta il cursore al centro dell'area di gioco e premi F7. La Baia resta tra i livelli di prova.
+
+- Prima di intervenire leggi la [prova alla cieca](docs/REVISIONE_CAMPAGNA.md#grotta-delle-maree). Per ora il giudizio decisivo è quello del proprietario. Verificare che si veda la seconda corrente e che valga la pena tornare senza il premio.
+- Sotto la secca il fondale sale al massimo di una tile ogni otto. Una pendenza maggiore lasciava chi si fermava in balia dello scivolamento. Conservare il tratto di acqua calma sotto le assi e il varco sotto il getto. Il cielo fra le rocce segnala le aperture. I decori di costa `tide_shell` e `tide_coral` sono anche nella palette (`da793bf`).
+- Record e fantasmi di `act1` usano v3.1 (`d224c37`). Il tempo v3 resta storico per il primo Act e valido per gli altri quindici. Nessuna migrazione per Continua o per gli slot.
+
+Da `web/`, dopo aver controllato che il JSON sia libero da modifiche da conservare, rigenera solo il primo Act. Le [24 prove](web/tests/tideCave.test.ts) usano il punto di partenza di F7 senza protezione né anelli iniziali.
+
+```bash
+CAMPAIGN_WRITE=act1 npx vite-node scripts/writeCampaign.ts
+npx vitest run tests/tideCave.test.ts tests/campaignJson.test.ts tests/campaignRoutes.test.ts tests/waterRules.test.ts tests/campaignArt.test.ts tests/runRecords.test.ts
+npm run build
+```
+
 ## Campagna v3 del 31 dicembre 2026
 
 Il proprietario ha apprezzato la Baia e ha chiesto di ripensare tutti gli Act. La campagna attiva è il ridisegno `0006860`. La Baia, il Capo e la prova a blocchi restano separati. La [giuria](docs/REVISIONE_CAMPAGNA.md) ha rimandato dieci mappe alla prima prova e ha ammesso tutte e sedici al riesame.

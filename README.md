@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 1.136–1.392 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1619 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 1.136–1.392 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1648 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1619 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1648 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -98,6 +98,8 @@ Per aggiornare in futuro dalla VPS basta rilanciare `./scripts/deploy-vps.sh`. G
 
 ### Zone, Livelli e Boss (con Telecamera Bloccata 1:1)
 La campagna v3 comprende **16 Act da 1.136 a 1.392 tile**. Ogni Act ha tre segnapunti, un anello gigante nascosto e un boss. I tratti alti si raggiungono con azioni diverse. Per esempio, un salto breve all'ingresso del tubo lo imbocca, mentre passare di corsa sotto la bocca porta alla strada di valle. I due rami si ricongiungono prima dell'arena.
+
+**Grotta delle maree** · In Emerald Coast Act 1, tra i primi due segnapunti, il secondo aquilone porta sopra un molo. Prova a passare di corsa, poi torna a guardare cosa succede sotto le assi. Nell'editor apri il template Z1 Emerald Coast Act 1, clicca a un terzo della minimappa, riporta il cursore al centro dell'area di gioco e premi F7. Riparti dal primo segnapunti. F2 torna alla modifica. La conchiglia di madreperla e il corallo si trovano nel pennello Decoro della costa.
 
 ![I sedici nuovi elementi animati disegnati per gli otto biomi](docs/screenshots/07_campaign_biomes.png)
 
@@ -342,7 +344,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │   │       ├── heroRollArt.ts  # Eroi visti da ogni lato sul cavatappi: modello di volumi semplici disegnato in pixel
 │   │       ├── pluginArt.ts    # Disegno dei plugin e dei loro proiettili
 │   │       ├── soundCheckArt.ts / controlsArt.ts / editorRegionArt.ts # Schermate Sound Check e TASTI, riquadri dell'editor
-│   │       ├── campaignArt.ts    # Sedici elementi animati per orientarsi negli otto biomi
+│   │       ├── campaignArt.ts    # Diciotto decori animati, tra cui madreperla e corallo della grotta
 │   │       ├── zoneObjectsArt.ts # Gimmick, proiettili e decorazioni delle Zone 4–8
 │   │       ├── zoneBossArt.ts  # Sprite e segnali d'attacco dei 10 boss nuovi
 │   │       ├── omegaBossArt.ts # Il telaio del boss finale (cresta ad arco, gondole, mascella, ali della Fase 2)
@@ -370,10 +372,11 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │       ├── tileBlocks.test.ts     # Libreria di blocchi riusabili: cattura, specchiatura H/V, rimappatura customTiles, fisica su blocchi stampati, storage e JSON, posa con un clic, oggetti e loop nei blocchi (18 test)
 │       ├── signpost.test.ts       # Il cartello che cade dopo il boss: dritto senza colpi, fatto saltare da ogni eroe, punti per colpo, dentro l'arena (5 test)
 │       ├── capsule.test.ts        # La capsula degli animali: tremito, rottura, pezzi che volano via, tre ondate di animali, sempre uguale (4 test)
-│       ├── runRecords.test.ts     # Record indipendenti, prove, fantasmi per livello e compatibilità dei salvataggi (10 test)
+│       ├── runRecords.test.ts     # Record indipendenti, prove, fantasmi per livello e compatibilità dei salvataggi (13 test)
 │       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico, slot dell'editor e arrivo effettivo (10 test)
-│       ├── campaignArt.test.ts    # Fotogrammi, editor e salvataggio dei nuovi decori (10 test)
+│       ├── campaignArt.test.ts    # Fotogrammi, editor e salvataggio dei nuovi decori (12 test)
 │       ├── campaignRoutes.test.ts # Misure, ostacoli e 48 corse sui JSON attivi con gli anelli raccolti (64 test)
+│       ├── tideCave.test.ts        # Grotta delle maree, otto percorsi per ogni personaggio (24 test)
 │       ├── wildRoutes.test.ts      # Anelli giganti di Glacier e Jungle con i tre personaggi (12 test)
 │       ├── campaignJson.test.ts   # Campagna in file JSON (16 Act), phase/cloakAlpha dei nemici, resize libero W×H, validazione salvataggio dev, id dei tile in SONIC_LEVEL_JSON.md (10 test)
 │       ├── drops.test.ts          # Prove di caduta e di corsa a tappeto su tutti gli Act: atterraggio, mai dentro né attraverso, mai con l'angolo del soffitto; cima e spalle dei loop (34 test)
