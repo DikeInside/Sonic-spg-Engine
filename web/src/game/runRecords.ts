@@ -3,8 +3,10 @@ import type { RunKind } from './stageSim';
 import type { LevelData } from './levelEmeraldCoast';
 import { serializeLevel } from './levelSerializer';
 
-const RECORDS_KEY = 'sonic3_records_v2';
-const LEGACY_KEY = 'sonic3_records_v1';
+// V1 comprendeva anche partenze dal boss. V2 usava gli stessi id, ma i percorsi
+// precedenti. La versione riguarda solo i risultati, non Continua o gli slot.
+const CAMPAIGN_VERSION = 'v3';
+const RECORDS_KEY = `sonic3_records_${CAMPAIGN_VERSION}`;
 
 interface RunMode extends RunKind {
   /** Solo NUOVA PARTITA e CONTINUA possono scrivere il salvataggio di Avventura. */
@@ -42,15 +44,16 @@ export function runResults(level: BuiltInStageId | LevelData, mode: RunMode): Ru
   if (mode.practice || mode.atBoss || mode.bossRush || mode.superTest || mode.editor || mode.fromPoint) {
     return { adventure: false, practice: true, stage: null, ghost: null };
   }
-  // Le vecchie chiavi senza prefisso potevano contenere anche partenze davanti al boss.
-  if (typeof level === 'string') return { adventure: mode.adventure === true, practice: false, stage: level, ghost: `full:${level}` };
+  if (typeof level === 'string') {
+    return { adventure: mode.adventure === true, practice: false, stage: level, ghost: `full:${CAMPAIGN_VERSION}:${level}` };
+  }
   return { adventure: false, practice: false, stage: null, ghost: customGhostKey(level) };
 }
 
 export interface StageRecord {
   bestScore: number;
   bestTimeFrames: number;
-  /** Solo nei menu, per le vecchie corse di cui non si conosce il punto di partenza. */
+  /** Solo nei menu, per corse su percorsi precedenti o con partenza incerta. */
   legacy?: true;
 }
 
@@ -73,7 +76,7 @@ function readTable(key: string): SavedRecords {
         if (!isRecord(value)) return [];
         const { bestScore, bestTimeFrames } = value;
         const record: StageRecord = { bestScore, bestTimeFrames };
-        if (key === LEGACY_KEY) record.legacy = true;
+        if (key !== RECORDS_KEY) record.legacy = true;
         return [[id, record] as const];
       });
       return Object.fromEntries(entries);
@@ -84,9 +87,9 @@ function readTable(key: string): SavedRecords {
   return {};
 }
 
-/** Lo storico è visibile fino alla prima corsa completa per Act. La tabella v1 resta intatta. */
+/** Fino alla prima corsa sul nuovo Act si mostra l'ultimo storico disponibile, senza scriverci. */
 export function loadRecords(): SavedRecords {
-  return { ...readTable(LEGACY_KEY), ...readTable(RECORDS_KEY) };
+  return { ...readTable('sonic3_records_v1'), ...readTable('sonic3_records_v2'), ...readTable(RECORDS_KEY) };
 }
 
 /** Il massimo dei punti e il minimo del tempo possono appartenere a due partite diverse. */

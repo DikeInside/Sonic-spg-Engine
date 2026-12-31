@@ -19,7 +19,7 @@ describe('Record degli Act', () => {
       let run = runResults('act1', adventure ? { adventure: true } : {});
       for (const stage of ['act1', 'act2', 'ruins', 'fortress2'] as const) {
         run = runResults(stage, { practice: run.practice, adventure: run.adventure });
-        expect(run).toEqual({ adventure, practice: false, stage, ghost: `full:${stage}` });
+        expect(run).toEqual({ adventure, practice: false, stage, ghost: `full:v3:${stage}` });
       }
     }
     expect(runResults(createBlankCustomLevel(), { adventure: true }).adventure).toBe(false);
@@ -45,15 +45,27 @@ describe('Record degli Act', () => {
       act2: { bestScore: 700, bestTimeFrames: 2600, legacy: true },
     });
     expect(data.get('sonic3_records_v1')).toBe(old);
-    expect(JSON.parse(data.get('sonic3_records_v2')!)).not.toHaveProperty('act2');
+    expect(JSON.parse(data.get('sonic3_records_v3')!)).not.toHaveProperty('act2');
     saveRecord('act2', 100, 4000);
     expect(loadRecords().act2).toEqual({ bestScore: 100, bestTimeFrames: 4000 });
     expect(loadRecords().act1?.bestTimeFrames).toBe(3600);
   });
 
+  it('il record del tracciato precedente resta storico e non condiziona il primo giro sulla nuova mappa', () => {
+    data.set('sonic3_records_v1', JSON.stringify({ act1: { bestScore: 20000, bestTimeFrames: 200 } }));
+    data.set('sonic3_records_v2', JSON.stringify({ act1: { bestScore: 10000, bestTimeFrames: 500 } }));
+    data.set('sonic3_campaign_save_v1', JSON.stringify({ stageId: 'ruins2', score: 3300, lives: 4 }));
+    data.set('sonic3_custom_slots_v1', '[{"name":"La mia mappa"}]');
+    const previous = [...data.entries()];
+    expect(loadRecords().act1).toEqual({ bestScore: 10000, bestTimeFrames: 500, legacy: true });
+    saveRecord('act1', 500, 3000);
+    expect(loadRecords().act1).toEqual({ bestScore: 500, bestTimeFrames: 3000 });
+    for (const [key, value] of previous) expect(data.get(key)).toBe(value);
+  });
+
   it('scarta le voci illeggibili senza bloccare il fine Act', () => {
     for (const raw of ['{', 'null', '[]', '{"act1":{"bestScore":500}}']) {
-      data.set('sonic3_records_v2', raw);
+      data.set('sonic3_records_v3', raw);
       saveRecord('act1', 800, 900);
       expect(loadRecords().act1).toEqual({ bestScore: 800, bestTimeFrames: 900 });
     }
@@ -114,15 +126,15 @@ describe('Fantasmi e modalità di prova', () => {
     expect(data.size).toBe(2);
   });
 
-  it('i vecchi fantasmi di provenienza incerta restano intatti e non bloccano una nuova corsa', () => {
+  it.each(['act1', 'full:act1'])('il vecchio fantasma %s resta intatto e non blocca il nuovo percorso', (oldKey) => {
     const old = new GhostRecorder();
-    old.startRun('act1', 'sonic');
+    old.startRun(oldKey, 'sonic');
     expect(complete(old, 40)).toBe(true);
     const fresh = new GhostRecorder();
     fresh.startRun(runResults('act1', {}).ghost, 'sonic');
     expect(fresh.hasGhost()).toBe(false);
     expect(complete(fresh, 120)).toBe(true);
-    old.startRun('act1', 'sonic');
+    old.startRun(oldKey, 'sonic');
     expect(old.getBestGhostFrames()).toBe(40);
   });
 });
