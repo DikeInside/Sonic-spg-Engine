@@ -1,12 +1,93 @@
 import { Course } from './course';
+import { kiteRouteConfig } from '../src/game/zoneGimmicks';
 import { TILE_SIZE as T } from '../src/engine/constants';
+import { flat, steps, straightRoad } from '../src/engine/rockCanvas';
+
+/**
+ * Grotta delle maree. Il fondo del molo è un bivio: a destra la risacca
+ * restituisce alla spiaggia, a sinistra si passa dietro la cascata.
+ * La strada e il volo di precisione passano sopra la stessa camera.
+ */
+function tideCave(c: Course) {
+  const { rock, o } = c;
+  // Le assi tremano solo sotto i piedi. Si può frenare e guardare il fondale
+  // anche dopo il crollo: la corrente inizia soltanto sotto la banchina destra.
+  c.reserve(397, 44);
+  c.landing([411, 416], [449, 455], [546, 560]);
+  rock.carve(406, 441, flat(66), straightRoad([[406, 77], [430, 77], [441, 66]]));
+  c.crumble(406, 424, 66);
+  c.deck(424, 441, 66);
+  c.foe('chopper', 424.5, 72.25);
+  c.prop(407, 67, 'waterfall');
+  c.prop(405, 66, 'tide_coral');
+  c.prop(419, 77, 'tide_shell');
+  c.current(429, 74, 16, 6);
+  c.trail([[419, 68], [416, 70], [413, 72], [410, 74], [407, 75], [404, 75]]);
+
+  // La secca emerge nel mezzo della sala. Si può saltarci dal labbro est
+  // oppure passare sotto l'arco e trovare la nicchia oltre il getto.
+  const roof = steps([[344, 62], [348, 60], [354, 58], [359, 60], [362, 55],
+    [376, 63], [381, 62], [386, 63], [393, 65], [397, 68], [402, 70]]);
+  // Pendenza massima 1:8. Anche ripartendo da fermi con l'accelerazione
+  // dimezzata dall'acqua si può tornare al molo semplicemente andando a destra.
+  const bed = straightRoad([[344, 80], [353, 80], [361, 81], [372, 81], [404, 77], [406, 77]]);
+  rock.carve(344, 406, roof, bed);
+  rock.fill(376, 387, straightRoad([[376, 71], [379, 69], [384, 69], [387, 71]], 1),
+    steps([[376, 73], [378, 74], [381, 75], [384, 74], [386, 72]]));
+  o.addBackWall(343 * T, 55 * T, 5 * T, 28 * T);
+  o.addBackWall(348 * T, 69 * T, 11 * T, 14 * T);
+  // Il cielo visibile tra le due spalle di roccia segnala dove si sale.
+  o.addBackWall(359 * T, 69 * T, 5 * T, 14 * T);
+  o.addBackWall(364 * T, 74 * T, 9 * T, 9 * T);
+  o.addBackWall(373 * T, 55 * T, 4 * T, 28 * T);
+  o.addBackWall(385 * T, 60 * T, 21 * T, 28 * T);
+  o.addBackWall(376 * T, 76 * T, 10 * T, 7 * T);
+  c.prop(401, bed(401), 'tide_shell');
+  c.deck(388, 399, 74);
+  c.prop(395, 74, 'tide_coral');
+  c.prop(382, 69, 'tide_shell');
+  c.prop(377, bed(377), 'tide_coral');
+  c.prop(372, 81, 'tide_shell');
+  c.prize(378, 69.5, 'diamond');
+  c.prop(353, 80, 'tide_coral');
+  // La corrente minore porta alla finestra sul mare. Da qui si vede
+  // di lato la sorgente che, in fondo, si poteva attraversare da sotto.
+  c.plugin('water-current', 348, 76, { width: 8, height: 10, dir: 90, speed: 6 });
+  c.deck(344, 360, 68);
+  c.prop(347.5, 68, 'tide_shell');
+  c.prop(358, 68, 'tide_coral');
+  c.prize(352, 68, 'bubble');
+  c.trail([[354, 78], [351, 76], [349, 73], [349, 70], [355, 66], [359, 66], [363, 66]]);
+  c.trail([[398, 73], [395, 72], [392, 70], [389, 68], [386, 67], [383, 66],
+    [396, 76], [392, 77], [388, 77], [384, 77], [380, 78], [374, 79], [370, 79], [366, 79], [362, 79], [358, 79]]);
+  for (const [x, y] of [[416, 77], [399, 77], [378, 80]]) {
+    o.airBubblers.push({ x: x * T, y: (y - .5) * T, timer: 0 });
+  }
+
+  // La sorgente lascia un varco sotto di sé. Un salto dal fondo basta
+  // per farsi sollevare fino alle terrazze, attraverso la strada principale.
+  c.deck(362, 376, 55);
+  c.plugin('water-current', 369, 67, { width: 14, height: 20, dir: 90, speed: 12 });
+  c.trail([[367, 76], [367, 73], [367, 70], [367, 66], [367, 62], [367, 58],
+    [367, 52], [367, 49], [367, 46]]);
+  // Se si lascia correre il getto fino in fondo, una balconata raccoglie
+  // il volo sotto al belvedere. Frenando in aria si può salire ancora.
+  c.deck(355, 416, 42);
+  c.deck(373, 388, 38);
+  c.deck(366, 386, 35);
+  c.prop(404, 42, 'tide_coral');
+  c.trail([[434, 43], [437, 41], [440, 39], [443, 39], [446, 40]]);
+  c.trail([[393, 40], [396, 40], [399, 40], [402, 40], [410, 40], [414, 41]]);
+  c.prop(358, 42, 'tide_coral');
+  c.trail([[365, 40], [369, 39], [373, 36], [377, 33], [381, 29]]);
+}
 
 /** I moli sospesi. Il primo aquilone plana sul ponte. Al secondo si può lasciare
  * la corda al rombo di anelli e tagliare il promontorio dall'alto. */
 export function act1() {
   const c = new Course('act1', [
     [0, 47], [25, 47], [46, 54], [66, 54], [94, 66], [146, 66], [174, 55], [196, 55], [223, 64], [284, 64],
-    [315, 52], [354, 52], [402, 66], [448, 66], [473, 64], [506, 64], [555, 46], [583, 46], [612, 59],
+    [315, 52], [354, 52], [360, 55], [376, 55], [402, 66], [448, 66], [473, 64], [506, 64], [555, 46], [583, 46], [612, 59],
     [638, 59], [660, 66], [730, 66], [760, 57], [788, 57], [834, 72], [868, 72], [923, 51], [954, 51],
     [988, 62], [1046, 62], [1068, 56], [1136, 56],
   ], 70);
@@ -15,19 +96,22 @@ export function act1() {
   c.crumble(215, 228, 33);
   c.island([[228, 33], [253, 33], [275, 41]]);
   c.loop(251);
-  c.kite(338, 52, [[11, -9], [11, -8], [11, -3], [8, 6], [12, 7], [9, 0]]);
-  c.trail([[359, 32], [357, 34], [361, 34], [359, 36]]);
+  // Disegno la scia a mano per lasciare vuoto il centro del rombo ed
+  // evitare che gli anelli finiscano sul bordo delle due balconate.
+  c.plugin('sea-kite', 338, 51, kiteRouteConfig([[11, -9], [11, -8], [11, -3], [12, 11], [14, 17], [7, 4]], 7));
+  c.trail([[343.5, 46.5], [349, 42], [354.5, 38], [359, 32], [357, 34], [361, 34], [359, 36],
+    [365.5, 32.5], [371, 29.75], [377, 36.5], [383, 40.75], [390, 50.5], [397, 59], [400.5, 61], [404, 63]]);
   c.deck(369, 388, 31);
   c.island([[388, 31], [407, 31], [444, 21], [466, 21]]);
   c.prize(457, 21, 'special');
-  c.island([[396, 46], [429, 46], [470, 37], [501, 37]]);
+  c.island([[416, 46], [429, 46], [470, 37], [501, 37]]);
   c.crumble(501, 516, 37);
   c.island([[516, 37], [539, 37]]);
   c.boost(454, c.road(454));
   c.deck(475, 494, 55);
   c.row(479, 55, 6);
   c.fork('arc', 575, [[598, 35], [630, 35], [657, 28], [708, 28], [736, 40], [769, 40]], 'lightning');
-  c.inlet(406, true);
+  tideCave(c);
   c.pad(671);
   c.plugin('corkscrew', 683, 65.5, { turns: 3, span: 13, depth: 32, minSpeed: 5 });
   c.reserve(702, 31);
