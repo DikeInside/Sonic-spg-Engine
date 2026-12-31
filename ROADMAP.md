@@ -148,6 +148,12 @@ Suite Vitest: **552 test** (`23` file) + build produzione pulita. Ogni punto è 
 
 ## Milestone 7 — Zone vive e level design *(In corso; ripresa il 24/12/2026 con un modo nuovo di disegnare: «luoghi, non corridoi»)*
 
+- [x] **Campagna v3, 31/12/2026**. Dopo la prova della Baia il proprietario ha chiesto di ridisegnare l'intera campagna. Tutti i 16 Act sono attivi anche nell'editor (`0006860`). Da 18.176 a 22.272 px, 78 bivi principali, tre segnapunti e un anello gigante per Act. La [revisione indipendente](docs/REVISIONE_CAMPAGNA.md) confronta la geometria con i tre riferimenti, riporta le pagelle e le ragioni dei dieci rinvii.
+  - **Biomi** (`a7ab1ce`). Due elementi animati nuovi per zona, selezionabili nell'editor. [Tavola degli sprite](docs/screenshots/07_campaign_biomes.png).
+  - **Continuità** (`a973713`). I record e i fantasmi dei tracciati precedenti rimangono separati. Gli slot e l'avanzamento conservano gli stessi id.
+  - **Verifica** (`feaa86a`, `137f8bf`). Regressioni v2 isolate dai percorsi nuovi. In Chromium i tre eroi attivano tutti i boss e i segnapunti al primo tentativo senza salti avanti del bot. Per i comandi e il flusso di modifica vedere [CLAUDE.md](CLAUDE.md).
+  - **Aperto**. Prova con giocatori su leggibilità degli ingressi, ripetitività dei rilanci di Glacier 1 e margini per evitare i colpi in Hydro Ruins 2. La Baia e gli esperimenti sul Capo restano accessibili per confronto.
+
 Il 20/12/2026, giocato il primo ritocco del pezzo 1 del nuovo pilota, il proprietario ha detto che il livello sembra ancora molto simile a prima e che il design non c'è ancora. I ritocchi dentro lo stesso schema (tre corridoi sovrapposti, oggetti aggiunti) cambiano poco quello che vede chi gioca. Il level design si ferma e si riprende dopo la Milestone 9, proponendo prima un modo diverso di disegnare e discutendolo con il proprietario.
 
 **Il modo nuovo, approvato dal proprietario il 24/12/2026: «luoghi, non corridoi».** Nei livelli di prima il terreno era fatto di lastre piane con pareti dritte, e le tre strade erano tre corridoi che facevano la stessa cosa. Ora si disegna prima la linea che percorre l'eroe, con curve larghe, e poi la roccia attorno. L'Act è una catena di luoghi, ognuno con una forma che si riconosce e un'azione sola, e la velocità decide la strada. Si fa un luogo alla volta: schizzo → sì o no del proprietario → luogo giocabile fra i livelli di prova → prova del proprietario → luogo seguente. La campagna non cambia finché il proprietario non dice di sì.
