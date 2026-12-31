@@ -278,7 +278,9 @@ export class TailsSidekick {
       // Su + Salto (non Giù, che lo lascerebbe subito), e solo se sopra Sonic c'è posto per Tails
       const assistGrab = !p2 && leaderInput.up && !leaderInput.down && leaderInput.jumpPressed && this.roomAbove(leader, terrain);
       // Super Sonic flies on his own: CPU Tails (who mimics the double jump) must not snatch him mid-air
+      // Durante il richiamo del compagno un incrocio in aria non equivale a una presa.
       const touchFlyingGrab =
+        (p2 || !this.player.returning) &&
         this.player.flying &&
         !this.player.grounded &&
         Math.abs(dx) < 16 &&
@@ -414,9 +416,14 @@ export class TailsSidekick {
       const tdx = targetX - this.player.x;
       const tdy = targetY - this.player.y;
       this.player.facing = tdx >= 0 ? 1 : -1;
-      this.player.x += Math.max(-5.5, Math.min(5.5, tdx * 0.1));
+      // Su rampe e aquiloni il bersaglio si allontana anche di 12 px per passo.
+      // Solo il compagno automatico segue anche quel moto, senza superare la spalla.
+      const approach = Math.max(-5.5, Math.min(5.5, tdx * 0.1));
+      const drift = !p2 && leader.xsp * tdx > 0 ? leader.xsp : 0;
+      const moveX = Math.sign(tdx) * Math.min(Math.abs(tdx), Math.abs(approach + drift));
+      this.player.x += moveX;
       this.player.y += Math.max(-4.5, Math.min(4.5, tdy * 0.1));
-      this.player.xsp = tdx * 0.1;
+      this.player.xsp = p2 ? tdx * 0.1 : moveX;
       this.player.ysp = tdy * 0.1;
       this.player.flying = true;
       this.player.flyTired = false;

@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { PHYS } from '../src/engine/constants';
 import { Player, type InputState } from '../src/engine/player';
 import { SeededRandom } from '../src/engine/rng';
+import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { freshStageState, runStart, StageSim } from '../src/game/stageSim';
 import { buildStage, moveSpawnToBoss } from '../src/game/stages';
 import { NO_INPUT } from './kit';
 
 const SOURCES = import.meta.glob(['../src/**/*.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
+// Il primo bivio della campagna usa un aquilone anche in modalità coppia.
+beforeAll(registerBuiltinPlugins);
 const NO = NO_INPUT;
 
 /** Corre a destra e salta ogni 40 fotogrammi (tenendo il salto per 20). */
@@ -194,11 +197,65 @@ describe('StageSim — il passo di gioco senza grafica', () => {
 
   it('Tails guidato dal computer segue l\'eroe', () => {
     const sim = StageSim.start(buildStage('act1'), { character: 'sonic', sidekick: true });
-    for (let f = 0; f < 240; f++) sim.step({ ...NO, right: true });
+    let kite = false;
+    for (let f = 0; f < 240; f++) {
+      sim.step({ ...NO, right: true });
+      if (sim.player.objectHang) kite = true;
+    }
+    expect(kite).toBe(true);
     const tails = sim.sidekick!.player;
     expect(sim.player.x - sim.level.spawnX).toBeGreaterThan(300);
     expect(Math.abs(tails.x - sim.player.x)).toBeLessThan(160);
     expect(tails.x).toBeGreaterThan(sim.level.spawnX + 100);
+  });
+
+  it.each([-12, -6, 6, 12])('il compagno recupera la spalla di chi corre a %i px per frame', speed => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic', sidekick: true });
+    const leader = sim.player, sk = sim.sidekick!, t = sk.player;
+    leader.facing = speed > 0 ? 1 : -1;
+    leader.x = 2000;
+    leader.y = 300;
+    leader.xsp = speed;
+    t.x = leader.x - 250 * leader.facing;
+    t.y = leader.y - 100;
+    for (let i = 0; i < 100; i++) {
+      leader.x += speed;
+      sk.step(leader, NO, sim.level.terrain, false);
+      if (i === 0) expect(t.returning).toBe(true);
+      if (!t.returning) break;
+    }
+    expect(t.returning || sk.carryingLeader).toBe(false);
+    expect(Math.abs(leader.x - leader.facing * 26 - t.x)).toBeLessThan(22);
+  });
+
+  it('inversione in aria durante il richiamo automatico senza presa involontaria', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic', sidekick: true });
+    const leader = sim.player, sk = sim.sidekick!, t = sk.player;
+    leader.grounded = false;
+    leader.x = 1000;
+    leader.y = 300;
+    leader.facing = -1;
+    leader.xsp = -12;
+    t.x = 1004;
+    t.y = 260;
+    t.grounded = false;
+    t.flying = t.returning = true;
+    sk.step(leader, NO, sim.level.terrain, false);
+    expect(sk.carryingLeader || leader.carriedByTails).toBe(false);
+    expect(leader.x).toBe(1000);
+    expect(t.x).toBeCloseTo(1006.2);
+  });
+
+  it('il rientro del secondo giocatore conserva la propria velocità', () => {
+    const sim = StageSim.start(buildStage('act1'), { character: 'sonic', sidekick: true });
+    const leader = sim.player, sk = sim.sidekick!, t = sk.player;
+    leader.x = 1000;
+    leader.xsp = 12;
+    t.x = 760;
+    t.rescueRequested = true;
+    sk.step(leader, NO, sim.level.terrain, false, { ...NO, right: true });
+    expect(sk.playerTwo && t.returning).toBe(true);
+    expect(t.x).toBe(765.5);
   });
 
   describe('un Act dopo l\'altro (nextAct): il gioco non tiene copie di livello, eroe, Tails, camera e punteggio', () => {
