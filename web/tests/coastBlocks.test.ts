@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { TILE_SIZE } from '../src/engine/constants';
+import { SCREEN_HEIGHT, TILE_SIZE } from '../src/engine/constants';
 import { measureAct } from '../src/game/actMetrics';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { DEMO_LEVELS } from '../src/game/demoLevels';
@@ -185,12 +185,32 @@ describe('Emerald Coast a blocchi: le strade', () => {
     }
   });
 
+  it.each(HEROES)('%s atterra sulla strada alta correndo su ciascuna delle quattro molle', (hero) => {
+    for (const [x, row] of P.jumps) {
+      for (const speed of [0, 3, 6, 9, 11, 12]) {
+        const g = play(hero, x - 1, row, speed);
+        const where = `molla a ${x}, velocità ${speed}`;
+        let launched = false;
+        let peak = row;
+        expect(g.run(240, right, () => launched && g.p.grounded, () => {
+          launched ||= g.p.ysp < -12;
+          peak = Math.min(peak, g.feet());
+        }), where).toBe(true);
+        expect(row - peak, where).toBeGreaterThan(30);
+        expect(g.feet(), where).toBeLessThan(30);
+      }
+    }
+  }, 20000);
+
   it.each(HEROES)('%s sale su ogni torre con un salto, e ci passa davanti correndo', (hero) => {
     const level = fresh();
     for (const { x, top, base } of P.towers) {
       expect(base - top).toBeLessThanOrEqual(5);
-      const g = play(hero, x[0] + 1.5, top, 0, level);
-      g.run(30, () => ({}));
+      // Appoggio sul terreno reale (anche in pendenza), a sinistra della molla sulla torre.
+      const g = play(hero, (x[0] + x[1]) / 2 - 1.5, base - 2, 0, level);
+      expect(g.run(32, () => ({}), () => g.p.grounded)).toBe(true);
+      expect(g.feet()).toBeGreaterThan(top);
+      expect(g.run(90, (f) => ({ jumpPressed: f === 0, jumpHeld: true }), () => g.p.grounded)).toBe(true);
       expect(g.feet(), `torre alla colonna ${x[0]}`).toBeCloseTo(top, 0);
     }
     const run = play(hero, P.start.tx, P.start.floor);
@@ -199,7 +219,7 @@ describe('Emerald Coast a blocchi: le strade', () => {
   });
 
   it.each(HEROES)('%s esce dal mare e dalle vasche con i soli salti', (hero) => {
-    for (const [tx, row, to] of [[260, 92, 270], [278, 92, 292], [353, 94, 362], [370, 94, 382], [389, 97, 412], [645, 99, 668]]) {
+    for (const [tx, row, to] of [[260, 92, 270], [278, 92, 292], [353, 92, 362], [370, 92, 382], [389, 92, 412], [645, 99, 668]]) {
       const g = play(hero, tx, row);
       let hold = 0;
       let last = -20;
@@ -219,6 +239,26 @@ describe('Emerald Coast a blocchi: le strade', () => {
     const still = play('sonic', 214, 44);
     expect(still.run(240, () => ({}), () => still.p.grounded && still.feet() > 80)).toBe(true);
   });
+
+  // La misura statica dei bordi considera i ponti intatti. Qui si parte fra due assi, oltre la portata del bordo solido.
+  for (const [x, row, width] of P.planks) {
+    it(`dal ponte alla colonna ${x} si cade al massimo per tre schermate`, () => {
+      const level = fresh();
+      const { collapsingLedges, bridges } = level.objects;
+      for (let tx = x + 1; tx < x + width; tx++) {
+        // Le assi e i tronchi devono essere di nuovo intatti per ogni partenza.
+        level.objects.collapsingLedges = structuredClone(collapsingLedges);
+        level.objects.bridges = structuredClone(bridges);
+        const g = play('sonic', tx, row, 0, level);
+        expect(g.run(8, () => ({}), () => g.p.grounded), `asse a ${tx}`).toBe(true);
+        expect(g.feet()).toBeCloseTo(row, 1);
+        // Sotto l'ultimo ponte la molla a 854 rilancia senza un fotogramma a terra.
+        const landed = () => g.feet() > row + 1 && (g.p.grounded || g.p.ysp < -12);
+        expect(g.run(240, () => ({}), landed), `asse a ${tx}`).toBe(true);
+        expect((g.feet() - row) * T, `asse a ${tx}`).toBeLessThanOrEqual(3 * SCREEN_HEIGHT);
+      }
+    });
+  }
 
   it('da ogni pavimento, a caso, nessuno muore, cade fuori o finisce nella roccia', () => {
     const level = fresh();

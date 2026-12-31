@@ -109,8 +109,9 @@ export const COAST_BLOCKS = {
     slab(183, 208, 84), slab(208, 222, 97), slab(222, 232, 84), slab(232, 244, 79), wave(244, 258, 74),
     slab(258, 263, 92), slab(263, 268, 88), slab(268, 276, 84), slab(276, 282, 92), slab(282, 286, 88), slab(286, 290, 85),
     wave(290, 304, 82), slab(304, 316, 78), slab(316, 326, 74), slab(326, 338, 80),
-    slab(352, 356, 94), slab(356, 360, 90), slab(360, 368, 86), slab(368, 374, 94), slab(374, 380, 90), slab(380, 387, 86),
-    slab(387, 396, 97), slab(396, 400, 94), slab(400, 404, 90), slab(404, 408, 88), slab(408, 424, 85),
+    // Se cedono le assi alla riga 47, anche il fondo delle vasche resta entro le tre schermate.
+    slab(352, 356, 92), slab(356, 360, 90), slab(360, 368, 86), slab(368, 374, 92), slab(374, 380, 90), slab(380, 387, 86),
+    slab(387, 400, 92), slab(400, 404, 90), slab(404, 408, 88), slab(408, 424, 85),
     wave(424, 440, 81), slab(440, 454, 77), slab(454, 464, 73), slab(464, 486, 78), slab(486, 500, 97), slab(500, 508, 78), slab(508, 532, 74),
     slab(532, 650, 99), slab(650, 654, 96), slab(654, 658, 93), slab(658, 662, 90), slab(662, 666, 87),
     wave(666, 690, 84), slab(690, 704, 80), slab(704, 716, 97), slab(716, 730, 80), wave(730, 742, 76), slab(742, 756, 72), slab(756, 770, 80),
@@ -120,7 +121,7 @@ export const COAST_BLOCKS = {
   /** La strada alta e le mensole in mezzo all'aria. */
   high: [
     slab(80, 92, 34, 39, [1, 1], 2),
-    road([[116, 27], [122, 27], [130, 23], [140, 23]], 33, [1, 3]),
+    road([[119, 27], [122, 27], [130, 23], [140, 23]], 33, [1, 3]),
     slab(152, 160, 23, 31),
     slab(160, 168, 19, 31, [0, 2]),
     { top: [[176, 20], [190, 20], [196, 17], [210, 17]], bottom: 24, belly: [2, 2], drop: 2 },
@@ -129,7 +130,7 @@ export const COAST_BLOCKS = {
     slab(342, 358, 24, 31, [2, 2]),
     slab(374, 386, 24, 31, [0, 2]),
     wave(403, 420, 17, 26, [2, 2]),
-    slab(437, 454, 21, 29, [1, 2]),
+    slab(442, 454, 21, 29, [1, 2]),
     slab(454, 466, 17, 26, [0, 2]),
     wave(483, 500, 15, 23, [1, 2]),
     slab(645, 664, 25, 32, [2, 1]),
@@ -150,8 +151,12 @@ export const COAST_BLOCKS = {
     slab(572, 580, 74, 78), slab(606, 612, 73, 78),
     slab(545, 562, 39, 62), slab(562, 586, 44, 48), slab(602, 630, 44, 48), slab(630, 644, 40, 64), slab(644, 656, 36, 56, [0, 3]),
   ] as readonly Block[],
-  /** Tavolati e coffe del relitto: si attraversano da sotto. */
-  decks: [[562, 586, 61], [590, 614, 57], [616, 630, 61], [566, 588, 25], [605, 628, 18]] as readonly (readonly [number, number, number])[],
+  /** Ripiani attraversabili sotto i primi salti veloci e tavolati e coffe del relitto. */
+  decks: [
+    // Sopra le molle 103 e 432 il bordo di roccia bloccava il volo di chi arrivava in corsa.
+    [116, 119, 27], [437, 442, 21],
+    [562, 586, 61], [590, 614, 57], [616, 630, 61], [566, 588, 25], [601, 628, 18],
+  ] as readonly (readonly [number, number, number])[],
   /** Le torri: chi le scala sale verso la strada alta, chi corre ci passa davanti. */
   towers: [
     { x: [33, 45], top: 42, base: 47 }, { x: [36, 42], top: 37, base: 42 },
@@ -175,11 +180,13 @@ export const COAST_BLOCKS = {
   platforms: [
     [155, 47], [162, 44], [97, 31], [104, 30], [111, 29],
     [214, 18], [220, 19], [262, 78], [262, 71], [269, 69], [296, 48], [302, 45], [325, 20], [331, 22], [337, 23],
-    [374, 82], [392, 80], [400, 83], [392, 21], [398, 18], [426, 18], [432, 20], [470, 20], [472, 16], [478, 14],
+    [374, 82], [392, 80], [400, 83], [392, 21], [398, 18], [426, 18], [432, 20], [470, 20], [472, 16], [477, 14],
     [506, 18], [513, 21], [520, 24], [528, 26], [536, 27], [544, 28], [552, 27], [560, 26], [537, 76], [543, 78],
-    [593, 23], [599, 20], [633, 21], [640, 24], [645, 80], [652, 81], [659, 83], [669, 21], [675, 18], [682, 19],
+    [595, 22], [599, 20], [633, 21], [640, 24], [645, 80], [652, 81], [659, 83], [669, 21], [675, 18], [682, 19],
     [705, 19], [733, 15], [739, 13], [746, 12], [745, 17], [750, 21], [789, 11], [796, 14], [829, 19], [835, 22],
     [876, 29], [883, 31], [910, 33], [917, 36], [944, 42], [951, 46],
+    // Appoggi per i voli più lunghi, aggiunti in coda per non cambiare la fase delle altre piattaforme.
+    [320, 20], [481, 14],
   ] as readonly Point[],
   /** Ponti di tronchi: colonna, riga, tronchi. */
   logs: [[46, 47, 12], [140, 23, 12], [208, 84, 14], [254, 24, 22], [326, 47, 12], [358, 24, 16], [486, 78, 14], [531, 43, 14], [586, 44, 16], [656, 36, 12], [704, 80, 12], [856, 80, 12], [930, 56, 10]] as readonly (readonly [number, number, number])[],
@@ -299,7 +306,7 @@ export function buildCoastBlocks(): LevelData {
   rings([133, 135, 137], 20);
   rings([231, 233, 235], 17);
   rings([286, 288, 290], 21);
-  rings([441, 443, 445], 18);
+  rings([442, 444, 446], 18);
   rings([651, 653, 655], 22);
   rings([808, 810, 812], 14);
   // In aria: sopra i ponti di assi, dentro la grande spaccatura, sui voli delle molle
