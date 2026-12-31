@@ -105,8 +105,11 @@ export function foundry2() {
   return c.finish([335, 727, 1086]);
 }
 
-function orbit(c: Course, left: number, right: number, scale: number) {
-  c.o.addGravityZone((left + right) * T / 2, (right - left) * T, scale);
+// Il registro e l'Inspector accettano campi larghi al massimo 512 px.
+// Le luci di ingresso e l'antenna di uscita segnano i limiti effettivi del campo.
+function orbit(c: Course, center: number, scale: number) {
+  const left = center - 16, right = center + 16;
+  c.o.addGravityZone(center * T, 32 * T, scale);
   c.signal(left, c.road(left));
   c.signal(right, c.road(right), true);
 }
@@ -126,7 +129,7 @@ export function fortress() {
     [501, 80], [549, 80], [609, 57], [673, 57], [716, 42], [770, 42], [824, 63], [899, 63], [942, 76], [985, 76],
     [1037, 54], [1089, 54], [1124, 41], [1166, 41], [1201, 55], [1280, 55],
   ]);
-  orbit(c, 49, 158, .43);
+  orbit(c, 103.5, .43);
   c.fork('pipe', 35, [[63, 22], [116, 22], [157, 33], [207, 33], [241, 21], [262, 21]], 'shoes');
   c.deck(98, 119, 50);
   c.deck(135, 148, 45);
@@ -138,7 +141,7 @@ export function fortress() {
   c.plugin('path-platform', 369, 21.375, { dx1: 22, dy1: 0, dx2: 13, dy2: -7, channel: 8, width: 7, speed: 3.5 });
   c.island([[407, 14], [451, 14], [505, 35], [544, 35]]);
   c.prize(414, 14, 'special');
-  orbit(c, 361, 441, .36);
+  orbit(c, 401, .36);
   c.deck(376, 417, 44);
   c.row(379, 44, 7);
   c.plugin('path-platform', 479, 60, { dx1: 0, dy1: -14, dx2: 19, dy2: 0, width: 5, speed: 3 });
@@ -150,7 +153,7 @@ export function fortress() {
   c.fork('pipe', 765, [[796, 16], [827, 16], [879, 32], [929, 32]]);
   c.lock(888, 32, 31, 9, 3);
   c.prize(926, 32, 'lightning');
-  orbit(c, 900, 998, .32);
+  orbit(c, 949, .32);
   c.o.addSwingingPlatform(936 * T, 24 * T, 6);
   c.island([[947, 32], [974, 32], [1020, 17], [1084, 17]]);
   c.plugin('path-platform', 955, 66, { dx1: 14, dy1: -16, dx2: 14, dy2: 0, width: 6, speed: 4 });
@@ -182,7 +185,7 @@ export function fortress2() {
   c.row(358, 59, 7);
   c.island([[328, 24], [346, 24], [391, 40], [407, 40]]);
   c.prize(337, 24, 'shoes');
-  orbit(c, 272, 402, .38);
+  orbit(c, 337, .38);
   c.fork('piston', 442, [[454, 38], [500, 38], [543, 22], [588, 22]]);
   c.lock(462, 38, 33, 12, 2);
   c.prize(497, 38, 'lightning');
@@ -193,7 +196,7 @@ export function fortress2() {
   c.trail([[714, 10], [720, 9], [730, 9], [738, 11]]);
   c.island([[747, 17], [775, 17], [817, 34], [872, 34]]);
   c.prize(765, 17, 'special');
-  orbit(c, 697, 824, .35);
+  orbit(c, 760.5, .35);
   c.deck(728, 749, 47);
   c.crumble(749, 767, 47);
   c.deck(767, 788, 47);
