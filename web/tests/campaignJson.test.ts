@@ -8,7 +8,7 @@ import {
   isCampaignStageId,
   validateCampaignSavePayload,
 } from '../src/build/campaignDevSave';
-import { placeCampaignBadniks } from '../src/game/campaignBadniks';
+import { buildCampaign } from '../scripts/campaign';
 import {
   SonicLevelJSON,
   createBlankCustomLevel,
@@ -23,7 +23,6 @@ import {
   resizeLevelWidth,
 } from '../src/game/levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from '../src/game/levelValidation';
-import { RAW_STAGE_BUILDERS } from '../src/game/stageBuilders';
 import { STAGES, buildStage, getStageJSON, updateStageJSON } from '../src/game/stages';
 
 const LEVEL_FILES = import.meta.glob<SonicLevelJSON>('../src/game/levels/*.json', {
@@ -63,10 +62,9 @@ describe('Campagna in file JSON (Milestone 8, punto 8)', () => {
     }
   });
 
-  it('ogni Act caricato da JSON coincide con il livello di campagna originale (terreno, nemici con phase/cloakAlpha, oggetti, boss)', () => {
+  it('ogni Act caricato da JSON coincide con il disegno v3 (terreno, nemici con phase/cloakAlpha, oggetti, boss)', () => {
     for (const st of STAGES) {
-      const expected = RAW_STAGE_BUILDERS[st.id]();
-      placeCampaignBadniks(st.id, expected);
+      const expected = buildCampaign(st.id);
       const expectedJson = sanitizeLevelJSON(serializeLevel(expected))!;
       const loadedJson = getStageJSON(st.id);
       expect(loadedJson, st.id).toEqual(expectedJson);
@@ -78,7 +76,7 @@ describe('Campagna in file JSON (Milestone 8, punto 8)', () => {
       expect(fromJson.objects.pluginBadniks.length, st.id).toBe(expected.objects.pluginBadniks.length);
       expect(fromJson.objects.airBubblers, st.id).toEqual(expected.objects.airBubblers);
     }
-  });
+  }, 60000);
 
   it('stages.ts carica la campagna dai JSON senza importare i costruttori procedurali', () => {
     const src = Object.values(STAGES_SRC)[0];
@@ -177,20 +175,20 @@ describe('Campagna in file JSON (Milestone 8, punto 8)', () => {
     expect(act2.objects.enemies.some((e) => e.kind === 'newtron' && e.cloakAlpha === 0.25)).toBe(true);
   });
 
-  it('larghezza e altezza libere: il pilota (932×64) si ridimensiona oltre 400 tile e in altezza senza troncamenti', () => {
+  it('larghezza e altezza libere: il primo Act (1136×104) si ridimensiona oltre 400 tile e in altezza senza troncamenti', () => {
     const act1 = buildStage('act1');
-    expect(act1.terrain.width).toBe(932);
-    expect(act1.terrain.height).toBe(64);
+    expect(act1.terrain.width).toBe(1136);
+    expect(act1.terrain.height).toBe(104);
 
     // Prima resizeLevelWidth troncava a 400 tile; ora accetta fino a 2048×256
-    const wider = resizeLevelWidth(act1, 1024);
-    expect(wider.terrain.width).toBe(1024);
-    expect(wider.terrain.height).toBe(64);
+    const wider = resizeLevelWidth(act1, 1536);
+    expect(wider.terrain.width).toBe(1536);
+    expect(wider.terrain.height).toBe(104);
     expect(wider.objects.boss).not.toBeNull();
 
-    const taller = resizeLevelHeight(act1, 96);
-    expect(taller.terrain.width).toBe(932);
-    expect(taller.terrain.height).toBe(96);
+    const taller = resizeLevelHeight(act1, 128);
+    expect(taller.terrain.width).toBe(1136);
+    expect(taller.terrain.height).toBe(128);
 
     const both = resizeLevel(act1, 1200, 120);
     expect(both.terrain.width).toBe(1200);

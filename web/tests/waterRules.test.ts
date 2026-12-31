@@ -127,27 +127,18 @@ describe('Cascate (waterRules.ts)', () => {
   });
 });
 
-/**
- * Hydro Ruins: le cinque cascate escono da sotto gli acquedotti (il disegno le incornicia con un beccuccio di pietra).
- * Non sono masse di roccia: restano come eccezione scritta finché la Zona non si rifà (ROADMAP, Milestone 7).
- */
-const AQUEDUCT_SPOUTS: Record<string, string[]> = {
-  ruins: [1424, 2352, 5440].map((x) => `cascata a x ${x}: non nasce dal bordo di una massa di roccia`),
-  ruins2: [1536, 2640].map((x) => `cascata a x ${x}: non nasce dal bordo di una massa di roccia`),
-};
-
 describe('Pesci e cascate nella campagna', () => {
   it('in tutti i 16 Act i pesci partono dal mare, sotto una strada, e le cascate rispettano le regole', () => {
     for (const st of STAGES) {
       const lv = buildStage(st.id);
       expect(fishProblems(lv), st.id).toEqual([]);
-      expect(waterfallProblems(lv), st.id).toEqual(AQUEDUCT_SPOUTS[st.id] ?? []);
+      expect(waterfallProblems(lv), st.id).toEqual([]);
     }
   });
 
-  it('il pilota di Emerald Coast Act 1 ha il mare: pesci sotto il ponte di tronchi e il pontile, due cascate, tutti nelle regole', () => {
+  it('Emerald Coast Act 1 ha il mare: pesci sotto il ponte di tronchi e il pontile, due cascate, tutti nelle regole', () => {
     const lv = buildStage('act1');
-    expect(lv.waterLevelY).toBe(44 * 16);
+    expect(lv.waterLevelY).toBe(70 * 16);
     expect(lv.objects.enemies.filter((e) => e.kind === 'chopper').length).toBeGreaterThanOrEqual(2);
     expect(lv.objects.scenery.filter((s) => s.kind === 'waterfall').length).toBe(2);
     expect(fishProblems(lv)).toEqual([]);

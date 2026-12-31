@@ -174,14 +174,15 @@ describe('Eroi sul cavatappi: nel gioco', () => {
     } as unknown as SpriteAtlas;
     const renderer = new PixelRenderer(atlas) as unknown as { renderPlayerSprite(...a: unknown[]): void };
     const anim = new SonicAnimator();
-    p.x = 640 * T;
-    p.y = 28 * T - p.heightRadius;
+    const screw = level.objects.pluginGimmicks.find(g => g.kind === 'corkscrew')!;
+    p.x = screw.startX - 8 * T;
+    p.y = screw.startY + 8 - p.heightRadius;
     p.grounded = true;
     // Due passi per posarsi sul suolo, poi veloce
     for (let f = 0; f < 2; f++) sim.step({ ...NO_INPUT, right: true });
     p.gsp = 8;
     const out: { roll: number; shots: Shot[] }[] = [];
-    for (let f = 0; f < 200 && p.x < 700 * T; f++) {
+    for (let f = 0; f < 200 && p.x < screw.startX + 52 * T; f++) {
       sim.step({ ...NO_INPUT, right: true });
       tweak(sim);
       const a = anim.update(p, false);
