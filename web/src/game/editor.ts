@@ -32,7 +32,7 @@ import {
 } from './levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { slotMapId } from './mapLevels';
-import { BADNIK_KINDS, CAMPAIGN_SCENERY, CLASSIC_SCENERY, MonitorKind, SCENERY_KINDS, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZONE_SCENERY_KINDS, ZoneSceneryKind } from './objects';
+import { BADNIK_KINDS, CAMPAIGN_SCENERY, CLASSIC_SCENERY, MonitorKind, SCENERY_KINDS, TIDE_SCENERY, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZONE_SCENERY_KINDS, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
 import { drawClipGhost, drawFlaggedMarks, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
@@ -182,7 +182,7 @@ function pluginPlacement(tool: EditorToolId): 'ground' | 'air' | null {
 
 /** Decoro scorre le voci del bioma a ogni clic. Le prime tre zone conservano anche la scelta libera originaria. */
 const ZONE_PROPS: Record<BiomeId, ZoneSceneryKind[]> = {
-  emerald: [...CAMPAIGN_SCENERY.emerald, ...CLASSIC_SCENERY],
+  emerald: [...CAMPAIGN_SCENERY.emerald, ...CLASSIC_SCENERY, ...TIDE_SCENERY],
   ruins: [...CAMPAIGN_SCENERY.ruins, ...CLASSIC_SCENERY],
   foundry: [...CAMPAIGN_SCENERY.foundry, ...CLASSIC_SCENERY],
   ice: ['ice_crystal', 'pine_snow', ...CAMPAIGN_SCENERY.ice],
@@ -229,6 +229,8 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   neon_arrow: 'Freccia al neon',
   orbital_dish: 'Parabola orbitale',
   docking_lights: 'Luci di attracco',
+  tide_shell: 'Conchiglia di madreperla',
+  tide_coral: 'Corallo delle maree',
 };
 
 /** Strumenti che posano un oggetto che un bioma può ridisegnare: il loro id è il tipo dell'oggetto. */

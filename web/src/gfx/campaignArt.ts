@@ -40,6 +40,14 @@ const aqua = '#4dedde';
 const coral = '#f34551';
 const steel = '#6985ab';
 
+// La stessa roccia azzurra affiora ai due lati della cascata.
+function reef({ box, oval }: ReturnType<typeof brush>, x: number, y: number, r: number) {
+  oval(navy, x, y, r, y);
+  oval('#3552a1', x, y + 1, r - 2, y - 1);
+  box('#309fbe', x - r + 3, 2 * y - 3, r, 2);
+  box(aqua, x - 1, 2 * y - 2, 2, 1);
+}
+
 const art: Record<CampaignSceneryKind, Painter> = {
   // La lanterna rotante si muove dietro i montanti del faro.
   coast_beacon({ box, oval, gleam }, f) {
@@ -93,6 +101,98 @@ const art: Record<CampaignSceneryKind, Painter> = {
       box(i % 6 < 3 ? '#ffaf79' : '#ffffff', x, y + r - 3, 2, 1);
     }
     box(navy, -7, 25, 3, 20);
+  },
+
+  tide_shell(pen, f) {
+    const { box, oval, gleam } = pen;
+    const plum = '#933476', lilac = '#ce6bc7', pink = '#ffacc3';
+    const mint = '#c9fff4', blue = '#3552a1';
+    // Nove coste a ventaglio. La madreperla si scurisce verso la cerniera.
+    for (let y = 22; y < 59; y++) {
+      for (let x = -30; x < 30; x++) {
+        const dx = (x + .5) / 30, dy = (y - 21) / 38;
+        const rib = Math.atan2(dx, dy) * 9 / Math.PI;
+        const facet = rib - Math.round(rib);
+        const edge = 1 - .32 * facet ** 2 - Math.hypot(dx, dy);
+        if (edge < 0) continue;
+        const c = edge < .05 ? navy : edge < .12 ? white : edge < .18 ? pink
+          : Math.abs(facet) > .36 ? plum : edge > .57 ? blue
+          : facet < -.15 ? pink : facet < .18 ? lilac : plum;
+        box(c, x, y, 1, 1);
+      }
+    }
+    // La perla resta incastonata nel labbro della valva inferiore.
+    oval(navy, 0, 20, 29, 11);
+    oval(plum, 0, 21, 27, 8);
+    oval(navy, 0, 21, 24, 6);
+    oval(blue, 0, 27, 12, 12);
+    oval(pink, 0, 27, 11, 11);
+    oval(aqua, 0, 29, 10, 9);
+    oval(mint, -1, 31, 8, 7);
+    oval('#ffffff', -4, 33, 3, 3);
+    gleam('#ffffff', 6, 26, 3 + sway[f]);
+    reef(pen, 0, 6, 24);
+    for (let x = -27; x < 27; x++) {
+      const arc = Math.round(((x + .5) / 27) ** 2 * 11);
+      const lip = Math.round(1.5 * Math.cos((x + .5) * .55));
+      box(navy, x, 4 + arc, 1, 14 + lip);
+      box(plum, x, 6 + arc, 1, 9 + lip);
+      if (lip <= 0) box(lilac, x, 8 + arc, 1, 7 + lip);
+      box(pink, x, 13 + arc + lip, 1, 3);
+      box(white, x, 16 + arc + lip, 1, 2);
+    }
+    for (const dir of [-1, 1]) {
+      for (let i = 0; i < 16; i++) {
+        const x = dir * (25 + Math.floor(i / 2)) + sway[(f + Math.floor(i / 2)) % 8];
+        box(navy, x - 2, 5 + i, 4, 1);
+        box('#309fbe', x - 1, 5 + i, 2, 1);
+        box(aqua, x - 1, 5 + i, 1, 1);
+      }
+      reef(pen, dir * 21, 5, 9);
+      reef(pen, dir * 30, 3, 6);
+      oval(pink, dir * 16, 7, 3, 3);
+      box(white, dir * 16 - 2, 7, 2, 2);
+    }
+    gleam(mint, -26 + sway[f], 47 + f * 2, 1 + Math.abs(sway[f]));
+    gleam(aqua, 21, 49 + (f + 4) % 8 * 2, 2);
+    gleam(white, -6, 64, 3 + sway[f]);
+  },
+  tide_coral(pen, f) {
+    const { box, line, gleam } = pen;
+    // Un contorno unico per ogni ventaglio di rami.
+    const fan = (shade: string, mid: string, light: string, branches: number[][], tips: number[][]) => {
+      for (const [x, y, u, v] of branches) line(navy, x - 3, y - 2, u - 3, v - 2, 6);
+      for (const [x, y, u, v] of branches) {
+        line(shade, x - 2, y - 1, u - 2, v - 1, 4);
+        line(mid, x - 2, y, u - 2, v, 3);
+        line(light, x - 2, y, u - 2, v);
+      }
+      for (const [x, y] of tips) {
+        box(light, x - 2, y + 1, 4, 2);
+        box(white, x - 2, y + 2, 2, 1);
+      }
+    };
+    fan('#3552a1', '#309fbe', aqua,
+      [[3, 5, 12, 19], [12, 19, 11, 29], [12, 19, 17, 23]],
+      [[11, 29], [17, 23]]);
+    fan('#a92c69', coral, '#ffb58d', [
+      [0, 5, -12, 15], [-12, 15, -12, 25], [-12, 15, -17, 20],
+      [0, 5, 1, 22], [1, 22, 6, 27], [6, 27, 6, 36],
+      [1, 22, -5, 28], [-5, 28, -5, 37], [-5, 28, -10, 32],
+    ], [[-12, 25], [-17, 20], [6, 36], [-5, 37], [-10, 32]]);
+    reef(pen, -9, 4, 8);
+    reef(pen, 10, 3, 8);
+    reef(pen, 1, 6, 9);
+    for (const x of [-15, 2, 13]) {
+      const age = (f + x + 16) % 8;
+      const u = x + sway[age], v = 32 + age * 2;
+      if (age < 4) {
+        box(aqua, u - 2, v - 1, 1, 2);
+        box(aqua, u, v - 2, 1, 1);
+        box(white, u - 1, v + 1, 2, 1);
+        box(white, u + 1, v, 1, 1);
+      } else gleam(white, u, v, 1);
+    }
   },
 
   // Due canalette incise nell'arco. I riflessi salgono con la marea.
@@ -427,9 +527,10 @@ const art: Record<CampaignSceneryKind, Painter> = {
 };
 
 // Un disegno per fotogramma e decoro. A regime il costo è una sola copia, anche
-// se sullo schermo ci sono molti oggetti. Al massimo 8 × 8 × (80×112 + 48×48) pixel.
+// se sullo schermo ci sono molti oggetti. Al massimo 8 × 9 × (80×112 + 48×48) pixel.
 const frames = new Map<CampaignSceneryKind, HTMLCanvasElement[]>();
 const markers = new Set<CampaignSceneryKind>(Object.values(CAMPAIGN_SCENERY).map((pair) => pair[1]));
+markers.add('tide_coral');
 
 export function drawCampaignScenery(ctx: Ctx, kind: CampaignSceneryKind, sx: number, sy: number, tick: number): void {
   const frame = accessibility.reduceFlashes ? 0 : (Math.floor(tick / 8) & 7);

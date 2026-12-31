@@ -5,10 +5,10 @@ import { zonePropsFor } from '../src/game/editor';
 import { applyEditorTool } from '../src/game/editorTools';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
 import { sanitizeLevelJSON } from '../src/game/levelValidation';
-import { CAMPAIGN_SCENERY, type CampaignSceneryKind } from '../src/game/objectTypes';
+import { CAMPAIGN_SCENERY, TIDE_SCENERY, type CampaignSceneryKind } from '../src/game/objectTypes';
 import { drawZoneScenery, isZoneScenery } from '../src/gfx/zoneObjectsArt';
 
-const kinds = Object.values(CAMPAIGN_SCENERY).flat();
+const kinds = [...Object.values(CAMPAIGN_SCENERY).flat(), ...TIDE_SCENERY];
 
 function draw(kind: CampaignSceneryKind, tick: number) {
   const rects: [number, number, number, number, string][] = [];
@@ -25,12 +25,22 @@ function draw(kind: CampaignSceneryKind, tick: number) {
 afterEach(() => { accessibility.reduceFlashes = false; });
 
 describe('Decori della campagna', () => {
-  it('i sedici decori hanno nomi distinti e compaiono nel pennello del proprio bioma', () => {
-    expect(new Set(kinds).size).toBe(16);
+  it('i decori hanno nomi distinti e compaiono nel pennello del proprio bioma', () => {
+    expect(new Set(kinds).size).toBe(18);
     for (const biome of BIOME_IDS) {
       for (const kind of CAMPAIGN_SCENERY[biome]) {
         expect(isZoneScenery(kind)).toBe(true);
         expect(zonePropsFor(biome)).toContain(kind);
+      }
+    }
+  });
+
+  it('la grotta completa la palette della costa senza spostare la vela o cambiare gli altri biomi', () => {
+    expect(zonePropsFor('emerald').slice(-3)).toEqual(['harbor_sail', 'tide_shell', 'tide_coral']);
+    for (const kind of TIDE_SCENERY) {
+      expect(isZoneScenery(kind)).toBe(true);
+      for (const biome of BIOME_IDS) {
+        expect(zonePropsFor(biome).includes(kind)).toBe(biome === 'emerald');
       }
     }
   });
@@ -48,10 +58,11 @@ describe('Decori della campagna', () => {
     expect(restored.solidRuns).toEqual(before.solidRuns);
   });
 
-  it.each(BIOME_IDS)('%s mantiene il punto di posa e i limiti di ogni fotogramma', (biome) => {
-    CAMPAIGN_SCENERY[biome].forEach((kind, i) => {
-      const half = i === 0 ? 40 : 24;
-      const height = i === 0 ? 112 : 48;
+  it.each([...BIOME_IDS, 'grotta'] as const)('%s mantiene il punto di posa e i limiti di ogni fotogramma', (biome) => {
+    const pair = biome === 'grotta' ? TIDE_SCENERY : CAMPAIGN_SCENERY[biome];
+    pair.forEach((kind, i) => {
+      const half = biome === 'grotta' ? (i === 0 ? 36 : 20) : (i === 0 ? 40 : 24);
+      const height = i === 1 ? 48 : biome === 'grotta' ? 72 : 112;
       const frames = Array.from({ length: 8 }, (_, f) => draw(kind, 8 * f));
       for (const rects of frames) {
         expect(rects.some(([, y, , h]) => y + h === 0), kind).toBe(true);

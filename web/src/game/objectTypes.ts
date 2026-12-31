@@ -657,8 +657,10 @@ export const CAMPAIGN_SCENERY = {
   neon: ['radio_tower', 'neon_arrow'],
   fortress: ['orbital_dish', 'docking_lights'],
 } as const satisfies Record<BiomeId, readonly [string, string]>;
-export type CampaignSceneryKind = (typeof CAMPAIGN_SCENERY)[BiomeId][number];
-export const ZONE_SCENERY_KINDS = [...CLASSIC_SCENERY, ...Object.values(CAMPAIGN_SCENERY).flat()] as const;
+/** I due decori della grotta sono facoltativi e chiudono la palette di Emerald Coast. */
+export const TIDE_SCENERY = ['tide_shell', 'tide_coral'] as const;
+export type CampaignSceneryKind = (typeof CAMPAIGN_SCENERY)[BiomeId][number] | (typeof TIDE_SCENERY)[number];
+export const ZONE_SCENERY_KINDS = [...CLASSIC_SCENERY, ...Object.values(CAMPAIGN_SCENERY).flat(), ...TIDE_SCENERY] as const;
 export type ZoneSceneryKind = (typeof ZONE_SCENERY_KINDS)[number];
 
 /** Tutte le scenografie del gioco. */
