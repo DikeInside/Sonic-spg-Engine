@@ -19,7 +19,8 @@ describe('Record degli Act', () => {
       let run = runResults('act1', adventure ? { adventure: true } : {});
       for (const stage of ['act1', 'act2', 'ruins', 'fortress2'] as const) {
         run = runResults(stage, { practice: run.practice, adventure: run.adventure });
-        expect(run).toEqual({ adventure, practice: false, stage, ghost: `full:v3:${stage}` });
+        const ghost = stage === 'act1' ? 'full:v3.1:act1' : `full:v3:${stage}`;
+        expect(run).toEqual({ adventure, practice: false, stage, ghost });
       }
     }
     expect(runResults(createBlankCustomLevel(), { adventure: true }).adventure).toBe(false);
@@ -45,7 +46,7 @@ describe('Record degli Act', () => {
       act2: { bestScore: 700, bestTimeFrames: 2600, legacy: true },
     });
     expect(data.get('sonic3_records_v1')).toBe(old);
-    expect(JSON.parse(data.get('sonic3_records_v3')!)).not.toHaveProperty('act2');
+    expect(JSON.parse(data.get('sonic3_records_v3.1')!)).not.toHaveProperty('act2');
     saveRecord('act2', 100, 4000);
     expect(loadRecords().act2).toEqual({ bestScore: 100, bestTimeFrames: 4000 });
     expect(loadRecords().act1?.bestTimeFrames).toBe(3600);
@@ -63,11 +64,39 @@ describe('Record degli Act', () => {
     for (const [key, value] of previous) expect(data.get(key)).toBe(value);
   });
 
+  it('la grotta separa solo il primo Act e conserva la tabella v3 anche dopo una corsa su Act 2', () => {
+    const act1 = { bestScore: 12000, bestTimeFrames: 1000 };
+    const act2 = { bestScore: 6000, bestTimeFrames: 2400 };
+    const previous = JSON.stringify({ act1, act2 });
+    data.set('sonic3_records_v3', previous);
+    expect(loadRecords()).toEqual({ act1: { ...act1, legacy: true }, act2 });
+    saveRecord('act2', 7000, 2500);
+    const updated = { ...act2, bestScore: 7000 };
+    expect(JSON.parse(data.get('sonic3_records_v3')!)).toEqual({ act1, act2: updated });
+    const coast = { bestScore: 100, bestTimeFrames: 5400 };
+    saveRecord('act1', coast.bestScore, coast.bestTimeFrames);
+    expect(loadRecords()).toEqual({ act1: coast, act2: updated });
+    expect(JSON.parse(data.get('sonic3_records_v3.1')!)).toEqual({ act1: coast });
+    expect(JSON.parse(data.get('sonic3_records_v3')!)).toEqual({ act1, act2: updated });
+  });
+
+  it('la tabella della grotta danneggiata non oscura i risultati validi degli altri Act', () => {
+    const old = { bestScore: 500, bestTimeFrames: 300 };
+    data.set('sonic3_records_v3', JSON.stringify({ act1: old, act2: old }));
+    data.set('sonic3_records_v3.1', JSON.stringify({ act1: {}, act2: { bestScore: 900, bestTimeFrames: 50 } }));
+    expect(loadRecords()).toEqual({ act1: { ...old, legacy: true }, act2: old });
+  });
+
   it('scarta le voci illeggibili senza bloccare il fine Act', () => {
     for (const raw of ['{', 'null', '[]', '{"act1":{"bestScore":500}}']) {
       data.set('sonic3_records_v3', raw);
+      data.set('sonic3_records_v3.1', raw);
       saveRecord('act1', 800, 900);
-      expect(loadRecords().act1).toEqual({ bestScore: 800, bestTimeFrames: 900 });
+      saveRecord('act2', 300, 1200);
+      expect(loadRecords()).toEqual({
+        act1: { bestScore: 800, bestTimeFrames: 900 },
+        act2: { bestScore: 300, bestTimeFrames: 1200 },
+      });
     }
   });
 });
@@ -126,7 +155,7 @@ describe('Fantasmi e modalità di prova', () => {
     expect(data.size).toBe(2);
   });
 
-  it.each(['act1', 'full:act1'])('il vecchio fantasma %s resta intatto e non blocca il nuovo percorso', (oldKey) => {
+  it.each(['act1', 'full:act1', 'full:v3:act1'])('il vecchio fantasma %s resta intatto e non blocca il nuovo percorso', (oldKey) => {
     const old = new GhostRecorder();
     old.startRun(oldKey, 'sonic');
     expect(complete(old, 40)).toBe(true);

@@ -6,7 +6,13 @@ import { serializeLevel } from './levelSerializer';
 // V1 comprendeva anche partenze dal boss. V2 usava gli stessi id, ma i percorsi
 // precedenti. La versione riguarda solo i risultati, non Continua o gli slot.
 const CAMPAIGN_VERSION = 'v3';
-const RECORDS_KEY = `sonic3_records_${CAMPAIGN_VERSION}`;
+const TIDE_VERSION = 'v3.1';
+
+function routeVersion(id: BuiltInStageId) {
+  return id === 'act1' ? TIDE_VERSION : CAMPAIGN_VERSION;
+}
+
+const recordsKey = (version: string) => `sonic3_records_${version}`;
 
 interface RunMode extends RunKind {
   /** Solo NUOVA PARTITA e CONTINUA possono scrivere il salvataggio di Avventura. */
@@ -45,7 +51,7 @@ export function runResults(level: BuiltInStageId | LevelData, mode: RunMode): Ru
     return { adventure: false, practice: true, stage: null, ghost: null };
   }
   if (typeof level === 'string') {
-    return { adventure: mode.adventure === true, practice: false, stage: level, ghost: `full:${CAMPAIGN_VERSION}:${level}` };
+    return { adventure: mode.adventure === true, practice: false, stage: level, ghost: `full:${routeVersion(level)}:${level}` };
   }
   return { adventure: false, practice: false, stage: null, ghost: customGhostKey(level) };
 }
@@ -66,18 +72,16 @@ function isRecord(value: unknown): value is StageRecord {
     typeof r.bestTimeFrames === 'number' && Number.isSafeInteger(r.bestTimeFrames) && r.bestTimeFrames > 0;
 }
 
-function readTable(key: string): SavedRecords {
+function readTable(version: string): SavedRecords {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(recordsKey(version));
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const entries = Object.entries(parsed).flatMap(([id, value]) => {
         if (!isRecord(value)) return [];
         const { bestScore, bestTimeFrames } = value;
-        const record: StageRecord = { bestScore, bestTimeFrames };
-        if (key !== RECORDS_KEY) record.legacy = true;
-        return [[id, record] as const];
+        return [[id, { bestScore, bestTimeFrames }] as const];
       });
       return Object.fromEntries(entries);
     }
@@ -89,13 +93,22 @@ function readTable(key: string): SavedRecords {
 
 /** Fino alla prima corsa sul nuovo Act si mostra l'ultimo storico disponibile, senza scriverci. */
 export function loadRecords(): SavedRecords {
-  return { ...readTable('sonic3_records_v1'), ...readTable('sonic3_records_v2'), ...readTable(RECORDS_KEY) };
+  const records = { ...readTable('v1'), ...readTable('v2') };
+  for (const record of Object.values(records)) if (record) record.legacy = true;
+  Object.assign(records, readTable(CAMPAIGN_VERSION));
+  // Solo Emerald Coast 1 è cambiato. Il menu può mostrare il tempo v3
+  // come storico senza modificare la tabella usata dagli altri quindici Act.
+  if (records.act1) records.act1.legacy = true;
+  const coast = readTable(TIDE_VERSION).act1;
+  if (coast) records.act1 = coast;
+  return records;
 }
 
 /** Il massimo dei punti e il minimo del tempo possono appartenere a due partite diverse. */
 export function saveRecord(stageId: BuiltInStageId, score: number, timeFrames: number): void {
   if (!isRecord({ bestScore: score, bestTimeFrames: timeFrames })) return;
-  const records = readTable(RECORDS_KEY);
+  const version = routeVersion(stageId);
+  const records = readTable(version);
   const old = records[stageId];
   if (old && score <= old.bestScore && timeFrames >= old.bestTimeFrames) return;
   records[stageId] = {
@@ -103,7 +116,7 @@ export function saveRecord(stageId: BuiltInStageId, score: number, timeFrames: n
     bestTimeFrames: Math.min(timeFrames, old?.bestTimeFrames ?? timeFrames),
   };
   try {
-    localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+    localStorage.setItem(recordsKey(version), JSON.stringify(records));
   } catch {
     // Anche se lo spazio è esaurito si può passare all'Act seguente.
   }
