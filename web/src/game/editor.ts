@@ -32,7 +32,7 @@ import {
 } from './levelShare';
 import { LEVEL_LIMITS, sanitizeLevelJSON } from './levelValidation';
 import { slotMapId } from './mapLevels';
-import { BADNIK_KINDS, MonitorKind, SCENERY_KINDS, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZONE_SCENERY_KINDS, ZoneSceneryKind } from './objects';
+import { BADNIK_KINDS, CAMPAIGN_SCENERY, CLASSIC_SCENERY, MonitorKind, SCENERY_KINDS, VULCAN_HEAD_BOTTOM, VULCAN_HEAD_TOP, VULCAN_HEAD_W, ZONE_SCENERY_KINDS, ZoneSceneryKind } from './objects';
 import { getBadnikPlugin, getGimmickPlugin, listBadnikPlugins, listGimmickPlugins } from './plugins';
 import { drawPluginBadnik, drawPluginGimmick } from '../gfx/pluginArt';
 import { drawClipGhost, drawFlaggedMarks, drawGravityHandle, drawMarquee, drawObjectGhost, drawRegionFrame } from '../gfx/editorRegionArt';
@@ -180,23 +180,25 @@ function pluginPlacement(tool: EditorToolId): 'ground' | 'air' | null {
   return null;
 }
 
-/** Scenery props offered by the "Decoro" tool for each biome (click again to cycle). */
-const ZONE_PROPS: Partial<Record<BiomeId, ZoneSceneryKind[]>> = {
-  ice: ['ice_crystal', 'pine_snow'],
-  jungle: ['jungle_fern', 'jungle_totem'],
-  desert: ['cactus', 'obelisk'],
-  neon: ['neon_sign', 'neon_lamp'],
-  fortress: ['fortress_pylon', 'fortress_antenna'],
+/** Decoro scorre le voci del bioma a ogni clic. Le prime tre zone conservano anche la scelta libera originaria. */
+const ZONE_PROPS: Record<BiomeId, ZoneSceneryKind[]> = {
+  emerald: [...CAMPAIGN_SCENERY.emerald, ...CLASSIC_SCENERY],
+  ruins: [...CAMPAIGN_SCENERY.ruins, ...CLASSIC_SCENERY],
+  foundry: [...CAMPAIGN_SCENERY.foundry, ...CLASSIC_SCENERY],
+  ice: ['ice_crystal', 'pine_snow', ...CAMPAIGN_SCENERY.ice],
+  jungle: ['jungle_fern', 'jungle_totem', ...CAMPAIGN_SCENERY.jungle],
+  desert: ['cactus', 'obelisk', ...CAMPAIGN_SCENERY.desert],
+  neon: ['neon_sign', 'neon_lamp', ...CAMPAIGN_SCENERY.neon],
+  fortress: ['fortress_pylon', 'fortress_antenna', ...CAMPAIGN_SCENERY.fortress],
 };
 const ALL_ZONE_PROPS: ZoneSceneryKind[] = [...ZONE_SCENERY_KINDS];
 
 /**
- * I decori che lo strumento «Decoro» propone per un bioma: quelli che il suo plugin ridisegna, altrimenti quelli del
- * bioma di serie (tutti, nei biomi che non ne hanno).
+ * Le immagini personalizzate di un plugin hanno la precedenza sui decori del suo bioma base.
  */
 export function zonePropsFor(biome: BiomeKey | undefined): ZoneSceneryKind[] {
   const redrawn = ALL_ZONE_PROPS.filter((kind) => sceneryLook(biome, kind));
-  return redrawn.length > 0 ? redrawn : (ZONE_PROPS[baseBiome(biome)] ?? ALL_ZONE_PROPS);
+  return redrawn.length > 0 ? redrawn : ZONE_PROPS[baseBiome(biome)];
 }
 
 const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
@@ -211,6 +213,22 @@ const ZONE_PROP_LABELS: Record<ZoneSceneryKind, string> = {
   fortress_pylon: 'Pilone',
   fortress_antenna: 'Antenna',
   harbor_sail: 'Vela del porto',
+  coast_beacon: 'Faro a fasce',
+  wind_sock: 'Manica a vento',
+  tide_arch: 'Arco delle maree',
+  tide_dial: 'Quadrante marino',
+  crucible: 'Crogiolo',
+  steam_gauge: 'Manometro',
+  ice_spire: 'Guglia di ghiaccio',
+  aurora_lamp: 'Luce polare',
+  canopy_drum: 'Tamburo delle cime',
+  glow_bloom: 'Fiore di luce',
+  sun_gate: 'Porta del sole',
+  sand_clock: 'Clessidra',
+  radio_tower: 'Torre radio',
+  neon_arrow: 'Freccia al neon',
+  orbital_dish: 'Parabola orbitale',
+  docking_lights: 'Luci di attracco',
 };
 
 /** Strumenti che posano un oggetto che un bioma può ridisegnare: il loro id è il tipo dell'oggetto. */
@@ -2841,7 +2859,7 @@ export class LevelEditor {
     this.syncToolbarUI();
   }
 
-  /** Prop placed by the "Decoro" tool: the level biome's props (all of them elsewhere). */
+  /** Decoro selezionato nel bioma attivo. */
   private currentZoneProp(): ZoneSceneryKind {
     const list = zonePropsFor(this.level.biome);
     return list[this.zonePropIndex % list.length];

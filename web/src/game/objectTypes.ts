@@ -4,6 +4,7 @@
  * tutto questo modulo: chi importa da "./objects" continua a funzionare.
  */
 import { TILE } from '../engine/tiles';
+import type { BiomeId } from './biome';
 import type { BadnikInstance, GimmickInstance } from './plugins';
 import type { ZoneBossKind } from './zoneBosses';
 
@@ -639,11 +640,25 @@ export interface SceneryProp {
   kind: SceneryKind;
 }
 
-/** Zone 4–8 background props (drawn behind the terrain edge like the others). */
-export const ZONE_SCENERY_KINDS = [
+/** Decori del primo editor, ancora disponibili anche nelle zone senza una famiglia dedicata. */
+export const CLASSIC_SCENERY = [
   'ice_crystal', 'pine_snow', 'jungle_fern', 'jungle_totem', 'cactus', 'obelisk', 'neon_sign', 'neon_lamp', 'fortress_pylon', 'fortress_antenna',
   'harbor_sail',
 ] as const;
+
+/** Un punto di riferimento e un segnale di percorso per ogni bioma, entrambi senza collisione. */
+export const CAMPAIGN_SCENERY = {
+  emerald: ['coast_beacon', 'wind_sock'],
+  ruins: ['tide_arch', 'tide_dial'],
+  foundry: ['crucible', 'steam_gauge'],
+  ice: ['ice_spire', 'aurora_lamp'],
+  jungle: ['canopy_drum', 'glow_bloom'],
+  desert: ['sun_gate', 'sand_clock'],
+  neon: ['radio_tower', 'neon_arrow'],
+  fortress: ['orbital_dish', 'docking_lights'],
+} as const satisfies Record<BiomeId, readonly [string, string]>;
+export type CampaignSceneryKind = (typeof CAMPAIGN_SCENERY)[BiomeId][number];
+export const ZONE_SCENERY_KINDS = [...CLASSIC_SCENERY, ...Object.values(CAMPAIGN_SCENERY).flat()] as const;
 export type ZoneSceneryKind = (typeof ZONE_SCENERY_KINDS)[number];
 
 /** Tutte le scenografie del gioco. */

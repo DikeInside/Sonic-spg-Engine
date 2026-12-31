@@ -1,6 +1,7 @@
 import { blinkOn } from '../game/accessibility';
 import { SCREEN_HEIGHT } from '../engine/constants';
 import { type FlameJetObj, type ProjectileObj, ZONE_SCENERY_KINDS, type ZoneSceneryKind } from '../game/objectTypes';
+import { drawCampaignScenery } from './campaignArt';
 
 /**
  * Procedural 16-bit art for the Zone 4–8 gimmicks, boss projectiles and scenery props.
@@ -705,5 +706,7 @@ export function drawZoneScenery(ctx: Ctx, kind: ZoneSceneryKind, sx: number, sy:
       ctx.restore();
       break;
     }
+    default:
+      drawCampaignScenery(ctx, kind, sx, sy, tick);
   }
 }
