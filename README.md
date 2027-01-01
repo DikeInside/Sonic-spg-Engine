@@ -1,6 +1,6 @@
 # Sonic 3 & Knuckles — 1:1 SPG Engine (Web / TypeScript)
 
-Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 1.136–1.392 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1648 test automatizzati**.
+Un motore platformer 2D ad alta velocità ispirato fedelmente a **Sonic 3 & Knuckles** e **Sonic Mania**, costruito in **TypeScript + HTML5 Canvas (`424×240` widescreen Sega Mega Drive nativo) + Vite**, completo di **Level Editor visuale**, **Special Stage pseudo-3D (7 temi Smeraldo)**, **Pinball Bonus Stage con Pad-Flipper attivi**, **campagna di 8 Zone (16 Act lunghi 1.136–1.392 tile in file JSON) con salvataggio persistente e finale**, **16 Boss multi-fase (Fase 2 su tutti gli Act 2) + Boss Rush cronometrata**, **Super Sonic volante in 8 direzioni**, **meteo atmosferico per bioma**, **colonna sonora 16-bit**, **Plugin API modulare** con **8 Badnik, 5 gimmick di Zona e 7 gimmick di serie originali**, **gioco anche offline**, **tasti rimappabili e opzione per ridurre lampi e scossoni**, **deploy GitHub Pages / VPS** e **1662 test automatizzati**.
 
 ---
 
@@ -36,7 +36,7 @@ Apri `http://localhost:5173/` nel browser. La mappa intera di un Act è in `http
 
 ```bash
 cd web
-npm test        # Esegue la suite completa Vitest (1648 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
+npm test        # Esegue la suite completa Vitest (1662 test: fisica SPG con tabelle numeriche, prove di caduta e di corsa su tutti gli Act, tile custom e generatori di curve/rampe/loop/strati A-B, libreria di blocchi riusabili, campagna in JSON e salvataggio dev, passo di gioco senza grafica, Super Flight, Boss, Special/Bonus, Editor, Zone 1-8, Plugin API e plugin delle Zone, livelli di prova e nuovo pilota, texture delle Zone, Sound Check, offline, accessibilità, divisione del codice, validazione livelli condivisi, asset pubblicati)
 npm run build   # Verifica TypeScript (tsc, anche di web/scripts) + bundle Vite statico in web/dist/ (senza gli asset non usati: vedi web/src/build/unpublishedAssets.ts) + service worker per giocare offline
 ```
 
@@ -376,6 +376,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │       ├── actMetrics.test.ts     # Misure della mappa intera: pavimenti e spazio sopra, strade sovrapposte, conti per schermata, gruppi di anelli, percorso uguale al giocatore automatico, slot dell'editor e arrivo effettivo (10 test)
 │       ├── campaignArt.test.ts    # Fotogrammi, editor e salvataggio dei nuovi decori (12 test)
 │       ├── campaignRoutes.test.ts # Misure, ostacoli e 48 corse sui JSON attivi con gli anelli raccolti (64 test)
+│       ├── campaignRecovery.test.ts # Da fermi si riparte: pontili fuori dalla roccia, rampe sommerse, molle inclinate (13 test)
 │       ├── tideCave.test.ts        # Grotta delle maree, otto percorsi per ogni personaggio (24 test)
 │       ├── wildRoutes.test.ts      # Anelli giganti di Glacier e Jungle con i tre personaggi (12 test)
 │       ├── campaignJson.test.ts   # Campagna in file JSON (16 Act), phase/cloakAlpha dei nemici, resize libero W×H, validazione salvataggio dev, id dei tile in SONIC_LEVEL_JSON.md (10 test)
@@ -383,7 +384,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │       ├── emeraldCoastAct1.test.ts # Pilota v2 e ripartenze dai segnapunti dell'Act attuale con tre eroi (19 test)
 │       ├── coastPilot.test.ts     # Nuovo pilota, pezzo 1: tre strade 20 tile l'una sopra l'altra scelte con corsa e salto, finestra, aquiloni, varco, pozzo con la molla, monitor fuori dalla corsa ma raggiungibili, nessun nemico dove si atterra o si cade né sotto il salto del varco (in più fasi dei nemici), segnapunti toccato da ogni strada a ogni velocità, almeno sette tipi di nemici distribuiti sulle tre strade, acceleratore e molla di ritorno, roccia sostenuta, pesce sotto il ponte di tronchi, uscite dal mare, misure dentro gli obiettivi dello studio, attraversamento con tre eroi (37 test)
 │       ├── kiteBay.test.ts        # Salvataggio, vela e tre itinerari con i tre personaggi
-│       ├── coastBlocks.test.ts    # Emerald Coast a blocchi: lunghezza, poche rampe basse, cadute, tre strade, giri della morte, molle, torri, uscita dal mare, ponti che cedono, da ogni pavimento si riparte (25 test)
+│       ├── coastBlocks.test.ts    # Emerald Coast a blocchi: lunghezza, poche rampe basse, cadute, tre strade, giri della morte, molle, torri, uscita dal mare, ponti che cedono, da ogni pavimento si riparte (35 test)
 │       ├── hollowCape.test.ts     # «Il capo scavato»: lunghezza dei pezzi, le strade dei tre eroi, scale, spaccature, ponte che cede, curve di lancio, muro da rompere, corrente del pozzo, uscita dal mare, da ogni pavimento si riparte, nemici sempre visibili in tempo (27 test)
 │       ├── waterRules.test.ts     # Pesci e cascate: regole su lagune di prova e su tutti i 16 Act (10 test)
 │       ├── editorV3.test.ts       # Boss/Capsule dall'Editor, Inspector, slot (11 test)
@@ -414,7 +415,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │       ├── campaignBadniks.test.ts # Regressioni v2, distanze, parametri e agganci sui percorsi in uso (51 test)
 │       ├── zoneGimmicks.test.ts   # I 5 gimmick delle Zone (35 test)
 │       ├── seaKite.test.ts        # Aquilone: presa di corsa, rotta, Salto e fine rotta, ritorno al palo, velocità in fondo alla rotta, Tails, Tails del secondo giocatore, roccia, muri e bordo della mappa, colpi, errore del plugin, mosse da non interrompere, rinascita, determinismo (15 test)
-│       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (28 test)
+│       ├── stockGimmicks.test.ts  # I 7 gimmick di serie: molle, percorsi, tubo di vetro, cavatappi a doppia spirale, interruttore e porta, corrente, stelo del Pistone, salvataggi, determinismo (29 test)
 │       ├── springArt.test.ts      # Molle per bioma: misure e fotogrammi delle classiche, tinte, cuscinetto negli stessi punti, base sul pavimento, segno del bioma, spirale continua, plugin di bioma, gioco ed editor, molla in 8 direzioni (9 test)
 │       ├── heroRoll.test.ts       # Eroi sul cavatappi: disegni di ogni passo del giro, colori degli sprite, piedi sulla rotaia, da sopra e da sotto, passaggio dallo sprite al modello, Super Sonic, scie e altre pose nel gioco, il fantasma della prova a tempo (12 test)
 │       ├── demoLevels.test.ts     # Livello di prova: lanci e salti da ogni punto (31 test)
@@ -425,7 +426,7 @@ Muovi, Salto e Pausa si cambiano in Opzioni → `COMANDI`. Della Pausa si cambia
 │       ├── keyRepeat.test.ts      # Ripetizione del tasto tenuto premuto nei menu, anche da InputManager (4 test)
 │       ├── offline.test.ts        # Service worker e gioco offline (27 test)
 │       ├── loadOrder.test.ts      # Immagini scaricate a gruppi, introduzione che aspetta la schermata d'apertura, attesa massima di dieci secondi (5 test)
-│       ├── menuPages.test.ts      # Pagine del menu: tutto raggiungibile col dito e con le frecce, voci che non si coprono, scritte che ci stanno, doppi tocchi innocui (14 test)
+│       ├── menuPages.test.ts      # Pagine del menu: tutto raggiungibile col dito e con le frecce, voci che non si coprono, scritte che ci stanno, doppi tocchi innocui (15 test)
 │       ├── codeSplit.test.ts      # Editor caricato a richiesta, motore a parte, tipi degli oggetti (5 test)
 │       ├── lazyLoad.test.ts       # Caricamento dell'editor: aperture ripetute, uscita, nuovo tentativo (5 test)
 │       ├── docs.test.ts           # Link e file citati nella documentazione, cartelle dell'albero (5 test)
