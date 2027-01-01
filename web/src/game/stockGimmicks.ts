@@ -37,6 +37,14 @@ function inst(x: number, y: number, data: object): GimmickInstance {
   return { x, y, data: data as Record<string, unknown> };
 }
 
+/**
+ * Lo stesso con la fascia che il disegno copre: un tubo, una rotaia o una corrente lunghi si vedono anche quando il
+ * loro punto è fuori schermo.
+ */
+function longInst(x: number, y: number, data: object, xs: number[], pad: number): GimmickInstance {
+  return { ...inst(x, y, data), drawSpan: { minX: Math.min(x, ...xs) - pad, maxX: Math.max(x, ...xs) + pad } };
+}
+
 /** Eroe e, se c'è, Tails (indice 0 e 1, per i dati separati di ognuno). */
 function actorsOf(ctx: GimmickPluginContext): Player[] {
   return ctx.sidekick ? [ctx.player, ctx.sidekick] : [ctx.player];
@@ -254,15 +262,17 @@ export const pathPlatformPlugin: GimmickPlugin = {
   config: PLATFORM_FIELDS,
   create: (x, y, config) => {
     const points = pathPoints(x, y, config, 3);
-    return inst(x, y, {
+    const halfW = cfg(config, PPF.width) * 8;
+    const data: PathPlatformData = {
       points,
       closed: cfg(config, PPF.loop) === 1 && points.length > 2,
       speed: cfg(config, PPF.speed),
-      halfW: cfg(config, PPF.width) * 8,
+      halfW,
       channel: Math.round(cfg(config, PPF.channel)),
       s: 0,
       way: 1,
-    } satisfies PathPlatformData);
+    };
+    return longInst(x, y, data, points.map((p) => p.x), halfW);
   },
   step: (g, ctx) => {
     const d = g.data as unknown as PathPlatformData;
@@ -332,11 +342,12 @@ export const pathTubePlugin: GimmickPlugin = {
   size: 16,
   layer: 'front',
   config: TUBE_FIELDS,
-  create: (x, y, config) => ({
+  create: (x, y, config) => {
+    const points = pathPoints(x, y, config, 5);
+    const data: PathTubeData = { points, speed: cfg(config, TF.speed), ride: [-1, -1], cool: [0, 0], live: false };
     // Il vetro ripara chi ci viaggia: nemici e colpi non lo feriscono; in palla abbatte i nemici che tocca
-    ...inst(x, y, { points: pathPoints(x, y, config, 5), speed: cfg(config, TF.speed), ride: [-1, -1], cool: [0, 0], live: false } satisfies PathTubeData),
-    shieldsHeld: true,
-  }),
+    return { ...longInst(x, y, data, points.map((p) => p.x), 16), shieldsHeld: true };
+  },
   step: (g, ctx) => {
     const d = g.data as unknown as PathTubeData;
     d.live = true;
@@ -487,15 +498,17 @@ export const corkscrewPlugin: GimmickPlugin = {
     bottom: 8,
   }),
   config: CORK_FIELDS,
-  create: (x, y, config) =>
-    inst(x, y, {
+  create: (x, y, config) => {
+    const data: CorkscrewData = {
       turns: cfg(config, CF.turns),
       span: cfg(config, CF.span) * 16,
       depth: cfg(config, CF.depth),
       minSpeed: cfg(config, CF.minSpeed),
       baseY: y + 8,
       riding: [false, false],
-    } satisfies CorkscrewData),
+    };
+    return longInst(x, y, data, [x + data.turns * data.span], 4);
+  },
   step: (g, ctx) => {
     const d = g.data as unknown as CorkscrewData;
     actorsOf(ctx).forEach((a, i) => {
@@ -723,15 +736,9 @@ export const waterCurrentPlugin: GimmickPlugin = {
   create: (x, y, config) => {
     const dir = cfg(config, WF.dir);
     const { fx, fy } = springFace(dir);
-    return inst(x, y, {
-      halfW: cfg(config, WF.width) * 8,
-      halfH: cfg(config, WF.height) * 8,
-      dir,
-      speed: cfg(config, WF.speed),
-      ux: fx,
-      uy: fy,
-      live: false,
-    } satisfies WaterCurrentData);
+    const halfW = cfg(config, WF.width) * 8;
+    const data: WaterCurrentData = { halfW, halfH: cfg(config, WF.height) * 8, dir, speed: cfg(config, WF.speed), ux: fx, uy: fy, live: false };
+    return longInst(x, y, data, [x - halfW, x + halfW], 4);
   },
   step: (g, ctx) => {
     const d = g.data as unknown as WaterCurrentData;

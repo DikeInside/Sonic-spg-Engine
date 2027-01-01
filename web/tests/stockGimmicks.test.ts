@@ -5,13 +5,15 @@ import { Player } from '../src/engine/player';
 import { registerBuiltinPlugins } from '../src/game/builtinPlugins';
 import { pluginLinkGroups } from '../src/game/editorPreview';
 import { createBlankCustomLevel, deserializeLevel, serializeLevel } from '../src/game/levelSerializer';
-import { LevelObjects } from '../src/game/objects';
-import { clearCustomPlugins, registerBadnikPlugin } from '../src/game/plugins';
+import { LevelObjects, ensurePluginGimmick } from '../src/game/objects';
+import { clearCustomPlugins, getGimmickPlugin, registerBadnikPlugin } from '../src/game/plugins';
 import type { GimmickInstance } from '../src/game/plugins';
 import { STOCK_GIMMICK_PLUGINS, corkscrewStrands, corkscrewTopY, pathLength, pathPoints, pointAlong } from '../src/game/stockGimmicks';
 import type { CorkscrewData } from '../src/game/stockGimmicks';
 import type { DoorData, PathPlatformData } from '../src/game/stockGimmicks';
+import { STAGES, buildStage } from '../src/game/stages';
 import { StageSim } from '../src/game/stageSim';
+import { drawPluginGimmick } from '../src/gfx/pluginArt';
 import type { SteamPistonData } from '../src/game/zoneGimmicks';
 import { NO_INPUT, freshState } from './kit';
 
@@ -545,5 +547,40 @@ describe('Gimmick di serie: editor, salvataggi, determinismo', () => {
       return trace;
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe('Gimmick lunghi: si vedono finché un loro pezzo è sullo schermo', () => {
+  /** Tela che ricorda solo fin dove si disegna in orizzontale. */
+  function ruler() {
+    let lo = Infinity, hi = -Infinity;
+    const see = (x: number, w = 0) => { lo = Math.min(lo, x, x + w); hi = Math.max(hi, x, x + w); };
+    const known: Record<string, unknown> = {
+      fillRect: (x: number, _y: number, w: number) => see(x, w), moveTo: (x: number) => see(x), lineTo: (x: number) => see(x),
+    };
+    const ctx = new Proxy(known, { get: (t, k) => t[k as string] ?? (() => undefined), set: () => true });
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, range: () => [lo, hi] };
+  }
+
+  it('tubi, cavatappi, correnti e rotaie della campagna non spariscono a metà passaggio', () => {
+    const LONG = ['path-tube', 'corkscrew', 'water-current', 'path-platform'];
+    const seen = new Set<string>();
+    for (const { id } of STAGES) {
+      for (const g of buildStage(id).objects.pluginGimmicks) {
+        if (!LONG.includes(g.kind)) continue;
+        seen.add(g.kind);
+        const inst = ensurePluginGimmick(g)!;
+        const all = ruler();
+        getGimmickPlugin(g.kind)!.draw!(all.ctx, inst, inst.x, 0, 0, 'emerald');
+        const [lo, hi] = all.range();
+        // Lo schermo mostra solo l'ultima, poi solo la prima colonna del disegno
+        for (const camX of [hi - 8, lo - 416]) {
+          const shot = ruler();
+          drawPluginGimmick(shot.ctx, g, camX, 0, 0);
+          expect(Number.isFinite(shot.range()[0]), `${id} ${g.kind} a ${g.startX / T}, schermo a ${Math.round(camX / T)}`).toBe(true);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual([...LONG].sort());
   });
 });
