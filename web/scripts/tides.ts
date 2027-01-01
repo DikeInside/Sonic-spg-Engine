@@ -119,7 +119,8 @@ export function act1() {
   c.o.addBridge(930 * T, 18 * T, 16);
   c.island([[946, 18], [969, 18], [1008, 32], [1043, 32]]);
   c.kite(858, 72, [[16, -11], [13, -6], [22, 0]], 8);
-  c.deck(889, 919, 55);
+  // Il pontile si ferma dove comincia la salita: dentro la roccia aprirebbe una tasca in cui ci si incastra.
+  c.deck(889, 910, 55);
   c.loop(1017, 9);
   c.patrol(141, 209, 443, 493, 621, 847, 1039);
   return c.finish([320, 564, 941]);
@@ -174,6 +175,19 @@ function lungs(c: Course, ...xs: number[]) {
   xs.forEach((x, i) => c.o.airBubblers.push({ x: x * T, y: Math.round((c.road(x) - .5) * T), timer: (i * 37) % 105 }));
 }
 
+/** La risacca spinge verso riva lungo le salite sommerse. Con l'accelerazione dimezzata dall'acqua,
+ * una rampa oltre 1:8 non si risale da fermi: chi ci arriva piano o viene colpito resterebbe sul posto.
+ * Si aggiunge dopo `finish`, così non toglie anelli e nemici già distribuiti sulla salita. */
+function undertow(c: Course, ...ramps: [number, number][]) {
+  for (const [x0, x1] of ramps) {
+    const parts = Math.ceil((x1 - x0) / 20), w = (x1 - x0) / parts;
+    for (let i = 0; i < parts; i++) {
+      const a = x0 + i * w, top = c.road(a + w) - 4, bottom = c.road(a);
+      c.current(a + w / 2, (top + bottom) / 2, Math.ceil(w), Math.ceil(bottom - top));
+    }
+  }
+}
+
 /** La ruota delle chiuse. Tre salite in corrente, con atterraggi sempre più stretti.
  * La deviazione subacquea ha bolle e una scorciatoia che torna sull'acquedotto. */
 export function ruins() {
@@ -210,7 +224,9 @@ export function ruins() {
   c.landing([716, 757], [1032, 1065]);
   c.row(754, 65, 5);
   c.patrol(121, 306, 564, 768, 934, 1109);
-  return c.finish([318, [543, 30], 822]);
+  const level = c.finish([318, [543, 30], 822]);
+  undertow(c, [245, 278], [468, 498], [518, 538], [713, 751], [780, 793], [1014, 1043]);
+  return level;
 }
 
 /** Le cisterne comunicanti. I sifoni si imboccano in salto. La seconda bocca
@@ -255,5 +271,7 @@ export function ruins2() {
   c.landing([124, 194]);
   c.row(180, 56, 6);
   c.patrol(246, 364, 615, 938, 995, 1056, 1216);
-  return c.finish([282, 671, 1066]);
+  const level = c.finish([282, 671, 1066]);
+  undertow(c, [128, 139], [147, 171], [503, 557], [874, 921]);
+  return level;
 }

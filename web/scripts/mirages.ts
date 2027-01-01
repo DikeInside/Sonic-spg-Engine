@@ -285,10 +285,12 @@ export function neon(): LevelData {
   pulse(c, 1134, [39, 37, 35]);
   c.island([[1158, 35], [1175, 35]], 4);
   c.prize(1167, 35, 'shoes');
-  c.plugin('spring-8', 1109, 69.5, { dir: 45, power: 12 });
+  c.slant(1109, true);
+  // Chi rimbalza fra molla e respingenti non può schivare: qui sotto niente nemici.
+  c.reserve(1120, 10);
   bank(c, [1120, 58], [1126, 53], [1132, 58]);
   c.landing([90, 106], [146, 166], [385, 403], [706, 726], [774, 823], [945, 969], [981, 1017]);
-  c.patrol(66, 124, 186, 256, 359, 486, 685, 731, 914, 1042, 1118);
+  c.patrol(66, 124, 186, 256, 359, 486, 685, 731, 914, 1042);
   return c.finish([296, 552, 960]);
 }
 
@@ -317,7 +319,7 @@ export function neon2(): LevelData {
   c.reserve(143, 19);
   bank(c, [208, 48], [214, 43], [220, 48], [262, 64], [269, 59], [276, 54]);
   c.o.addRingArc(214 * T, 44 * T, 6 * T, Math.PI, 2 * Math.PI, 7);
-  c.plugin('spring-8', 263, 70.5, { dir: 45, power: 10 });
+  c.slant(263);
 
   // Il pozzo dei ripetitori. Il tubo al secondo trampolino torna al terrazzo sopra l'altra sponda.
   // Chi ha toccato il pulsante accanto al premio può passare dalla porta al ritorno.
@@ -382,7 +384,7 @@ export function neon2(): LevelData {
   c.crumble(1214, 1236, 20);
   c.deck(1236, 1257, 20);
   c.prize(1249, 20, 'lightning');
-  c.plugin('spring-8', 1058, 63.5, { dir: 45, power: 11 });
+  c.slant(1058, true);
   bank(c, [1068, 50], [1076, 46], [1084, 50], [1184, 47], [1191, 42], [1198, 47]);
   c.plugin('boost-hoop', 1183, 54.5, { angle: 0, sweep: 45, speed: 14, size: 20 });
   c.pad(1246);

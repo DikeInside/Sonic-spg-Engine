@@ -93,6 +93,11 @@ export class Course {
     this.o.springs.push({ x: x * T, y: y * T, dir: 'up', color: red ? 'red' : 'yellow', animTimer: 0 });
     this.reserve(x, 5);
   }
+  /** Molla inclinata sulla strada. Quella in otto direzioni è piena da dietro e fermerebbe chi arriva di corsa. */
+  slant(x: number, red = false) {
+    this.o.springs.push({ x: x * T, y: this.road(x) * T, dir: 'up_right', color: red ? 'red' : 'yellow', animTimer: 0 });
+    this.reserve(x, 5);
+  }
   loop(centerTx: number, radiusTiles = 8) {
     const bottomFloorTy = this.road(centerTx);
     this.loops.push({ centerTx, bottomFloorTy, radiusTiles });
